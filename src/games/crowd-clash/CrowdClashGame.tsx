@@ -181,7 +181,7 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
           if (mesh.isMesh) {
             if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
             const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-            mats.forEach((mat) => { if ((mat as THREE.MeshStandardMaterial).map) (mat as THREE.MeshStandardMaterial).map?.dispose(); mat.dispose(); });
+            mats.forEach((mat) => { if (!mesh.userData.sharedGeometry && (mat as THREE.MeshStandardMaterial).map) (mat as THREE.MeshStandardMaterial).map?.dispose(); mat.dispose(); });
           }
         });
       }
