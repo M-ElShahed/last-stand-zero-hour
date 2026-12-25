@@ -270,7 +270,7 @@ service cloud.firestore {
           'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
         && data.mode in ['campaign', 'endless']
         && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
@@ -291,13 +291,13 @@ service cloud.firestore {
           'context', 'platform', 'stage', 'appVersion', 'breadcrumbs', 'createdAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
         && data.stack is string && data.stack.size() <= 2000
         && data.context is string && data.context.size() >= 1 && data.context.size() <= 120
         && data.platform in ['ios', 'android', 'desktop']
-        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.stage is int && data.stage >= 0 && data.stage <= 30
         && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
         && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
         && isValidIsoTimestamp(data.createdAt);
@@ -310,14 +310,14 @@ service cloud.firestore {
           'breadcrumbs', 'viewport', 'adminNote', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.category in ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other']
         && data.severity in ['low', 'medium', 'high']
         && data.description is string && data.description.size() >= 3 && data.description.size() <= 600
         && data.status in ['open', 'in_progress', 'resolved']
         && data.platform in ['ios', 'android', 'desktop']
-        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.stage is int && data.stage >= 0 && data.stage <= 30
         && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
         && data.weaponId in [
           'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
@@ -463,7 +463,7 @@ service cloud.firestore {
           'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
         && data.mode in ['campaign', 'endless']
         && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
@@ -484,13 +484,13 @@ service cloud.firestore {
           'context', 'platform', 'stage', 'appVersion', 'breadcrumbs', 'createdAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
         && data.stack is string && data.stack.size() <= 2000
         && data.context is string && data.context.size() >= 1 && data.context.size() <= 120
         && data.platform in ['ios', 'android', 'desktop']
-        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.stage is int && data.stage >= 0 && data.stage <= 30
         && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
         && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
         && isValidIsoTimestamp(data.createdAt);
@@ -503,14 +503,14 @@ service cloud.firestore {
           'breadcrumbs', 'viewport', 'adminNote', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.category in ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other']
         && data.severity in ['low', 'medium', 'high']
         && data.description is string && data.description.size() >= 3 && data.description.size() <= 600
         && data.status in ['open', 'in_progress', 'resolved']
         && data.platform in ['ios', 'android', 'desktop']
-        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.stage is int && data.stage >= 0 && data.stage <= 30
         && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
         && data.weaponId in [
           'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
@@ -646,7 +646,7 @@ service cloud.firestore {
           'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
         && data.mode in ['campaign', 'endless']
         && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
@@ -667,13 +667,13 @@ service cloud.firestore {
           'context', 'platform', 'stage', 'appVersion', 'breadcrumbs', 'createdAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
         && data.stack is string && data.stack.size() <= 2000
         && data.context is string && data.context.size() >= 1 && data.context.size() <= 120
         && data.platform in ['ios', 'android', 'desktop']
-        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.stage is int && data.stage >= 0 && data.stage <= 30
         && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
         && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
         && isValidIsoTimestamp(data.createdAt);
@@ -686,14 +686,14 @@ service cloud.firestore {
           'breadcrumbs', 'viewport', 'adminNote', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall', 'hero-tower-math']
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.category in ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other']
         && data.severity in ['low', 'medium', 'high']
         && data.description is string && data.description.size() >= 3 && data.description.size() <= 600
         && data.status in ['open', 'in_progress', 'resolved']
         && data.platform in ['ios', 'android', 'desktop']
-        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.stage is int && data.stage >= 0 && data.stage <= 30
         && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
         && data.weaponId in [
           'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
