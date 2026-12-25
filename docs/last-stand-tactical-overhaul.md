@@ -65,3 +65,9 @@ Passing automated tests and a production build do not replace real gameplay test
 - Replaced Stage 6's passive elapsed-time objective with an 8-kill streak challenge.
 - Objective progress now consumes the run's best combo, rewarding accurate target prioritization and sustained firing instead of waiting for a timer.
 - Added regression coverage for combo progress thresholds.
+
+
+## Phase 9 — Chapter encounter pacing
+- Added chapter-specific tactical-event pacing: Chapter 1 emphasizes readable gate choices, Chapter 2 mixes gates with explosive hazards and supply crates, and Chapter 3 increases event cadence and crate/obstacle pressure.
+- Event intervals tighten by chapter while event probabilities remain normalized and deterministic selection is covered by tests.
+- Existing first split-gate tutorial remains guaranteed in every run.

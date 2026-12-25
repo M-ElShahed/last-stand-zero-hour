@@ -32,6 +32,7 @@ import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
 import { calculateObjectiveProgress, getStageObjective } from './stageObjectives';
+import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 
 export interface FloatingTextEvent {
   id: number;
@@ -1003,8 +1004,9 @@ export class GameEngine {
       return;
     }
 
-    const roll = Math.random();
-    if (roll < 0.55) {
+    const profile = getStageEncounterProfile(this.currentStage?.stage || 1);
+    const eventKind = chooseStageEncounter(profile, Math.random());
+    if (eventKind === 'gate') {
       this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 1.0);
       const safeKinds: GateEntity['kind'][] = ['damage', 'firerate', 'heal'];
       const greedKinds: GateEntity['kind'][] = ['squad', 'explosive', 'trap', 'firerate'];
@@ -1024,7 +1026,7 @@ export class GameEngine {
 
       this.createGate(swap ? 1.75 : -1.75, -41, safeKind, safeInit);
       this.createGate(swap ? -1.75 : 1.75, -41, greedKind, greedInit);
-    } else if (roll < 0.82) {
+    } else if (eventKind === 'barrel') {
       const bx = (Math.random() * 2 - 1) * 2.4;
       this.createBarrel(bx, -39);
       if (Math.random() > 0.4) {
@@ -1902,7 +1904,9 @@ export class GameEngine {
 
       this.nextEventTimer -= dt;
       if (this.nextEventTimer <= 0 && (this.runMode === 'endless' || this.runTime < stage.durationSec - 6)) {
-        this.nextEventTimer = 7.8 + Math.random() * 1.8;
+        const encounterProfile = getStageEncounterProfile(stage.stage);
+        this.nextEventTimer = encounterProfile.eventIntervalMin +
+          Math.random() * (encounterProfile.eventIntervalMax - encounterProfile.eventIntervalMin);
         this.spawnTacticalEvent();
       }
 

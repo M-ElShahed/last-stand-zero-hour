@@ -120,3 +120,28 @@ test('every campaign objective has a user-facing bilingual title and a positive 
   }
   assert.equal(titles.size, 15);
 });
+
+const encounterSource = await readFile(new URL('../src/game/stageEncounterDirector.ts', import.meta.url), 'utf8');
+const encounterJs = ts.transpileModule(encounterSource, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const encounterMod = await import(`data:text/javascript;base64,${Buffer.from(encounterJs).toString('base64')}`);
+
+test('chapter encounter pacing evolves from gate learning to denser late-stage hazards', () => {
+  const early = encounterMod.getStageEncounterProfile(1);
+  const mid = encounterMod.getStageEncounterProfile(8);
+  const late = encounterMod.getStageEncounterProfile(15);
+  assert.ok(early.gateChance > mid.gateChance && mid.gateChance > late.gateChance);
+  assert.ok(early.eventIntervalMin > mid.eventIntervalMin && mid.eventIntervalMin > late.eventIntervalMin);
+  for (const profile of [early, mid, late]) {
+    assert.ok(Math.abs(profile.gateChance + profile.barrelChance + profile.crateChance - 1) < 1e-9);
+    assert.ok(profile.eventIntervalMax > profile.eventIntervalMin);
+  }
+});
+
+test('encounter selection respects the configured chapter probabilities', () => {
+  const profile = encounterMod.getStageEncounterProfile(15);
+  assert.equal(encounterMod.chooseStageEncounter(profile, 0), 'gate');
+  assert.equal(encounterMod.chooseStageEncounter(profile, profile.gateChance + 0.001), 'barrel');
+  assert.equal(encounterMod.chooseStageEncounter(profile, 0.999), 'crate');
+});
