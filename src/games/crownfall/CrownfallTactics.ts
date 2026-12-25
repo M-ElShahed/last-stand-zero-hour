@@ -15,7 +15,8 @@ export const CF_ENEMY_ROUTES: Record<CfRouteLane, readonly CfWaypoint[]> = {
     [-4.6, -7.0],
     [-3.8, -2.0],
     [-2.0, 3.2],
-    [-0.8, 7.8],
+    [0, 0.4],
+    [0, 7.8],
     [0, 8.6],
   ],
   center: [
