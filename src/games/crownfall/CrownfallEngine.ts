@@ -31,7 +31,7 @@ export interface CrownfallHudSnapshot {
   bossMaxHp: number;
   hardcore: boolean;
   padHint: string | null;
-  buildPads: Array<{ id: string; kind: PadKind | 'empty'; level: number; maxLevel: number; nextCost: number | null; wallHp: number; wallMaxHp: number; targetMode: CfTowerTargetMode }>;
+  buildPads: Array<{ id: string; kind: PadKind | 'empty'; level: number; maxLevel: number; nextCost: number | null; wallHp: number; wallMaxHp: number; targetMode: CfTowerTargetMode; upgradePath: CfTowerUpgradePath }>;
   rallyCooldown: number;
   repairCooldown: number;
 }
@@ -62,6 +62,7 @@ export interface CrownfallRunResult {
 export type CfBuildKind = 'tower' | 'ballista' | 'mage' | 'cannon' | 'frost' | 'watch';
 type PadKind = CfBuildKind | 'barracks' | 'wall' | 'mill';
 export type CfTowerTargetMode = 'first' | 'strongest' | 'closest';
+export type CfTowerUpgradePath = 'power' | 'range' | 'rapid';
 type EnemyKind = 'raider' | 'shield' | 'ram' | 'boss' | 'runner' | 'tank' | 'assassin' | 'healer';
 
 interface BuildPad {
@@ -83,6 +84,7 @@ interface BuildPad {
   wallHp: number;
   wallMaxHp: number;
   targetMode: CfTowerTargetMode;
+  upgradePath: CfTowerUpgradePath;
 }
 
 interface CfEnemy {
@@ -732,6 +734,7 @@ export class CrownfallEngine {
       wallHp: 0,
       wallMaxHp: 0,
       targetMode: 'first',
+      upgradePath: 'power',
     });
   }
 
@@ -1029,7 +1032,7 @@ export class CrownfallEngine {
     });
   }
 
-  private getTowerStats(kind: PadKind, level: number, stage: number): { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number } {
+  private getTowerStats(kind: PadKind, level: number, stage: number, upgradePath: CfTowerUpgradePath): { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number } {
     const lv = Math.max(1, level);
     const profiles: Record<string, { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number }> = {
       tower: { range: 15, cooldown: 0.9 - lv * 0.12, damage: 17 + lv * 10, stageBonus: 2.4, pierce: 1, color: 0x38bdf8 },
@@ -1039,7 +1042,10 @@ export class CrownfallEngine {
       frost: { range: 14, cooldown: 1.25 - lv * 0.1, damage: 12 + lv * 7, stageBonus: 1.8, pierce: 1, color: 0x67e8f9 },
       watch: { range: 12, cooldown: 0.42 - lv * 0.035, damage: 8 + lv * 4, stageBonus: 1.2, pierce: 1, color: 0xfde047 },
     };
-    const p = profiles[kind] || profiles.tower;
+    const p = { ...(profiles[kind] || profiles.tower) };
+    if (upgradePath === 'power') { p.damage *= 1.32; p.cooldown *= 1.12; }
+    else if (upgradePath === 'range') { p.range *= 1.28; p.damage *= 0.94; }
+    else if (upgradePath === 'rapid') { p.cooldown *= 0.72; p.damage *= 0.84; }
     return { ...p, cooldown: Math.max(0.22, p.cooldown), damage: Math.round(p.damage), stageBonus: Math.round(p.stageBonus) };
   }
 
@@ -1162,6 +1168,13 @@ export class CrownfallEngine {
     this.emitFloating(new THREE.Vector3(0, 3.0, 8.5), `🛠️ +${heal} KEEP HP`, '#34d399', true);
     sound.playGateBuff(true);
     sound.haptic([20, 20, 30]);
+    this.emitHud();
+  }
+
+  public setTowerUpgradePath(padId: string, path: CfTowerUpgradePath): void {
+    const pad = this.pads.find((p) => p.id === padId);
+    if (!pad || pad.level === 0 || !['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch'].includes(pad.kind)) return;
+    pad.upgradePath = path;
     this.emitHud();
   }
 
@@ -1353,7 +1366,7 @@ export class CrownfallEngine {
       bossMaxHp: this.bossEntity ? this.bossEntity.maxHp : 0,
       hardcore: this.hardcore,
       padHint,
-      buildPads: this.pads.map((p) => ({ id: p.id, kind: p.level === 0 && p.kind === 'tower' ? 'empty' : p.kind, level: p.level, maxLevel: p.maxLevel, nextCost: p.level < p.maxLevel ? p.costs[p.level] : null, wallHp: p.wallHp, wallMaxHp: p.wallMaxHp, targetMode: p.targetMode })),
+      buildPads: this.pads.map((p) => ({ id: p.id, kind: p.level === 0 && p.kind === 'tower' ? 'empty' : p.kind, level: p.level, maxLevel: p.maxLevel, nextCost: p.level < p.maxLevel ? p.costs[p.level] : null, wallHp: p.wallHp, wallMaxHp: p.wallMaxHp, targetMode: p.targetMode, upgradePath: p.upgradePath })), 
       rallyCooldown: Number(this.rallyCooldown.toFixed(1)),
       repairCooldown: Number(this.repairCooldown.toFixed(1)), 
     });
@@ -1441,7 +1454,7 @@ export class CrownfallEngine {
       if (['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch'].includes(pad.kind)) {
         pad.fireCd -= dt * (this.towerOverdriveTimer > 0 ? 2.0 : 1.0) * speedBonus;
         if (pad.fireCd <= 0) {
-          const stats = this.getTowerStats(pad.kind, pad.level, this.currentStage?.stage || 1);
+          const stats = this.getTowerStats(pad.kind, pad.level, this.currentStage?.stage || 1, pad.upgradePath);
           let target: CfEnemy | null = null;
           let bestD2 = stats.range * stats.range;
           for (const e of this.enemies) {
