@@ -31,6 +31,7 @@ import { computePlatformLevel, type PlayableGameId } from './platform/types';
 
 const LastStandGame = lazy(() => import('./games/last-stand/LastStandGame'));
 const CrownfallGame = lazy(() => import('./games/crownfall/CrownfallGame'));
+const HeroTowerMathGame = lazy(() => import('./games/hero-tower-math/HeroTowerMathGame'));
 
 const PLATFORM_GUEST_KEY = 'adgames_platform_guest_v1';
 
@@ -311,6 +312,17 @@ export default function App() {
       {activeGame === 'last-stand' && (
         <Suspense fallback={loadingFallback}>
           <LastStandGame
+            initialLang={lang}
+            onLangChange={setLang}
+            onExitToHub={handleExitToHub}
+            onPlatformRunComplete={handlePlatformRunComplete}
+          />
+        </Suspense>
+      )}
+
+      {activeGame === 'hero-tower-math' && (
+        <Suspense fallback={loadingFallback}>
+          <HeroTowerMathGame
             initialLang={lang}
             onLangChange={setLang}
             onExitToHub={handleExitToHub}
