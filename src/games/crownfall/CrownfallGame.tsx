@@ -1001,7 +1001,10 @@ export default function CrownfallGame({
                         {isEmpty ? '＋ ' : '⬆ '}{label}<br/>{pad.level}/{pad.maxLevel} {cost===null?'MAX':`· ${cost}🪙`}
                       </button>
                       {!isEmpty && ['tower','ballista','mage','cannon','frost','watch'].includes(pad.kind) && (
-                        <button type="button" onClick={() => engineRef.current?.setTowerTargetMode(pad.id, pad.targetMode==='first'?'strongest':pad.targetMode==='strongest'?'closest':'first')} style={{ padding:'3px 4px', borderRadius:6, border:'1px solid rgba(148,163,184,0.25)', background:'rgba(15,23,42,0.85)', color:'#cbd5e1', fontSize:9 }}>{pad.targetMode.toUpperCase()}</button>
+                        <>
+                          <button type="button" onClick={() => engineRef.current?.setTowerTargetMode(pad.id, pad.targetMode==='first'?'strongest':pad.targetMode==='strongest'?'closest':'first')} style={{ padding:'3px 4px', borderRadius:6, border:'1px solid rgba(148,163,184,0.25)', background:'rgba(15,23,42,0.85)', color:'#cbd5e1', fontSize:9 }}>{pad.targetMode.toUpperCase()}</button>
+                          <button type="button" onClick={() => engineRef.current?.setTowerUpgradePath(pad.id, pad.upgradePath==='power'?'range':pad.upgradePath==='range'?'rapid':'power')} style={{ padding:'3px 4px', borderRadius:6, border:'1px solid rgba(251,191,36,0.25)', background:'rgba(69,26,3,0.8)', color:'#fde68a', fontSize:9 }}>{pad.upgradePath.toUpperCase()}</button>
+                        </>
                       )}
                     </div>
                   );
