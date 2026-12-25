@@ -2412,15 +2412,39 @@ export class GameEngine {
       } else if (z.type === 'boss' && distZ > 2.5 && distZ < 30) {
         z.specialTimer -= dt;
         if (z.specialTimer <= 0) {
-          z.specialTimer = z.bossEnraged ? 2.1 : 3.2;
+          z.specialTimer = z.bossEnraged ? 1.95 : this.currentChapter.id === 2 ? 2.85 : 3.2;
           z.bossPatternToggle = (z.bossPatternToggle || 0) + 1;
 
-          if (z.bossPatternToggle % 2 === 1) {
-            // Pattern 1: Full-lane corridor smash (50% Max HP if not dodged!)
+          if (this.currentChapter.id === 2) {
+            // Acid Matriarch: persistent toxic zones force the player to rotate lanes.
+            const targetX = z.bossPatternToggle % 2 === 1
+              ? this.playerX
+              : THREE.MathUtils.clamp(this.playerX + (this.playerX >= 0 ? -1.8 : 1.8), -2.35, 2.35);
+            this.spawnCircleHazard(
+              targetX,
+              PLAYER_Z - (z.bossPatternToggle % 2 === 1 ? 0 : 2.4),
+              1.8,
+              Math.round(this.normalMaxHp * 0.3),
+              0x84cc16,
+              true
+            );
+            this.emitFloating(new THREE.Vector3(targetX, 2.7, PLAYER_Z - 4), '☣ ACID LOCK!', '#a3e635', true);
+          } else if (this.currentChapter.id === 3) {
+            // Armored Juggernaut: two-lane armor barrage with one readable safe lane.
+            const lanes = [-2.2, 0, 2.2];
+            const safeIdx = (z.bossPatternToggle + 1) % 3;
+            lanes.forEach((lx, idx) => {
+              if (idx !== safeIdx) {
+                this.spawnLaneHazard(lx, 0.78, Math.round(this.normalMaxHp * 0.3), 0.95);
+              }
+            });
+            this.emitFloating(new THREE.Vector3(0, 2.7, PLAYER_Z - 4), '⚠ ARMOR BARRAGE!', '#f97316', true);
+          } else if (z.bossPatternToggle % 2 === 1) {
+            // Brute Ravager: full-lane corridor smash.
             this.spawnLaneHazard(this.playerX, 1.25, Math.round(this.normalMaxHp * 0.5), 1.05);
             this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 4), '⚠ DODGE LANE!', '#ef4444', true);
           } else {
-            // Pattern 2: Safe-Pocket Barrage — bombs 2 of 3 lanes leaving 1 safe pocket!
+            // Brute Ravager: two-lane smash leaves one safe pocket.
             const lanes = [-2.2, 0, 2.2];
             const safeIdx = Math.floor(Math.random() * 3);
             lanes.forEach((lx, idx) => {
@@ -2428,6 +2452,7 @@ export class GameEngine {
                 this.spawnCircleHazard(lx, PLAYER_Z, 1.55, Math.round(this.normalMaxHp * 0.36), 0xef4444, false);
               }
             });
+            this.emitFloating(new THREE.Vector3(0, 2.7, PLAYER_Z - 4), '⚠ SAFE LANE!', '#fbbf24', true);
           }
         }
       }
