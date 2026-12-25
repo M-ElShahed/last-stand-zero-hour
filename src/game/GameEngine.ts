@@ -255,6 +255,7 @@ export class GameEngine {
   private currentWeaponLevel = 1;
   private runMode: 'campaign' | 'endless' = 'campaign';
   private hardcore = false;
+  private alreadyCleared = false;
 
   private playerX = 0;
   private targetPlayerX = 0;
@@ -454,6 +455,7 @@ export class GameEngine {
     heroLevel: number;
     weapon: WeaponDef;
     weaponLevel: number;
+    alreadyCleared?: boolean;
   }): void {
     sound.unlock();
     this.clearCombatWorld();
@@ -466,6 +468,7 @@ export class GameEngine {
     this.currentStage = params.stage;
     this.runMode = params.mode;
     this.hardcore = params.hardcore;
+    this.alreadyCleared = Boolean(params.alreadyCleared);
     this.currentHero = params.hero;
     this.currentHeroLevel = params.heroLevel;
     this.currentWeapon = params.weapon;
@@ -669,6 +672,8 @@ export class GameEngine {
     const segments = buildDetailedHighwaySegments(this.currentChapter.id, 24);
     for (const seg of segments) {
       this.combatGroup.add(seg);
+      const oh = seg.getObjectByName('overhead');
+      if (oh) oh.visible = seg.position.z < PLAYER_Z - 4;
       this.roadSegments.push(seg);
     }
   }
@@ -1443,24 +1448,25 @@ export class GameEngine {
       starsEarned = hpPct >= 0.65 ? 3 : hpPct >= 0.35 ? 2 : 1;
     }
 
-    const hcMult = this.hardcore ? 2 : 1;
+    const hcMult = this.hardcore ? 1.5 : 1;
+    const replayMult = this.alreadyCleared ? 0.6 : 1;
 
-    const comboBonus = Math.min(120, this.maxCombo * 2);
-    const goldEarned =
-      ((this.runMode === 'endless'
-        ? Math.round(65 + this.kills * 3.5 + this.wave * 35)
+    const comboBonus = Math.min(60, Math.round(this.maxCombo * 1.2));
+    const baseGold =
+      this.runMode === 'endless'
+        ? Math.round(35 + this.kills * 1.6 + this.wave * 18)
         : victory
-          ? stage.rewardGold + starsEarned * 30
-          : Math.round(stage.rewardGold * 0.25 + this.kills * 1.5)) +
-        comboBonus) *
-      hcMult;
+          ? Math.round((stage.rewardGold + starsEarned * 15) * replayMult)
+          : Math.round(stage.rewardGold * 0.2 + this.kills * 0.8);
+    const goldEarned = Math.round((baseGold + comboBonus) * hcMult);
 
-    const bpXpEarned =
+    const bpXpEarned = Math.round(
       (this.runMode === 'endless'
-        ? Math.round(45 + this.kills * 2.5)
+        ? Math.round(30 + this.kills * 1.4)
         : victory
-          ? stage.rewardBpXp
-          : Math.round(stage.rewardBpXp * 0.3)) * hcMult;
+          ? Math.round(stage.rewardBpXp * (this.alreadyCleared ? 0.75 : 1))
+          : Math.round(stage.rewardBpXp * 0.28)) * hcMult
+    );
 
     this.emitHud();
     this.onRunEnd({
@@ -1627,6 +1633,8 @@ export class GameEngine {
       if (seg.position.z > 30) {
         seg.position.z -= segLen * this.roadSegments.length;
       }
+      const oh = seg.getObjectByName('overhead');
+      if (oh) oh.visible = seg.position.z < PLAYER_Z - 4;
     }
 
     // Spawn waves, scripted mid-stage Horde Surge, tactical events & Boss

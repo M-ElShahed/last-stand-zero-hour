@@ -125,7 +125,7 @@ export const HEROES: HeroDef[] = [
     damageBonus: 1.12,
     critBonus: 0.2,
     moveSpeed: 12.0,
-    unlockCost: 650,
+    unlockCost: 1400,
     unlockStage: 2,
     accentColor: '#38bdf8',
     suitColor: 0x243447,
@@ -147,8 +147,8 @@ export const HEROES: HeroDef[] = [
     damageBonus: 1.12,
     critBonus: 0.06,
     moveSpeed: 9.8,
-    unlockCost: 1400,
-    unlockStage: 4,
+    unlockCost: 3400,
+    unlockStage: 5,
     accentColor: '#ef4444',
     suitColor: 0x4b2c2c,
     armorColor: 0x1c1917,
@@ -169,8 +169,8 @@ export const HEROES: HeroDef[] = [
     damageBonus: 1.08,
     critBonus: 0.12,
     moveSpeed: 11.4,
-    unlockCost: 2200,
-    unlockStage: 6,
+    unlockCost: 6500,
+    unlockStage: 8,
     accentColor: '#10b981',
     suitColor: 0x1d3b38,
     armorColor: 0x132026,
@@ -217,7 +217,7 @@ export const WEAPONS: WeaponDef[] = [
     critChance: 0.15,
     critMult: 1.7,
     range: 35,
-    unlockCost: 450,
+    unlockCost: 900,
     color: 0x2563eb,
     accentHex: '#38bdf8',
     soundType: 'smg',
@@ -238,7 +238,7 @@ export const WEAPONS: WeaponDef[] = [
     critChance: 0.17,
     critMult: 1.9,
     range: 27,
-    unlockCost: 950,
+    unlockCost: 2400,
     color: 0x9333ea,
     accentHex: '#c084fc',
     soundType: 'shotgun',
@@ -259,7 +259,7 @@ export const WEAPONS: WeaponDef[] = [
     critChance: 0.28,
     critMult: 2.2,
     range: 50,
-    unlockCost: 1800,
+    unlockCost: 5500,
     color: 0xd97706,
     accentHex: '#fbbf24',
     soundType: 'sniper',
@@ -332,8 +332,8 @@ export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
     zombieSpeedScale: Number((1 + (stage - 1) * 0.022).toFixed(3)),
     hasBoss,
     isChapterBoss,
-    rewardGold: 150 + stage * 50 + (isChapterBoss ? 220 : 0),
-    rewardBpXp: 120 + stage * 25,
+    rewardGold: 65 + stage * 22 + (isChapterBoss ? 120 : 0),
+    rewardBpXp: 90 + stage * 20,
     titleAr: isChapterBoss
       ? `المرحلة ${stage} — مواجهة الزعيم`
       : `المرحلة ${stage} — القطاع ${inChapter}`,
@@ -344,16 +344,16 @@ export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
 });
 
 export const BATTLE_PASS_TIERS: BattlePassTier[] = [
-  { tier: 1, xpRequired: 150, rewardType: 'gold', rewardValue: 250, labelAr: '250 ذهب', labelEn: '250 Gold' },
-  { tier: 2, xpRequired: 350, rewardType: 'gold', rewardValue: 350, labelAr: '350 ذهب', labelEn: '350 Gold' },
-  { tier: 3, xpRequired: 600, rewardType: 'weapon', rewardValue: 'smg_mp5', labelAr: 'رشاش Vector-X', labelEn: 'Vector-X SMG' },
-  { tier: 4, xpRequired: 900, rewardType: 'gold', rewardValue: 500, labelAr: '500 ذهب', labelEn: '500 Gold' },
-  { tier: 5, xpRequired: 1250, rewardType: 'hero', rewardValue: 'elena', labelAr: 'القناصة إيلينا', labelEn: 'Recon Elena' },
-  { tier: 6, xpRequired: 1650, rewardType: 'gold', rewardValue: 700, labelAr: '700 ذهب', labelEn: '700 Gold' },
-  { tier: 7, xpRequired: 2100, rewardType: 'weapon', rewardValue: 'sg_m870', labelAr: 'شوتجن M870', labelEn: 'M870 Breacher' },
-  { tier: 8, xpRequired: 2600, rewardType: 'gold', rewardValue: 1000, labelAr: '1000 ذهب', labelEn: '1000 Gold' },
-  { tier: 9, xpRequired: 3200, rewardType: 'hero', rewardValue: 'tarek', labelAr: 'تاريك المدرّع', labelEn: 'Heavy Tarek' },
-  { tier: 10, xpRequired: 4000, rewardType: 'weapon', rewardValue: 'sr_m24', labelAr: 'قناصة M24 الأسطورية', labelEn: 'M24 Legendary DMR' },
+  { tier: 1, xpRequired: 250, rewardType: 'gold', rewardValue: 150, labelAr: '150 ذهب', labelEn: '150 Gold' },
+  { tier: 2, xpRequired: 600, rewardType: 'gold', rewardValue: 220, labelAr: '220 ذهب', labelEn: '220 Gold' },
+  { tier: 3, xpRequired: 1050, rewardType: 'gold', rewardValue: 300, labelAr: '300 ذهب', labelEn: '300 Gold' },
+  { tier: 4, xpRequired: 1600, rewardType: 'weapon', rewardValue: 'smg_mp5', labelAr: 'رشاش Vector-X', labelEn: 'Vector-X SMG' },
+  { tier: 5, xpRequired: 2250, rewardType: 'gold', rewardValue: 400, labelAr: '400 ذهب', labelEn: '400 Gold' },
+  { tier: 6, xpRequired: 3000, rewardType: 'gold', rewardValue: 500, labelAr: '500 ذهب', labelEn: '500 Gold' },
+  { tier: 7, xpRequired: 3900, rewardType: 'gold', rewardValue: 650, labelAr: '650 ذهب', labelEn: '650 Gold' },
+  { tier: 8, xpRequired: 4950, rewardType: 'hero', rewardValue: 'elena', labelAr: 'القناصة إيلينا', labelEn: 'Recon Elena' },
+  { tier: 9, xpRequired: 6150, rewardType: 'gold', rewardValue: 850, labelAr: '850 ذهب', labelEn: '850 Gold' },
+  { tier: 10, xpRequired: 7500, rewardType: 'gold', rewardValue: 1200, labelAr: '1,200 ذهب', labelEn: '1,200 Gold' },
 ];
 
 export interface MissionDef {
@@ -373,8 +373,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'اقضِ على 25 زومبي',
     target: 25,
     kind: 'kills',
-    rewardGold: 150,
-    rewardBpXp: 80,
+    rewardGold: 80,
+    rewardBpXp: 50,
   },
   {
     id: 'm_stage_1',
@@ -382,8 +382,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'أكمل المرحلة 1 في الحملة',
     target: 2,
     kind: 'stage',
-    rewardGold: 180,
-    rewardBpXp: 100,
+    rewardGold: 100,
+    rewardBpXp: 65,
   },
   {
     id: 'm_upgrade_1',
@@ -391,8 +391,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'رقِّ أي بطل أو سلاح',
     target: 1,
     kind: 'upgrades',
-    rewardGold: 160,
-    rewardBpXp: 90,
+    rewardGold: 90,
+    rewardBpXp: 60,
   },
   {
     id: 'm_squad_3',
@@ -400,8 +400,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'كوّن فرقة 3× داخل القتال',
     target: 3,
     kind: 'squad',
-    rewardGold: 180,
-    rewardBpXp: 100,
+    rewardGold: 100,
+    rewardBpXp: 65,
   },
   {
     id: 'm_kills_100',
@@ -409,8 +409,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'اقضِ على 100 زومبي',
     target: 100,
     kind: 'kills',
-    rewardGold: 260,
-    rewardBpXp: 140,
+    rewardGold: 140,
+    rewardBpXp: 90,
   },
   {
     id: 'm_endless_2',
@@ -418,8 +418,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'اوصل للموجة 2 في وضع الموجات',
     target: 2,
     kind: 'endless',
-    rewardGold: 220,
-    rewardBpXp: 120,
+    rewardGold: 120,
+    rewardBpXp: 80,
   },
   {
     id: 'm_stage_3',
@@ -427,8 +427,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'اهزم زعيم المرحلة 3',
     target: 4,
     kind: 'stage',
-    rewardGold: 350,
-    rewardBpXp: 180,
+    rewardGold: 190,
+    rewardBpXp: 115,
   },
   {
     id: 'm_stars_6',
@@ -436,8 +436,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'اجمع 6 نجوم من المراحل',
     target: 6,
     kind: 'stars',
-    rewardGold: 300,
-    rewardBpXp: 160,
+    rewardGold: 165,
+    rewardBpXp: 100,
   },
   {
     id: 'm_unlock_1',
@@ -445,8 +445,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'افتح بطل أو سلاح جديد',
     target: 3,
     kind: 'unlocks',
-    rewardGold: 320,
-    rewardBpXp: 150,
+    rewardGold: 175,
+    rewardBpXp: 95,
   },
   {
     id: 'm_kills_300',
@@ -454,8 +454,8 @@ export const MISSIONS: MissionDef[] = [
     titleAr: 'اقضِ على 300 زومبي',
     target: 300,
     kind: 'kills',
-    rewardGold: 500,
-    rewardBpXp: 250,
+    rewardGold: 280,
+    rewardBpXp: 165,
   },
 ];
 
@@ -472,7 +472,7 @@ export function getChapterById(id: number): ChapterTheme {
 }
 
 export function getUpgradeCost(base: number, level: number): number {
-  return Math.round(base * (1 + 0.35 * (level - 1) + 0.06 * (level - 1) * (level - 1)));
+  return Math.round(base * Math.pow(1.28, level - 1));
 }
 
 export function getEffectiveWeaponDamage(weapon: WeaponDef, level: number): number {

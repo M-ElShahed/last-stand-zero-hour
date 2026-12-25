@@ -349,7 +349,7 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
   return {
     ownerId: user.uid,
     displayName,
-    gold: clampInt(profile.gold, 0, 9999999, 350),
+    gold: clampInt(profile.gold, 0, 9999999, 100),
     highestStage: clampInt(profile.highestStage, 1, 15, 1),
     totalStars: clampInt(profile.totalStars, 0, 45, 0),
     totalKills: clampInt(profile.totalKills, 0, 99999999, 0),

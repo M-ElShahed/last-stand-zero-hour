@@ -629,28 +629,37 @@ export function buildDetailedHighwaySegments(
     });
 
     // 3. Overhead Highway Gantry Sign (every 2nd segment) or Quarantine Tunnel Roof (Ch 3)
+    // Placed in a dedicated 'overhead' group with high clearance so GameEngine hides it
+    // cleanly before it can ever intersect the camera frustum.
     if (chapterId === 3) {
+      const overhead = new THREE.Group();
+      overhead.name = 'overhead';
       const arch = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.9, 1.8), poleMat);
-      arch.position.set(0, 8.2, 0);
-      seg.add(arch);
+      arch.position.set(0, 10.6, 0);
+      overhead.add(arch);
 
       const strip = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.35), lampGlowMat);
-      strip.position.set(0, 7.7, 0);
-      seg.add(strip);
+      strip.position.set(0, 10.1, 0);
+      overhead.add(strip);
+      seg.add(overhead);
     } else if (i % 2 === 1) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.26, 0.26), poleMat);
-      beam.position.set(0, 8.65, -2);
-      seg.add(beam);
+      const overhead = new THREE.Group();
+      overhead.name = 'overhead';
 
-      [-5.6, 5.6].forEach((px) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 8.8, 0.32), poleMat);
-        leg.position.set(px, 4.4, -2);
-        seg.add(leg);
-      });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.26, 0.26), poleMat);
+      beam.position.set(0, 11.1, -2);
+      overhead.add(beam);
 
       const gantryBoard = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.55), gantrySignMat);
-      gantryBoard.position.set(0, 8.55, -1.82);
-      seg.add(gantryBoard);
+      gantryBoard.position.set(0, 11.0, -1.82);
+      overhead.add(gantryBoard);
+      seg.add(overhead);
+
+      [-5.6, 5.6].forEach((px) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 11.2, 0.32), poleMat);
+        leg.position.set(px, 5.6, -2);
+        seg.add(leg);
+      });
     }
 
     // 4. Detailed Abandoned Vehicles parked along the shoulders (safely outside combat lanes!)

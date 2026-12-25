@@ -73,7 +73,7 @@ function createInitialProfile(uid = '', displayName = 'Commander'): PlayerProfil
   return {
     ownerId: uid,
     displayName,
-    gold: 350,
+    gold: 100,
     highestStage: 1,
     totalStars: 0,
     totalKills: 0,
@@ -369,6 +369,7 @@ export default function App() {
       heroLevel: profile.heroLevels[currentHero.id] || 1,
       weapon: currentWeapon,
       weaponLevel: profile.weaponLevels[currentWeapon.id] || 1,
+      alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
     });
   };
 
@@ -417,7 +418,7 @@ export default function App() {
     const hero = getHeroById(id);
     const unlocked = profile.unlockedHeroes.includes(id);
     if (!unlocked) {
-      if (profile.gold < hero.unlockCost) return;
+      if (profile.highestStage < hero.unlockStage || profile.gold < hero.unlockCost) return;
       const next: PlayerProfileDoc = {
         ...profile,
         gold: profile.gold - hero.unlockCost,
@@ -429,7 +430,7 @@ export default function App() {
     }
     const lvl = profile.heroLevels[id] || 1;
     if (lvl >= 20) return;
-    const cost = getUpgradeCost(160, lvl);
+    const cost = getUpgradeCost(220, lvl);
     if (profile.gold < cost) return;
     const next: PlayerProfileDoc = {
       ...profile,
@@ -464,7 +465,7 @@ export default function App() {
     }
     const lvl = profile.weaponLevels[id] || 1;
     if (lvl >= 20) return;
-    const cost = getUpgradeCost(140, lvl);
+    const cost = getUpgradeCost(180, lvl);
     if (profile.gold < cost) return;
     const next: PlayerProfileDoc = {
       ...profile,
@@ -491,12 +492,42 @@ export default function App() {
     } else if (tier.rewardType === 'hero') {
       const hId = String(tier.rewardValue);
       if (!next.unlockedHeroes.includes(hId)) next.unlockedHeroes.push(hId);
-      else next.gold += 400;
+      else next.gold += 700;
     } else if (tier.rewardType === 'weapon') {
       const wId = String(tier.rewardValue);
       if (!next.unlockedWeapons.includes(wId)) next.unlockedWeapons.push(wId);
-      else next.gold += 400;
+      else next.gold += 450;
     }
+    sound.unlock();
+    sound.playVictory();
+    persistProfile(next);
+  };
+
+  const handleClaimAllBattlePass = () => {
+    const ready = BATTLE_PASS_TIERS.filter(
+      (t) => profile.battlePassXp >= t.xpRequired && profile.battlePassClaimedTier < t.tier
+    );
+    if (ready.length === 0) return;
+    const next: PlayerProfileDoc = {
+      ...profile,
+      battlePassClaimedTier: ready[ready.length - 1].tier,
+      unlockedHeroes: [...profile.unlockedHeroes],
+      unlockedWeapons: [...profile.unlockedWeapons],
+    };
+    for (const tier of ready) {
+      if (tier.rewardType === 'gold') {
+        next.gold += Number(tier.rewardValue);
+      } else if (tier.rewardType === 'hero') {
+        const hId = String(tier.rewardValue);
+        if (!next.unlockedHeroes.includes(hId)) next.unlockedHeroes.push(hId);
+        else next.gold += 700;
+      } else if (tier.rewardType === 'weapon') {
+        const wId = String(tier.rewardValue);
+        if (!next.unlockedWeapons.includes(wId)) next.unlockedWeapons.push(wId);
+        else next.gold += 450;
+      }
+    }
+    sound.unlock();
     sound.playVictory();
     persistProfile(next);
   };
@@ -546,15 +577,18 @@ export default function App() {
 
   const canActHeroes = useMemo(() => {
     const eqLvl = profile.heroLevels[profile.selectedHeroId] || 1;
-    if (eqLvl < 20 && profile.gold >= getUpgradeCost(160, eqLvl)) return true;
+    if (eqLvl < 20 && profile.gold >= getUpgradeCost(220, eqLvl)) return true;
     return HEROES.some(
-      (h) => !profile.unlockedHeroes.includes(h.id) && profile.gold >= h.unlockCost
+      (h) =>
+        !profile.unlockedHeroes.includes(h.id) &&
+        profile.highestStage >= h.unlockStage &&
+        profile.gold >= h.unlockCost
     );
   }, [profile.gold, profile.heroLevels, profile.selectedHeroId, profile.unlockedHeroes]);
 
   const canActArmory = useMemo(() => {
     const eqLvl = profile.weaponLevels[profile.selectedWeaponId] || 1;
-    if (eqLvl < 20 && profile.gold >= getUpgradeCost(140, eqLvl)) return true;
+    if (eqLvl < 20 && profile.gold >= getUpgradeCost(180, eqLvl)) return true;
     return WEAPONS.some(
       (w) => !profile.unlockedWeapons.includes(w.id) && profile.gold >= w.unlockCost
     );
@@ -570,6 +604,23 @@ export default function App() {
       gold: profile.gold + m.rewardGold,
       battlePassXp: profile.battlePassXp + m.rewardBpXp,
       claimedMissions: [...claimed, m.id],
+    };
+    persistProfile(next);
+  };
+
+  const handleClaimAllMissions = () => {
+    const ready = missionRows.filter((r) => r.canClaim).map((r) => r.mission);
+    if (ready.length === 0) return;
+    const claimed = profile.claimedMissions || [];
+    const addGold = ready.reduce((sum, m) => sum + m.rewardGold, 0);
+    const addXp = ready.reduce((sum, m) => sum + m.rewardBpXp, 0);
+    sound.unlock();
+    sound.playVictory();
+    const next: PlayerProfileDoc = {
+      ...profile,
+      gold: profile.gold + addGold,
+      battlePassXp: profile.battlePassXp + addXp,
+      claimedMissions: [...claimed, ...ready.map((m) => m.id)],
     };
     persistProfile(next);
   };
@@ -756,7 +807,7 @@ export default function App() {
                       title={isAr ? 'وضع غلطتك بموتة (صحة 50% ومكافأة 2×)' : 'Hardcore 50% HP / 2× Rewards'}
                     >
                       <Skull size={13} />
-                      <span>{hardcoreMode ? '2× ON' : isAr ? 'صعب 2×' : 'HC 2×'}</span>
+                      <span>{hardcoreMode ? '1.5× ON' : isAr ? 'صعب 1.5×' : 'HC 1.5×'}</span>
                     </button>
                   </div>
 
@@ -812,7 +863,7 @@ export default function App() {
                 const unlocked = profile.unlockedHeroes.includes(h.id);
                 const equipped = profile.selectedHeroId === h.id;
                 const lvl = profile.heroLevels[h.id] || 1;
-                const upgCost = getUpgradeCost(160, lvl);
+                const upgCost = getUpgradeCost(220, lvl);
                 return (
                   <>
                     <div className="roster-strip">
@@ -880,6 +931,10 @@ export default function App() {
                               {lvl >= 20 ? 'MAX' : `${isAr ? 'ترقية' : 'Upg'} ${upgCost}`}
                             </button>
                           </>
+                        ) : profile.highestStage < h.unlockStage ? (
+                          <button className="mini-btn" disabled>
+                            {isAr ? `🔒 مرحلة ${h.unlockStage}` : `🔒 Stage ${h.unlockStage}`}
+                          </button>
                         ) : (
                           <button
                             className="mini-btn gold"
@@ -901,7 +956,7 @@ export default function App() {
                 const unlocked = profile.unlockedWeapons.includes(w.id);
                 const equipped = profile.selectedWeaponId === w.id;
                 const lvl = profile.weaponLevels[w.id] || 1;
-                const upgCost = getUpgradeCost(140, lvl);
+                const upgCost = getUpgradeCost(180, lvl);
                 return (
                   <>
                     <div className="roster-strip">
@@ -998,7 +1053,22 @@ export default function App() {
                     }}
                   >
                     <span>{isAr ? 'تذكرة الناجي (الموسم 1)' : 'Survivor Pass — Season 1'}</span>
-                    <span style={{ color: '#fbbf24' }}>{profile.battlePassXp} XP</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ color: '#fbbf24' }}>{profile.battlePassXp} XP</span>
+                      {claimablePassCount > 0 && (
+                        <button
+                          type="button"
+                          className="mini-btn claim"
+                          disabled={saving}
+                          onClick={handleClaimAllBattlePass}
+                          style={{ padding: '4px 10px', fontSize: 11 }}
+                        >
+                          {isAr
+                            ? `استلام الكل (${claimablePassCount})`
+                            : `CLAIM ALL (${claimablePassCount})`}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="item-grid">
                     {BATTLE_PASS_TIERS.map((t) => {
@@ -1058,6 +1128,19 @@ export default function App() {
                     >
                       {isAr ? 'الإحصائيات والسجل' : 'Stats & Log'}
                     </button>
+                    {missionsSubTab === 'missions' && claimableMissionsCount > 0 && (
+                      <button
+                        type="button"
+                        className="mini-btn claim"
+                        disabled={saving}
+                        onClick={handleClaimAllMissions}
+                        style={{ marginInlineStart: 'auto', padding: '5px 11px', fontSize: 11.5 }}
+                      >
+                        {isAr
+                          ? `استلام الكل (${claimableMissionsCount})`
+                          : `CLAIM ALL (${claimableMissionsCount})`}
+                      </button>
+                    )}
                   </div>
 
                   {missionsSubTab === 'missions' ? (
@@ -1420,11 +1503,11 @@ export default function App() {
       {/* VICTORY / DEFEAT MODAL WITH SMART UPGRADE COACH */}
       {lastResult && (() => {
         const wLvl = profile.weaponLevels[currentWeapon.id] || 1;
-        const wCost = getUpgradeCost(140, wLvl);
+        const wCost = getUpgradeCost(180, wLvl);
         const canUpgWeapon = wLvl < 20 && profile.gold >= wCost;
 
         const hLvl = profile.heroLevels[currentHero.id] || 1;
-        const hCost = getUpgradeCost(160, hLvl);
+        const hCost = getUpgradeCost(220, hLvl);
         const canUpgHero = hLvl < 20 && profile.gold >= hCost;
 
         const nextClaimableMission = missionRows.find((r) => r.canClaim);
