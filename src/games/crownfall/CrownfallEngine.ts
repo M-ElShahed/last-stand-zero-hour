@@ -1619,6 +1619,18 @@ export class CrownfallEngine {
       e.attackCd = Math.max(0, e.attackCd - dt);
       const ex = e.mesh.position.x;
       const ez = e.mesh.position.z;
+      const bossEnraged = e.kind === 'boss' && e.hp / e.maxHp < 0.5;
+      const currentEnemyDamage = bossEnraged ? Math.round(e.dmg * 1.35) : e.dmg;
+      if (bossEnraged) {
+        e.healCd -= dt;
+        if (e.healCd <= 0) {
+          e.healCd = 5.5;
+          this.spawnEnemy('runner', ex - 0.9, ez - 0.8);
+          this.spawnEnemy('shield', ex + 0.9, ez - 0.8);
+          this.spawnBurst(ex, 2.2, ez, 0xef4444, 8);
+          this.emitFloating(new THREE.Vector3(ex, 3.5, ez), '☠️ WARLORD ENRAGED', '#f87171', true);
+        }
+      }
 
       // Healers sustain nearby raiders; remove them early or the lane will recover.
       if (e.kind === 'healer') {
@@ -1674,7 +1686,7 @@ export class CrownfallEngine {
       if (blockedByAlly) {
         if (e.attackCd <= 0) {
           e.attackCd = 0.9;
-          blockedByAlly.hp -= e.dmg;
+          blockedByAlly.hp -= currentEnemyDamage;
         }
         continue;
       }
@@ -1683,7 +1695,7 @@ export class CrownfallEngine {
       if (e.routeLane === 'center' && wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex) < 1.45 && ez > 0.3 && ez < 1.9) {
         if (e.attackCd <= 0) {
           e.attackCd = 0.85;
-          wallPad.wallHp -= e.dmg;
+          wallPad.wallHp -= currentEnemyDamage;
           this.spawnBurst(ex, 0.9, wallPad.z, 0xcbd5e1, 3);
           if (wallPad.wallHp <= 0) {
             wallPad.level = Math.max(0, wallPad.level - 1);
@@ -1709,14 +1721,14 @@ export class CrownfallEngine {
         continue;
       }
       if (routeEnd && dist > 1.2) {
-        const bossPhase = e.kind === 'boss' && e.hp / e.maxHp < 0.5 ? 1.22 : 1;
+        const bossPhase = bossEnraged ? 1.22 : 1;
         const step = e.speed * frostMult * enemyFrostMult * bossPhase * dt;
         e.mesh.position.x += (dx / dist) * step;
         e.mesh.position.z += (dz / dist) * step;
         e.mesh.rotation.y = Math.atan2(dx, dz);
       } else if (routeEnd && e.attackCd <= 0) {
         e.attackCd = 0.95;
-        this.keepHp -= e.dmg;
+        this.keepHp -= currentEnemyDamage;
         sound.haptic(18);
         this.emitFloating(new THREE.Vector3(0, 3.2, 8.8), `-${e.dmg} 🏰`, '#f87171', false);
         if (this.keepHp <= 0) {
@@ -1725,7 +1737,7 @@ export class CrownfallEngine {
           return;
         }
       } else if (!routeEnd && dist > 0.001) {
-        const bossPhase = e.kind === 'boss' && e.hp / e.maxHp < 0.5 ? 1.22 : 1;
+        const bossPhase = bossEnraged ? 1.22 : 1;
         const step = Math.min(dist, e.speed * frostMult * enemyFrostMult * bossPhase * dt);
         e.mesh.position.x += (dx / dist) * step;
         e.mesh.position.z += (dz / dist) * step;
