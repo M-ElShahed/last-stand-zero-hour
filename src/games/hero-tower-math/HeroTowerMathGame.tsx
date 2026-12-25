@@ -121,6 +121,10 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     void syncHeroTowerLeaderboard(toCloudProfile(save));
   }, [cloudReady, save.highestStage, save.stars, toCloudProfile, user]);
   useEffect(() => { onLangChange(lang); }, [lang, onLangChange]);
+  useEffect(() => {
+    sound.setMusicMode(screen === 'run' && !paused ? 'combat' : 'lobby');
+    return () => sound.setMusicMode('none');
+  }, [screen, paused]);
 
   const finishRun = useCallback((won: boolean, finalPower = powerRef.current) => {
     if (resolvedRef.current) return;
@@ -129,7 +133,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     const stars = won ? (challengeComplete || finalPower >= stage.targetPower ? 3 : finalPower >= stage.recommendedPower ? 2 : 1) : 0;
     const reward = won ? 55 + stageId * 8 + stars * 20 : 12;
     setResult({ victory: won, stars, reward, message: won ? (ar ? 'تم فتح الطابق!' : 'Floor conquered!') : (ar ? 'قوة جيشك لم تكن كافية' : 'Your squad needs more power') });
-    if (won) sound.playVictory();
+    if (won) { sound.playVictory(); sound.haptic([20, 35, 45]); }
     setScreen('result'); setPaused(false);
     if (won) {
       setSave(current => { const previous = current.stageStars[String(stageId)] || 0; const earned = Math.max(0, stars - previous); const sameDay = current.dailyDate === todayKey; return { ...current, highestStage: Math.max(current.highestStage, Math.min(30, stageId + 1)), stars: current.stars + earned, stageStars: { ...current.stageStars, [String(stageId)]: Math.max(previous, stars) }, coins: current.coins + reward, dailyDate: todayKey, dailyFloorsCleared: sameDay ? current.dailyFloorsCleared + 1 : 1, dailyBosses: sameDay ? current.dailyBosses + (isBoss ? 1 : 0) : (isBoss ? 1 : 0), dailyPositiveGates: sameDay ? current.dailyPositiveGates : 0, dailyClaimed: sameDay ? current.dailyClaimed : [] }; });
@@ -149,7 +153,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     if (gate.operation === 'shield') setShield(value => value + 1);
     setChoiceCount(value => value + 1);
     setNotice(`${formatGate(gate)}  →  ${next.toLocaleString()}`);
-    sound.unlock(); sound.playGateBuff(next >= previousPower);
+    sound.unlock(); sound.playGateBuff(next >= previousPower); sound.haptic(10);
     const nextPair = makeGatePair(next, stageId, choiceCount + 1);
     setGates(nextPair); gatesRef.current = nextPair;
   }, [choiceCount, screen, stageId, todayKey]);
