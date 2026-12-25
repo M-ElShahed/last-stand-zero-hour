@@ -11,6 +11,7 @@ on:
       - 'src/App.tsx'
       - 'src/firebase.ts'
       - 'src/components/BugReportModal.tsx'
+      - 'src/components/LeaderboardModal.tsx'
       - 'firestore.rules'
       - 'scripts/test-hero-tower-math.mjs'
       - 'package.json'
