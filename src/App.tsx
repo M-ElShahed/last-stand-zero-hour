@@ -340,7 +340,7 @@ export default function App() {
             onExitToHub={handleExitToHub}
             onOpenAuth={() => setShowAuth(true)}
             onOpenAdmin={() => setShowAdmin(true)}
-            onOpenBugReport={(ctx) => setBugCtx(ctx)}
+            onOpenBugReport={(ctx) => setBugCtx({ ...ctx, gameId: ctx.gameId === 'crowd-clash' ? 'platform' : ctx.gameId })}
             onPlatformRunComplete={handlePlatformRunComplete}
             isAdmin={isAdmin}
           />
