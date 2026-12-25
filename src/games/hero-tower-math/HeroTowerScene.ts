@@ -122,10 +122,18 @@ export class HeroTowerScene {
   }
   private tryLoadSharedModels() {
     const loader = new GLTFLoader();
-    loader.load('/assets/3d/crownfall/kenney/mini-dungeon/character-human.glb', (gltf) => {
-      if (this.done) return; const model = gltf.scene; model.scale.setScalar(0.85); model.position.set(0, 0, 3); model.traverse(o => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).castShadow = true; } });
+    const attachHero = (gltf: { scene: THREE.Group }) => {
+      if (this.done) return;
+      const model = gltf.scene; model.scale.setScalar(0.85); model.position.set(0, 0, 3);
+      model.traverse(o => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).castShadow = true; } });
       this.hero.visible = false; this.scene.add(model); this.loaded.push(model);
-    }, undefined, () => { /* Procedural hero is the offline-safe fallback. */ });
+    };
+    loader.load(
+      '/assets/3d/crownfall/kenney/mini-dungeon/character-human.glb',
+      attachHero,
+      undefined,
+      () => loader.load('/models/soldier.glb', attachHero, undefined, () => { /* Procedural hero remains visible. */ })
+    );
   }
   private onKeyDown = (event: KeyboardEvent) => { if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.heroX = THREE.MathUtils.clamp(this.heroX - 0.7, -2.1, 2.1); if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.heroX = THREE.MathUtils.clamp(this.heroX + 0.7, -2.1, 2.1); };
   private onPointerDown = (event: PointerEvent) => { this.pointerDown = true; this.pointerX = event.clientX; this.renderer.domElement.setPointerCapture(event.pointerId); };
@@ -135,7 +143,8 @@ export class HeroTowerScene {
   private animate = () => {
     if (this.done) return; this.raf = requestAnimationFrame(this.animate); const dt = Math.min(this.clock.getDelta(), 0.04);
     if (this.paused) return;
-    this.distance += dt * 0.95; this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt);
+    this.distance += dt * 0.95; this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt); this.hero.position.y = Math.sin(this.clock.elapsedTime * 5) * 0.035;
+    this.squad.forEach((ally, index) => { ally.position.x = this.hero.position.x + ((index % 4) - 1.5) * 0.48; ally.position.z = 3.65 + Math.floor(index / 4) * 0.58; ally.position.y = Math.sin(this.clock.elapsedTime * 5 + index * 0.35) * 0.025; });
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
     for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z = 1000; } }
     this.enemy.position.z = -132 + this.distance;
