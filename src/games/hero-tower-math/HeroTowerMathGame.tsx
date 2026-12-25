@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Crown, Pause, Play, Star, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowLeft, Crown, Pause, Play, Star, Trophy, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { sound } from '../../game/sound';
 import { saveHeroTowerProfile, subscribeToHeroTowerProfile, syncHeroTowerLeaderboard, type HeroTowerProfileDoc, type User } from '../../firebase';
 import type { Lang } from '../../game/data';
@@ -31,6 +32,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   const [choiceCount, setChoiceCount] = useState(0);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(sound.muted);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [result, setResult] = useState<{ victory: boolean; stars: number; reward: number; message: string } | null>(null);
   const [notice, setNotice] = useState('');
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -209,6 +211,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
       <button style={cssButton} onClick={screen === 'run' ? () => setPaused(true) : onExitToHub} aria-label="Back"><ArrowLeft size={17}/></button>
       <div className="htm-brand"><Crown color="#fbbf24" size={22}/><div><b>HERO TOWER</b><small>MATH 3D</small></div></div>
       <div className="htm-resources"><span>⭐ {save.stars}</span><span>🪙 {save.coins.toLocaleString()}</span></div>
+      <button style={cssButton} onClick={() => setShowLeaderboard(true)} aria-label="Leaderboard"><Trophy size={17}/></button>
       <button style={cssButton} onClick={toggleMute}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button>
     </header>
 
@@ -261,6 +264,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
 
     {screen === 'result' && result && <div className="htm-modal-layer"><section className="htm-result-card" style={panelStyle}><div className="htm-result-icon">{result.victory ? '🏆' : '🛡️'}</div><span className="htm-kicker">{result.victory ? 'VICTORY' : 'TRY AGAIN'}</span><h1>{result.message}</h1><div className="htm-result-stars">{[1,2,3].map(n => <Star key={n} fill={n <= result.stars ? '#fbbf24' : 'transparent'} color={n <= result.stars ? '#fbbf24' : '#64748b'} size={32}/>)}</div><p>{ar ? 'قوة الجيش النهائية' : 'FINAL SQUAD POWER'}: <b>{power.toLocaleString()}</b></p><p>🪙 +{result.reward}</p><div className="htm-map-actions"><button className="htm-primary" onClick={() => { setStageId(Math.min(30, stageId + (result.victory ? 1 : 0))); setScreen('map'); }}>{ar ? 'متابعة' : 'CONTINUE'}</button><button style={cssButton} onClick={startRun}>{ar ? 'إعادة' : 'RETRY'}</button></div></section></div>}
 
+    {showLeaderboard && <LeaderboardModal gameId="hero-tower-math" currentUid={user?.uid} isAr={ar} onClose={() => setShowLeaderboard(false)} />}
     {paused && screen === 'run' && <div className="htm-modal-layer"><section className="htm-pause-card" style={panelStyle}><button className="htm-close" onClick={() => setPaused(false)}><X/></button><h1>{ar ? 'اللعبة متوقفة' : 'PAUSED'}</h1><button className="htm-primary" onClick={() => setPaused(false)}><Play size={16}/> {ar ? 'استكمال' : 'RESUME'}</button><button style={cssButton} onClick={() => { setPaused(false); setScreen('map'); }}><ArrowLeft size={16}/> {ar ? 'الخروج للخريطة' : 'EXIT TO MAP'}</button></section></div>}
   </div>;
 }
