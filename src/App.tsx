@@ -337,6 +337,7 @@ export default function App() {
             onLangChange={setLang}
             onExitToHub={handleExitToHub}
             onPlatformRunComplete={handlePlatformRunComplete}
+            onOpenBugReport={(stage) => setBugCtx({ gameId: 'hero-tower-math', stage, heroId: 'arthur', weaponId: 'bow_royal' })}
           />
         </Suspense>
       )}
