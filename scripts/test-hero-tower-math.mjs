@@ -29,6 +29,7 @@ test('gate previews match the operation result and always remain viable', () => 
       const power = 10 + stage * 7 + choice * 3;
       const pair = math.makeGatePair(power, stage, choice);
       assert.equal(pair.length, 2);
+      assert.ok(pair.some(gate => gate.result >= power), `stage ${stage} choice ${choice} must retain a viable forward route`);
       for (const gate of pair) {
         assert.equal(gate.result, math.applyGate(power, gate));
         assert.ok(Number.isInteger(gate.result) && gate.result >= 1 && gate.result <= 99999);
