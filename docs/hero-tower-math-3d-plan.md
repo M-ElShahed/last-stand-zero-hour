@@ -194,3 +194,30 @@ These are gaps, not assets claimed to exist:
 - All reused/new assets have verified provenance and licenses.
 - Mobile performance, input, save behavior and Hub navigation pass the release checklist.
 - No existing game or shared account flow regresses.
+
+
+---
+
+## 12. Implementation progress (PR #4)
+
+The first playable implementation slice is now included on this PR branch:
+
+- Added a dedicated lazy-loaded `src/games/hero-tower-math/` game package.
+- Added safe arithmetic, exact gate previews, combat resolution and deterministic 30-floor / 5-tower campaign data.
+- Added a portrait-first Three.js scene with a procedural fantasy hero, a following squad, modular tower corridor, ten paired choice gates, an enemy/guardian encounter and a treasure chest.
+- Added drag, keyboard and explicit left/right lane controls, pause/resume, stage results, stars, coins and three upgrade tracks.
+- Added guest local persistence plus authenticated Firebase cloud save in the separate `heroTowerProfiles` collection. Firestore rules validate owner-scoped profile shape and the 30-floor stage-star map.
+- Registered the game as playable in AdGames Hub, added platform XP completion, Hub progress display and bug-report/telemetry game ID support.
+- Added arithmetic/campaign/combat tests and a GitHub Actions workflow that runs those tests, the existing Crownfall regression suite and the production build.
+
+### Remaining release work
+
+This is a playable foundation, not a release-complete implementation of every item in the design. The following still require dedicated implementation and QA:
+- Distinct animated rigs and attack/telegraph/hit/death animation sets for the full enemy roster and bosses.
+- Real multi-phase boss combat, elite side encounters, hazard interactions and meaningful optional challenge conditions.
+- Full five-tower environment art differentiation, VFX/audio polish, animation blending and final licensed model integration.
+- Daily missions, streak rewards and a public game-specific leaderboard.
+- Difficulty tuning from playtests, accessibility review, low-end Android profiling and cross-device QA.
+- Merge/verify the shared Kenney GLB asset PR (#3); the scene uses its character paths when available and falls back to the existing soldier model / procedural meshes if the shared assets are not yet on the deployed branch.
+
+Do not mark this game release-ready until the above release work and the automated build/test checks pass.
