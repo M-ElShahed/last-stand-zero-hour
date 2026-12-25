@@ -1,0 +1,482 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Bug,
+  CheckCircle2,
+  RefreshCw,
+  Smartphone,
+  Swords,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  deleteCrashLog,
+  fetchAdminDashboardData,
+  reportCrash,
+  type AdminDashboardData,
+  type CrashLogDoc,
+} from '../firebase';
+
+interface AdminDashboardProps {
+  onClose: () => void;
+  isAr: boolean;
+}
+
+type AdminTab = 'overview' | 'players' | 'matches' | 'crashes';
+
+function formatAgo(iso?: string): string {
+  if (!iso) return '—';
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return 'now';
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const days = Math.floor(hr / 24);
+  return `${days}d ago`;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr }) => {
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [data, setData] = useState<AdminDashboardData | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [expandedCrashId, setExpandedCrashId] = useState<string | null>(null);
+  const [testingCrash, setTestingCrash] = useState<boolean>(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchAdminDashboardData();
+      setData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+    const timer = window.setInterval(loadData, 20000);
+    return () => window.clearInterval(timer);
+  }, [loadData]);
+
+  const metrics = useMemo(() => {
+    if (!data) {
+      return {
+        totalPlayers: 0,
+        newLast24h: 0,
+        activeLast5m: 0,
+        totalRuns: 0,
+        winRate: 0,
+        totalKills: 0,
+        iosCount: 0,
+        androidCount: 0,
+        desktopCount: 0,
+        crashCount: 0,
+      };
+    }
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const fiveMinMs = 5 * 60 * 1000;
+
+    let newLast24h = 0;
+    let activeLast5m = 0;
+    let totalKills = 0;
+    let iosCount = 0;
+    let androidCount = 0;
+    let desktopCount = 0;
+
+    for (const p of data.players) {
+      totalKills += p.totalKills || 0;
+      const created = new Date(p.createdAt || p.updatedAt).getTime();
+      if (Number.isFinite(created) && now - created <= dayMs) newLast24h++;
+      const active = new Date(p.lastActiveAt || p.updatedAt).getTime();
+      if (Number.isFinite(active) && now - active <= fiveMinMs) activeLast5m++;
+      if (p.platform === 'ios') iosCount++;
+      else if (p.platform === 'android') androidCount++;
+      else desktopCount++;
+    }
+
+    const wins = data.runs.filter((r) => r.victory).length;
+    const winRate = data.runs.length > 0 ? Math.round((wins / data.runs.length) * 100) : 0;
+
+    return {
+      totalPlayers: data.players.length,
+      newLast24h,
+      activeLast5m,
+      totalRuns: data.runs.length,
+      winRate,
+      totalKills,
+      iosCount,
+      androidCount,
+      desktopCount,
+      crashCount: data.crashes.length,
+    };
+  }, [data]);
+
+  const handleDeleteCrash = async (crash: CrashLogDoc) => {
+    if (!crash.id || crash.source !== 'firestore') return;
+    try {
+      await deleteCrashLog(crash.id);
+      setData((prev) =>
+        prev ? { ...prev, crashes: prev.crashes.filter((c) => c.id !== crash.id) } : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleSendTestCrash = async () => {
+    setTestingCrash(true);
+    try {
+      await reportCrash({
+        message: 'Admin Test Crash Event (Verification)',
+        stack: 'Error: Test crash triggered manually from Admin Dashboard\n    at AdminDashboard.tsx',
+        context: 'admin.test',
+        stage: 0,
+        force: true,
+      });
+      await loadData();
+      setActiveTab('crashes');
+    } finally {
+      setTestingCrash(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop interactive" style={{ zIndex: 40, padding: 10 }}>
+      <div className="admin-modal">
+        <div className="admin-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <Activity size={18} color="#38bdf8" />
+            <span style={{ fontWeight: 900, fontSize: 15 }}>
+              {isAr ? 'لوحة متابعة اللعبة (Admin)' : 'Live Analytics & Crashes'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={loadData}
+              disabled={loading}
+              aria-label="Refresh"
+              style={{ width: 32, height: 32 }}
+            >
+              <RefreshCw size={14} className={loading ? 'spin-icon' : ''} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onClose}
+              aria-label="Close"
+              style={{ width: 32, height: 32 }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="chapter-tabs" style={{ marginBottom: 10 }}>
+          <button
+            type="button"
+            className={`chip ${activeTab === 'overview' ? 'active' : ''}`}
+            onClick={() => setActiveTab('overview')}
+          >
+            {isAr ? 'نظرة عامة' : 'Overview'}
+          </button>
+          <button
+            type="button"
+            className={`chip ${activeTab === 'players' ? 'active' : ''}`}
+            onClick={() => setActiveTab('players')}
+          >
+            {isAr ? `اللاعبون (${metrics.totalPlayers})` : `Players (${metrics.totalPlayers})`}
+          </button>
+          <button
+            type="button"
+            className={`chip ${activeTab === 'matches' ? 'active' : ''}`}
+            onClick={() => setActiveTab('matches')}
+          >
+            {isAr ? 'المعارك' : 'Matches'}
+          </button>
+          <button
+            type="button"
+            className={`chip ${activeTab === 'crashes' ? 'active' : ''}`}
+            onClick={() => setActiveTab('crashes')}
+            style={
+              metrics.crashCount > 0 && activeTab !== 'crashes'
+                ? { borderColor: '#f87171', color: '#fecaca' }
+                : undefined
+            }
+          >
+            {isAr ? `كراش (${metrics.crashCount})` : `Crashes (${metrics.crashCount})`}
+          </button>
+        </div>
+
+        {error && (
+          <div className="alert-banner" style={{ margin: '0 0 8px' }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{error}</span>
+          </div>
+        )}
+
+        <div className="admin-scroll">
+          {loading && !data ? (
+            <div style={{ padding: 28, textAlign: 'center', color: '#bae6fd', fontSize: 13 }}>
+              {isAr ? 'جاري تحميل الإحصائيات المباشرة...' : 'Loading live analytics...'}
+            </div>
+          ) : data && activeTab === 'overview' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="admin-kpi-grid">
+                <div className="admin-kpi live">
+                  <div className="admin-kpi-label">
+                    <span className="online-dot" />
+                    <span>{isAr ? 'أونلاين الآن' : 'Live Now'}</span>
+                  </div>
+                  <div className="admin-kpi-val">{data.live.liveNow}</div>
+                  <div className="admin-kpi-sub">
+                    {isAr
+                      ? `${data.live.liveInCombat} في قتال • ${data.live.liveGuests} زائر`
+                      : `${data.live.liveInCombat} in combat • ${data.live.liveGuests} guests`}
+                  </div>
+                </div>
+
+                <div className="admin-kpi">
+                  <div className="admin-kpi-label">
+                    <Users size={13} color="#38bdf8" />
+                    <span>{isAr ? 'المسجلون' : 'Registered'}</span>
+                  </div>
+                  <div className="admin-kpi-val">{metrics.totalPlayers}</div>
+                  <div className="admin-kpi-sub">
+                    {isAr
+                      ? `+${metrics.newLast24h} آخر 24 ساعة`
+                      : `+${metrics.newLast24h} in last 24h`}
+                  </div>
+                </div>
+
+                <div className="admin-kpi">
+                  <div className="admin-kpi-label">
+                    <Swords size={13} color="#fbbf24" />
+                    <span>{isAr ? 'آخر المعارك' : 'Recent Runs'}</span>
+                  </div>
+                  <div className="admin-kpi-val">{metrics.totalRuns}</div>
+                  <div className="admin-kpi-sub">
+                    {isAr
+                      ? `فوز ${metrics.winRate}% • 💀 ${metrics.totalKills.toLocaleString()}`
+                      : `${metrics.winRate}% win • 💀 ${metrics.totalKills.toLocaleString()}`}
+                  </div>
+                </div>
+
+                <div className={`admin-kpi ${metrics.crashCount > 0 ? 'danger' : 'healthy'}`}>
+                  <div className="admin-kpi-label">
+                    {metrics.crashCount > 0 ? (
+                      <AlertTriangle size={13} color="#f87171" />
+                    ) : (
+                      <CheckCircle2 size={13} color="#34d399" />
+                    )}
+                    <span>{isAr ? 'الأعطال (Crash)' : 'Crash Reports'}</span>
+                  </div>
+                  <div className="admin-kpi-val">{metrics.crashCount}</div>
+                  <div className="admin-kpi-sub">
+                    {metrics.crashCount === 0
+                      ? isAr
+                        ? 'مستقر تماماً'
+                        : 'All systems healthy'
+                      : isAr
+                        ? 'اضغط تبويب كراش للتفاصيل'
+                        : 'Open Crashes tab to inspect'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="tactical-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                <div className="card-title" style={{ marginBottom: 6 }}>
+                  <Smartphone size={14} color="#38bdf8" />
+                  <span>{isAr ? 'توزيع الأجهزة (أونلاين / المسجلون)' : 'Devices (Live / Registered)'}</span>
+                </div>
+                <div className="stat-row" style={{ marginTop: 0 }}>
+                  <span className="stat-badge">
+                    🍎 iOS: {data.live.platforms.ios} / {metrics.iosCount}
+                  </span>
+                  <span className="stat-badge">
+                    🤖 Android: {data.live.platforms.android} / {metrics.androidCount}
+                  </span>
+                  <span className="stat-badge">
+                    💻 Web: {data.live.platforms.desktop} / {metrics.desktopCount}
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#bae6fd' }}>
+                <span>
+                  {isAr ? 'آخر تحديث:' : 'Updated:'} {new Date(data.fetchedAt).toLocaleTimeString()}
+                </span>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  disabled={testingCrash}
+                  onClick={handleSendTestCrash}
+                >
+                  <Bug size={11} style={{ marginInlineEnd: 4, verticalAlign: 'middle' }} />
+                  {isAr ? 'اختبار تسجيل كراش' : 'Test Crash Log'}
+                </button>
+              </div>
+            </div>
+          ) : data && activeTab === 'players' ? (
+            <div className="item-grid">
+              {data.players.length === 0 ? (
+                <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#bae6fd' }}>
+                  {isAr ? 'لا يوجد لاعبون مسجلون بعد.' : 'No registered players yet.'}
+                </div>
+              ) : (
+                data.players.map((p) => {
+                  const lastTs = new Date(p.lastActiveAt || p.updatedAt).getTime();
+                  const isOnline = Number.isFinite(lastTs) && Date.now() - lastTs <= 5 * 60 * 1000;
+                  return (
+                    <div key={p.ownerId} className="tactical-card">
+                      <div className="card-meta">
+                        <div className="card-title">
+                          {isOnline && <span className="online-dot" />}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {p.displayName}
+                          </span>
+                          <span className="stat-badge" style={{ fontSize: 9.5 }}>
+                            {p.platform === 'ios' ? '🍎 iOS' : p.platform === 'android' ? '🤖 And' : '💻 Web'}
+                          </span>
+                        </div>
+                        <div className="stat-row">
+                          <span className="stat-badge">Stg {p.highestStage}</span>
+                          <span className="stat-badge">💀 {p.totalKills}</span>
+                          <span className="stat-badge" style={{ color: '#fde047' }}>
+                            {p.gold}G
+                          </span>
+                          <span className="stat-badge">⭐ {p.totalStars}</span>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#bae6fd', textAlign: 'end', whiteSpace: 'nowrap' }}>
+                        {formatAgo(p.lastActiveAt || p.updatedAt)}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : data && activeTab === 'matches' ? (
+            <div className="item-grid">
+              {data.runs.length === 0 ? (
+                <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#bae6fd' }}>
+                  {isAr ? 'لم تُسجّل معارك بعد.' : 'No recorded matches yet.'}
+                </div>
+              ) : (
+                data.runs.map((r) => (
+                  <div key={r.id || r.createdAt} className="tactical-card">
+                    <div className="card-meta">
+                      <div className="card-title">
+                        <span>
+                          {r.mode === 'endless' ? `Endless W${r.stageNumber}` : `Stage ${r.stageNumber}`}
+                        </span>
+                        <span
+                          className="stat-badge"
+                          style={{ color: r.victory ? '#34d399' : '#fca5a5' }}
+                        >
+                          {r.victory ? 'WIN' : 'FAIL'}
+                        </span>
+                      </div>
+                      <div className="card-sub">
+                        {r.heroId} • {r.weaponId} • 💀 {r.kills} • +{r.goldEarned}G
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 10.5, color: '#bae6fd', whiteSpace: 'nowrap' }}>
+                      {formatAgo(r.createdAt)}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : data && activeTab === 'crashes' ? (
+            <div className="item-grid">
+              {data.crashes.length === 0 ? (
+                <div style={{ padding: 22, textAlign: 'center', fontSize: 12.5, color: '#a7f3d0' }}>
+                  <CheckCircle2 size={24} style={{ marginBottom: 6 }} />
+                  <div>
+                    {isAr ? 'ممتاز! لم يتم تسجيل أي كراش حتى الآن.' : 'Zero crashes recorded!'}
+                  </div>
+                </div>
+              ) : (
+                data.crashes.map((c) => {
+                  const id = c.id || c.createdAt;
+                  const open = expandedCrashId === id;
+                  return (
+                    <div
+                      key={id}
+                      className="tactical-card"
+                      style={{
+                        flexDirection: 'column',
+                        alignItems: 'stretch',
+                        borderColor: 'rgba(248, 113, 113, 0.55)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 900,
+                              color: '#fecaca',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {c.message}
+                          </div>
+                          <div className="stat-row">
+                            <span className="stat-badge">{c.context}</span>
+                            <span className="stat-badge">{c.platform}</span>
+                            <span className="stat-badge">
+                              {c.source === 'guest' ? 'Guest' : c.displayName}
+                            </span>
+                            {c.stage > 0 && <span className="stat-badge">Stg {c.stage}</span>}
+                            <span className="stat-badge">{formatAgo(c.createdAt)}</span>
+                          </div>
+                        </div>
+                        {c.source === 'firestore' && c.id && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Resolve & Delete"
+                            onClick={() => handleDeleteCrash(c)}
+                            style={{ width: 30, height: 30, flexShrink: 0 }}
+                          >
+                            <Trash2 size={13} color="#fca5a5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {c.stack && (
+                        <div style={{ marginTop: 6 }}>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            style={{ fontSize: 10, padding: '3px 8px' }}
+                            onClick={() => setExpandedCrashId(open ? null : id)}
+                          >
+                            {open ? (isAr ? 'إخفاء التفاصيل' : 'Hide Stack') : isAr ? 'عرض الـ Stack' : 'Show Stack'}
+                          </button>
+                          {open && <pre className="admin-stack">{c.stack}</pre>}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+};

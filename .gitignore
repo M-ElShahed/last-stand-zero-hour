@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+*.log
+.DS_Store
+tsconfig.tsbuildinfo
+# home-directory clutter (this workspace is the VM home folder)
+.android/
+.gradle/
+.cache/
+.config/
+.gemini/
+.npm/
+.bash*
+.profile
+upload/

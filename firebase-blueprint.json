@@ -1,0 +1,274 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "Player Profile",
+      "description": "Cloud-synced campaign progression, unlocked heroes, weapon upgrades, currency, and Battle Pass progress for a player.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player who owns this profile.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player callsign displayed in the commander HUD.",
+          "maxLength": 50
+        },
+        "gold": {
+          "type": "integer",
+          "description": "Soft currency earned from missions and used for weapon and hero upgrades."
+        },
+        "highestStage": {
+          "type": "integer",
+          "description": "Highest unlocked campaign stage number (1-15)."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total campaign stars earned across all stages."
+        },
+        "totalKills": {
+          "type": "integer",
+          "description": "Lifetime zombie eliminations."
+        },
+        "endlessBestWave": {
+          "type": "integer",
+          "description": "Best wave reached in Endless Horde mode."
+        },
+        "selectedHeroId": {
+          "type": "string",
+          "description": "Currently active hero identifier.",
+          "maxLength": 32,
+          "pattern": "^(marcus|elena|tarek|sara)$"
+        },
+        "selectedWeaponId": {
+          "type": "string",
+          "description": "Currently equipped weapon identifier.",
+          "maxLength": 32,
+          "pattern": "^(ar_m4|smg_mp5|sg_m870|sr_m24)$"
+        },
+        "unlockedHeroes": {
+          "type": "array",
+          "description": "List of unlocked hero IDs."
+        },
+        "unlockedWeapons": {
+          "type": "array",
+          "description": "List of unlocked weapon IDs."
+        },
+        "heroLevels": {
+          "type": "object",
+          "description": "Map of hero ID to upgrade level (1-20)."
+        },
+        "weaponLevels": {
+          "type": "object",
+          "description": "Map of weapon ID to upgrade level (1-20)."
+        },
+        "stageStars": {
+          "type": "object",
+          "description": "Map of stage key to star count (1-3)."
+        },
+        "battlePassXp": {
+          "type": "integer",
+          "description": "Accumulated Survivor Battle Pass XP."
+        },
+        "battlePassClaimedTier": {
+          "type": "integer",
+          "description": "Highest Battle Pass tier claimed by the player."
+        },
+        "claimedMissions": {
+          "type": "array",
+          "description": "List of completed mission IDs whose rewards were claimed."
+        },
+        "bestSquadReached": {
+          "type": "integer",
+          "description": "Highest active squad size reached in a combat run (1-4)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO-8601 timestamp of the latest save.",
+          "maxLength": 64
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "ios",
+            "android",
+            "desktop"
+          ],
+          "description": "Device platform last used (admin analytics)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "First time the profile was saved."
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last session activity timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "gold",
+        "highestStage",
+        "totalStars",
+        "totalKills",
+        "endlessBestWave",
+        "selectedHeroId",
+        "selectedWeaponId",
+        "unlockedHeroes",
+        "unlockedWeapons",
+        "heroLevels",
+        "weaponLevels",
+        "stageStars",
+        "battlePassXp",
+        "battlePassClaimedTier",
+        "updatedAt"
+      ]
+    },
+    "RunHistory": {
+      "title": "Run History",
+      "description": "Record of a completed or attempted combat run.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "stageNumber": {
+          "type": "integer",
+          "description": "Campaign stage number or wave reached."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Game mode played.",
+          "maxLength": 20,
+          "pattern": "^(campaign|endless)$"
+        },
+        "heroId": {
+          "type": "string",
+          "description": "Hero used during the run.",
+          "maxLength": 32,
+          "pattern": "^(marcus|elena|tarek|sara)$"
+        },
+        "weaponId": {
+          "type": "string",
+          "description": "Weapon used during the run.",
+          "maxLength": 32,
+          "pattern": "^(ar_m4|smg_mp5|sg_m870|sr_m24)$"
+        },
+        "kills": {
+          "type": "integer",
+          "description": "Zombies eliminated during the run."
+        },
+        "starsEarned": {
+          "type": "integer",
+          "description": "Stars earned (0-3)."
+        },
+        "goldEarned": {
+          "type": "integer",
+          "description": "Gold rewarded for the run."
+        },
+        "victory": {
+          "type": "boolean",
+          "description": "Whether the mission was cleared."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO-8601 completion timestamp.",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "ownerId",
+        "stageNumber",
+        "mode",
+        "heroId",
+        "weaponId",
+        "kills",
+        "starsEarned",
+        "goldEarned",
+        "victory",
+        "createdAt"
+      ]
+    },
+    "CrashLog": {
+      "title": "Crash Log",
+      "description": "Client crash report from a signed-in player, visible to the admin only.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "stack": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "ios",
+            "android",
+            "desktop"
+          ]
+        },
+        "stage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "message",
+        "stack",
+        "context",
+        "platform",
+        "stage",
+        "appVersion",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/playerProfiles/{userId}": {
+      "schema": "PlayerProfile",
+      "description": "Per-user game save profile keyed by Firebase Auth UID."
+    },
+    "/runHistory/{runId}": {
+      "schema": "RunHistory",
+      "description": "Per-user mission run records filtered by ownerId."
+    },
+    "/crashLogs/{crashId}": {
+      "schema": "CrashLog",
+      "description": "Admin-only crash reports; created by signed-in clients, immutable."
+    }
+  }
+}

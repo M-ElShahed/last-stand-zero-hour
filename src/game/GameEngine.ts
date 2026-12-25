@@ -1,0 +1,2455 @@
+import * as THREE from 'three';
+import {
+  animateHeroRig,
+  animateZombieRig,
+  createHeroRig,
+  createZombieRig,
+  resetZombieRig,
+  type HumanoidRig,
+  type ZombieArchetype,
+  type ZombieRig,
+} from './characterMesh';
+import {
+  getChapterById,
+  getEffectiveHeroDamageMult,
+  getEffectiveHeroHp,
+  getEffectiveWeaponDamage,
+  type ChapterTheme,
+  type HeroDef,
+  type StageDef,
+  type WeaponDef,
+} from './data';
+import {
+  buildDetailedHighwaySegments,
+  createLobbyStageBackdrop,
+  createProceduralEnvMap,
+  createSkyBackdrop,
+} from './environment';
+import { modelStore } from './modelLoader';
+import { sound } from './sound';
+
+export interface FloatingTextEvent {
+  id: number;
+  xPct: number;
+  yPct: number;
+  text: string;
+  color: string;
+  big?: boolean;
+}
+
+export interface CombatHudSnapshot {
+  hp: number;
+  maxHp: number;
+  squadCount: number;
+  kills: number;
+  progress: number;
+  wave: number;
+  ultimateCharge: number;
+  ultimateActiveSec: number;
+  grenades: number;
+  bossName: string | null;
+  bossHp: number;
+  bossMaxHp: number;
+  bossEnraged: boolean;
+  bossEnrageLeft: number;
+  activeBuffs: string[];
+  overdriveSec: number;
+  weaponJammedSec: number;
+  hardcore: boolean;
+  combo: number;
+}
+
+export interface RunResult {
+  victory: boolean;
+  stageNumber: number;
+  mode: 'campaign' | 'endless';
+  hardcore: boolean;
+  kills: number;
+  maxCombo: number;
+  bestSquad: number;
+  starsEarned: number;
+  goldEarned: number;
+  bpXpEarned: number;
+  waveReached: number;
+}
+
+interface ZombieEntity {
+  id: number;
+  type: ZombieArchetype;
+  rig: ZombieRig;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  seed: number;
+  hitFlashTimer: number;
+  flinch: number;
+  knockbackCd: number;
+  dying: boolean;
+  deathTimer: number;
+  deathVel: THREE.Vector3;
+  deathSpin: THREE.Vector3;
+  attackCooldown: number;
+  specialTimer: number;
+  // Charger state machine
+  chargeState?: 'approach' | 'telegraph' | 'charging' | 'done';
+  chargeTimer?: number;
+  chargeBeam?: THREE.Mesh;
+  // Boss enrage tracking
+  bossAge?: number;
+  bossEnraged?: boolean;
+  bossPatternToggle?: number;
+  breached: boolean;
+}
+
+interface BulletEntity {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  originX: number;
+  damage: number;
+  crit: boolean;
+  pierceLeft: number;
+  isArmorPiercing: boolean;
+  knockback: number;
+  explosive: boolean;
+  life: number;
+  hitIds: Set<number>;
+}
+
+interface GateEntity {
+  id: number;
+  group: THREE.Group;
+  panelMesh: THREE.Mesh;
+  topGlowMat: THREE.MeshBasicMaterial;
+  texture: THREE.CanvasTexture;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  kind: 'firerate' | 'squad' | 'damage' | 'heal' | 'explosive' | 'trap';
+  value: number;
+  step: number;
+  z: number;
+  x: number;
+  width: number;
+  triggered: boolean;
+  pulse: number;
+}
+
+interface BarrelEntity {
+  mesh: THREE.Group;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  exploded: boolean;
+}
+
+interface CrateEntity {
+  group: THREE.Group;
+  hpBarFill: THREE.Mesh;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  broken: boolean;
+}
+
+interface ParticleEntity {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  scaleRate: number;
+  gravity: number;
+}
+
+interface HazardEntity {
+  mesh: THREE.Mesh;
+  shape: 'circle' | 'lane';
+  x: number;
+  z: number;
+  radius: number; // circle radius or lane half-width
+  timer: number;
+  maxTimer: number;
+  damage: number;
+  leavesAcidPool?: boolean;
+  detonated: boolean;
+}
+
+interface AcidPoolEntity {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  radius: number;
+  life: number;
+  tickTimer: number;
+}
+
+interface GrenadeEntity {
+  mesh: THREE.Mesh;
+  startPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  t: number;
+  duration: number;
+}
+
+const LANE_HALF_WIDTH = 3.45;
+const PLAYER_Z = 5.2;
+const ROAD_SPEED = 4.2;
+
+export class GameEngine {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private ambientLight: THREE.AmbientLight;
+  private hemiLight: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
+
+  private mode: 'lobby' | 'combat' = 'lobby';
+  private paused = false;
+  private destroyed = false;
+  private rafId = 0;
+  private lastTs = 0;
+  private elapsed = 0;
+
+  private lobbyGroup = new THREE.Group();
+  private lobbyHeroRig: HumanoidRig | null = null;
+  private lobbyHeroDef: HeroDef | null = null;
+  private lobbyWeaponDef: WeaponDef | null = null;
+  private lobbyTechRing: THREE.Mesh | null = null;
+  private lobbyAccentStrips: THREE.MeshBasicMaterial[] = [];
+  private lobbySpinOffset = 0;
+
+  private combatGroup = new THREE.Group();
+  private roadSegments: THREE.Group[] = [];
+  private skyBackdrop: THREE.Mesh | null = null;
+  private heroRig: HumanoidRig | null = null;
+  private squadRigs: HumanoidRig[] = [];
+  private squadPool: HumanoidRig[] = [];
+  private zombiePool: Map<ZombieArchetype, ZombieRig[]> = new Map();
+
+  private bulletGeo = new THREE.BoxGeometry(0.085, 0.085, 1.08);
+  private bulletMatNormal = new THREE.MeshBasicMaterial({ color: 0xfff0a6 });
+  private bulletMatCrit = new THREE.MeshBasicMaterial({ color: 0xff6b35 });
+  private bulletMatExplosive = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+  private particleGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+  private shockwaveGeo = new THREE.RingGeometry(0.4, 0.9, 24);
+
+  private zombies: ZombieEntity[] = [];
+  private bullets: BulletEntity[] = [];
+  private gates: GateEntity[] = [];
+  private barrels: BarrelEntity[] = [];
+  private crates: CrateEntity[] = [];
+  private particles: ParticleEntity[] = [];
+  private hazards: HazardEntity[] = [];
+  private acidPools: AcidPoolEntity[] = [];
+  private grenadesInFlight: GrenadeEntity[] = [];
+
+  private currentStage: StageDef | null = null;
+  private currentChapter: ChapterTheme = getChapterById(1);
+  private currentHero!: HeroDef;
+  private currentWeapon!: WeaponDef;
+  private currentHeroLevel = 1;
+  private currentWeaponLevel = 1;
+  private runMode: 'campaign' | 'endless' = 'campaign';
+  private hardcore = false;
+
+  private playerX = 0;
+  private targetPlayerX = 0;
+  private playerVelX = 0;
+  private hp = 120;
+  private maxHp = 120;
+  private normalMaxHp = 120;
+  private damageGraceTimer = 0;
+  private weaponJammedSec = 0;
+  private kills = 0;
+  private combo = 0;
+  private comboTimer = 0;
+  private maxCombo = 0;
+  private bestSquad = 1;
+  private runTime = 0;
+  private wave = 1;
+  private nextSpawnTimer = 0.6;
+  private nextEventTimer = 1.6;
+  private firstGateSpawned = false;
+  private surgeTriggered = false;
+  private bossSpawned = false;
+  private bossEntity: ZombieEntity | null = null;
+  private runEnded = false;
+
+  private fireRateMult = 1.0;
+  private damageMult = 1.0;
+  private explosiveAmmo = false;
+  private overdriveSec = 0;
+  private ultimateCharge = 0;
+  private ultimateActiveSec = 0;
+  private grenades = 1;
+  private fireCooldown = 0;
+  private droneFireCooldown = 0;
+  private airstrikeStrikesLeft = 0;
+  private airstrikeTimer = 0;
+  private muzzleFlashTimer = 0;
+  private shakeIntensity = 0;
+  private slowMoTimer = 0;
+
+  private dragging = false;
+  private lastPointerX = 0;
+  private keysPressed = new Set<string>();
+
+  private onHudUpdate: (hud: CombatHudSnapshot) => void;
+  private onFloatingText: (evt: FloatingTextEvent) => void;
+  private onRunEnd: (result: RunResult) => void;
+  private hudEmitTimer = 0;
+  private nextEntityId = 1;
+
+  constructor(
+    container: HTMLElement,
+    callbacks: {
+      onHudUpdate: (hud: CombatHudSnapshot) => void;
+      onFloatingText: (evt: FloatingTextEvent) => void;
+      onRunEnd: (result: RunResult) => void;
+    }
+  ) {
+    this.container = container;
+    this.onHudUpdate = callbacks.onHudUpdate;
+    this.onFloatingText = callbacks.onFloatingText;
+    this.onRunEnd = callbacks.onRunEnd;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x11151d);
+    this.scene.fog = new THREE.FogExp2(0x11151d, 0.015);
+
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    this.camera = new THREE.PerspectiveCamera(48, w / h, 0.2, 135);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: false,
+    });
+    // Cap pixelRatio at 1.5 for crisp mobile visuals at locked 60 FPS
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setSize(w, h);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.24;
+    container.innerHTML = '';
+    container.appendChild(this.renderer.domElement);
+
+    // Procedural IBL reflections for metallic armor, visors, vehicles & wet road
+    this.scene.environment = createProceduralEnvMap(this.renderer);
+
+    this.ambientLight = new THREE.AmbientLight(0xdbeafe, 0.72);
+    this.scene.add(this.ambientLight);
+
+    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f3734, 0.9);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xffbe7b, 2.2);
+    this.sunLight.position.set(10, 22, 12);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 65;
+    const d = 18;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.scene.add(this.sunLight);
+
+    this.fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.95);
+    this.fillLight.position.set(-10, 10, -10);
+    this.scene.add(this.fillLight);
+
+    this.scene.add(this.lobbyGroup);
+    this.scene.add(this.combatGroup);
+
+    this.setupLobbyEnvironment();
+    this.bindInputs();
+
+    // Preload real rigged 3D Soldier & Zombie GLBs and swap into lobby as soon as Soldier resolves
+    modelStore.loadAll(() => {
+      if (!this.destroyed && this.mode === 'lobby' && this.lobbyHeroDef && this.lobbyWeaponDef) {
+        this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
+      }
+    });
+
+    this.lastTs = performance.now();
+    this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  private setupLobbyEnvironment(): void {
+    const stage = createLobbyStageBackdrop();
+    this.lobbyGroup.add(stage.group);
+    this.lobbyTechRing = stage.ringMesh;
+    this.lobbyAccentStrips = stage.accentStrips;
+  }
+
+  public showLobbyHero(hero: HeroDef, weapon: WeaponDef): void {
+    const heroChanged = this.lobbyHeroDef?.id !== hero.id;
+    this.lobbyHeroDef = hero;
+    this.lobbyWeaponDef = weapon;
+    if (heroChanged) {
+      this.lobbySpinOffset = 0;
+    }
+
+    this.mode = 'lobby';
+    this.paused = false;
+    this.lobbyGroup.visible = true;
+    this.combatGroup.visible = false;
+    this.clearCombatWorld();
+
+    this.scene.background = new THREE.Color(0x0ea5e9);
+    this.scene.fog = new THREE.FogExp2(0x7dd3fc, 0.012);
+    this.ambientLight.color.setHex(0xffffff);
+    this.ambientLight.intensity = 1.12;
+    this.hemiLight.color.setHex(0xe0f2fe);
+    this.hemiLight.groundColor.setHex(0x64748b);
+    this.hemiLight.intensity = 1.15;
+    this.sunLight.color.setHex(0xfff1d6);
+    this.sunLight.intensity = 2.45;
+
+    // Tint lobby accent strips & pedestal ring to match active hero's signature color
+    const accentHex = new THREE.Color(hero.accentColor);
+    for (const stripMat of this.lobbyAccentStrips) {
+      stripMat.color.copy(accentHex);
+    }
+
+    if (this.lobbyHeroRig) {
+      this.lobbyGroup.remove(this.lobbyHeroRig.root);
+    }
+    this.lobbyHeroRig = createHeroRig(hero, weapon, false, false);
+    this.lobbyHeroRig.root.rotation.y = Math.PI + this.lobbySpinOffset + 0.18;
+    this.lobbyGroup.add(this.lobbyHeroRig.root);
+
+    // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
+    this.camera.position.set(0, 1.54, 5.75);
+    this.camera.lookAt(0, 0.36, 0);
+
+    // If this hero's unique 3D GLB is still downloading, hot-swap it onto the pedestal the instant it arrives!
+    if (!modelStore.heroes[hero.id]) {
+      modelStore.ensureHeroLoaded(hero.id).then(() => {
+        if (
+          !this.destroyed &&
+          this.mode === 'lobby' &&
+          this.lobbyHeroDef?.id === hero.id &&
+          this.lobbyWeaponDef
+        ) {
+          this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
+        }
+      });
+    }
+  }
+
+  public startRun(params: {
+    stage: StageDef;
+    mode: 'campaign' | 'endless';
+    hardcore: boolean;
+    hero: HeroDef;
+    heroLevel: number;
+    weapon: WeaponDef;
+    weaponLevel: number;
+  }): void {
+    sound.unlock();
+    this.clearCombatWorld();
+    this.mode = 'combat';
+    this.paused = false;
+    this.runEnded = false;
+    this.lobbyGroup.visible = false;
+    this.combatGroup.visible = true;
+
+    this.currentStage = params.stage;
+    this.runMode = params.mode;
+    this.hardcore = params.hardcore;
+    this.currentHero = params.hero;
+    this.currentHeroLevel = params.heroLevel;
+    this.currentWeapon = params.weapon;
+    this.currentWeaponLevel = params.weaponLevel;
+    this.currentChapter = getChapterById(params.stage.chapterId);
+
+    this.scene.background = new THREE.Color(this.currentChapter.skyHex);
+    this.scene.fog = new THREE.FogExp2(
+      this.currentChapter.fogHex,
+      this.currentChapter.fogDensity
+    );
+    this.ambientLight.color.setHex(this.currentChapter.ambientHex);
+    this.ambientLight.intensity = this.currentChapter.ambientIntensity;
+    this.sunLight.color.setHex(this.currentChapter.sunHex);
+    this.sunLight.intensity = this.currentChapter.sunIntensity;
+
+    if (this.currentChapter.id === 1) {
+      this.hemiLight.color.setHex(0xffe7cc);
+      this.hemiLight.groundColor.setHex(0x4b3f3c);
+      this.hemiLight.intensity = 1.05;
+    } else if (this.currentChapter.id === 2) {
+      this.hemiLight.color.setHex(0x93c5fd);
+      this.hemiLight.groundColor.setHex(0x1f2937);
+      this.hemiLight.intensity = 0.92;
+    } else {
+      this.hemiLight.color.setHex(0x94a3b8);
+      this.hemiLight.groundColor.setHex(0x1f1922);
+      this.hemiLight.intensity = 0.78;
+    }
+
+    // Hardcore mode = 50% HP for extreme stakes & 2x rewards!
+    this.normalMaxHp = getEffectiveHeroHp(params.hero, params.heroLevel);
+    this.maxHp = params.hardcore ? Math.round(this.normalMaxHp * 0.5) : this.normalMaxHp;
+    this.hp = this.maxHp;
+    this.damageGraceTimer = 0;
+    this.weaponJammedSec = 0;
+    this.playerX = 0;
+    this.targetPlayerX = 0;
+    this.playerVelX = 0;
+    this.kills = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.maxCombo = 0;
+    this.bestSquad = 1;
+    this.runTime = 0;
+    this.wave = 1;
+    this.firstGateSpawned = false;
+    this.surgeTriggered = false;
+    this.bossSpawned = false;
+    this.bossEntity = null;
+    this.fireRateMult = 1.0;
+    this.damageMult = 1.0;
+    this.explosiveAmmo = false;
+    this.overdriveSec = 0;
+    // Tighter skill economy: start with 0% Ultimate and 1 Grenade!
+    this.ultimateCharge = 0;
+    this.ultimateActiveSec = 0;
+    this.grenades = 1;
+    this.fireCooldown = 0.18;
+    this.nextSpawnTimer = 0.65;
+    this.nextEventTimer = 1.5;
+    this.airstrikeStrikesLeft = 0;
+    this.shakeIntensity = 0;
+    this.slowMoTimer = 0;
+
+    this.buildRoadSegments();
+    this.heroRig = createHeroRig(
+      params.hero,
+      params.weapon,
+      false,
+      this.currentChapter.hasFlashlight
+    );
+    this.heroRig.root.position.set(0, 0, PLAYER_Z);
+    this.combatGroup.add(this.heroRig.root);
+
+    // Pre-allocate all 3 Squadmates & common Zombie rigs ONCE at run start
+    // and pre-compile WebGL shaders so +SQUAD gates have ZERO mid-combat stutter!
+    for (let s = 0; s < 3; s++) {
+      const sq = createHeroRig(params.hero, params.weapon, true, false);
+      sq.root.position.set(0, 0, PLAYER_Z + 1.4);
+      sq.root.visible = true;
+      this.combatGroup.add(sq.root);
+      this.squadPool.push(sq);
+    }
+
+    const prewarmTypes: Array<[ZombieArchetype, number]> = [
+      ['walker', 6],
+      ['runner', 4],
+    ];
+    for (const [zType, count] of prewarmTypes) {
+      const bucket: ZombieRig[] = [];
+      for (let k = 0; k < count; k++) {
+        const zRig = createZombieRig(zType);
+        zRig.root.position.set(0, 0, -28);
+        zRig.root.visible = true;
+        this.combatGroup.add(zRig.root);
+        bucket.push(zRig);
+      }
+      this.zombiePool.set(zType, bucket);
+    }
+
+    this.camera.position.set(0, 9.2, PLAYER_Z + 10.6);
+    this.camera.lookAt(0, 0.9, PLAYER_Z - 11.5);
+
+    // Compile all skinned & PBR shaders up front before first combat frame
+    this.renderer.compile(this.scene, this.camera);
+
+    // Hide pooled squadmates & zombies immediately so they pop in at 0ms cost
+    for (const sq of this.squadPool) {
+      sq.root.visible = false;
+    }
+    for (const bucket of this.zombiePool.values()) {
+      for (const zRig of bucket) {
+        resetZombieRig(zRig);
+      }
+    }
+
+    this.emitHud();
+  }
+
+  public setPaused(p: boolean): void {
+    this.paused = p;
+  }
+
+  public triggerUltimate(): void {
+    if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    if (this.ultimateCharge < 100) return;
+
+    sound.unlock();
+    sound.playUltimate();
+    sound.haptic(35);
+    this.ultimateCharge = 0;
+    this.weaponJammedSec = 0; // Ultimate clears weapon jam!
+    this.shakeIntensity = 0.32;
+
+    const id = this.currentHero.id;
+    if (id === 'marcus') {
+      this.ultimateActiveSec = 3.5;
+      this.airstrikeStrikesLeft = 6;
+      this.airstrikeTimer = 0.05;
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'AIRSTRIKE!', '#f59e0b', true);
+    } else if (id === 'elena') {
+      this.ultimateActiveSec = 6.0;
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BULLET TIME!', '#38bdf8', true);
+    } else if (id === 'tarek') {
+      this.ultimateActiveSec = 6.0;
+      if (this.heroRig?.shieldMesh) this.heroRig.shieldMesh.visible = true;
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'OVERDRIVE SHIELD!', '#ef4444', true);
+    } else if (id === 'sara') {
+      this.ultimateActiveSec = 7.5;
+      const healAmt = Math.round(this.maxHp * 0.45);
+      this.hp = Math.min(this.maxHp, this.hp + healAmt);
+      this.addSquadmate();
+      if (this.heroRig?.droneGroup) this.heroRig.droneGroup.visible = true;
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${healAmt} HP & DRONE!`, '#10b981', true);
+    }
+    this.emitHud();
+  }
+
+  public throwGrenade(): void {
+    if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    if (this.grenades <= 0) return;
+
+    sound.unlock();
+    this.grenades -= 1;
+
+    let target = new THREE.Vector3(this.playerX, 0.3, PLAYER_Z - 14);
+    const living = this.zombies.filter((z) => !z.dying);
+    if (living.length > 0) {
+      living.sort((a, b) => b.rig.root.position.z - a.rig.root.position.z);
+      const front = living[0].rig.root.position;
+      target = new THREE.Vector3(front.x, 0.3, Math.min(PLAYER_Z - 4, front.z));
+    }
+
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 8),
+      new THREE.MeshStandardMaterial({
+        color: 0x3f6212,
+        emissive: 0xef4444,
+        emissiveIntensity: 1.4,
+      })
+    );
+    const startPos = new THREE.Vector3(this.playerX, 1.6, PLAYER_Z - 0.3);
+    mesh.position.copy(startPos);
+    this.combatGroup.add(mesh);
+
+    this.grenadesInFlight.push({
+      mesh,
+      startPos,
+      targetPos: target,
+      t: 0,
+      duration: 0.45,
+    });
+    this.emitHud();
+  }
+
+  private buildRoadSegments(): void {
+    this.skyBackdrop = createSkyBackdrop(this.currentChapter.id);
+    this.combatGroup.add(this.skyBackdrop);
+
+    const segments = buildDetailedHighwaySegments(this.currentChapter.id, 24);
+    for (const seg of segments) {
+      this.combatGroup.add(seg);
+      this.roadSegments.push(seg);
+    }
+  }
+
+  private clearCombatWorld(): void {
+    while (this.combatGroup.children.length > 0) {
+      this.combatGroup.remove(this.combatGroup.children[0]);
+    }
+    this.roadSegments = [];
+    this.skyBackdrop = null;
+    this.zombies = [];
+    this.bullets = [];
+    this.gates = [];
+    this.barrels = [];
+    this.crates = [];
+    this.particles = [];
+    this.hazards = [];
+    this.acidPools = [];
+    this.grenadesInFlight = [];
+    this.squadRigs = [];
+    this.squadPool = [];
+    this.zombiePool.clear();
+    this.heroRig = null;
+    this.bossEntity = null;
+  }
+
+  /**
+   * Zero-stutter pooled squadmate activation (0ms frame cost — no cloning or shader compile!)
+   */
+  private addSquadmate(): void {
+    if (this.squadRigs.length >= 3) return;
+    let rig = this.squadPool.find((r) => !r.root.visible);
+    if (!rig) {
+      rig = createHeroRig(this.currentHero, this.currentWeapon, true, false);
+      this.combatGroup.add(rig.root);
+      this.squadPool.push(rig);
+    }
+    rig.root.position.set(this.playerX, 0, PLAYER_Z + 1.3);
+    rig.root.visible = true;
+    this.squadRigs.push(rig);
+    this.bestSquad = Math.max(this.bestSquad, 1 + this.squadRigs.length);
+  }
+
+  private removeSquadmate(spawnBurst = true): boolean {
+    if (this.squadRigs.length === 0) return false;
+    const lost = this.squadRigs.pop()!;
+    if (spawnBurst) {
+      this.spawnHitParticles(lost.root.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xef4444, 8);
+    }
+    lost.muzzleFlash.visible = false;
+    lost.muzzleLight.intensity = 0;
+    lost.root.visible = false;
+    return true;
+  }
+
+  private acquireZombieRig(type: ZombieArchetype): ZombieRig {
+    const bucket = this.zombiePool.get(type);
+    if (bucket && bucket.length > 0) {
+      const reused = bucket.pop()!;
+      reused.root.visible = true;
+      return reused;
+    }
+    const created = createZombieRig(type);
+    this.combatGroup.add(created.root);
+    return created;
+  }
+
+  private releaseZombie(z: ZombieEntity): void {
+    if (z.chargeBeam) {
+      this.combatGroup.remove(z.chargeBeam);
+      z.chargeBeam = undefined;
+    }
+    resetZombieRig(z.rig);
+    let bucket = this.zombiePool.get(z.type);
+    if (!bucket) {
+      bucket = [];
+      this.zombiePool.set(z.type, bucket);
+    }
+    bucket.push(z.rig);
+  }
+
+  private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {
+    const rig = this.acquireZombieRig(type);
+    const x = xPos ?? (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35);
+    rig.root.position.set(x, 0, zPos);
+
+    const stage = this.currentStage;
+    const stageScale = stage ? stage.zombieHpScale : 1;
+    const waveScale = this.runMode === 'endless' ? Math.pow(1.15, this.wave - 1) : 1;
+    const totalHpScale = stageScale * waveScale;
+    const speedScale = stage ? stage.zombieSpeedScale : 1;
+
+    // High-stakes melee damage scaled to 22-30% of normal max HP so 3-4 breaches = loss!
+    let baseHp = 72;
+    let ownWalkSpeed = 3.0;
+    let damage = Math.round(this.normalMaxHp * 0.23);
+    let radius = 0.68;
+
+    if (type === 'runner') {
+      baseHp = 52;
+      ownWalkSpeed = 5.4;
+      damage = Math.round(this.normalMaxHp * 0.25);
+      radius = 0.6;
+    } else if (type === 'charger') {
+      baseHp = 128;
+      ownWalkSpeed = 3.5;
+      damage = Math.round(this.normalMaxHp * 0.42);
+      radius = 0.85;
+    } else if (type === 'spitter') {
+      baseHp = 80;
+      ownWalkSpeed = 2.4;
+      damage = Math.round(this.normalMaxHp * 0.22);
+      radius = 0.72;
+    } else if (type === 'bloater') {
+      baseHp = 148;
+      ownWalkSpeed = 2.3;
+      damage = Math.round(this.normalMaxHp * 0.38);
+      radius = 0.95;
+    } else if (type === 'shielder') {
+      baseHp = 165;
+      ownWalkSpeed = 2.2;
+      damage = Math.round(this.normalMaxHp * 0.28);
+      radius = 0.92;
+    } else if (type === 'brute') {
+      baseHp = 245;
+      ownWalkSpeed = 2.3;
+      damage = Math.round(this.normalMaxHp * 0.32);
+      radius = 1.05;
+    } else if (type === 'boss') {
+      const bossMult = stage && !stage.isChapterBoss && this.runMode === 'campaign' ? 0.5 : 1.0;
+      baseHp = 920 * bossMult;
+      ownWalkSpeed = 1.75;
+      damage = Math.round(this.normalMaxHp * 0.36);
+      radius = 1.7;
+    }
+
+    const maxHp = Math.round(baseHp * totalHpScale);
+    const entity: ZombieEntity = {
+      id: this.nextEntityId++,
+      type,
+      rig,
+      hp: maxHp,
+      maxHp,
+      speed: (ROAD_SPEED + ownWalkSpeed) * speedScale,
+      damage,
+      radius,
+      seed: Math.random() * 10,
+      hitFlashTimer: 0,
+      flinch: 0,
+      knockbackCd: 0,
+      dying: false,
+      deathTimer: 0,
+      deathVel: new THREE.Vector3(),
+      deathSpin: new THREE.Vector3(),
+      attackCooldown: 0,
+      specialTimer: type === 'boss' ? 2.6 : 2.4,
+      chargeState: type === 'charger' ? 'approach' : undefined,
+      chargeTimer: 0,
+      bossAge: type === 'boss' ? 0 : undefined,
+      bossEnraged: false,
+      bossPatternToggle: 0,
+      breached: false,
+    };
+
+    this.zombies.push(entity);
+    if (type === 'boss') {
+      this.bossEntity = entity;
+    }
+    return entity;
+  }
+
+  private spawnTacticalEvent(): void {
+    // Safe vs. Greed Split Gates!
+    if (!this.firstGateSpawned) {
+      this.firstGateSpawned = true;
+      this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 0.95);
+      // Left = Safe +10% DMG, Right = Greed deep-red SQUAD (-2 -> +2)
+      const swap = Math.random() > 0.5;
+      this.createGate(swap ? 1.75 : -1.75, -34, 'damage', 10);
+      this.createGate(swap ? -1.75 : 1.75, -34, 'squad', -2);
+      return;
+    }
+
+    const roll = Math.random();
+    if (roll < 0.55) {
+      this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 1.0);
+      const safeKinds: GateEntity['kind'][] = ['damage', 'firerate', 'heal'];
+      const greedKinds: GateEntity['kind'][] = ['squad', 'explosive', 'trap', 'firerate'];
+      const safeKind = safeKinds[Math.floor(Math.random() * safeKinds.length)];
+      const greedKind = greedKinds[Math.floor(Math.random() * greedKinds.length)];
+      const swap = Math.random() > 0.5;
+
+      const safeInit = safeKind === 'heal' ? 18 : 10;
+      const greedInit =
+        greedKind === 'squad'
+          ? -2
+          : greedKind === 'explosive'
+            ? -5
+            : greedKind === 'trap'
+              ? -5
+              : -20;
+
+      this.createGate(swap ? 1.75 : -1.75, -41, safeKind, safeInit);
+      this.createGate(swap ? -1.75 : 1.75, -41, greedKind, greedInit);
+    } else if (roll < 0.82) {
+      const bx = (Math.random() * 2 - 1) * 2.4;
+      this.createBarrel(bx, -39);
+      if (Math.random() > 0.4) {
+        this.createBarrel(THREE.MathUtils.clamp(bx + 1.35, -2.9, 2.9), -40.5);
+      }
+    } else {
+      const cx = (Math.random() * 2 - 1) * 2.2;
+      this.createCrate(cx, -40);
+    }
+  }
+
+  private createGate(
+    x: number,
+    z: number,
+    kind: GateEntity['kind'],
+    initialOverride?: number
+  ): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    const width = 3.25;
+    const height = 2.55;
+
+    const postMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      metalness: 0.85,
+      roughness: 0.25,
+    });
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), postMat);
+    leftPost.position.set(-width * 0.5, height * 0.5, 0);
+    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), postMat);
+    rightPost.position.set(width * 0.5, height * 0.5, 0);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 0.22, 0.2, 0.26), postMat);
+    topBar.position.set(0, height, 0);
+
+    // Sleek neon top status strip matching positive/negative gate polarity
+    const topGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+    const topGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.09, 0.28), topGlowMat);
+    topGlow.position.set(0, height + 0.11, 0);
+    group.add(leftPost, rightPost, topBar, topGlow);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d')!;
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const panelMat = new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.16, height - 0.22), panelMat);
+    panelMesh.position.set(0, height * 0.5, 0);
+    group.add(panelMesh);
+
+    const initVal =
+      initialOverride !== undefined
+        ? initialOverride
+        : kind === 'squad'
+          ? -2
+          : kind === 'explosive' || kind === 'trap'
+            ? -5
+            : kind === 'heal'
+              ? 18
+              : -15;
+    const step = kind === 'squad' || kind === 'explosive' || kind === 'trap' ? 1 : 5;
+
+    const gate: GateEntity = {
+      id: this.nextEntityId++,
+      group,
+      panelMesh,
+      topGlowMat,
+      texture,
+      canvas,
+      ctx,
+      kind,
+      value: initVal,
+      step,
+      z,
+      x,
+      width,
+      triggered: false,
+      pulse: 0,
+    };
+    this.redrawGateCanvas(gate);
+    this.combatGroup.add(group);
+    this.gates.push(gate);
+  }
+
+  private redrawGateCanvas(gate: GateEntity): void {
+    const { ctx, canvas, kind, value } = gate;
+    const positive = value >= 0;
+    gate.topGlowMat.color.setHex(positive ? 0x34d399 : 0xf87171);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    if (positive) {
+      grad.addColorStop(0, 'rgba(16, 185, 129, 0.88)');
+      grad.addColorStop(0.5, 'rgba(6, 148, 162, 0.62)');
+      grad.addColorStop(1, 'rgba(6, 78, 59, 0.42)');
+    } else {
+      grad.addColorStop(0, 'rgba(239, 68, 68, 0.9)');
+      grad.addColorStop(0.5, 'rgba(185, 28, 28, 0.66)');
+      grad.addColorStop(1, 'rgba(127, 29, 29, 0.45)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle holographic scanlines
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    for (let sy = 6; sy < canvas.height; sy += 10) {
+      ctx.fillRect(6, sy, canvas.width - 12, 2);
+    }
+
+    ctx.strokeStyle = positive ? '#6ee7b7' : '#fca5a5';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+    ctx.shadowBlur = 8;
+    ctx.font = 'bold 48px Rajdhani, sans-serif';
+
+    let bigText = `${value >= 0 ? '+' : ''}${value}%`;
+    let subText = 'FIRE RATE';
+    if (kind === 'squad') {
+      bigText = value >= 0 ? `+${Math.max(1, value)}` : `${value}`;
+      subText = 'SQUAD';
+    } else if (kind === 'damage') {
+      subText = 'DAMAGE';
+    } else if (kind === 'heal') {
+      bigText = `+${Math.max(15, value)}%`;
+      subText = 'MEDKIT';
+    } else if (kind === 'explosive') {
+      bigText = value >= 0 ? 'ACTIVE' : `${value}`;
+      subText = 'BLAST AMMO';
+    } else if (kind === 'trap') {
+      bigText = value >= 0 ? '+30% DMG' : `TRAP ${value}`;
+      subText = value >= 0 ? 'JACKPOT!' : 'JAM + -35HP';
+    }
+
+    ctx.fillText(bigText, canvas.width / 2, 88);
+    ctx.font = 'bold 25px Rajdhani, sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(subText, canvas.width / 2, 138);
+    ctx.shadowBlur = 0;
+    gate.texture.needsUpdate = true;
+  }
+
+  private createBarrel(x: number, z: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.45, 1.35, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        roughness: 0.45,
+        metalness: 0.5,
+        emissive: 0x450a0a,
+        emissiveIntensity: 0.55,
+      })
+    );
+    body.position.y = 0.68;
+    body.castShadow = true;
+    group.add(body);
+
+    const stripe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.465, 0.465, 0.24, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    stripe.position.y = 0.68;
+    group.add(stripe);
+
+    this.combatGroup.add(group);
+    this.barrels.push({
+      mesh: group,
+      hp: 36,
+      maxHp: 36,
+      x,
+      z,
+      exploded: false,
+    });
+  }
+
+  private createCrate(x: number, z: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(1.45, 1.3, 1.45),
+      new THREE.MeshStandardMaterial({
+        color: 0xb45309,
+        roughness: 0.55,
+        metalness: 0.35,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.4,
+      })
+    );
+    box.position.y = 0.65;
+    box.castShadow = true;
+    group.add(box);
+
+    const glowBand = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.2, 1.5),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    glowBand.position.y = 0.68;
+    group.add(glowBand);
+
+    const barBg = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 0.18),
+      new THREE.MeshBasicMaterial({ color: 0x0f172a })
+    );
+    barBg.position.set(0, 1.65, 0);
+    group.add(barBg);
+
+    const hpBarFill = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.42, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    hpBarFill.position.set(0, 1.65, 0.01);
+    group.add(hpBarFill);
+
+    const hp = Math.round(145 * (this.currentStage?.zombieHpScale || 1));
+    this.combatGroup.add(group);
+    this.crates.push({
+      group,
+      hpBarFill,
+      hp,
+      maxHp: hp,
+      x,
+      z,
+      broken: false,
+    });
+  }
+
+  private spawnExplosion(
+    pos: THREE.Vector3,
+    radius: number,
+    damage: number,
+    color = 0xff6b2b,
+    fromBarrel = false
+  ): void {
+    sound.playExplosion();
+    sound.haptic(28);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.35);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+    });
+    const ring = new THREE.Mesh(this.shockwaveGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, 0.15, pos.z);
+    this.combatGroup.add(ring);
+    this.particles.push({
+      mesh: ring,
+      vel: new THREE.Vector3(0, 0, 0),
+      life: 0.32,
+      maxLife: 0.32,
+      scaleRate: radius * 3.4,
+      gravity: 0,
+    });
+
+    for (let i = 0; i < 16; i++) {
+      const pMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? color : 0xfef08a,
+      });
+      const pMesh = new THREE.Mesh(this.particleGeo, pMat);
+      pMesh.position.set(pos.x, 0.8, pos.z);
+      pMesh.scale.setScalar(1.1 + Math.random() * 1.1);
+      this.combatGroup.add(pMesh);
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 3 + Math.random() * 8;
+      this.particles.push({
+        mesh: pMesh,
+        vel: new THREE.Vector3(Math.cos(angle) * spd, 4 + Math.random() * 6, Math.sin(angle) * spd),
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        scaleRate: -1.8,
+        gravity: 16,
+      });
+    }
+
+    // Explosions ignore Riot Shields completely!
+    for (const z of this.zombies) {
+      if (z.dying) continue;
+      const dx = z.rig.root.position.x - pos.x;
+      const dz = z.rig.root.position.z - pos.z;
+      if (dx * dx + dz * dz <= (radius + z.radius) * (radius + z.radius)) {
+        this.damageZombie(z, damage, true, 1.1, true, fromBarrel);
+      }
+    }
+  }
+
+  private spawnHitParticles(pos: THREE.Vector3, color: number, count = 5): void {
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(this.particleGeo, new THREE.MeshBasicMaterial({ color }));
+      mesh.position.copy(pos);
+      mesh.scale.setScalar(0.55 + Math.random() * 0.45);
+      this.combatGroup.add(mesh);
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 5,
+          2.2 + Math.random() * 3.5,
+          (Math.random() - 0.5) * 4
+        ),
+        life: 0.28 + Math.random() * 0.16,
+        maxLife: 0.44,
+        scaleRate: -1.4,
+        gravity: 14,
+      });
+    }
+  }
+
+  private damageZombie(
+    z: ZombieEntity,
+    dmg: number,
+    crit: boolean,
+    knockback: number,
+    ignoreShield = false,
+    fromBarrel = false,
+    shotOriginX?: number
+  ): void {
+    if (z.dying) return;
+
+    // Riot Shielder blocks 75% of normal frontal shots unless flanked, pierced, or blown up!
+    let effectiveDmg = dmg;
+    let blocked = false;
+    if (z.type === 'shielder' && !ignoreShield) {
+      const isFlank = shotOriginX !== undefined && Math.abs(shotOriginX - z.rig.root.position.x) > 1.35;
+      if (!isFlank) {
+        effectiveDmg = dmg * 0.25;
+        blocked = true;
+      }
+    }
+
+    const finalDmg = Math.max(1, Math.round(effectiveDmg));
+    z.hp -= finalDmg;
+    z.hitFlashTimer = 0.085;
+    z.flinch = blocked ? 0.25 : 1.0;
+
+    z.rig.hitMeshes.forEach((m) => {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat.emissive) mat.emissive.setHex(blocked ? 0x38bdf8 : crit ? 0xffaa00 : 0xffffff);
+    });
+
+    if (z.rig.hpBarFill) {
+      z.rig.hpBarFill.scale.x = Math.max(0.01, z.hp / z.maxHp);
+    }
+
+    if (knockback > 0 && z.type !== 'boss' && z.type !== 'charger' && z.knockbackCd <= 0) {
+      const clampedPush = Math.min(1.15, knockback) * (z.type === 'brute' || z.type === 'shielder' ? 0.3 : 1.0);
+      z.rig.root.position.z = Math.max(-44, z.rig.root.position.z - clampedPush);
+      z.knockbackCd = 0.7;
+    }
+
+    this.spawnHitParticles(
+      new THREE.Vector3(z.rig.root.position.x, 1.15, z.rig.root.position.z),
+      blocked ? 0x38bdf8 : z.type === 'spitter' || z.type === 'bloater' ? 0x84cc16 : 0xb91c1c,
+      crit ? 6 : 3
+    );
+
+    if (blocked && Math.random() < 0.45) {
+      this.emitFloating(
+        new THREE.Vector3(z.rig.root.position.x, 2.0, z.rig.root.position.z),
+        `SHIELD ${finalDmg}`,
+        '#38bdf8',
+        false
+      );
+    } else if (crit || z.type === 'boss' || Math.random() < 0.35) {
+      this.emitFloating(
+        new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
+        crit ? `${finalDmg}!` : `${finalDmg}`,
+        crit ? '#fbbf24' : '#f8fafc',
+        crit
+      );
+    }
+
+    sound.playHit(crit && !blocked);
+
+    if (z.hp <= 0) {
+      if (z.chargeBeam) {
+        this.combatGroup.remove(z.chargeBeam);
+        z.chargeBeam = undefined;
+      }
+      z.dying = true;
+      z.deathTimer = 0.62;
+      z.deathVel.set(
+        (Math.random() - 0.5) * 3.2,
+        2.5 + Math.random() * 1.6,
+        -(2.6 + Math.min(2.0, knockback * 1.5))
+      );
+      z.deathSpin.set(-6.5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+      this.kills += 1;
+      this.combo += 1;
+      this.comboTimer = 3.2;
+      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+      if (this.combo === 10 || this.combo === 25 || this.combo === 50) {
+        const badge =
+          this.combo === 50 ? '⚡ 50× GODLIKE!' : this.combo === 25 ? '🔥 25× RAMPAGE!' : '🔥 10× STREAK!';
+        this.emitFloating(new THREE.Vector3(this.playerX, 2.9, PLAYER_Z - 2), badge, '#fbbf24', true);
+      }
+
+      // Skill-rewarded Ultimate charging: Crits & Barrel kills charge 2x faster!
+      const ultGain = z.type === 'boss' ? 40 : fromBarrel ? 8 : crit ? 6.5 : 3.2;
+      this.ultimateCharge = Math.min(100, this.ultimateCharge + ultGain);
+
+      if (z.type === 'bloater') {
+        this.spawnExplosion(z.rig.root.position, 4.4, finalDmg * 2.4, 0x84cc16);
+      }
+      if (z.type === 'boss') {
+        this.slowMoTimer = 0.75;
+        this.spawnExplosion(z.rig.root.position, 6.0, 200, 0xff2a55);
+        this.bossEntity = null;
+        if (this.runMode === 'campaign') {
+          setTimeout(() => {
+            if (!this.destroyed && !this.runEnded && this.mode === 'combat') {
+              this.finishRun(true);
+            }
+          }, 850);
+        }
+      }
+    }
+  }
+
+  private emitFloating(worldPos: THREE.Vector3, text: string, color: string, big = false): void {
+    const projected = worldPos.clone().project(this.camera);
+    if (projected.z > 1) return;
+    const xPct = (projected.x * 0.5 + 0.5) * 100;
+    const yPct = (-projected.y * 0.5 + 0.5) * 100;
+    if (xPct < 4 || xPct > 96 || yPct < 4 || yPct > 92) return;
+    this.onFloatingText({
+      id: this.nextEntityId++,
+      xPct,
+      yPct,
+      text,
+      color,
+      big,
+    });
+  }
+
+  private fireFromRig(rig: HumanoidRig, aimAngleY: number, isSquad: boolean): void {
+    const weapon = this.currentWeapon;
+    const heroMult = getEffectiveHeroDamageMult(this.currentHero, this.currentHeroLevel);
+    const baseDmg = getEffectiveWeaponDamage(weapon, this.currentWeaponLevel);
+    const isBulletTime = this.currentHero.id === 'elena' && this.ultimateActiveSec > 0;
+    const isOverdrive = this.overdriveSec > 0;
+
+    const pellets = isOverdrive ? Math.max(weapon.pellets, 2) : weapon.pellets;
+    const muzzleWorld = new THREE.Vector3();
+    rig.muzzlePoint.getWorldPosition(muzzleWorld);
+
+    rig.recoilOffset = 1.0;
+    rig.muzzleFlash.visible = true;
+    rig.muzzleFlash.rotation.z = Math.random() * Math.PI;
+    rig.muzzleLight.intensity = isSquad ? 1.5 : 3.6;
+    this.muzzleFlashTimer = 0.045;
+
+    if (!isSquad) {
+      sound.playShot(weapon.soundType);
+      this.shakeIntensity = Math.max(
+        this.shakeIntensity,
+        weapon.soundType === 'shotgun' || weapon.soundType === 'sniper' ? 0.09 : 0.03
+      );
+    }
+
+    for (let i = 0; i < pellets; i++) {
+      const spreadOffset = (Math.random() - 0.5) * weapon.spread;
+      const angle = aimAngleY + spreadOffset;
+      const critChance = isBulletTime ? 1.0 : weapon.critChance + this.currentHero.critBonus;
+      const isCrit = Math.random() < critChance;
+      const dmg =
+        baseDmg *
+        heroMult *
+        this.damageMult *
+        (isSquad ? 0.35 : 1.0) *
+        (isOverdrive ? 1.3 : 1.0) *
+        (isCrit ? weapon.critMult : 1.0);
+
+      const mat =
+        this.explosiveAmmo || isOverdrive
+          ? this.bulletMatExplosive
+          : isCrit
+            ? this.bulletMatCrit
+            : this.bulletMatNormal;
+      const mesh = new THREE.Mesh(this.bulletGeo, mat);
+      mesh.position.copy(muzzleWorld);
+      mesh.rotation.y = angle;
+      this.combatGroup.add(mesh);
+
+      const speed = weapon.id === 'sr_m24' ? 68 : 54;
+      this.bullets.push({
+        mesh,
+        vel: new THREE.Vector3(-Math.sin(angle) * speed, 0, -Math.cos(angle) * speed),
+        originX: muzzleWorld.x,
+        damage: dmg,
+        crit: isCrit,
+        pierceLeft: weapon.pierce,
+        isArmorPiercing: weapon.id === 'sr_m24',
+        knockback: weapon.knockback,
+        explosive: this.explosiveAmmo || isOverdrive,
+        life: weapon.range / speed,
+        hitIds: new Set<number>(),
+      });
+    }
+  }
+
+  private damagePlayer(
+    amount: number,
+    options?: { bypassGrace?: boolean; label?: string; drainUlt?: boolean; wipeSquad?: boolean }
+  ): void {
+    if (this.runEnded) return;
+    if (!options?.bypassGrace && this.damageGraceTimer > 0) return;
+    this.damageGraceTimer = 0.22;
+
+    const isShielded = this.currentHero.id === 'tarek' && this.ultimateActiveSec > 0;
+    const actual = isShielded ? Math.round(amount * 0.25) : Math.round(amount);
+
+    if (options?.drainUlt) {
+      this.ultimateCharge = Math.max(0, this.ultimateCharge - 12);
+    }
+
+    if (options?.wipeSquad && this.squadRigs.length > 0 && !isShielded) {
+      this.removeSquadmate(true);
+    } else if (this.squadRigs.length > 0 && !isShielded && !options?.bypassGrace && Math.random() < 0.42) {
+      this.removeSquadmate(true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.3, PLAYER_Z), '-1 SQUAD', '#ef4444', true);
+      sound.haptic(25);
+      return;
+    }
+
+    this.hp = Math.max(0, this.hp - actual);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
+    sound.haptic(32);
+    this.emitFloating(
+      new THREE.Vector3(this.playerX, 2.2, PLAYER_Z),
+      options?.label ? `${options.label} -${actual}` : `-${actual}`,
+      '#ef4444',
+      true
+    );
+
+    if (this.hp <= 0) {
+      this.finishRun(false);
+    }
+  }
+
+  private finishRun(victory: boolean): void {
+    if (this.runEnded) return;
+    this.runEnded = true;
+    const stage = this.currentStage!;
+
+    let starsEarned = 0;
+    if (victory) {
+      sound.playVictory();
+      const hpPct = this.hp / this.maxHp;
+      starsEarned = hpPct >= 0.65 ? 3 : hpPct >= 0.35 ? 2 : 1;
+    }
+
+    const hcMult = this.hardcore ? 2 : 1;
+
+    const comboBonus = Math.min(120, this.maxCombo * 2);
+    const goldEarned =
+      ((this.runMode === 'endless'
+        ? Math.round(65 + this.kills * 3.5 + this.wave * 35)
+        : victory
+          ? stage.rewardGold + starsEarned * 30
+          : Math.round(stage.rewardGold * 0.25 + this.kills * 1.5)) +
+        comboBonus) *
+      hcMult;
+
+    const bpXpEarned =
+      (this.runMode === 'endless'
+        ? Math.round(45 + this.kills * 2.5)
+        : victory
+          ? stage.rewardBpXp
+          : Math.round(stage.rewardBpXp * 0.3)) * hcMult;
+
+    this.emitHud();
+    this.onRunEnd({
+      victory,
+      stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
+      mode: this.runMode,
+      hardcore: this.hardcore,
+      kills: this.kills,
+      maxCombo: this.maxCombo,
+      bestSquad: this.bestSquad,
+      starsEarned,
+      goldEarned,
+      bpXpEarned,
+      waveReached: this.wave,
+    });
+  }
+
+  private emitHud(): void {
+    const buffs: string[] = [];
+    if (this.fireRateMult > 1.05) buffs.push(`ROF +${Math.round((this.fireRateMult - 1) * 100)}%`);
+    if (this.fireRateMult < 0.95) buffs.push(`ROF ${Math.round((this.fireRateMult - 1) * 100)}%`);
+    if (this.damageMult > 1.05) buffs.push(`DMG +${Math.round((this.damageMult - 1) * 100)}%`);
+    if (this.damageMult < 0.95) buffs.push(`DMG ${Math.round((this.damageMult - 1) * 100)}%`);
+    if (this.explosiveAmmo) buffs.push('BLAST AMMO');
+
+    const progress =
+      this.runMode === 'endless'
+        ? (this.runTime % 20) / 20
+        : Math.min(1, this.runTime / (this.currentStage?.durationSec || 45));
+
+    const bossAge = this.bossEntity?.bossAge || 0;
+    const bossEnrageLeft = this.bossEntity ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
+
+    this.onHudUpdate({
+      hp: Math.ceil(this.hp),
+      maxHp: this.maxHp,
+      squadCount: 1 + this.squadRigs.length,
+      kills: this.kills,
+      progress,
+      wave: this.wave,
+      ultimateCharge: Math.floor(this.ultimateCharge),
+      ultimateActiveSec: Number(this.ultimateActiveSec.toFixed(1)),
+      grenades: this.grenades,
+      bossName: this.bossEntity ? this.currentChapter.bossNameEn : null,
+      bossHp: this.bossEntity ? Math.max(0, Math.ceil(this.bossEntity.hp)) : 0,
+      bossMaxHp: this.bossEntity ? this.bossEntity.maxHp : 0,
+      bossEnraged: Boolean(this.bossEntity?.bossEnraged),
+      bossEnrageLeft,
+      activeBuffs: buffs,
+      overdriveSec: Number(this.overdriveSec.toFixed(1)),
+      weaponJammedSec: Number(this.weaponJammedSec.toFixed(1)),
+      hardcore: this.hardcore,
+      combo: this.combo,
+    });
+  }
+
+  private tick = (now: number): void => {
+    if (this.destroyed) return;
+    this.rafId = requestAnimationFrame(this.tick);
+
+    const rawDt = Math.min(0.05, (now - this.lastTs) / 1000);
+    this.lastTs = now;
+
+    if (this.paused) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    let dt = rawDt;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer -= rawDt;
+      dt = rawDt * 0.28;
+    }
+    this.elapsed += dt;
+
+    if (this.mode === 'lobby') {
+      if (this.lobbyHeroRig) {
+        animateHeroRig(this.lobbyHeroRig, this.elapsed, 0, 0, false, dt);
+        this.lobbyHeroRig.root.rotation.y =
+          Math.PI + this.lobbySpinOffset + Math.sin(this.elapsed * 0.45) * 0.22;
+      }
+      if (this.lobbyTechRing) {
+        this.lobbyTechRing.rotation.z = this.elapsed * 0.55;
+      }
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    this.updateCombat(dt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private updateCombat(dt: number): void {
+    if (!this.heroRig || !this.currentStage) return;
+
+    const isBulletTime = this.currentHero.id === 'elena' && this.ultimateActiveSec > 0;
+    const enemyTimeScale = isBulletTime ? 0.35 : 1.0;
+
+    if (!this.runEnded) {
+      this.runTime += dt;
+      if (this.comboTimer > 0) {
+        this.comboTimer = Math.max(0, this.comboTimer - dt);
+        if (this.comboTimer === 0) this.combo = 0;
+      }
+      if (this.damageGraceTimer > 0) this.damageGraceTimer = Math.max(0, this.damageGraceTimer - dt);
+      if (this.weaponJammedSec > 0) this.weaponJammedSec = Math.max(0, this.weaponJammedSec - dt);
+      if (this.overdriveSec > 0) this.overdriveSec = Math.max(0, this.overdriveSec - dt);
+      if (this.ultimateActiveSec > 0) {
+        this.ultimateActiveSec = Math.max(0, this.ultimateActiveSec - dt);
+        if (this.ultimateActiveSec === 0) {
+          if (this.heroRig.shieldMesh) this.heroRig.shieldMesh.visible = false;
+          if (this.heroRig.droneGroup) this.heroRig.droneGroup.visible = false;
+        }
+      }
+
+      if (this.airstrikeStrikesLeft > 0) {
+        this.airstrikeTimer -= dt;
+        if (this.airstrikeTimer <= 0) {
+          this.airstrikeStrikesLeft -= 1;
+          this.airstrikeTimer = 0.28;
+          const strikePos = new THREE.Vector3(
+            (Math.random() - 0.5) * 5.6,
+            0.2,
+            PLAYER_Z - 7 - Math.random() * 20
+          );
+          const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 6.5;
+          this.spawnExplosion(strikePos, 4.6, dmg, 0xf59e0b);
+        }
+      }
+
+      if (this.currentHero.id === 'sara' && this.ultimateActiveSec > 0) {
+        this.droneFireCooldown -= dt;
+        if (this.droneFireCooldown <= 0) {
+          this.droneFireCooldown = 0.24;
+          const nearest = this.findNearestTarget(false);
+          if (nearest) {
+            const dDmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 1.1;
+            this.damageZombie(nearest, dDmg, true, 0, true);
+          }
+        }
+      }
+    }
+
+    const keySpeed = this.currentHero.moveSpeed;
+    if (this.keysPressed.has('ArrowLeft') || this.keysPressed.has('KeyA')) {
+      this.targetPlayerX = Math.max(-LANE_HALF_WIDTH, this.targetPlayerX - keySpeed * dt);
+    }
+    if (this.keysPressed.has('ArrowRight') || this.keysPressed.has('KeyD')) {
+      this.targetPlayerX = Math.min(LANE_HALF_WIDTH, this.targetPlayerX + keySpeed * dt);
+    }
+
+    const prevX = this.playerX;
+    this.playerX = THREE.MathUtils.lerp(
+      this.playerX,
+      THREE.MathUtils.clamp(this.targetPlayerX, -LANE_HALF_WIDTH, LANE_HALF_WIDTH),
+      Math.min(1, dt * 16)
+    );
+    this.playerVelX = (this.playerX - prevX) / Math.max(dt, 0.001);
+    this.heroRig.root.position.x = this.playerX;
+
+    const segLen = 24;
+    for (const seg of this.roadSegments) {
+      seg.position.z += ROAD_SPEED * enemyTimeScale * dt;
+      if (seg.position.z > 30) {
+        seg.position.z -= segLen * this.roadSegments.length;
+      }
+    }
+
+    // Spawn waves, scripted mid-stage Horde Surge, tactical events & Boss
+    if (!this.runEnded) {
+      const stage = this.currentStage;
+
+      if (this.runMode === 'campaign' && !this.surgeTriggered && this.runTime >= stage.durationSec * 0.5) {
+        this.surgeTriggered = true;
+        this.emitFloating(new THREE.Vector3(0, 3.0, -14), '⚠ HORDE SURGE!', '#f59e0b', true);
+        this.createBarrel((Math.random() - 0.5) * 2.2, -32);
+        const surgeCount = 7 + Math.floor(stage.stage / 3);
+        for (let i = 0; i < surgeCount; i++) {
+          let zType: ZombieArchetype = i % 3 === 0 ? 'runner' : 'walker';
+          if (i === 0 && stage.stage >= 2) zType = 'charger';
+          if (i === 1 && stage.stage >= 3) zType = 'shielder';
+          this.spawnZombie(
+            zType,
+            (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
+            -38 - Math.random() * 8
+          );
+        }
+      }
+
+      this.nextEventTimer -= dt;
+      if (this.nextEventTimer <= 0 && (this.runMode === 'endless' || this.runTime < stage.durationSec - 6)) {
+        this.nextEventTimer = 7.8 + Math.random() * 1.8;
+        this.spawnTacticalEvent();
+      }
+
+      this.nextSpawnTimer -= dt;
+      const endlessWave = Math.floor(this.runTime / 20) + 1;
+      if (this.runMode === 'endless' && endlessWave > this.wave) {
+        this.wave = endlessWave;
+        this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z), `WAVE ${this.wave}!`, '#38bdf8', true);
+        if (this.wave % 3 === 0) {
+          this.spawnZombie('boss', 0, -42);
+        }
+      }
+
+      if (this.nextSpawnTimer <= 0) {
+        const shouldSpawnMore =
+          this.runMode === 'endless' || this.runTime < stage.durationSec - 3;
+        if (shouldSpawnMore && this.zombies.length < 28) {
+          const cluster = 2 + Math.floor(Math.random() * 2) + Math.floor(stage.stage / 4);
+          for (let i = 0; i < cluster; i++) {
+            const r = Math.random();
+            let type: ZombieArchetype = 'walker';
+            if (r > 0.9 && (stage.stage >= 3 || this.wave >= 3)) type = 'brute';
+            else if (r > 0.82 && (stage.stage >= 3 || this.wave >= 2)) type = 'shielder';
+            else if (r > 0.74 && (stage.stage >= 4 || this.wave >= 3)) type = 'bloater';
+            else if (r > 0.64 && (stage.stage >= 2 || this.wave >= 2)) type = 'charger';
+            else if (r > 0.54 && (stage.stage >= 2 || this.wave >= 2)) type = 'spitter';
+            else if (r > 0.38) type = 'runner';
+            this.spawnZombie(
+              type,
+              (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
+              -39 - Math.random() * 6
+            );
+          }
+          this.nextSpawnTimer = Math.max(0.95, 1.68 - stage.stage * 0.035 - (this.wave - 1) * 0.04);
+        }
+      }
+
+      if (this.runMode === 'campaign' && this.runTime >= stage.durationSec - 3) {
+        if (stage.hasBoss && !this.bossSpawned) {
+          this.bossSpawned = true;
+          this.spawnZombie('boss', 0, -42);
+          this.emitFloating(
+            new THREE.Vector3(0, 3.4, -18),
+            `⚠ ${this.currentChapter.bossNameEn}`,
+            '#ef4444',
+            true
+          );
+        } else if (!stage.hasBoss && this.runTime >= stage.durationSec) {
+          const remaining = this.zombies.filter((z) => !z.dying);
+          if (remaining.length === 0 || this.runTime >= stage.durationSec + 6) {
+            this.finishRun(true);
+          }
+        }
+      }
+    }
+
+    const targetObj = this.findBestAimPoint();
+    let aimAngleY = 0;
+    if (targetObj) {
+      const dx = targetObj.x - this.playerX;
+      const dz = targetObj.z - PLAYER_Z;
+      aimAngleY = THREE.MathUtils.clamp(Math.atan2(-dx, -dz), -0.45, 0.45);
+    }
+
+    animateHeroRig(this.heroRig, this.elapsed, this.playerVelX, aimAngleY, !this.runEnded, dt);
+
+    const offsets = [
+      { x: -1.15, z: 1.2 },
+      { x: 1.15, z: 1.2 },
+      { x: 0, z: 2.2 },
+    ];
+    this.squadRigs.forEach((sq, idx) => {
+      const off = offsets[idx] || { x: 0, z: 2 };
+      const tx = THREE.MathUtils.clamp(this.playerX + off.x, -LANE_HALF_WIDTH, LANE_HALF_WIDTH);
+      sq.root.position.x = THREE.MathUtils.lerp(sq.root.position.x, tx, Math.min(1, dt * 10));
+      sq.root.position.z = PLAYER_Z + off.z;
+      animateHeroRig(sq, this.elapsed + idx * 0.4, this.playerVelX, aimAngleY, !this.runEnded, dt);
+    });
+
+    // Auto-fire blocked only if player walked into a RED TRAP gate (weapon jammed 2s)!
+    if (!this.runEnded && targetObj && this.weaponJammedSec <= 0) {
+      this.fireCooldown -= dt;
+      if (this.fireCooldown <= 0) {
+        const tarekBoost = this.currentHero.id === 'tarek' && this.ultimateActiveSec > 0 ? 2.6 : 1.0;
+        const overdriveBoost = this.overdriveSec > 0 ? 1.9 : 1.0;
+        const rof = this.currentWeapon.fireRate * this.fireRateMult * tarekBoost * overdriveBoost;
+        this.fireCooldown = 1 / Math.max(1, rof);
+        this.fireFromRig(this.heroRig, aimAngleY, false);
+        this.squadRigs.forEach((sq) => this.fireFromRig(sq, aimAngleY, true));
+      }
+    }
+
+    if (this.muzzleFlashTimer > 0) {
+      this.muzzleFlashTimer -= dt;
+      if (this.muzzleFlashTimer <= 0) {
+        this.heroRig.muzzleFlash.visible = false;
+        this.heroRig.muzzleLight.intensity = 0;
+        this.squadRigs.forEach((sq) => {
+          sq.muzzleFlash.visible = false;
+          sq.muzzleLight.intensity = 0;
+        });
+      }
+    }
+
+    // Update bullets: Zombies FIRST, then Barrels, Crates, and Gates ALWAYS PIERCE!
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.mesh.position.addScaledVector(b.vel, dt);
+      b.life -= dt;
+      let remove = b.life <= 0;
+
+      if (!remove) {
+        for (const z of this.zombies) {
+          if (z.dying || b.hitIds.has(z.id)) continue;
+          const dx = b.mesh.position.x - z.rig.root.position.x;
+          const dz = b.mesh.position.z - z.rig.root.position.z;
+          const r = z.radius + 0.36;
+          if (dx * dx + dz * dz <= r * r) {
+            b.hitIds.add(z.id);
+            this.damageZombie(
+              z,
+              b.damage,
+              b.crit,
+              b.knockback,
+              b.isArmorPiercing || b.explosive,
+              false,
+              b.originX
+            );
+            if (b.explosive) {
+              this.spawnExplosion(b.mesh.position, 2.3, b.damage * 0.5, 0xff6b35);
+            }
+            b.pierceLeft -= 1;
+            if (b.pierceLeft <= 0) {
+              remove = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!remove) {
+        for (const br of this.barrels) {
+          if (br.exploded) continue;
+          const dx = b.mesh.position.x - br.x;
+          const dz = b.mesh.position.z - br.z;
+          if (dx * dx + dz * dz < 1.0) {
+            br.hp -= b.damage;
+            this.spawnHitParticles(b.mesh.position, 0xfacc15, 3);
+            if (br.hp <= 0) {
+              br.exploded = true;
+              this.combatGroup.remove(br.mesh);
+              const blastDmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 5.5;
+              this.spawnExplosion(new THREE.Vector3(br.x, 0.5, br.z), 5.3, blastDmg, 0xff5722, true);
+            }
+            remove = true;
+            break;
+          }
+        }
+      }
+
+      if (!remove) {
+        for (const cr of this.crates) {
+          if (cr.broken) continue;
+          const dx = b.mesh.position.x - cr.x;
+          const dz = b.mesh.position.z - cr.z;
+          if (dx * dx + dz * dz < 1.35) {
+            cr.hp -= b.damage;
+            cr.hpBarFill.scale.x = Math.max(0.01, cr.hp / cr.maxHp);
+            this.spawnHitParticles(b.mesh.position, 0x38bdf8, 3);
+            if (cr.hp <= 0) {
+              cr.broken = true;
+              this.combatGroup.remove(cr.group);
+              this.overdriveSec = Math.max(this.overdriveSec, 7.5);
+              this.grenades = Math.min(3, this.grenades + 1);
+              sound.playGateBuff(true);
+              this.emitFloating(new THREE.Vector3(cr.x, 2.2, cr.z), '+1 GRENADE & OVERDRIVE!', '#38bdf8', true);
+            }
+            remove = true;
+            break;
+          }
+        }
+      }
+
+      // Pierce gates cleanly — NEVER stop bullets from hitting zombies behind gates!
+      if (!remove) {
+        for (const g of this.gates) {
+          if (g.triggered || b.hitIds.has(g.id)) continue;
+          if (
+            Math.abs(b.mesh.position.z - g.z) < 0.85 &&
+            Math.abs(b.mesh.position.x - g.x) < g.width * 0.48
+          ) {
+            b.hitIds.add(g.id);
+            g.value = Math.min(g.kind === 'squad' ? 2 : 30, g.value + g.step);
+            g.pulse = 1.0;
+            this.redrawGateCanvas(g);
+            this.spawnHitParticles(b.mesh.position, g.value >= 0 ? 0x10b981 : 0xf87171, 2);
+          }
+        }
+      }
+
+      if (remove) {
+        this.combatGroup.remove(b.mesh);
+        this.bullets.splice(i, 1);
+      }
+    }
+
+    // Move Gates, Barrels, Crates at unified ROAD_SPEED
+    for (let i = this.gates.length - 1; i >= 0; i--) {
+      const g = this.gates[i];
+      g.z += ROAD_SPEED * enemyTimeScale * dt;
+      g.group.position.z = g.z;
+      if (g.pulse > 0) {
+        g.pulse = Math.max(0, g.pulse - dt * 8);
+        g.panelMesh.scale.setScalar(1 + g.pulse * 0.08);
+      }
+
+      if (!g.triggered && Math.abs(g.z - PLAYER_Z) < 0.85 && Math.abs(this.playerX - g.x) < g.width * 0.52) {
+        g.triggered = true;
+        const pos = g.value >= 0;
+        sound.playGateBuff(pos);
+        sound.haptic(pos ? 15 : 35);
+
+        if (g.kind === 'trap') {
+          if (pos) {
+            this.damageMult = THREE.MathUtils.clamp(this.damageMult + 0.3, 0.65, 1.75);
+            this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'JACKPOT +30% DMG!', '#10b981', true);
+          } else {
+            this.weaponJammedSec = 2.0;
+            this.damagePlayer(35, { bypassGrace: true, label: 'TRAP JAM!' });
+          }
+        } else if (g.kind === 'firerate') {
+          this.fireRateMult = THREE.MathUtils.clamp(this.fireRateMult + g.value / 100, 0.65, 1.65);
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'FIRE RATE UP!' : 'FIRE RATE DOWN!', pos ? '#10b981' : '#ef4444', true);
+        } else if (g.kind === 'damage') {
+          this.damageMult = THREE.MathUtils.clamp(this.damageMult + g.value / 100, 0.65, 1.7);
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'DAMAGE UP!' : 'DAMAGE DOWN!', pos ? '#10b981' : '#ef4444', true);
+        } else if (g.kind === 'squad') {
+          if (g.value > 0) {
+            for (let s = 0; s < g.value; s++) this.addSquadmate();
+            this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${g.value} SQUAD!`, '#10b981', true);
+          } else {
+            const loseCount = Math.abs(g.value);
+            let lostAny = false;
+            for (let s = 0; s < loseCount; s++) {
+              if (this.removeSquadmate(true)) {
+                lostAny = true;
+              }
+            }
+            if (!lostAny) {
+              this.damagePlayer(24, { bypassGrace: true, label: 'RED GATE!' });
+            } else {
+              this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `-${loseCount} SQUAD!`, '#ef4444', true);
+            }
+          }
+        } else if (g.kind === 'heal') {
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * (Math.max(15, g.value) / 100)));
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'MEDKIT HEAL!', '#10b981', true);
+        } else if (g.kind === 'explosive') {
+          if (pos) {
+            this.explosiveAmmo = true;
+            this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BLAST AMMO!', '#10b981', true);
+          } else {
+            this.damagePlayer(20, { bypassGrace: true, label: 'MISFIRE!' });
+          }
+        }
+
+        this.combatGroup.remove(g.group);
+        this.gates.splice(i, 1);
+        continue;
+      }
+
+      if (g.z > PLAYER_Z + 5) {
+        this.combatGroup.remove(g.group);
+        this.gates.splice(i, 1);
+      }
+    }
+
+    for (let i = this.barrels.length - 1; i >= 0; i--) {
+      const br = this.barrels[i];
+      if (br.exploded) {
+        this.barrels.splice(i, 1);
+        continue;
+      }
+      br.z += ROAD_SPEED * enemyTimeScale * dt;
+      br.mesh.position.z = br.z;
+      if (br.z > PLAYER_Z + 4) {
+        this.combatGroup.remove(br.mesh);
+        this.barrels.splice(i, 1);
+      }
+    }
+
+    for (let i = this.crates.length - 1; i >= 0; i--) {
+      const cr = this.crates[i];
+      if (cr.broken) {
+        this.crates.splice(i, 1);
+        continue;
+      }
+      cr.z += ROAD_SPEED * enemyTimeScale * dt;
+      cr.group.position.z = cr.z;
+      if (cr.z > PLAYER_Z + 4) {
+        this.combatGroup.remove(cr.group);
+        this.crates.splice(i, 1);
+      }
+    }
+
+    // Grenades
+    for (let i = this.grenadesInFlight.length - 1; i >= 0; i--) {
+      const gr = this.grenadesInFlight[i];
+      gr.t += dt / gr.duration;
+      const p = Math.min(1, gr.t);
+      gr.mesh.position.lerpVectors(gr.startPos, gr.targetPos, p);
+      gr.mesh.position.y += Math.sin(p * Math.PI) * 4.2;
+      gr.mesh.rotation.x += dt * 12;
+      if (p >= 1) {
+        this.combatGroup.remove(gr.mesh);
+        const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 8.0;
+        this.spawnExplosion(gr.targetPos, 5.5, dmg, 0xf97316, true);
+        this.grenadesInFlight.splice(i, 1);
+      }
+    }
+
+    // Ground telegraphs (Spitter circles, Boss Safe-Pocket circles, Boss Lane Smash)
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const hz = this.hazards[i];
+      hz.timer -= dt;
+      const progress = 1 - Math.max(0, hz.timer / hz.maxTimer);
+      if (hz.shape === 'circle') {
+        hz.mesh.scale.setScalar(0.35 + progress * 0.65);
+      } else {
+        (hz.mesh.material as THREE.MeshBasicMaterial).opacity = 0.25 + progress * 0.65;
+      }
+
+      if (hz.timer <= 0 && !hz.detonated) {
+        hz.detonated = true;
+        if (hz.shape === 'circle') {
+          const dx = this.playerX - hz.x;
+          const dz = PLAYER_Z - hz.z;
+          if (dx * dx + dz * dz <= hz.radius * hz.radius) {
+            this.damagePlayer(hz.damage, { bypassGrace: true, label: 'DIRECT HIT!' });
+          }
+          if (hz.leavesAcidPool) {
+            this.spawnAcidPool(hz.x, hz.z, hz.radius * 0.92);
+          }
+          this.spawnHitParticles(new THREE.Vector3(hz.x, 0.4, hz.z), hz.leavesAcidPool ? 0x84cc16 : 0xef4444, 10);
+        } else {
+          // Full lane smash!
+          if (Math.abs(this.playerX - hz.x) <= hz.radius) {
+            this.damagePlayer(hz.damage, { bypassGrace: true, label: 'BOSS SMASH!', wipeSquad: true });
+          }
+          this.spawnHitParticles(new THREE.Vector3(hz.x, 0.5, PLAYER_Z), 0xef4444, 14);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
+        }
+        this.combatGroup.remove(hz.mesh);
+        this.hazards.splice(i, 1);
+      }
+    }
+
+    // Persistent Spitter Acid Pools (4.0s hazard on road)
+    for (let i = this.acidPools.length - 1; i >= 0; i--) {
+      const pool = this.acidPools[i];
+      pool.life -= dt;
+      pool.tickTimer -= dt;
+      if (pool.tickTimer <= 0) {
+        pool.tickTimer = 0.5;
+        const dx = this.playerX - pool.x;
+        const dz = PLAYER_Z - pool.z;
+        if (dx * dx + dz * dz <= pool.radius * pool.radius) {
+          this.damagePlayer(10, { label: 'ACID!' });
+        }
+      }
+      if (pool.life <= 0) {
+        this.combatGroup.remove(pool.mesh);
+        this.acidPools.splice(i, 1);
+      }
+    }
+
+    // Update Zombies
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+      if (z.knockbackCd > 0) z.knockbackCd = Math.max(0, z.knockbackCd - dt);
+      if (z.flinch > 0) z.flinch = Math.max(0, z.flinch - dt * 9);
+
+      if (z.hitFlashTimer > 0) {
+        z.hitFlashTimer -= dt;
+        if (z.hitFlashTimer <= 0) {
+          z.rig.hitMeshes.forEach((m, idx) => {
+            const mat = m.material as THREE.MeshStandardMaterial;
+            if (mat.emissive) mat.emissive.setHex(z.rig.originalEmissives[idx] || 0);
+          });
+        }
+      }
+
+      if (z.dying) {
+        z.deathTimer -= dt;
+        z.rig.root.position.addScaledVector(z.deathVel, dt);
+        z.deathVel.y -= 16 * dt;
+        if (z.rig.root.position.y < 0.1) {
+          z.rig.root.position.y = 0.1;
+          z.deathVel.y = 0;
+          z.deathVel.multiplyScalar(0.82);
+        }
+        z.rig.root.rotation.x += z.deathSpin.x * dt;
+        z.rig.root.rotation.z += z.deathSpin.z * dt;
+        if (z.deathTimer <= 0) {
+          this.releaseZombie(z);
+          this.zombies.splice(i, 1);
+        }
+        continue;
+      }
+
+      const dx = this.playerX - z.rig.root.position.x;
+      const distZ = PLAYER_Z - z.rig.root.position.z;
+      const moveDt = dt * enemyTimeScale;
+
+      // CHARGER special behavior: lock lane -> 1.0s red laser telegraph -> rocket rush!
+      if (z.type === 'charger') {
+        if (z.chargeState === 'approach') {
+          z.rig.root.position.z += z.speed * moveDt;
+          z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.8 * moveDt;
+          if (z.rig.root.position.z >= -16) {
+            z.chargeState = 'telegraph';
+            z.chargeTimer = 1.0;
+            const beam = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.5, 26),
+              new THREE.MeshBasicMaterial({
+                color: 0xff1e42,
+                transparent: true,
+                opacity: 0.45,
+                side: THREE.DoubleSide,
+              })
+            );
+            beam.rotation.x = -Math.PI / 2;
+            beam.position.set(z.rig.root.position.x, 0.08, z.rig.root.position.z + 13);
+            this.combatGroup.add(beam);
+            z.chargeBeam = beam;
+            this.emitFloating(
+              new THREE.Vector3(z.rig.root.position.x, 2.4, z.rig.root.position.z),
+              '⚠ CHARGE!',
+              '#ef4444',
+              true
+            );
+          }
+        } else if (z.chargeState === 'telegraph') {
+          z.chargeTimer = (z.chargeTimer || 0) - moveDt;
+          if (z.chargeBeam) {
+            (z.chargeBeam.material as THREE.MeshBasicMaterial).opacity =
+              0.3 + Math.sin(this.elapsed * 30) * 0.25;
+          }
+          if ((z.chargeTimer || 0) <= 0) {
+            z.chargeState = 'charging';
+            if (z.chargeBeam) {
+              this.combatGroup.remove(z.chargeBeam);
+              z.chargeBeam = undefined;
+            }
+          }
+        } else if (z.chargeState === 'charging') {
+          z.rig.root.position.z += 23.5 * moveDt;
+          if (Math.abs(PLAYER_Z - z.rig.root.position.z) < 1.2 && Math.abs(this.playerX - z.rig.root.position.x) < 1.2) {
+            this.damagePlayer(z.damage, { bypassGrace: true, label: 'CHARGER SMASH!', wipeSquad: true });
+            z.chargeState = 'done';
+          }
+          if (z.rig.root.position.z > PLAYER_Z + 4) {
+            this.releaseZombie(z);
+            this.zombies.splice(i, 1);
+            continue;
+          }
+        } else {
+          z.rig.root.position.z += 16 * moveDt;
+          if (z.rig.root.position.z > PLAYER_Z + 4) {
+            this.releaseZombie(z);
+            this.zombies.splice(i, 1);
+            continue;
+          }
+        }
+        animateZombieRig(z.rig, this.elapsed, z.seed, z.speed * enemyTimeScale, z.type, z.flinch, moveDt);
+        continue;
+      }
+
+      // BLOATER suicide burst if allowed into close range!
+      if (z.type === 'bloater' && distZ < 2.6) {
+        if (Math.abs(this.playerX - z.rig.root.position.x) < 2.6) {
+          this.damagePlayer(z.damage, { bypassGrace: true, label: 'TOXIC BLAST!', wipeSquad: true });
+        }
+        this.spawnExplosion(z.rig.root.position, 3.8, 120, 0x84cc16);
+        this.releaseZombie(z);
+        this.zombies.splice(i, 1);
+        continue;
+      }
+
+      // BOSS: holds clean frontal standoff (9.5u ahead) instead of sticking on top of the player!
+      if (z.type === 'boss') {
+        z.bossAge = (z.bossAge || 0) + dt;
+        if (!z.bossEnraged && z.bossAge >= 28) {
+          z.bossEnraged = true;
+          z.speed *= 1.4;
+          this.emitFloating(new THREE.Vector3(0, 3.6, z.rig.root.position.z), '🔥 BOSS ENRAGED!', '#ef4444', true);
+          sound.playUltimate();
+        }
+        const bossStandoff = 9.5;
+        if (distZ > bossStandoff) {
+          z.rig.root.position.z += z.speed * moveDt;
+        }
+        z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.3 * moveDt;
+        z.rig.root.position.x = THREE.MathUtils.clamp(z.rig.root.position.x, -LANE_HALF_WIDTH + 0.5, LANE_HALF_WIDTH - 0.5);
+      } else {
+        // Regular zombies NEVER stop and magnet-stick to you:
+        // They track gently while approaching, commit to their lane at 2.4u,
+        // deal ONE hard breach strike if they clip you, then pass cleanly behind!
+        z.rig.root.position.z += z.speed * moveDt;
+        if (distZ > 2.4) {
+          const trackStrength = z.type === 'runner' ? 1.85 : 0.85;
+          z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * trackStrength * moveDt;
+          z.rig.root.position.x = THREE.MathUtils.clamp(z.rig.root.position.x, -LANE_HALF_WIDTH, LANE_HALF_WIDTH);
+        }
+
+        if (!z.breached && Math.abs(distZ) < 1.15 && Math.abs(dx) < z.radius + 0.85) {
+          z.breached = true;
+          this.damagePlayer(z.damage, { label: 'BREACH!', drainUlt: true });
+        }
+
+        if (z.rig.root.position.z > PLAYER_Z + 4.5) {
+          this.releaseZombie(z);
+          this.zombies.splice(i, 1);
+          continue;
+        }
+      }
+
+      // Spitter persistent acid pool & Boss alternating Lane Smash / Safe-Pocket Barrage!
+      if (z.type === 'spitter' && distZ > 3 && distZ < 28) {
+        z.specialTimer -= dt;
+        if (z.specialTimer <= 0) {
+          z.specialTimer = 4.0;
+          this.spawnCircleHazard(this.playerX, PLAYER_Z, 1.45, Math.round(this.normalMaxHp * 0.16), 0x84cc16, true);
+        }
+      } else if (z.type === 'boss' && distZ > 2.5 && distZ < 30) {
+        z.specialTimer -= dt;
+        if (z.specialTimer <= 0) {
+          z.specialTimer = z.bossEnraged ? 2.1 : 3.2;
+          z.bossPatternToggle = (z.bossPatternToggle || 0) + 1;
+
+          if (z.bossPatternToggle % 2 === 1) {
+            // Pattern 1: Full-lane corridor smash (50% Max HP if not dodged!)
+            this.spawnLaneHazard(this.playerX, 1.25, Math.round(this.normalMaxHp * 0.5), 1.05);
+            this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 4), '⚠ DODGE LANE!', '#ef4444', true);
+          } else {
+            // Pattern 2: Safe-Pocket Barrage — bombs 2 of 3 lanes leaving 1 safe pocket!
+            const lanes = [-2.2, 0, 2.2];
+            const safeIdx = Math.floor(Math.random() * 3);
+            lanes.forEach((lx, idx) => {
+              if (idx !== safeIdx) {
+                this.spawnCircleHazard(lx, PLAYER_Z, 1.55, Math.round(this.normalMaxHp * 0.36), 0xef4444, false);
+              }
+            });
+          }
+        }
+      }
+
+      animateZombieRig(z.rig, this.elapsed, z.seed, z.speed * enemyTimeScale, z.type, z.flinch, moveDt);
+    }
+
+    // Particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.vel.y -= p.gravity * dt;
+      if (p.scaleRate !== 0) {
+        const nextScale = Math.max(0.01, p.mesh.scale.x + p.scaleRate * dt);
+        p.mesh.scale.setScalar(nextScale);
+      }
+      if (p.life <= 0) {
+        this.combatGroup.remove(p.mesh);
+        this.particles.splice(i, 1);
+      }
+    }
+
+    this.shakeIntensity = THREE.MathUtils.lerp(this.shakeIntensity, 0, Math.min(1, dt * 12));
+    const sx = (Math.random() - 0.5) * this.shakeIntensity;
+    const sy = (Math.random() - 0.5) * this.shakeIntensity;
+    this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, this.playerX * 0.36, Math.min(1, dt * 6)) + sx;
+    this.camera.position.y = 9.2 + sy;
+    this.camera.position.z = PLAYER_Z + 10.6;
+    this.camera.lookAt(this.playerX * 0.22, 0.9, PLAYER_Z - 11.5);
+
+    this.hudEmitTimer -= dt;
+    if (this.hudEmitTimer <= 0) {
+      this.hudEmitTimer = 0.065;
+      this.emitHud();
+    }
+  }
+
+  private spawnCircleHazard(
+    x: number,
+    z: number,
+    radius: number,
+    damage: number,
+    color: number,
+    leavesAcidPool: boolean
+  ): void {
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.65, radius, 24),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.08, z);
+    this.combatGroup.add(mesh);
+    this.hazards.push({
+      mesh,
+      shape: 'circle',
+      x,
+      z,
+      radius,
+      timer: 1.15,
+      maxTimer: 1.15,
+      damage,
+      leavesAcidPool,
+      detonated: false,
+    });
+  }
+
+  private spawnLaneHazard(x: number, halfWidth: number, damage: number, duration: number): void {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(halfWidth * 2, 26),
+      new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.4,
+        side: THREE.DoubleSide,
+      })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.09, PLAYER_Z - 10);
+    this.combatGroup.add(mesh);
+    this.hazards.push({
+      mesh,
+      shape: 'lane',
+      x,
+      z: PLAYER_Z,
+      radius: halfWidth,
+      timer: duration,
+      maxTimer: duration,
+      damage,
+      detonated: false,
+    });
+  }
+
+  private spawnAcidPool(x: number, z: number, radius: number): void {
+    const mesh = new THREE.Mesh(
+      new THREE.CircleGeometry(radius, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0x84cc16,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+      })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.06, z);
+    this.combatGroup.add(mesh);
+    this.acidPools.push({
+      mesh,
+      x,
+      z,
+      radius,
+      life: 4.0,
+      tickTimer: 0.2,
+    });
+  }
+
+  private findNearestTarget(useLaneCone = true): ZombieEntity | null {
+    let best: ZombieEntity | null = null;
+    let bestScore = Infinity;
+    for (const z of this.zombies) {
+      if (z.dying) continue;
+      const dz = PLAYER_Z - z.rig.root.position.z;
+      if (dz < -0.5 || dz > this.currentWeapon.range) continue;
+      const absDx = Math.abs(z.rig.root.position.x - this.playerX);
+      if (useLaneCone) {
+        const allowedX = dz < 9 ? 3.5 : 2.55 + z.radius;
+        if (absDx > allowedX) continue;
+      }
+      const score = dz + absDx * 1.4;
+      if (score < bestScore) {
+        bestScore = score;
+        best = z;
+      }
+    }
+    return best;
+  }
+
+  private findBestAimPoint(): THREE.Vector3 | null {
+    const nearestZombie = this.findNearestTarget(true);
+    if (nearestZombie && PLAYER_Z - nearestZombie.rig.root.position.z < 16) {
+      return nearestZombie.rig.root.position;
+    }
+    for (const br of this.barrels) {
+      if (!br.exploded && Math.abs(br.x - this.playerX) < 1.8 && br.z < PLAYER_Z && PLAYER_Z - br.z < 28) {
+        return new THREE.Vector3(br.x, 1, br.z);
+      }
+    }
+    for (const cr of this.crates) {
+      if (!cr.broken && Math.abs(cr.x - this.playerX) < 1.8 && cr.z < PLAYER_Z && PLAYER_Z - cr.z < 30) {
+        return new THREE.Vector3(cr.x, 1, cr.z);
+      }
+    }
+    if (nearestZombie) return nearestZombie.rig.root.position;
+
+    for (const g of this.gates) {
+      if (!g.triggered && Math.abs(g.x - this.playerX) < g.width * 0.48 && g.z < PLAYER_Z && PLAYER_Z - g.z < 30) {
+        return new THREE.Vector3(g.x, 1.3, g.z);
+      }
+    }
+    return null;
+  }
+
+  private bindInputs(): void {
+    const dom = this.renderer.domElement;
+    dom.style.touchAction = 'none';
+
+    const onPointerDown = (e: PointerEvent) => {
+      sound.unlock();
+      this.dragging = true;
+      this.lastPointerX = e.clientX;
+      dom.setPointerCapture?.(e.pointerId);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!this.dragging) return;
+      const deltaX = e.clientX - this.lastPointerX;
+      this.lastPointerX = e.clientX;
+      if (this.mode === 'lobby') {
+        this.lobbySpinOffset += deltaX * 0.012;
+        return;
+      }
+      if (this.mode !== 'combat') return;
+      const width = this.container.clientWidth || window.innerWidth;
+      const worldPerPx = (LANE_HALF_WIDTH * 2.4) / Math.max(width, 280);
+      this.targetPlayerX = THREE.MathUtils.clamp(
+        this.targetPlayerX + deltaX * worldPerPx,
+        -LANE_HALF_WIDTH,
+        LANE_HALF_WIDTH
+      );
+    };
+
+    const onPointerUp = () => {
+      this.dragging = false;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      this.keysPressed.add(e.code);
+      if (e.code === 'Space') this.triggerUltimate();
+      if (e.code === 'KeyG') this.throwGrenade();
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      this.keysPressed.delete(e.code);
+    };
+
+    const onResize = () => {
+      if (this.destroyed) return;
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h);
+    };
+
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('resize', onResize);
+
+    this.cleanupListeners = () => {
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('resize', onResize);
+    };
+  }
+
+  private cleanupListeners: () => void = () => {};
+
+  public dispose(): void {
+    this.destroyed = true;
+    cancelAnimationFrame(this.rafId);
+    this.cleanupListeners();
+    this.renderer.dispose();
+  }
+}

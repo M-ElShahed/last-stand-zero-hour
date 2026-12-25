@@ -1,0 +1,273 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection playerProfiles (ID: Firebase Auth UID) ->
+//   ownerId: string (required, immutable, matches {userId}, size 1..128)
+//   displayName: string (required, size 1..100)
+//   gold: int (required, 0..9999999)
+//   highestStage: int (required, 1..15)
+//   totalStars: int (required, 0..45)
+//   totalKills: int (required, 0..99999999)
+//   endlessBestWave: int (required, 0..9999)
+//   selectedHeroId: string (required, enum marcus|elena|tarek|sara)
+//   selectedWeaponId: string (required, enum ar_m4|smg_mp5|sg_m870|sr_m24)
+//   unlockedHeroes: list<string> (required, size 1..4, unique)
+//   unlockedWeapons: list<string> (required, size 1..4, unique)
+//   heroLevels: map (required, size <= 4, int 1..20)
+//   weaponLevels: map (required, size <= 4, int 1..20)
+//   stageStars: map (required, size <= 15, int 0..3)
+//   battlePassXp: int (required, 0..999999)
+//   battlePassClaimedTier: int (required, 0..10)
+//   claimedMissions: list<string> (optional, size <= 10, unique valid IDs)
+//   bestSquadReached: int (optional, 1..4)
+//   platform: string (optional, enum ios|android|desktop)
+//   createdAt: string (optional, ISO-8601, size 10..64)
+//   lastActiveAt: string (optional, ISO-8601, size 10..64)
+//   updatedAt: string (required, ISO-8601, size 10..64)
+//
+// Collection runHistory (ID: auto-generated) ->
+//   ownerId: string (required, immutable, matches request.auth.uid, size 1..128)
+//   stageNumber: int (required, 1..9999)
+//   mode: string (required, enum campaign|endless)
+//   heroId: string (required, enum marcus|elena|tarek|sara)
+//   weaponId: string (required, enum ar_m4|smg_mp5|sg_m870|sr_m24)
+//   kills: int (required, 0..100000)
+//   starsEarned: int (required, 0..3)
+//   goldEarned: int (required, 0..100000)
+//   victory: bool (required)
+//   createdAt: string (required, ISO-8601, size 10..64)
+//
+// Collection crashLogs (ID: auto-generated) ->
+//   ownerId: string (required, matches request.auth.uid, size 1..128)
+//   displayName: string (required, size 1..100)
+//   message: string (required, size 1..500)
+//   stack: string (required, size 0..2000)
+//   context: string (required, size 1..120)
+//   platform: string (required, enum ios|android|desktop)
+//   stage: int (required, 0..15)
+//   appVersion: string (required, size 1..32)
+//   createdAt: string (required, ISO-8601, size 10..64)
+//
+// Access Matrix:
+// - playerProfiles/{userId}:
+//     get: owner or verified admin
+//     list: verified admin only (private per-user save docs)
+//     create: owner only (ownerId == userId && isValidPlayerProfile)
+//     update: owner only (isValidPlayerProfile && ownerId == userId && ownerId immutable)
+//     delete: owner only
+// - runHistory/{runId}:
+//     get, list: authenticated owner or verified admin
+//     create: authenticated owner only (ownerId == request.auth.uid && isValidRunHistory)
+//     update: denied (immutable combat log)
+//     delete: authenticated owner only
+// - crashLogs/{crashId}:
+//     get, list, delete: verified admin only
+//     create: authenticated user (ownerId == request.auth.uid && isValidCrashLog)
+//     update: denied (immutable crash record)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'maghool1532@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidHeroId(val) {
+      return val is string && val.size() <= 32 && val in ['marcus', 'elena', 'tarek', 'sara'];
+    }
+
+    function isValidWeaponId(val) {
+      return val is string && val.size() <= 32 && val in ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'];
+    }
+
+    function isValidPlatform(val) {
+      return val is string && val.size() <= 16 && val in ['ios', 'android', 'desktop'];
+    }
+
+    function isValidIsoTimestamp(val) {
+      return val is string && val.size() >= 10 && val.size() <= 64
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}([.][0-9]+)?Z$');
+    }
+
+    function isValidIntEntry(m, k, minV, maxV) {
+      let v = m.get(k, minV);
+      return v is int && v >= minV && v <= maxV;
+    }
+
+    function isValidHeroLevels(m) {
+      return m is map
+        && m.keys().size() <= 4
+        && (m.keys().size() == 0 || m.keys().hasOnly(['marcus', 'elena', 'tarek', 'sara']))
+        && isValidIntEntry(m, 'marcus', 1, 20)
+        && isValidIntEntry(m, 'elena', 1, 20)
+        && isValidIntEntry(m, 'tarek', 1, 20)
+        && isValidIntEntry(m, 'sara', 1, 20);
+    }
+
+    function isValidWeaponLevels(m) {
+      return m is map
+        && m.keys().size() <= 4
+        && (m.keys().size() == 0 || m.keys().hasOnly(['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24']))
+        && isValidIntEntry(m, 'ar_m4', 1, 20)
+        && isValidIntEntry(m, 'smg_mp5', 1, 20)
+        && isValidIntEntry(m, 'sg_m870', 1, 20)
+        && isValidIntEntry(m, 'sr_m24', 1, 20);
+    }
+
+    function isValidStageStars(m) {
+      return m is map
+        && m.keys().size() <= 15
+        && (m.keys().size() == 0 || m.keys().hasOnly(['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 's13', 's14', 's15']))
+        && isValidIntEntry(m, 's1', 0, 3) && isValidIntEntry(m, 's2', 0, 3) && isValidIntEntry(m, 's3', 0, 3)
+        && isValidIntEntry(m, 's4', 0, 3) && isValidIntEntry(m, 's5', 0, 3) && isValidIntEntry(m, 's6', 0, 3)
+        && isValidIntEntry(m, 's7', 0, 3) && isValidIntEntry(m, 's8', 0, 3) && isValidIntEntry(m, 's9', 0, 3)
+        && isValidIntEntry(m, 's10', 0, 3) && isValidIntEntry(m, 's11', 0, 3) && isValidIntEntry(m, 's12', 0, 3)
+        && isValidIntEntry(m, 's13', 0, 3) && isValidIntEntry(m, 's14', 0, 3) && isValidIntEntry(m, 's15', 0, 3);
+    }
+
+    function isValidPlayerProfile(data) {
+      let requiredFields = [
+        'ownerId', 'displayName', 'gold', 'highestStage', 'totalStars',
+        'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
+        'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
+        'stageStars', 'battlePassXp', 'battlePassClaimedTier', 'updatedAt'
+      ];
+      let allowedFields = [
+        'ownerId', 'displayName', 'gold', 'highestStage', 'totalStars',
+        'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
+        'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
+        'stageStars', 'battlePassXp', 'battlePassClaimedTier',
+        'claimedMissions', 'bestSquadReached', 'platform', 'createdAt', 'lastActiveAt', 'updatedAt'
+      ];
+      let validMissionIds = [
+        'm_kills_25', 'm_stage_1', 'm_upgrade_1', 'm_squad_3', 'm_kills_100',
+        'm_endless_2', 'm_stage_3', 'm_stars_6', 'm_unlock_1', 'm_kills_300'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(allowedFields)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.gold is int && data.gold >= 0 && data.gold <= 9999999
+        && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
+        && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
+        && isValidHeroId(data.selectedHeroId)
+        && isValidWeaponId(data.selectedWeaponId)
+        && data.unlockedHeroes is list && data.unlockedHeroes.size() >= 1 && data.unlockedHeroes.size() <= 4
+        && data.unlockedHeroes.hasOnly(['marcus', 'elena', 'tarek', 'sara'])
+        && data.unlockedHeroes.hasAll(['marcus'])
+        && data.unlockedHeroes.toSet().size() == data.unlockedHeroes.size()
+        && data.selectedHeroId in data.unlockedHeroes
+        && data.unlockedWeapons is list && data.unlockedWeapons.size() >= 1 && data.unlockedWeapons.size() <= 4
+        && data.unlockedWeapons.hasOnly(['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'])
+        && data.unlockedWeapons.hasAll(['ar_m4'])
+        && data.unlockedWeapons.toSet().size() == data.unlockedWeapons.size()
+        && data.selectedWeaponId in data.unlockedWeapons
+        && isValidHeroLevels(data.heroLevels)
+        && isValidWeaponLevels(data.weaponLevels)
+        && isValidStageStars(data.stageStars)
+        && data.battlePassXp is int && data.battlePassXp >= 0 && data.battlePassXp <= 999999
+        && data.battlePassClaimedTier is int && data.battlePassClaimedTier >= 0 && data.battlePassClaimedTier <= 10
+        && (!('claimedMissions' in data) || (
+          data.claimedMissions is list
+          && data.claimedMissions.size() <= 10
+          && (data.claimedMissions.size() == 0 || (
+            data.claimedMissions.hasOnly(validMissionIds)
+            && data.claimedMissions.toSet().size() == data.claimedMissions.size()
+          ))
+        ))
+        && (!('bestSquadReached' in data) || (
+          data.bestSquadReached is int && data.bestSquadReached >= 1 && data.bestSquadReached <= 4
+        ))
+        && (!('platform' in data) || isValidPlatform(data.platform))
+        && (!('createdAt' in data) || isValidIsoTimestamp(data.createdAt))
+        && (!('lastActiveAt' in data) || isValidIsoTimestamp(data.lastActiveAt))
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidRunHistory(data) {
+      let requiredFields = [
+        'ownerId', 'stageNumber', 'mode', 'heroId', 'weaponId',
+        'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(requiredFields)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
+        && data.mode is string && data.mode.size() <= 16 && data.mode in ['campaign', 'endless']
+        && isValidHeroId(data.heroId)
+        && isValidWeaponId(data.weaponId)
+        && data.kills is int && data.kills >= 0 && data.kills <= 100000
+        && data.starsEarned is int && data.starsEarned >= 0 && data.starsEarned <= 3
+        && data.goldEarned is int && data.goldEarned >= 0 && data.goldEarned <= 100000
+        && data.victory is bool
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidCrashLog(data) {
+      let requiredFields = [
+        'ownerId', 'displayName', 'message', 'stack',
+        'context', 'platform', 'stage', 'appVersion', 'createdAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(requiredFields)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.stack is string && data.stack.size() <= 2000
+        && data.context is string && data.context.size() >= 1 && data.context.size() <= 120
+        && isValidPlatform(data.platform)
+        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    match /playerProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidPlayerProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidPlayerProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isOwner(userId);
+    }
+
+    match /runHistory/{runId} {
+      allow get, list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidRunHistory(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /crashLogs/{crashId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCrashLog(request.resource.data);
+      allow update: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

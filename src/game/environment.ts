@@ -1,0 +1,821 @@
+import * as THREE from 'three';
+
+/**
+ * Generates a lightweight procedural IBL environment map via PMREMGenerator
+ * so PBR metallic armor, visors, weapons, vehicles, and asphalt pop realistically
+ * with zero runtime frame cost.
+ */
+export function createProceduralEnvMap(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x28354a);
+
+  // Warm upper sun panel
+  const sunPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffd2a1, side: THREE.DoubleSide })
+  );
+  sunPanel.position.set(12, 16, 10);
+  sunPanel.lookAt(0, 0, 0);
+  envScene.add(sunPanel);
+
+  // Cool sky fill panel
+  const skyPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 14),
+    new THREE.MeshBasicMaterial({ color: 0x7cb7ff, side: THREE.DoubleSide })
+  );
+  skyPanel.position.set(-14, 14, -8);
+  skyPanel.lookAt(0, 0, 0);
+  envScene.add(skyPanel);
+
+  // Horizon amber rim strip
+  const horizonPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(28, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff9b66, side: THREE.DoubleSide })
+  );
+  horizonPanel.position.set(0, 3, -18);
+  horizonPanel.lookAt(0, 0, 0);
+  envScene.add(horizonPanel);
+
+  // Ground bounce plane
+  const groundPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(34, 34),
+    new THREE.MeshBasicMaterial({ color: 0x3a3f4a, side: THREE.DoubleSide })
+  );
+  groundPanel.rotation.x = -Math.PI / 2;
+  groundPanel.position.y = -8;
+  envScene.add(groundPanel);
+
+  const rt = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return rt.texture;
+}
+
+/**
+ * Rich horizon sky + distant ruined city skyline backdrop rendered at the far end of the highway.
+ */
+export function createSkyBackdrop(chapterId: number): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  if (chapterId === 1) {
+    // Cinematic Golden Hour sunset
+    grad.addColorStop(0.0, '#1e3254');
+    grad.addColorStop(0.32, '#435b82');
+    grad.addColorStop(0.6, '#b8765b');
+    grad.addColorStop(0.78, '#f0a663');
+    grad.addColorStop(1.0, '#5c4742');
+  } else if (chapterId === 2) {
+    // Neon Rainy Downtown dusk
+    grad.addColorStop(0.0, '#091124');
+    grad.addColorStop(0.4, '#132847');
+    grad.addColorStop(0.72, '#1f496b');
+    grad.addColorStop(0.88, '#2c5875');
+    grad.addColorStop(1.0, '#182942');
+  } else {
+    // Quarantine industrial haze
+    grad.addColorStop(0.0, '#0a0f18');
+    grad.addColorStop(0.55, '#192233');
+    grad.addColorStop(0.82, '#3d1c24');
+    grad.addColorStop(1.0, '#131a26');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Glowing sun / moon orb
+  if (chapterId === 1) {
+    const sunGrad = ctx.createRadialGradient(256, 330, 8, 256, 330, 130);
+    sunGrad.addColorStop(0, 'rgba(255, 245, 210, 0.95)');
+    sunGrad.addColorStop(0.25, 'rgba(255, 185, 110, 0.55)');
+    sunGrad.addColorStop(1, 'rgba(255, 140, 80, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 180, 512, 260);
+  } else if (chapterId === 2) {
+    const glowGrad = ctx.createRadialGradient(256, 350, 12, 256, 350, 160);
+    glowGrad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
+    glowGrad.addColorStop(0.5, 'rgba(99, 102, 241, 0.22)');
+    glowGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(0, 180, 512, 260);
+  }
+
+  // Soft stylized clouds
+  ctx.fillStyle =
+    chapterId === 1
+      ? 'rgba(255, 214, 175, 0.16)'
+      : chapterId === 2
+        ? 'rgba(148, 197, 255, 0.1)'
+        : 'rgba(248, 113, 113, 0.08)';
+  for (let i = 0; i < 9; i++) {
+    const cx = 40 + ((i * 67) % 440);
+    const cy = 90 + ((i * 41) % 190);
+    const rx = 55 + (i % 3) * 28;
+    const ry = 12 + (i % 2) * 8;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Distant ruined city skyline silhouette
+  const skylineColor =
+    chapterId === 1 ? '#29222b' : chapterId === 2 ? '#0c1829' : '#0b0e14';
+  ctx.fillStyle = skylineColor;
+  let bx = 0;
+  let idx = 0;
+  while (bx < 512) {
+    const bw = 20 + ((idx * 17) % 34);
+    const bh = 45 + ((idx * 43) % 105);
+    const topY = 415 - bh;
+    ctx.fillRect(bx, topY, bw - 2, bh + 100);
+    // Tiny lit skyscraper windows in the distance
+    ctx.fillStyle = chapterId === 2 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(253, 224, 71, 0.35)';
+    for (let wy = topY + 8; wy < 405; wy += 12) {
+      for (let wx = bx + 4; wx < bx + bw - 8; wx += 7) {
+        if ((wx * 13 + wy * 7 + idx) % 5 === 0) {
+          ctx.fillRect(wx, wy, 3, 5);
+        }
+      }
+    }
+    ctx.fillStyle = skylineColor;
+    bx += bw;
+    idx++;
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    fog: false,
+    depthWrite: false,
+  });
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(115, 72), mat);
+  backdrop.position.set(0, 21, -76);
+  return backdrop;
+}
+
+/**
+ * Generates high-clarity asphalt Color + Roughness textures with tire tracks,
+ * cracks, wet sheen patches, bright double-yellow shoulders, and crisp lane dashes.
+ */
+function createRoadTextures(chapterId: number): {
+  colorMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const w = 512;
+  const h = 512;
+
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = w;
+  cCanvas.height = h;
+  const ctx = cCanvas.getContext('2d')!;
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = w;
+  rCanvas.height = h;
+  const rCtx = rCanvas.getContext('2d')!;
+
+  // Base asphalt tone (crisp & lighter than before for high entity contrast)
+  ctx.fillStyle = chapterId === 1 ? '#3b404a' : chapterId === 2 ? '#293240' : '#252b36';
+  ctx.fillRect(0, 0, w, h);
+
+  // Roughness base (Chapter 2 has glossy rainy asphalt patches!)
+  rCtx.fillStyle = chapterId === 2 ? '#7a7a7a' : '#b8b8b8';
+  rCtx.fillRect(0, 0, w, h);
+
+  // Tire wear lanes (subtle darker polished tracks)
+  const laneCenters = [110, 256, 402];
+  for (const cx of laneCenters) {
+    ctx.fillStyle = 'rgba(15, 20, 28, 0.16)';
+    ctx.fillRect(cx - 28, 0, 18, h);
+    ctx.fillRect(cx + 10, 0, 18, h);
+    rCtx.fillStyle = chapterId === 2 ? '#444444' : '#8e8e8e';
+    rCtx.fillRect(cx - 28, 0, 18, h);
+    rCtx.fillRect(cx + 10, 0, 18, h);
+  }
+
+  // Asphalt grain speckles
+  for (let i = 0; i < 4200; i++) {
+    const gx = (i * 97) % w;
+    const gy = (i * 173 + Math.floor(i / 5) * 19) % h;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.11)';
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+
+  // Subtle asphalt cracks & wet sheen puddles
+  ctx.strokeStyle = 'rgba(10, 14, 20, 0.45)';
+  ctx.lineWidth = 2;
+  for (let c = 0; c < 6; c++) {
+    ctx.beginPath();
+    let cx = 60 + ((c * 83) % 380);
+    let cy = (c * 91) % h;
+    ctx.moveTo(cx, cy);
+    for (let s = 0; s < 5; s++) {
+      cx += (s % 2 === 0 ? 12 : -9);
+      cy += 18;
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+  }
+
+  if (chapterId === 2) {
+    // Wet glossy rain puddles
+    rCtx.fillStyle = '#1f1f1f';
+    for (let p = 0; p < 5; p++) {
+      rCtx.beginPath();
+      rCtx.ellipse(90 + p * 85, 80 + ((p * 137) % 340), 34, 62, 0.2, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+  }
+
+  // Bright double-yellow highway shoulder lines (crystal-clear lane boundaries)
+  ctx.fillStyle = chapterId === 3 ? '#f59e0b' : '#facc15';
+  ctx.fillRect(24, 0, 8, h);
+  ctx.fillRect(36, 0, 5, h);
+  ctx.fillRect(w - 32, 0, 8, h);
+  ctx.fillRect(w - 41, 0, 5, h);
+
+  // Crisp reflective white dashed lane dividers (3 clear lanes)
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+  for (let y = 16; y < h; y += 86) {
+    ctx.fillRect(178, y, 9, 44);
+    ctx.fillRect(325, y, 9, 44);
+  }
+
+  // Subtle painted tactical directional chevrons down center lane
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.14)';
+  ctx.lineWidth = 5;
+  for (let y = 90; y < h; y += 256) {
+    ctx.beginPath();
+    ctx.moveTo(230, y + 26);
+    ctx.lineTo(256, y);
+    ctx.lineTo(282, y + 26);
+    ctx.stroke();
+  }
+
+  const colorMap = new THREE.CanvasTexture(cCanvas);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+
+  const roughnessMap = new THREE.CanvasTexture(rCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+
+  return { colorMap, roughnessMap };
+}
+
+/**
+ * Generates architectural building facade textures with concrete bands, window grids,
+ * warm/cool lit interiors, and storefront trim so buildings look authentic and sharp.
+ */
+function createBuildingFacadeTexture(variant: number, chapterId: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const palettes = [
+    { wall: '#4a4e57', trim: '#343840', litA: '#fde68a', litB: '#fca5a5' },
+    { wall: '#544a46', trim: '#3b3330', litA: '#fed7aa', litB: '#93c5fd' },
+    { wall: '#3c4858', trim: '#293240', litA: '#7dd3fc', litB: '#fef08a' },
+  ];
+  const pal = palettes[variant % palettes.length];
+
+  ctx.fillStyle = chapterId === 3 ? '#2b313c' : pal.wall;
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Subtle concrete weathering
+  for (let i = 0; i < 600; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.04)';
+    ctx.fillRect((i * 47) % 256, (i * 89) % 512, 4, 8);
+  }
+
+  // Horizontal concrete floor ledges
+  ctx.fillStyle = pal.trim;
+  for (let y = 0; y < 512; y += 52) {
+    ctx.fillRect(0, y, 256, 8);
+  }
+
+  // Architectural windows grid
+  for (let row = 0; row < 8; row++) {
+    const wy = 16 + row * 52;
+    for (let col = 0; col < 4; col++) {
+      const wx = 18 + col * 58;
+      // Outer recessed frame
+      ctx.fillStyle = '#141820';
+      ctx.fillRect(wx - 2, wy - 2, 40, 32);
+
+      // Lit vs dark glass
+      const hash = (row * 17 + col * 31 + variant * 13 + chapterId * 7) % 11;
+      if (hash < 3) {
+        ctx.fillStyle = hash === 0 ? pal.litA : pal.litB;
+        ctx.globalAlpha = chapterId === 2 ? 0.92 : 0.72;
+        ctx.fillRect(wx, wy, 36, 28);
+        ctx.globalAlpha = 1;
+      } else if (hash < 6) {
+        // Sky-reflecting glass
+        ctx.fillStyle = chapterId === 1 ? '#5b6b82' : '#2b425c';
+        ctx.fillRect(wx, wy, 36, 28);
+      } else {
+        // Dark/broken interior
+        ctx.fillStyle = '#1b202b';
+        ctx.fillRect(wx, wy, 36, 28);
+      }
+      // Window mullion bars
+      ctx.fillStyle = '#1e2430';
+      ctx.fillRect(wx + 17, wy, 2, 28);
+      ctx.fillRect(wx, wy + 13, 36, 2);
+    }
+  }
+
+  // Ground-floor storefront / shutter bay
+  ctx.fillStyle = '#222730';
+  ctx.fillRect(0, 430, 256, 82);
+  ctx.fillStyle = variant === 0 ? '#b91c1c' : variant === 1 ? '#0369a1' : '#d97706';
+  ctx.fillRect(0, 424, 256, 10);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Generates a bright hazard-chevron texture for highway Jersey concrete barriers.
+ */
+function createBarrierTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#6c737f';
+  ctx.fillRect(0, 0, 256, 64);
+
+  // Top reflective yellow/black chevron band
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 6, 256, 16);
+  ctx.fillStyle = '#1e2430';
+  for (let x = -32; x < 288; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 6);
+    ctx.lineTo(x + 14, 6);
+    ctx.lineTo(x + 4, 22);
+    ctx.lineTo(x - 10, 22);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Concrete base grime
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+  ctx.fillRect(0, 48, 256, 16);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(5, 1);
+  return tex;
+}
+
+/**
+ * Creates a glowing neon sign or highway overhead gantry sign texture.
+ */
+function createSignTexture(
+  title: string,
+  subtitle: string,
+  bgHex: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 248, 88);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 22px Rajdhani, sans-serif';
+  ctx.fillText(title, 128, 42);
+  ctx.fillStyle = accentHex;
+  ctx.font = 'bold 17px Rajdhani, sans-serif';
+  ctx.fillText(subtitle, 128, 72);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Builds a multi-part low-poly abandoned car/SUV with glossy windshield, 4 wheels,
+ * and glowing headlights/taillights (shared geometries for fast draw performance).
+ */
+const carBodyGeo = new THREE.BoxGeometry(1.75, 0.65, 3.8);
+const carCabinGeo = new THREE.BoxGeometry(1.48, 0.56, 1.95);
+const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 10);
+const glassMat = new THREE.MeshStandardMaterial({
+  color: 0x0f172a,
+  roughness: 0.15,
+  metalness: 0.9,
+});
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.85 });
+const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff2a44 });
+
+function createDetailedCar(paintHex: number, isMilitary = false): THREE.Group {
+  const g = new THREE.Group();
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: paintHex,
+    roughness: isMilitary ? 0.62 : 0.35,
+    metalness: isMilitary ? 0.3 : 0.68,
+  });
+
+  const body = new THREE.Mesh(carBodyGeo, paintMat);
+  body.position.y = 0.54;
+  g.add(body);
+
+  const cabin = new THREE.Mesh(carCabinGeo, glassMat);
+  cabin.position.set(0, 1.06, -0.15);
+  g.add(cabin);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 1.6), paintMat);
+  roof.position.set(0, 1.35, -0.15);
+  g.add(roof);
+
+  // 4 Wheels
+  const wheelCoords: [number, number][] = [
+    [-0.86, 1.15],
+    [0.86, 1.15],
+    [-0.86, -1.15],
+    [0.86, -1.15],
+  ];
+  for (const [wx, wz] of wheelCoords) {
+    const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.34, wz);
+    g.add(wheel);
+  }
+
+  // Glowing headlights & taillights
+  [-0.58, 0.58].forEach((lx) => {
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), headlightMat);
+    head.position.set(lx, 0.58, 1.91);
+    g.add(head);
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.15, 0.08), taillightMat);
+    tail.position.set(lx, 0.58, -1.91);
+    g.add(tail);
+  });
+
+  return g;
+}
+
+/**
+ * Builds 4 high-detail scrolling highway segments tailored to each Chapter!
+ */
+export function buildDetailedHighwaySegments(
+  chapterId: number,
+  segLen = 24
+): THREE.Group[] {
+  const { colorMap, roughnessMap } = createRoadTextures(chapterId);
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: colorMap,
+    roughnessMap,
+    roughness: chapterId === 2 ? 0.55 : 0.82,
+    metalness: chapterId === 2 ? 0.22 : 0.1,
+  });
+
+  const barrierTex = createBarrierTexture();
+  const barrierMat = new THREE.MeshStandardMaterial({
+    map: barrierTex,
+    roughness: 0.78,
+    metalness: 0.12,
+  });
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    color: chapterId === 3 ? 0x2a303b : 0x565d68,
+    roughness: 0.88,
+  });
+  const poleMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.35,
+    metalness: 0.8,
+  });
+
+  const facadeMats = [0, 1, 2].map(
+    (v) =>
+      new THREE.MeshStandardMaterial({
+        map: createBuildingFacadeTexture(v, chapterId),
+        roughness: 0.72,
+        metalness: 0.18,
+      })
+  );
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.88 });
+
+  const lampColor = chapterId === 3 ? 0xff4d5e : chapterId === 2 ? 0x7dd3fc : 0xffdf9a;
+  const lampGlowMat = new THREE.MeshBasicMaterial({ color: lampColor });
+  const lampHaloMat = new THREE.MeshBasicMaterial({
+    color: lampColor,
+    transparent: true,
+    opacity: 0.065,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const gantrySignMat = new THREE.MeshBasicMaterial({
+    map: createSignTexture(
+      chapterId === 1 ? 'EXIT 42 • SAFE ZONE' : chapterId === 2 ? 'DOWNTOWN SECTOR' : 'QUARANTINE BIO-LAB',
+      chapterId === 1 ? '▲ KEEP MOVING ▲' : chapterId === 2 ? '⚠ INFECTION ALERT ⚠' : 'LOCKDOWN LEVEL 5',
+      chapterId === 1 ? '#064e3b' : chapterId === 2 ? '#1e1b4b' : '#450a0a',
+      chapterId === 1 ? '#34d399' : chapterId === 2 ? '#38bdf8' : '#f87171'
+    ),
+  });
+
+  const neonBillboardMats = [
+    new THREE.MeshBasicMaterial({
+      map: createSignTexture('AMMO DEPOT', '24H OPEN', '#111827', '#f59e0b'),
+    }),
+    new THREE.MeshBasicMaterial({
+      map: createSignTexture('MED-CORP', 'EVAC POINT', '#0f172a', '#38bdf8'),
+    }),
+  ];
+
+  const carColors = [0x9e2a2b, 0x3b5998, 0x556b2f, 0x7c8594];
+  const segments: THREE.Group[] = [];
+
+  for (let i = 0; i < 4; i++) {
+    const seg = new THREE.Group();
+    seg.position.z = 12 - i * segLen;
+
+    // 1. High-detail Asphalt Road (exact playable width + shoulders)
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(10.6, segLen), roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.receiveShadow = true;
+    seg.add(road);
+
+    // 2. Concrete Jersey Barriers + Sidewalks + Detailed Buildings + Streetlamps on both sides
+    [-1, 1].forEach((side) => {
+      // Concrete Jersey Barrier right at road edge (+/- 5.05) framing the combat corridor cleanly
+      const barrier = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.92, segLen), barrierMat);
+      barrier.position.set(side * 5.05, 0.46, 0);
+      barrier.receiveShadow = true;
+      seg.add(barrier);
+
+      // Raised sidewalk behind barrier
+      const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.35, segLen), sidewalkMat);
+      sidewalk.position.set(side * 7.0, 0.175, 0);
+      seg.add(sidewalk);
+
+      // Two distinct multi-story buildings per segment side
+      for (let b = 0; b < 2; b++) {
+        const bHeight =
+          chapterId === 3
+            ? 8.5
+            : 8.5 + (((i * 5 + b * 3 + (side > 0 ? 2 : 0)) % 5) * 2.4);
+        const bDepth = segLen * 0.46;
+        const bZ = b === 0 ? -segLen * 0.25 : segLen * 0.25;
+        const fMat = facadeMats[(i + b + (side > 0 ? 1 : 0)) % facadeMats.length];
+
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(5.6, bHeight, bDepth), fMat);
+        bldg.position.set(side * 10.6, bHeight * 0.5, bZ);
+        seg.add(bldg);
+
+        // Rooftop parapet trim + AC unit silhouette
+        const ledge = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.38, bDepth + 0.25), roofMat);
+        ledge.position.set(side * 10.6, bHeight + 0.15, bZ);
+        seg.add(ledge);
+
+        if (chapterId !== 3 && (i + b) % 2 === 0) {
+          const ac = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.95, 1.4), roofMat);
+          ac.position.set(side * 9.8, bHeight + 0.75, bZ);
+          seg.add(ac);
+        }
+
+        // Neon billboard on alternating street-facing walls
+        if (b === 0 && (i + (side > 0 ? 1 : 0)) % 2 === 0) {
+          const sign = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.8, 1.4),
+            neonBillboardMats[(i + (side > 0 ? 1 : 0)) % neonBillboardMats.length]
+          );
+          sign.position.set(side * 7.72, 4.4, bZ);
+          sign.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+          seg.add(sign);
+        }
+      }
+
+      // Streetlamp post + overhanging arm + glowing bulb + soft light halo
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 6), poleMat);
+      pole.position.set(side * 5.65, 3.1, 0);
+      seg.add(pole);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.1), poleMat);
+      arm.position.set(side * 4.95, 6.1, 0);
+      seg.add(arm);
+
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.26), lampGlowMat);
+      bulb.position.set(side * 4.35, 6.02, 0);
+      seg.add(bulb);
+
+      const halo = new THREE.Mesh(new THREE.ConeGeometry(1.9, 5.2, 10, 1, true), lampHaloMat);
+      halo.position.set(side * 4.35, 3.35, 0);
+      seg.add(halo);
+    });
+
+    // 3. Overhead Highway Gantry Sign (every 2nd segment) or Quarantine Tunnel Roof (Ch 3)
+    if (chapterId === 3) {
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.9, 1.8), poleMat);
+      arch.position.set(0, 8.2, 0);
+      seg.add(arch);
+
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.35), lampGlowMat);
+      strip.position.set(0, 7.7, 0);
+      seg.add(strip);
+    } else if (i % 2 === 1) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.26, 0.26), poleMat);
+      beam.position.set(0, 8.65, -2);
+      seg.add(beam);
+
+      [-5.6, 5.6].forEach((px) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 8.8, 0.32), poleMat);
+        leg.position.set(px, 4.4, -2);
+        seg.add(leg);
+      });
+
+      const gantryBoard = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.55), gantrySignMat);
+      gantryBoard.position.set(0, 8.55, -1.82);
+      seg.add(gantryBoard);
+    }
+
+    // 4. Detailed Abandoned Vehicles parked along the shoulders (safely outside combat lanes!)
+    const carSide = i % 2 === 0 ? -1 : 1;
+    const car = createDetailedCar(carColors[i % carColors.length], i === 2);
+    car.position.set(carSide * 6.55, 0.32, i % 2 === 0 ? 4.5 : -5.0);
+    car.rotation.y = carSide * 0.18 + (i % 2 === 0 ? Math.PI : 0);
+    seg.add(car);
+
+    segments.push(seg);
+  }
+
+  return segments;
+}
+
+/**
+ * Builds a bright, cheerful AAA Daylight Tactical Outpost Lobby Backdrop so the 3D Heroes
+ * pop vividly against a clear sky, fluffy clouds, modern sunlit skyline, and clean metallic deck.
+ */
+export function createLobbyStageBackdrop(): {
+  group: THREE.Group;
+  ringMesh: THREE.Mesh;
+  accentStrips: THREE.MeshBasicMaterial[];
+} {
+  const group = new THREE.Group();
+
+  // 1. Vibrant clear daylight sky + fluffy sunlit clouds + crisp skyline
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 512);
+  bgGrad.addColorStop(0.0, '#0284c7');
+  bgGrad.addColorStop(0.45, '#0ea5e9');
+  bgGrad.addColorStop(0.66, '#7dd3fc');
+  bgGrad.addColorStop(0.84, '#e0f2fe');
+  bgGrad.addColorStop(1.0, '#cbd5e1');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle warm sun halo behind the hero silhouette
+  const haloGrad = ctx.createRadialGradient(256, 330, 14, 256, 330, 175);
+  haloGrad.addColorStop(0, 'rgba(255, 251, 235, 0.78)');
+  haloGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.24)');
+  haloGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = haloGrad;
+  ctx.fillRect(0, 130, 512, 340);
+
+  // Crisp bright daytime clouds positioned cleanly inside the portrait sky band
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+  const clouds = [
+    [168, 252, 46, 13],
+    [194, 246, 34, 12],
+    [332, 268, 48, 13],
+    [306, 263, 30, 11],
+    [248, 228, 38, 11],
+  ];
+  for (const [cx, cy, rx, ry] of clouds) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Sunlit modern city skyline silhouette in soft atmospheric blue-slate
+  let x = 0;
+  let idx = 0;
+  while (x < 512) {
+    const w = 22 + ((idx * 23) % 34);
+    const h = 50 + ((idx * 37) % 105);
+    const topY = 435 - h;
+    ctx.fillStyle = idx % 2 === 0 ? '#475569' : '#64748b';
+    ctx.fillRect(x, topY, w - 3, h + 80);
+    // Bright sunlit glass reflections on skyscraper windows
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+    for (let wy = topY + 10; wy < 415; wy += 14) {
+      for (let wx = x + 4; wx < x + w - 8; wx += 7) {
+        if ((wx * 11 + wy * 5 + idx) % 3 !== 0) {
+          ctx.fillRect(wx, wy, 4, 6);
+        }
+      }
+    }
+    x += w;
+    idx++;
+  }
+
+  const skyTex = new THREE.CanvasTexture(canvas);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  const backdropMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 14),
+    new THREE.MeshBasicMaterial({ map: skyTex, fog: false })
+  );
+  backdropMesh.position.set(0, 2.8, -7.2);
+  group.add(backdropMesh);
+
+  // 2. Clean modern light-steel outpost framing pillars
+  const pillarMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.35,
+    metalness: 0.65,
+  });
+  const accentStrips: THREE.MeshBasicMaterial[] = [];
+
+  [-1.88, 1.88].forEach((px) => {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 8.5, 0.5), pillarMat);
+    pillar.position.set(px, 3.8, -3.5);
+    pillar.rotation.y = px > 0 ? -0.22 : 0.22;
+    group.add(pillar);
+
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    accentStrips.push(stripMat);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 4.4, 0.06), stripMat);
+    strip.position.set(px + (px > 0 ? -0.16 : 0.16), 2.35, -3.22);
+    group.add(strip);
+  });
+
+  const truss = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.22, 0.4), pillarMat);
+  truss.position.set(0, 5.2, -3.3);
+  group.add(truss);
+
+  // 3. Clean bright brushed-steel circular turntable pedestal
+  const pedMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.26,
+    metalness: 0.72,
+  });
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.72, 0.26, 40), pedMat);
+  pedestal.position.set(0, -0.13, 0);
+  pedestal.receiveShadow = true;
+  group.add(pedestal);
+
+  const innerRingMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide });
+  accentStrips.push(innerRingMat);
+  const innerRing = new THREE.Mesh(new THREE.RingGeometry(1.26, 1.38, 40), innerRingMat);
+  innerRing.rotation.x = -Math.PI / 2;
+  innerRing.position.y = 0.012;
+  group.add(innerRing);
+
+  const ringMesh = new THREE.Mesh(
+    new THREE.RingGeometry(1.78, 1.86, 20),
+    new THREE.MeshBasicMaterial({
+      color: 0x0ea5e9,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+    })
+  );
+  ringMesh.rotation.x = -Math.PI / 2;
+  ringMesh.position.y = -0.24;
+  group.add(ringMesh);
+
+  // 4. Clean sunlit tactical deck floor
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(36, 36),
+    new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.48,
+      metalness: 0.3,
+    })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.27;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  return { group, ringMesh, accentStrips };
+}
+

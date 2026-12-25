@@ -1,0 +1,10 @@
+{
+  "name": "Last Stand: Zero Hour",
+  "short_name": "Last Stand",
+  "description": "3D Portrait Zombie Action Shooter — Heroes, Weapons & Boss Waves",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14"
+}

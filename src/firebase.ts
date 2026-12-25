@@ -1,0 +1,575 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  getFirestore,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import firebaseConfig from '../firebase-applet-config.json';
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: { providerId?: string | null; email?: string | null }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const u = auth.currentUser;
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: u?.uid,
+      email: u?.email,
+      emailVerified: u?.emailVerified,
+      isAnonymous: u?.isAnonymous,
+      tenantId: u?.tenantId,
+      providerInfo:
+        u?.providerData?.map((p) => ({
+          providerId: p.providerId,
+          email: p.email,
+        })) || [],
+    },
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+export function normalizeLocalhostUrl(): string | null {
+  const standaloneUrl = new URL(window.location.href);
+  if (standaloneUrl.hostname === '127.0.0.1') {
+    standaloneUrl.hostname = 'localhost';
+    window.location.replace(standaloneUrl.toString());
+    return null;
+  }
+  return standaloneUrl.toString();
+}
+
+export function isEmbeddedWebview(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
+  const normalized = normalizeLocalhostUrl();
+  if (!normalized) return null;
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  return cred.user;
+}
+
+export async function signOutUser(): Promise<void> {
+  await signOut(auth);
+}
+
+export const ADMIN_EMAIL = 'maghool1532@gmail.com';
+export const APP_VERSION = '1.5.0';
+
+export type PlatformType = 'ios' | 'android' | 'desktop';
+
+export function detectPlatform(): PlatformType {
+  if (typeof navigator === 'undefined') return 'desktop';
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    return 'ios';
+  }
+  if (/Android/i.test(ua)) return 'android';
+  return 'desktop';
+}
+
+export interface PlayerProfileDoc {
+  ownerId: string;
+  displayName: string;
+  gold: number;
+  highestStage: number;
+  totalStars: number;
+  totalKills: number;
+  endlessBestWave: number;
+  selectedHeroId: 'marcus' | 'elena' | 'tarek' | 'sara';
+  selectedWeaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  unlockedHeroes: string[];
+  unlockedWeapons: string[];
+  heroLevels: Record<string, number>;
+  weaponLevels: Record<string, number>;
+  stageStars: Record<string, number>;
+  battlePassXp: number;
+  battlePassClaimedTier: number;
+  claimedMissions?: string[];
+  bestSquadReached?: number;
+  platform?: PlatformType;
+  createdAt?: string;
+  lastActiveAt?: string;
+  updatedAt: string;
+}
+
+export interface RunHistoryDoc {
+  id?: string;
+  ownerId: string;
+  stageNumber: number;
+  mode: 'campaign' | 'endless';
+  heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
+  weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  kills: number;
+  starsEarned: number;
+  goldEarned: number;
+  victory: boolean;
+  createdAt: string;
+}
+
+export interface CrashLogDoc {
+  id?: string;
+  ownerId: string;
+  displayName: string;
+  message: string;
+  stack: string;
+  context: string;
+  platform: PlatformType;
+  stage: number;
+  appVersion: string;
+  createdAt: string;
+  source?: 'firestore' | 'guest';
+}
+
+export interface LiveTelemetrySummary {
+  liveNow: number;
+  liveInCombat: number;
+  liveSignedIn: number;
+  liveGuests: number;
+  platforms: { ios: number; android: number; desktop: number };
+  guestCrashes: Array<{
+    id: string;
+    message: string;
+    stack: string;
+    context: string;
+    platform: PlatformType;
+    stage: number;
+    appVersion: string;
+    createdAt: string;
+  }>;
+}
+
+export interface AdminDashboardData {
+  players: PlayerProfileDoc[];
+  runs: RunHistoryDoc[];
+  crashes: CrashLogDoc[];
+  live: LiveTelemetrySummary;
+  fetchedAt: string;
+}
+
+export function subscribeToPlayerProfile(
+  uid: string,
+  onData: (profile: PlayerProfileDoc | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const path = `playerProfiles/${uid}`;
+  return onSnapshot(
+    doc(db, 'playerProfiles', uid),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as PlayerProfileDoc;
+        onData({
+          ...data,
+          claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions : [],
+          bestSquadReached: typeof data.bestSquadReached === 'number' ? data.bestSquadReached : 1,
+        });
+      } else {
+        onData(null);
+      }
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, path);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+}
+
+export function subscribeToRunHistory(
+  uid: string,
+  onData: (runs: RunHistoryDoc[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'runHistory'),
+    where('ownerId', '==', uid),
+    orderBy('createdAt', 'desc'),
+    limit(15)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: RunHistoryDoc[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<RunHistoryDoc, 'id'>),
+      }));
+      onData(items);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, 'runHistory');
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+}
+
+const VALID_HERO_IDS = ['marcus', 'elena', 'tarek', 'sara'] as const;
+const VALID_WEAPON_IDS = ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'] as const;
+const VALID_MISSION_IDS = new Set([
+  'm_kills_25',
+  'm_stage_1',
+  'm_upgrade_1',
+  'm_squad_3',
+  'm_kills_100',
+  'm_endless_2',
+  'm_stage_3',
+  'm_stars_6',
+  'm_unlock_1',
+  'm_kills_300',
+]);
+
+function clampInt(val: unknown, min: number, max: number, fallback: number): number {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerProfileDoc {
+  const validHeroSet = new Set<string>(VALID_HERO_IDS);
+  const validWeaponSet = new Set<string>(VALID_WEAPON_IDS);
+
+  const selectedHeroId: PlayerProfileDoc['selectedHeroId'] = validHeroSet.has(profile.selectedHeroId)
+    ? profile.selectedHeroId
+    : 'marcus';
+  const selectedWeaponId: PlayerProfileDoc['selectedWeaponId'] = validWeaponSet.has(
+    profile.selectedWeaponId
+  )
+    ? profile.selectedWeaponId
+    : 'ar_m4';
+
+  const unlockedHeroes = Array.from(
+    new Set([
+      'marcus',
+      selectedHeroId,
+      ...(Array.isArray(profile.unlockedHeroes) ? profile.unlockedHeroes : []),
+    ])
+  ).filter((id) => validHeroSet.has(id));
+
+  const unlockedWeapons = Array.from(
+    new Set([
+      'ar_m4',
+      selectedWeaponId,
+      ...(Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : []),
+    ])
+  ).filter((id) => validWeaponSet.has(id));
+
+  const heroLevels: Record<string, number> = {};
+  for (const hId of VALID_HERO_IDS) {
+    heroLevels[hId] = clampInt(profile.heroLevels?.[hId], 1, 20, 1);
+  }
+
+  const weaponLevels: Record<string, number> = {};
+  for (const wId of VALID_WEAPON_IDS) {
+    weaponLevels[wId] = clampInt(profile.weaponLevels?.[wId], 1, 20, 1);
+  }
+
+  const stageStars: Record<string, number> = {};
+  if (profile.stageStars && typeof profile.stageStars === 'object') {
+    for (let s = 1; s <= 15; s++) {
+      const k = `s${s}`;
+      if (k in profile.stageStars) {
+        const stars = clampInt(profile.stageStars[k], 0, 3, 0);
+        if (stars > 0) stageStars[k] = stars;
+      }
+    }
+  }
+
+  const claimedMissions = Array.from(
+    new Set(
+      (Array.isArray(profile.claimedMissions) ? profile.claimedMissions : []).filter((id) =>
+        VALID_MISSION_IDS.has(id)
+      )
+    )
+  ).slice(0, 10);
+
+  const rawName = (profile.displayName || user.displayName || 'Commander').trim();
+  const displayName = (rawName || 'Commander').slice(0, 40);
+  const nowIso = new Date().toISOString();
+
+  return {
+    ownerId: user.uid,
+    displayName,
+    gold: clampInt(profile.gold, 0, 9999999, 350),
+    highestStage: clampInt(profile.highestStage, 1, 15, 1),
+    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
+    endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
+    selectedHeroId,
+    selectedWeaponId,
+    unlockedHeroes,
+    unlockedWeapons,
+    heroLevels,
+    weaponLevels,
+    stageStars,
+    battlePassXp: clampInt(profile.battlePassXp, 0, 999999, 0),
+    battlePassClaimedTier: clampInt(profile.battlePassClaimedTier, 0, 10, 0),
+    claimedMissions,
+    bestSquadReached: clampInt(profile.bestSquadReached, 1, 4, 1),
+    platform: detectPlatform(),
+    createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
+    lastActiveAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+function isIsoString(v: unknown): v is string {
+  return typeof v === 'string' && v.length >= 10 && v.length <= 64 && ISO_RE.test(v);
+}
+
+export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Authentication required before saving profile.');
+  }
+  const path = `playerProfiles/${user.uid}`;
+  const payload = sanitizePlayerProfile(profile, user);
+  try {
+    await setDoc(doc(db, 'playerProfiles', user.uid), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function recordRunHistory(
+  run: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Authentication required before recording mission log.');
+  }
+  const validHeroSet = new Set<string>(VALID_HERO_IDS);
+  const validWeaponSet = new Set<string>(VALID_WEAPON_IDS);
+  const payload: Omit<RunHistoryDoc, 'id'> = {
+    ownerId: user.uid,
+    stageNumber: clampInt(run.stageNumber, 1, 9999, 1),
+    mode: run.mode === 'endless' ? 'endless' : 'campaign',
+    heroId: validHeroSet.has(run.heroId) ? run.heroId : 'marcus',
+    weaponId: validWeaponSet.has(run.weaponId) ? run.weaponId : 'ar_m4',
+    kills: clampInt(run.kills, 0, 100000, 0),
+    starsEarned: clampInt(run.starsEarned, 0, 3, 0),
+    goldEarned: clampInt(run.goldEarned, 0, 100000, 0),
+    victory: Boolean(run.victory),
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await addDoc(collection(db, 'runHistory'), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'runHistory');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Telemetry: live presence + crash reporting
+// ---------------------------------------------------------------------------
+
+const SESSION_ID: string = (() => {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {
+    /* ignore */
+  }
+  return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+})();
+
+export function sendPresencePing(opts: { mode: 'lobby' | 'campaign' | 'endless'; stage: number }): void {
+  try {
+    const body = JSON.stringify({
+      sessionId: SESSION_ID,
+      platform: detectPlatform(),
+      mode: opts.mode,
+      stage: clampInt(opts.stage, 0, 9999, 0),
+      signedIn: !!auth.currentUser,
+    });
+    fetch('/api/telemetry/ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    /* never let telemetry break the game */
+  }
+}
+
+let crashCount = 0;
+let lastCrashMsg = '';
+let lastCrashAt = 0;
+
+export async function reportCrash(input: {
+  message: string;
+  stack?: string;
+  context: string;
+  stage?: number;
+  force?: boolean;
+}): Promise<void> {
+  try {
+    const message = String(input.message || 'Unknown error').slice(0, 500) || 'Unknown error';
+    const now = Date.now();
+    if (!input.force) {
+      if (crashCount >= 5) return;
+      if (message === lastCrashMsg && now - lastCrashAt < 10000) return;
+    }
+    crashCount += 1;
+    lastCrashMsg = message;
+    lastCrashAt = now;
+
+    const user = auth.currentUser;
+    const payload = {
+      message,
+      stack: String(input.stack || '').slice(0, 2000),
+      context: (String(input.context || 'unknown').slice(0, 120) || 'unknown'),
+      platform: detectPlatform(),
+      stage: clampInt(input.stage ?? 0, 0, 15, 0),
+      appVersion: APP_VERSION,
+      signedIn: !!user,
+    };
+
+    fetch('/api/telemetry/crash', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => undefined);
+
+    if (user) {
+      const { signedIn: _s, ...rest } = payload;
+      void _s;
+      const docData: Omit<CrashLogDoc, 'id' | 'source'> = {
+        ownerId: user.uid,
+        displayName: ((user.displayName || 'Commander').trim() || 'Commander').slice(0, 100),
+        ...rest,
+        createdAt: new Date().toISOString(),
+      };
+      await addDoc(collection(db, 'crashLogs'), docData).catch((e) => {
+        console.warn('Crash log write skipped:', e);
+      });
+    }
+  } catch {
+    /* swallow */
+  }
+}
+
+export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
+  const emptyLive: LiveTelemetrySummary = {
+    liveNow: 0,
+    liveInCombat: 0,
+    liveSignedIn: 0,
+    liveGuests: 0,
+    platforms: { ios: 0, android: 0, desktop: 0 },
+    guestCrashes: [],
+  };
+
+  const [playersSnap, runsSnap, crashSnap, live] = await Promise.all([
+    getDocs(query(collection(db, 'playerProfiles'), limit(500))).catch((e) =>
+      handleFirestoreError(e, OperationType.LIST, 'playerProfiles')
+    ),
+    getDocs(query(collection(db, 'runHistory'), orderBy('createdAt', 'desc'), limit(50))).catch((e) =>
+      handleFirestoreError(e, OperationType.LIST, 'runHistory')
+    ),
+    getDocs(query(collection(db, 'crashLogs'), orderBy('createdAt', 'desc'), limit(50))).catch((e) =>
+      handleFirestoreError(e, OperationType.LIST, 'crashLogs')
+    ),
+    fetch('/api/telemetry/summary', { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<LiveTelemetrySummary>) : emptyLive))
+      .catch(() => emptyLive),
+  ]);
+
+  const players = playersSnap.docs
+    .map((d) => d.data() as PlayerProfileDoc)
+    .sort((a, b) => (b.lastActiveAt || b.updatedAt || '').localeCompare(a.lastActiveAt || a.updatedAt || ''));
+
+  const runs: RunHistoryDoc[] = runsSnap.docs.map((d) => ({
+    id: d.id,
+    ...(d.data() as Omit<RunHistoryDoc, 'id'>),
+  }));
+
+  const fsCrashes: CrashLogDoc[] = crashSnap.docs.map((d) => ({
+    id: d.id,
+    ...(d.data() as Omit<CrashLogDoc, 'id'>),
+    source: 'firestore',
+  }));
+  const guestCrashes: CrashLogDoc[] = (live.guestCrashes || []).map((g) => ({
+    ...g,
+    ownerId: 'guest',
+    displayName: 'Guest',
+    source: 'guest',
+  }));
+  const crashes = [...fsCrashes, ...guestCrashes].sort((a, b) =>
+    (b.createdAt || '').localeCompare(a.createdAt || '')
+  );
+
+  return { players, runs, crashes, live: { ...emptyLive, ...live }, fetchedAt: new Date().toISOString() };
+}
+
+export async function deleteCrashLog(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'crashLogs', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `crashLogs/${id}`);
+  }
+}
+
+export { onAuthStateChanged, type User };
