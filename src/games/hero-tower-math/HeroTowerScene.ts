@@ -12,7 +12,7 @@ export class HeroTowerScene {
   private clock = new THREE.Clock();
   private pointerDown = false;
   private pointerX = 0;
-  private heroX = 0;
+  private heroX = -1.35;
   private distance = 0;
   private done = false;
   private callbacks: SceneCallbacks;
