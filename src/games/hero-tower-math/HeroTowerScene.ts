@@ -24,6 +24,9 @@ export class HeroTowerScene {
   private enemy = new THREE.Group();
   private enemyModel: THREE.Object3D | null = null;
   private squad: THREE.Group[] = [];
+  private finishTriggered = false;
+  private finishDelay = 0;
+  private warningRing: THREE.Mesh | null = null;
   constructor(private host: HTMLElement, private themeColor: number, callbacks: SceneCallbacks, private enemyKind: Combatant['kind'], private boss: boolean) {
     this.callbacks = callbacks;
     this.scene.background = new THREE.Color(0x09172b);
@@ -139,6 +142,8 @@ export class HeroTowerScene {
     for (const side of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.8, 7), this.mat(0xfde68a)); horn.position.set(side * 0.42, 2.52, 0); horn.rotation.z = side * -0.45; this.enemy.add(horn); }
     const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.12), this.mat(this.themeColor, 0.35, 0.35)); chest.position.set(0, 1.45, 0.62); this.enemy.add(chest);
     this.enemy.position.set(0, 0, -145); this.scene.add(this.enemy);
+    this.warningRing = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.08, 8, 32), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 }));
+    this.warningRing.rotation.x = -Math.PI / 2; this.warningRing.position.set(0, 0.08, 1.8); this.warningRing.visible = false; this.scene.add(this.warningRing);
     const chestGroup = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.62), this.mat(0x92400e, 0.35, 0.45)); box.position.y = 0.35; chestGroup.add(box);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.68), this.mat(0xfbbf24, 0.3, 0.6)); lid.position.y = 0.72; chestGroup.add(lid);
@@ -194,15 +199,19 @@ export class HeroTowerScene {
   private animate = () => {
     if (this.done) return; this.raf = requestAnimationFrame(this.animate); const dt = Math.min(this.clock.getDelta(), 0.04);
     if (this.paused) return;
-    this.distance += dt * 0.95; this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt); this.hero.position.y = Math.sin(this.clock.elapsedTime * 5) * 0.035;
+    if (!this.finishTriggered) this.distance += dt * 0.95;
+    else this.finishDelay += dt;
+    this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt); this.hero.position.y = Math.sin(this.clock.elapsedTime * 5) * 0.035;
     this.squad.forEach((ally, index) => { ally.position.x = this.hero.position.x + ((index % 4) - 1.5) * 0.48; ally.position.z = 3.65 + Math.floor(index / 4) * 0.58; ally.position.y = Math.sin(this.clock.elapsedTime * 5 + index * 0.35) * 0.025; });
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
     for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z = 1000; } }
     this.enemy.position.z = -145 + this.distance; this.enemy.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemy.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08;
     if (this.enemyModel) { this.enemyModel.position.z = -145 + this.distance; this.enemyModel.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemyModel.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08; }
+    if (!this.finishTriggered && this.distance > 147) { this.finishTriggered = true; if (this.warningRing) this.warningRing.visible = true; this.callbacks.onEnemy(); }
+    if (this.warningRing?.visible) { const pulse = 1 + Math.sin(this.finishDelay * 12) * 0.12; this.warningRing.scale.setScalar(pulse); }
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
     this.renderer.render(this.scene, this.camera);
-    if (this.distance > 147) { this.done = true; this.callbacks.onFinish(); }
+    if (this.finishTriggered && this.finishDelay > 1.25) { this.done = true; this.callbacks.onFinish(); }
   };
   destroy() {
     this.done = true; cancelAnimationFrame(this.raf); this.resizeObserver.disconnect();
