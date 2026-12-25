@@ -190,7 +190,7 @@ export const AdGamesHub: React.FC<Props> = ({
         <div className="hub-games-list">
           {GAME_CATALOG.filter((g) => g.playable).map((game) => {
             const stats = game.id === 'last-stand' ? lastStandSummary : game.id === 'crownfall' ? crownfallSummary : heroTowerSummary;
-            const currency = game.id === 'hero-tower-math' ? (heroTowerSummary?.coins ?? 120) : (stats?.gold ?? 100);
+            const currency = game.id === 'hero-tower-math' ? (heroTowerSummary?.coins ?? 120) : game.id === 'last-stand' ? (lastStandSummary?.gold ?? 100) : (crownfallSummary?.gold ?? 100);
             return (
               <div
                 key={game.id}
@@ -247,7 +247,7 @@ export const AdGamesHub: React.FC<Props> = ({
         {/* Upcoming Ad-Games Roadmap Section */}
         <div className="hub-section-title" style={{ marginTop: 16 }}>
           <span>{isAr ? '🚀 قريباً على منصة AdGames' : '🚀 Coming Soon on AdGames'}</span>
-          <span className="stat-badge">4 NEXT</span>
+          <span className="stat-badge">3 NEXT</span>
         </div>
 
         <div className="hub-upcoming-grid">
