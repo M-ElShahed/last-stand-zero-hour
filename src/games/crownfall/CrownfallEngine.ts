@@ -573,6 +573,7 @@ export class CrownfallEngine {
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     const textures = new Set<THREE.Texture>();
+    const sharedMaterials = new Set<THREE.Material>([...this.vfxMaterials.values(), ...this.arrowMaterials.values(), this.coinMaterial]);
     root.traverse((node) => {
       const mesh = node as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -581,9 +582,7 @@ export class CrownfallEngine {
       }
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of list) {
-        if (this.vfxMaterials.has((material as THREE.MeshBasicMaterial).color?.getHex?.() ?? -1) ||
-            [...this.arrowMaterials.values()].includes(material as THREE.MeshBasicMaterial) ||
-            material === this.coinMaterial) continue;
+        if (sharedMaterials.has(material)) continue;
         materials.add(material);
         for (const value of Object.values(material)) {
           if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) textures.add(value as THREE.Texture);
@@ -1698,6 +1697,7 @@ export class CrownfallEngine {
         }
       }
       if (remove) {
+        this.disposeCombatTree(a.mesh);
         this.combatGroup.remove(a.mesh);
         this.arrows.splice(i, 1);
       }
@@ -1739,6 +1739,7 @@ export class CrownfallEngine {
         }
       }
       if (ally.hp <= 0) {
+        this.disposeCombatTree(ally.mesh);
         this.combatGroup.remove(ally.mesh);
         this.allies.splice(i, 1);
       }
@@ -1754,6 +1755,7 @@ export class CrownfallEngine {
         e.deathTimer -= dt;
         e.mesh.scale.multiplyScalar(0.9);
         if (e.deathTimer <= 0) {
+          this.disposeCombatTree(e.mesh);
           this.combatGroup.remove(e.mesh);
           this.enemies.splice(i, 1);
         }
