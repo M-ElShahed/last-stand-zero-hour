@@ -1,49 +1,15 @@
 rules_version = '2';
 
-// Assumed Data Model:
-// Collection playerProfiles (ID: Firebase Auth UID) ->
-//   ownerId: string (required, immutable, matches {userId}, size 1..128)
-//   displayName: string (required, size 1..50)
-//   gold: int (required, 0..9999999)
-//   highestStage: int (required, 1..15)
-//   totalStars: int (required, 0..45)
-//   totalKills: int (required, 0..99999999)
-//   endlessBestWave: int (required, 0..9999)
-//   selectedHeroId: string (required, enum marcus|elena|tarek|sara)
-//   selectedWeaponId: string (required, enum ar_m4|smg_mp5|sg_m870|sr_m24)
-//   unlockedHeroes: list<string> (required, size 1..4, unique)
-//   unlockedWeapons: list<string> (required, size 1..4, unique)
-//   heroLevels: map (required, size <= 4, int 1..20)
-//   weaponLevels: map (required, size <= 4, int 1..20)
-//   stageStars: map (required, size <= 15, int 0..3)
-//   battlePassXp: int (required, 0..999999)
-//   battlePassClaimedTier: int (required, 0..10)
-//   claimedMissions: list<string> (optional, size <= 10, unique valid IDs)
-//   bestSquadReached: int (optional, 1..4)
-//   platform: string (optional, enum ios|android|desktop)
-//   createdAt: string (optional, immutable once set, ISO-8601)
-//   lastActiveAt: string (optional, ISO-8601)
-//   dailyStreak: int (optional, 0..7)
-//   lastDailyClaimDate: string (optional, YYYY-MM-DD)
-//   dailyDate: string (optional, YYYY-MM-DD)
-//   dailyKills: int (optional, 0..100000)
-//   dailyRuns: int (optional, 0..1000)
-//   dailyBossKills: int (optional, 0..1000)
-//   dailyClaimedIds: list<string> (optional, size <= 3, valid daily IDs)
-//   updatedAt: string (required, ISO-8601)
-//
-// Collection runHistory (ID: auto-generated) -> immutable combat logs
-// Collection crashLogs (ID: auto-generated) -> admin-only crash reports
-// Collection leaderboard (ID: Firebase Auth UID) ->
-//   Public Hall of Fame (non-PII stats only):
-//   ownerId, displayName, endlessBestWave, totalStars, totalKills,
-//   highestStage, selectedHeroId, updatedAt.
-//
-// Access Matrix:
-// - playerProfiles/{userId}: get owner|admin, list admin, create/update/delete owner
-// - runHistory/{runId}: get/list owner|admin, create/delete owner, update denied
-// - crashLogs/{crashId}: get/list/delete admin, create auth owner, update denied
-// - leaderboard/{userId}: read public, create/update owner, delete owner|admin
+// AdGames Multi-Game Platform Firestore Security Rules
+// Collections:
+// 1. platformProfiles/{userId}     — Unified AdGames account profile (level, XP, daily streak)
+// 2. playerProfiles/{userId}       — Game #1: Last Stand: Zero Hour save (100% preserved)
+// 3. crownfallProfiles/{userId}    — Game #2: Crownfall: King's Stand save
+// 4. runHistory/{runId}            — Immutable per-run combat logs (multi-game via optional gameId)
+// 5. leaderboard/{userId}          — Public Hall of Fame for Last Stand
+// 6. crownfallLeaderboard/{userId} — Public Hall of Fame for Crownfall
+// 7. crashLogs/{crashId}           — Admin-only crash logs (optional gameId)
+// 8. bugReports/{bugId}            — Player bug reports, admin-triaged (optional gameId)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -65,12 +31,24 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
+    function isValidGameId(val) {
+      return val is string && val in ['platform', 'last-stand', 'crownfall'];
+    }
+
     function isValidHeroId(val) {
       return val is string && val in ['marcus', 'elena', 'tarek', 'sara'];
     }
 
     function isValidWeaponId(val) {
       return val is string && val in ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'];
+    }
+
+    function isValidCfHeroId(val) {
+      return val is string && val in ['arthur', 'lyra', 'magnus', 'selene'];
+    }
+
+    function isValidCfWeaponId(val) {
+      return val is string && val in ['bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'];
     }
 
     function isValidPlatform(val) {
@@ -84,6 +62,15 @@ service cloud.firestore {
 
     function isValidDateKey(val) {
       return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidStageStars(m) {
+      return m is map
+        && m.size() <= 15
+        && (m.size() == 0 || (
+          m.keys().hasOnly(['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 's13', 's14', 's15'])
+          && m.values().hasOnly([0, 1, 2, 3])
+        ));
     }
 
     function isValidHeroLevels(m) {
@@ -106,13 +93,24 @@ service cloud.firestore {
         && (!('sr_m24' in m) || (m.sr_m24 is int && m.sr_m24 >= 1 && m.sr_m24 <= 20));
     }
 
-    function isValidStageStars(m) {
+    function isValidCfHeroLevels(m) {
       return m is map
-        && m.size() <= 15
-        && (m.size() == 0 || (
-          m.keys().hasOnly(['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 's13', 's14', 's15'])
-          && m.values().hasOnly([0, 1, 2, 3])
-        ));
+        && m.size() <= 4
+        && (m.size() == 0 || m.keys().hasOnly(['arthur', 'lyra', 'magnus', 'selene']))
+        && (!('arthur' in m) || (m.arthur is int && m.arthur >= 1 && m.arthur <= 20))
+        && (!('lyra' in m) || (m.lyra is int && m.lyra >= 1 && m.lyra <= 20))
+        && (!('magnus' in m) || (m.magnus is int && m.magnus >= 1 && m.magnus <= 20))
+        && (!('selene' in m) || (m.selene is int && m.selene >= 1 && m.selene <= 20));
+    }
+
+    function isValidCfWeaponLevels(m) {
+      return m is map
+        && m.size() <= 4
+        && (m.size() == 0 || m.keys().hasOnly(['bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon']))
+        && (!('bow_royal' in m) || (m.bow_royal is int && m.bow_royal >= 1 && m.bow_royal <= 20))
+        && (!('xbow_rapid' in m) || (m.xbow_rapid is int && m.xbow_rapid >= 1 && m.xbow_rapid <= 20))
+        && (!('warbow_tri' in m) || (m.warbow_tri is int && m.warbow_tri >= 1 && m.warbow_tri <= 20))
+        && (!('ballista_dragon' in m) || (m.ballista_dragon is int && m.ballista_dragon >= 1 && m.ballista_dragon <= 20));
     }
 
     function isValidDailyFields(data) {
@@ -127,6 +125,28 @@ service cloud.firestore {
           && data.dailyClaimedIds.size() <= 3
           && (data.dailyClaimedIds.size() == 0 || data.dailyClaimedIds.hasOnly(['d_runs_2', 'd_kills_40', 'd_boss_1']))
         ));
+    }
+
+    function isValidPlatformProfile(data) {
+      let allowedFields = [
+        'ownerId', 'displayName', 'platformXp', 'platformLevel', 'totalRunsPlayed',
+        'gamesPlayed', 'dailyStreak', 'lastDailyClaimDate', 'avatarColor',
+        'platform', 'createdAt', 'lastActiveAt', 'updatedAt'
+      ];
+      return data.keys().hasOnly(allowedFields)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.platformXp is int && data.platformXp >= 0 && data.platformXp <= 9999999
+        && data.platformLevel is int && data.platformLevel >= 1 && data.platformLevel <= 100
+        && data.totalRunsPlayed is int && data.totalRunsPlayed >= 0 && data.totalRunsPlayed <= 999999
+        && data.gamesPlayed is list && data.gamesPlayed.size() <= 10
+        && (!('dailyStreak' in data) || (data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 7))
+        && (!('lastDailyClaimDate' in data) || isValidDateKey(data.lastDailyClaimDate))
+        && (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 16))
+        && (!('platform' in data) || isValidPlatform(data.platform))
+        && (!('createdAt' in data) || isValidIsoTimestamp(data.createdAt))
+        && (!('lastActiveAt' in data) || isValidIsoTimestamp(data.lastActiveAt))
+        && isValidIsoTimestamp(data.updatedAt);
     }
 
     function isValidPlayerProfile(data) {
@@ -181,18 +201,74 @@ service cloud.firestore {
         && isValidIsoTimestamp(data.updatedAt);
     }
 
+    function isValidCrownfallProfile(data) {
+      let allowedFields = [
+        'ownerId', 'displayName', 'gold', 'highestStage', 'totalStars',
+        'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
+        'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
+        'stageStars', 'battlePassXp', 'battlePassClaimedTier',
+        'claimedMissions', 'bestTowersBuilt', 'platform', 'createdAt', 'lastActiveAt',
+        'dailyDate', 'dailyKills', 'dailyRuns', 'dailyBossKills', 'dailyClaimedIds', 'updatedAt'
+      ];
+      let validMissionIds = [
+        'cf_kills_25', 'cf_stage_1', 'cf_upgrade_1', 'cf_towers_4', 'cf_kills_100',
+        'cf_endless_2', 'cf_stage_3', 'cf_stars_6', 'cf_unlock_1', 'cf_kills_300'
+      ];
+      return data.keys().hasOnly(allowedFields)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.gold is int && data.gold >= 0 && data.gold <= 9999999
+        && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
+        && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
+        && isValidCfHeroId(data.selectedHeroId)
+        && isValidCfWeaponId(data.selectedWeaponId)
+        && data.unlockedHeroes is list && data.unlockedHeroes.size() >= 1 && data.unlockedHeroes.size() <= 4
+        && data.unlockedHeroes.hasOnly(['arthur', 'lyra', 'magnus', 'selene'])
+        && data.unlockedHeroes.hasAll(['arthur'])
+        && data.selectedHeroId in data.unlockedHeroes
+        && data.unlockedWeapons is list && data.unlockedWeapons.size() >= 1 && data.unlockedWeapons.size() <= 4
+        && data.unlockedWeapons.hasOnly(['bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'])
+        && data.unlockedWeapons.hasAll(['bow_royal'])
+        && data.selectedWeaponId in data.unlockedWeapons
+        && isValidCfHeroLevels(data.heroLevels)
+        && isValidCfWeaponLevels(data.weaponLevels)
+        && isValidStageStars(data.stageStars)
+        && data.battlePassXp is int && data.battlePassXp >= 0 && data.battlePassXp <= 999999
+        && data.battlePassClaimedTier is int && data.battlePassClaimedTier >= 0 && data.battlePassClaimedTier <= 10
+        && (!('claimedMissions' in data) || (
+          data.claimedMissions is list
+          && data.claimedMissions.size() <= 10
+          && (data.claimedMissions.size() == 0 || data.claimedMissions.hasOnly(validMissionIds))
+        ))
+        && (!('bestTowersBuilt' in data) || (
+          data.bestTowersBuilt is int && data.bestTowersBuilt >= 0 && data.bestTowersBuilt <= 20
+        ))
+        && (!('platform' in data) || isValidPlatform(data.platform))
+        && (!('createdAt' in data) || isValidIsoTimestamp(data.createdAt))
+        && (!('lastActiveAt' in data) || isValidIsoTimestamp(data.lastActiveAt))
+        && isValidDailyFields(data)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
     function isValidRunHistory(data) {
       let requiredFields = [
         'ownerId', 'stageNumber', 'mode', 'heroId', 'weaponId',
         'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
       ];
+      let allowedFields = [
+        'ownerId', 'gameId', 'stageNumber', 'mode', 'heroId', 'weaponId',
+        'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
+      ];
       return data.keys().hasAll(requiredFields)
-        && data.keys().hasOnly(requiredFields)
+        && data.keys().hasOnly(allowedFields)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (!('gameId' in data) || isValidGameId(data.gameId))
         && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
         && data.mode is string && data.mode in ['campaign', 'endless']
-        && isValidHeroId(data.heroId)
-        && isValidWeaponId(data.weaponId)
+        && (isValidHeroId(data.heroId) || isValidCfHeroId(data.heroId))
+        && (isValidWeaponId(data.weaponId) || isValidCfWeaponId(data.weaponId))
         && data.kills is int && data.kills >= 0 && data.kills <= 100000
         && data.starsEarned is int && data.starsEarned >= 0 && data.starsEarned <= 3
         && data.goldEarned is int && data.goldEarned >= 0 && data.goldEarned <= 100000
@@ -206,12 +282,13 @@ service cloud.firestore {
         'context', 'platform', 'stage', 'appVersion', 'createdAt'
       ];
       let allowedFields = [
-        'ownerId', 'displayName', 'message', 'stack',
+        'ownerId', 'gameId', 'displayName', 'message', 'stack',
         'context', 'platform', 'stage', 'appVersion', 'breadcrumbs', 'createdAt'
       ];
       return data.keys().hasAll(requiredFields)
         && data.keys().hasOnly(allowedFields)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (!('gameId' in data) || isValidGameId(data.gameId))
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
         && data.stack is string && data.stack.size() <= 2000
@@ -229,13 +306,14 @@ service cloud.firestore {
         'status', 'platform', 'stage', 'heroId', 'weaponId', 'appVersion', 'createdAt'
       ];
       let allowedFields = [
-        'ownerId', 'displayName', 'category', 'severity', 'description',
+        'ownerId', 'gameId', 'displayName', 'category', 'severity', 'description',
         'status', 'platform', 'stage', 'heroId', 'weaponId', 'appVersion',
         'breadcrumbs', 'viewport', 'adminNote', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(requiredFields)
         && data.keys().hasOnly(allowedFields)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && (!('gameId' in data) || isValidGameId(data.gameId))
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.category is string && data.category in ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other']
         && data.severity is string && data.severity in ['low', 'medium', 'high']
@@ -243,8 +321,8 @@ service cloud.firestore {
         && data.status is string && data.status in ['open', 'in_progress', 'resolved']
         && isValidPlatform(data.platform)
         && data.stage is int && data.stage >= 0 && data.stage <= 15
-        && isValidHeroId(data.heroId)
-        && isValidWeaponId(data.weaponId)
+        && (isValidHeroId(data.heroId) || isValidCfHeroId(data.heroId))
+        && (isValidWeaponId(data.weaponId) || isValidCfWeaponId(data.weaponId))
         && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
         && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
         && (!('viewport' in data) || (data.viewport is string && data.viewport.size() <= 32))
@@ -253,7 +331,7 @@ service cloud.firestore {
         && (!('updatedAt' in data) || isValidIsoTimestamp(data.updatedAt));
     }
 
-    function isValidLeaderboardEntry(data) {
+    function isValidLeaderboardEntry(data, isCf) {
       let requiredFields = [
         'ownerId', 'displayName', 'endlessBestWave', 'totalStars',
         'totalKills', 'highestStage', 'selectedHeroId', 'updatedAt'
@@ -266,8 +344,22 @@ service cloud.firestore {
         && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
-        && isValidHeroId(data.selectedHeroId)
+        && (isCf ? isValidCfHeroId(data.selectedHeroId) : isValidHeroId(data.selectedHeroId))
         && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    match /platformProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidPlatformProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && (!('createdAt' in resource.data) || request.resource.data.get('createdAt', null) == resource.data.createdAt)
+        && isValidPlatformProfile(request.resource.data);
+      allow delete: if isOwner(userId);
     }
 
     match /playerProfiles/{userId} {
@@ -281,6 +373,20 @@ service cloud.firestore {
         && request.resource.data.ownerId == resource.data.ownerId
         && (!('createdAt' in resource.data) || request.resource.data.get('createdAt', null) == resource.data.createdAt)
         && isValidPlayerProfile(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /crownfallProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidCrownfallProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && (!('createdAt' in resource.data) || request.resource.data.get('createdAt', null) == resource.data.createdAt)
+        && isValidCrownfallProfile(request.resource.data);
       allow delete: if isOwner(userId);
     }
 
@@ -306,9 +412,11 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'open'
+        && !('adminNote' in request.resource.data)
+        && !('updatedAt' in request.resource.data)
         && isValidBugReport(request.resource.data);
       allow update: if isAdmin()
-        && request.resource.data.ownerId == resource.data.ownerId
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
         && isValidBugReport(request.resource.data);
     }
 
@@ -316,10 +424,22 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner(userId)
         && request.resource.data.ownerId == userId
-        && isValidLeaderboardEntry(request.resource.data);
+        && isValidLeaderboardEntry(request.resource.data, false);
       allow update: if isOwner(userId)
         && request.resource.data.ownerId == userId
-        && isValidLeaderboardEntry(request.resource.data)
+        && isValidLeaderboardEntry(request.resource.data, false)
+        && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /crownfallLeaderboard/{userId} {
+      allow read: if true;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data, true);
+      allow update: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data, true)
         && areImmutableFieldsUnchanged(['ownerId']);
       allow delete: if isOwner(userId) || isAdmin();
     }

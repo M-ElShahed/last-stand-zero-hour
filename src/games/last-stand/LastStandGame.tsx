@@ -1,0 +1,1967 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  ArrowLeft,
+  Award,
+  Bomb,
+  Bug,
+  Cloud,
+  Crosshair,
+  Flame,
+  Gift,
+  Globe,
+  LogOut,
+  Pause,
+  Play,
+  Shield,
+  Skull,
+  Sparkles,
+  Star,
+  Swords,
+  Target,
+  Calendar,
+  TrendingUp,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import { AdminDashboard } from '../../components/AdminDashboard';
+import { AuthModal } from '../../components/AuthModal';
+import { BugReportModal } from '../../components/BugReportModal';
+import { addBreadcrumb } from '../../telemetry';
+import { DailyStreakModal } from '../../components/DailyStreakModal';
+import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { PerkPickerModal } from '../../components/PerkPickerModal';
+import {
+  ADMIN_EMAIL,
+  auth,
+  isEmbeddedWebview,
+  normalizeLocalhostUrl,
+  onAuthStateChanged,
+  recordRunHistory,
+  savePlayerProfile,
+  sendPresencePing,
+  signOutUser,
+  subscribeToPlayerProfile,
+  subscribeToRunHistory,
+  syncLeaderboardEntry,
+  type PlayerProfileDoc,
+  type RunHistoryDoc,
+  type User,
+} from '../../firebase';
+import {
+  BATTLE_PASS_TIERS,
+  CHAPTERS,
+  DAILY_MISSIONS,
+  DAILY_STREAK_REWARDS,
+  getTodayDateKey,
+  getYesterdayDateKey,
+  getEffectiveHeroDamageMult,
+  getEffectiveHeroHp,
+  getEffectiveWeaponDamage,
+  getHeroById,
+  getUpgradeCost,
+  getWeaponById,
+  HEROES,
+  MISSIONS,
+  STAGES,
+  WEAPONS,
+  type HeroId,
+  type DailyMissionDef,
+  type Lang,
+  type MissionDef,
+  type PerkDef,
+  type PerkId,
+  type WeaponId,
+} from '../../game/data';
+import {
+  GameEngine,
+  type CombatHudSnapshot,
+  type FloatingTextEvent,
+  type RunResult,
+} from '../../game/GameEngine';
+import { sound } from '../../game/sound';
+
+type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
+
+function createInitialProfile(uid = '', displayName = 'Commander'): PlayerProfileDoc {
+  return {
+    ownerId: uid,
+    displayName,
+    gold: 100,
+    highestStage: 1,
+    totalStars: 0,
+    totalKills: 0,
+    endlessBestWave: 0,
+    selectedHeroId: 'marcus',
+    selectedWeaponId: 'ar_m4',
+    unlockedHeroes: ['marcus'],
+    unlockedWeapons: ['ar_m4'],
+    heroLevels: { marcus: 1, elena: 1, tarek: 1, sara: 1 },
+    weaponLevels: { ar_m4: 1, smg_mp5: 1, sg_m870: 1, sr_m24: 1 },
+    stageStars: {},
+    battlePassXp: 0,
+    battlePassClaimedTier: 0,
+    claimedMissions: [],
+    bestSquadReached: 1,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export default function LastStandGame(props: {
+  initialLang?: Lang;
+  onLangChange?: (l: Lang) => void;
+  onExitToHub?: () => void;
+  onPlatformRunComplete?: (gameId: 'last-stand', xpGain: number) => void;
+}) {
+  const [lang, setLangState] = useState<Lang>(props.initialLang || 'en');
+  const setLang = (next: Lang) => {
+    setLangState(next);
+    props.onLangChange?.(next);
+  };
+  const [tab, setTab] = useState<Tab>('play');
+  const [missionsSubTab, setMissionsSubTab] = useState<'missions' | 'log'>('missions');
+  const [selectedChapter, setSelectedChapter] = useState<number>(1);
+  const [selectedStage, setSelectedStage] = useState<number>(1);
+  const [hardcoreMode, setHardcoreMode] = useState<boolean>(false);
+  const [muted, setMuted] = useState<boolean>(false);
+  const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
+  const [previewWeaponId, setPreviewWeaponId] = useState<WeaponId | null>(null);
+
+  // Auth & cloud profile state
+  const [user, setUser] = useState<User | null>(null);
+  const GUEST_KEY = 'last_stand_guest_profile_v1';
+  const [profile, setProfile] = useState<PlayerProfileDoc>(() => {
+    try {
+      const raw = localStorage.getItem(GUEST_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PlayerProfileDoc>;
+        return { ...createInitialProfile(), ...parsed, ownerId: '' };
+      }
+    } catch {
+      /* ignore corrupt guest storage */
+    }
+    return createInitialProfile();
+  });
+  const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [authPopupBlocked, setAuthPopupBlocked] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
+
+  // Combat UI state
+  const [inCombat, setInCombat] = useState<boolean>(false);
+  const [paused, setPaused] = useState<boolean>(false);
+  const [hud, setHud] = useState<CombatHudSnapshot | null>(null);
+  const [floats, setFloats] = useState<FloatingTextEvent[]>([]);
+  const [lastResult, setLastResult] = useState<RunResult | null>(null);
+
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+  const profileRef = useRef<PlayerProfileDoc>(profile);
+  profileRef.current = profile;
+
+  const isAr = lang === 'ar';
+  const [showAdmin, setShowAdmin] = useState<boolean>(false);
+  const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [showBugModal, setShowBugModal] = useState<boolean>(false);
+  const [showDaily, setShowDaily] = useState<boolean>(false);
+  const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
+  const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
+  const isAdmin = !!user && user.email === ADMIN_EMAIL && user.emailVerified;
+  const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
+  const profileTouchedRef = useRef<boolean>(false);
+
+  // Live presence heartbeat for the admin dashboard (anonymous, no PII)
+  useEffect(() => {
+    const ping = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (inCombat) {
+        sendPresencePing({ mode: runMetaRef.current.mode, stage: runMetaRef.current.stage });
+      } else {
+        sendPresencePing({ mode: 'lobby', stage: 0 });
+      }
+    };
+    ping();
+    const id = window.setInterval(ping, 30000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') ping();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [inCombat, user]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+  }, [lang, isAr]);
+
+  useEffect(() => {
+    normalizeLocalhostUrl();
+  }, []);
+
+  // Auth & scoped Firestore listeners
+  useEffect(() => {
+    let unsubProfile: (() => void) | null = null;
+    let unsubRuns: (() => void) | null = null;
+
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      unsubProfile?.();
+      unsubRuns?.();
+      unsubProfile = null;
+      unsubRuns = null;
+      setUser(currentUser);
+
+      if (!currentUser) {
+        profileTouchedRef.current = false;
+        setRuns([]);
+        return;
+      }
+
+      unsubProfile = subscribeToPlayerProfile(
+        currentUser.uid,
+        (remote) => {
+          if (remote) {
+            setProfile(remote);
+            setSelectedStage(Math.min(15, remote.highestStage || 1));
+            try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
+            if (!profileTouchedRef.current) {
+              profileTouchedRef.current = true;
+              savePlayerProfile(remote).catch(() => undefined);
+            }
+          } else {
+            // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
+            const seed: PlayerProfileDoc = {
+              ...profileRef.current,
+              ownerId: currentUser.uid,
+              displayName: (currentUser.displayName || currentUser.email?.split('@')[0] || 'Commander').slice(0, 40),
+            };
+            setProfile(seed);
+            savePlayerProfile(seed)
+              .then(() => {
+                try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
+                return syncLeaderboardEntry(seed);
+              })
+              .catch((err) => {
+                setSyncNotice(err instanceof Error ? err.message : String(err));
+              });
+          }
+        },
+        (err) => setSyncNotice(err.message)
+      );
+
+      unsubRuns = subscribeToRunHistory(
+        currentUser.uid,
+        (items) => setRuns(items),
+        (err) => setSyncNotice(err.message)
+      );
+    });
+
+    return () => {
+      unsubAuth();
+      unsubProfile?.();
+      unsubRuns?.();
+    };
+  }, []);
+
+  // Persist helper: saves to cloud if signed in, or seamlessly to localStorage for Guest play
+  const persistProfile = useCallback(
+    async (next: PlayerProfileDoc, runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>) => {
+      setProfile(next);
+      setSyncNotice(null);
+      const activeUser = auth.currentUser;
+      if (!activeUser) {
+        try {
+          localStorage.setItem(GUEST_KEY, JSON.stringify(next));
+        } catch {
+          /* ignore storage quota */
+        }
+        return;
+      }
+      setSaving(true);
+      try {
+        const owned: PlayerProfileDoc = {
+          ...next,
+          ownerId: activeUser.uid,
+          displayName: (activeUser.displayName || next.displayName || 'Commander').slice(0, 40),
+        };
+        await savePlayerProfile(owned);
+        if (runToRecord) {
+          await recordRunHistory(runToRecord);
+        }
+      } catch (err: unknown) {
+        setSyncNotice(err instanceof Error ? err.message : String(err));
+      } finally {
+        setSaving(false);
+      }
+    },
+    []
+  );
+
+  // Mount Three.js GameEngine once
+  useEffect(() => {
+    if (!canvasHostRef.current) return;
+    const engine = new GameEngine(canvasHostRef.current, {
+      onHudUpdate: (snap) => setHud(snap),
+      onFloatingText: (evt) => {
+        setFloats((prev) => [...prev.slice(-14), evt]);
+        setTimeout(() => {
+          setFloats((prev) => prev.filter((item) => item.id !== evt.id));
+        }, 720);
+      },
+      onPerkChoices: (choices) => setPerkChoices(choices),
+      onRunEnd: (result) => {
+        setLastResult(result);
+        const cur = profileRef.current;
+        const stageKey = `s${result.stageNumber}`;
+        const nextStarsMap = { ...cur.stageStars };
+        if (result.mode === 'campaign' && result.victory) {
+          nextStarsMap[stageKey] = Math.max(nextStarsMap[stageKey] || 0, result.starsEarned);
+        }
+        const totalStars = Object.values(nextStarsMap).reduce((a, b) => a + b, 0);
+        const nextHighest =
+          result.mode === 'campaign' && result.victory
+            ? Math.min(15, Math.max(cur.highestStage, result.stageNumber + 1))
+            : cur.highestStage;
+
+        const updated: PlayerProfileDoc = {
+          ...cur,
+          gold: cur.gold + result.goldEarned,
+          highestStage: nextHighest,
+          totalStars,
+          totalKills: cur.totalKills + result.kills,
+          endlessBestWave:
+            result.mode === 'endless'
+              ? Math.max(cur.endlessBestWave, result.waveReached)
+              : cur.endlessBestWave,
+          stageStars: nextStarsMap,
+          battlePassXp: cur.battlePassXp + result.bpXpEarned,
+          bestSquadReached: Math.max(cur.bestSquadReached || 1, result.bestSquad || 1),
+          dailyDate: getTodayDateKey(),
+          dailyRuns: (cur.dailyDate === getTodayDateKey() ? cur.dailyRuns || 0 : 0) + 1,
+          dailyKills: (cur.dailyDate === getTodayDateKey() ? cur.dailyKills || 0 : 0) + result.kills,
+          dailyBossKills:
+            (cur.dailyDate === getTodayDateKey() ? cur.dailyBossKills || 0 : 0) +
+            (result.bossKilled ? 1 : 0),
+          dailyClaimedIds: cur.dailyDate === getTodayDateKey() ? cur.dailyClaimedIds || [] : [],
+          updatedAt: new Date().toISOString(),
+        };
+        setProfile(updated);
+        props.onPlatformRunComplete?.('last-stand', result.victory ? 75 : 40);
+        if (!auth.currentUser) {
+          try {
+            localStorage.setItem(GUEST_KEY, JSON.stringify(updated));
+          } catch {
+            /* ignore */
+          }
+        }
+
+        setPerkChoices(null);
+        // Auto-save to cloud immediately if already signed in
+        if (auth.currentUser) {
+          const uid = auth.currentUser.uid;
+          const runLog: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'> = {
+            gameId: 'last-stand',
+            stageNumber: result.stageNumber,
+            mode: result.mode,
+            heroId: cur.selectedHeroId,
+            weaponId: cur.selectedWeaponId,
+            kills: result.kills,
+            starsEarned: result.starsEarned,
+            goldEarned: result.goldEarned,
+            victory: result.victory,
+          };
+          savePlayerProfile({ ...updated, ownerId: uid })
+            .then(() => Promise.all([recordRunHistory(runLog), syncLeaderboardEntry({ ...updated, ownerId: uid })]))
+            .catch((e) => setSyncNotice(e instanceof Error ? e.message : String(e)));
+        }
+      },
+    });
+
+    engineRef.current = engine;
+    engine.showLobbyHero(
+      getHeroById(profileRef.current.selectedHeroId),
+      getWeaponById(profileRef.current.selectedWeaponId)
+    );
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const currentHero = useMemo(() => getHeroById(profile.selectedHeroId), [profile.selectedHeroId]);
+  const currentWeapon = useMemo(() => getWeaponById(profile.selectedWeaponId), [profile.selectedWeaponId]);
+  const showcasedHero = useMemo(
+    () => getHeroById(tab === 'heroes' && previewHeroId ? previewHeroId : profile.selectedHeroId),
+    [tab, previewHeroId, profile.selectedHeroId]
+  );
+  const showcasedWeapon = useMemo(
+    () => getWeaponById(tab === 'armory' && previewWeaponId ? previewWeaponId : profile.selectedWeaponId),
+    [tab, previewWeaponId, profile.selectedWeaponId]
+  );
+
+  // Update 3D showcase whenever hero, weapon, or live preview changes in lobby
+  useEffect(() => {
+    if (!inCombat && engineRef.current) {
+      engineRef.current.showLobbyHero(showcasedHero, showcasedWeapon);
+    }
+  }, [inCombat, showcasedHero, showcasedWeapon]);
+
+  const startMission = (mode: 'campaign' | 'endless', stageOverride?: number) => {
+    sound.unlock();
+    const stageNum = stageOverride ?? selectedStage;
+    const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
+    addBreadcrumb(`startRun:${mode}:s${stageNum}`);
+    setLastResult(null);
+    setPaused(false);
+    runMetaRef.current = { mode, stage: stageNum };
+    setInCombat(true);
+    engineRef.current?.startRun({
+      stage: stageDef,
+      mode,
+      hardcore: hardcoreMode,
+      hero: currentHero,
+      heroLevel: profile.heroLevels[currentHero.id] || 1,
+      weapon: currentWeapon,
+      weaponLevel: profile.weaponLevels[currentWeapon.id] || 1,
+      alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
+    });
+  };
+
+  const exitToLobby = () => {
+    setInCombat(false);
+    setPaused(false);
+    setLastResult(null);
+    engineRef.current?.showLobbyHero(currentHero, currentWeapon);
+  };
+
+  const toggleMute = () => {
+    sound.setMuted(!muted);
+    setMuted(!muted);
+  };
+
+  const handleSelectPerk = (id: PerkId) => {
+    addBreadcrumb(`perk:${id}`);
+    setPerkChoices(null);
+    engineRef.current?.selectPerk(id);
+  };
+
+  const handleSignInClick = () => {
+    setSyncNotice(null);
+    setAuthPopupBlocked(false);
+    setShowAuthModal(true);
+  };
+
+  const handleEquipHero = (id: HeroId) => {
+    const next = { ...profile, selectedHeroId: id };
+    if (auth.currentUser) {
+      persistProfile(next);
+    } else {
+      setProfile(next);
+    }
+  };
+
+  const handleUnlockOrUpgradeHero = (id: HeroId) => {
+    const hero = getHeroById(id);
+    const unlocked = profile.unlockedHeroes.includes(id);
+    if (!unlocked) {
+      if (profile.highestStage < hero.unlockStage || profile.gold < hero.unlockCost) return;
+      const next: PlayerProfileDoc = {
+        ...profile,
+        gold: profile.gold - hero.unlockCost,
+        unlockedHeroes: [...profile.unlockedHeroes, id],
+        selectedHeroId: id,
+      };
+      persistProfile(next);
+      return;
+    }
+    const lvl = profile.heroLevels[id] || 1;
+    if (lvl >= 20) return;
+    const cost = getUpgradeCost(220, lvl);
+    if (profile.gold < cost) return;
+    const next: PlayerProfileDoc = {
+      ...profile,
+      gold: profile.gold - cost,
+      heroLevels: { ...profile.heroLevels, [id]: lvl + 1 },
+    };
+    persistProfile(next);
+  };
+
+  const handleEquipWeapon = (id: WeaponId) => {
+    const next = { ...profile, selectedWeaponId: id };
+    if (auth.currentUser) {
+      persistProfile(next);
+    } else {
+      setProfile(next);
+    }
+  };
+
+  const handleUnlockOrUpgradeWeapon = (id: WeaponId) => {
+    const w = getWeaponById(id);
+    const unlocked = profile.unlockedWeapons.includes(id);
+    if (!unlocked) {
+      if (profile.gold < w.unlockCost) return;
+      const next: PlayerProfileDoc = {
+        ...profile,
+        gold: profile.gold - w.unlockCost,
+        unlockedWeapons: [...profile.unlockedWeapons, id],
+        selectedWeaponId: id,
+      };
+      persistProfile(next);
+      return;
+    }
+    const lvl = profile.weaponLevels[id] || 1;
+    if (lvl >= 20) return;
+    const cost = getUpgradeCost(180, lvl);
+    if (profile.gold < cost) return;
+    const next: PlayerProfileDoc = {
+      ...profile,
+      gold: profile.gold - cost,
+      weaponLevels: { ...profile.weaponLevels, [id]: lvl + 1 },
+    };
+    persistProfile(next);
+  };
+
+  const handleClaimBattlePass = (tierNum: number) => {
+    const tier = BATTLE_PASS_TIERS.find((t) => t.tier === tierNum);
+    if (!tier) return;
+    if (profile.battlePassXp < tier.xpRequired || profile.battlePassClaimedTier >= tier.tier) return;
+
+    const next: PlayerProfileDoc = {
+      ...profile,
+      battlePassClaimedTier: tier.tier,
+      unlockedHeroes: [...profile.unlockedHeroes],
+      unlockedWeapons: [...profile.unlockedWeapons],
+    };
+
+    if (tier.rewardType === 'gold') {
+      next.gold += Number(tier.rewardValue);
+    } else if (tier.rewardType === 'hero') {
+      const hId = String(tier.rewardValue);
+      if (!next.unlockedHeroes.includes(hId)) next.unlockedHeroes.push(hId);
+      else next.gold += 700;
+    } else if (tier.rewardType === 'weapon') {
+      const wId = String(tier.rewardValue);
+      if (!next.unlockedWeapons.includes(wId)) next.unlockedWeapons.push(wId);
+      else next.gold += 450;
+    }
+    sound.unlock();
+    sound.playVictory();
+    persistProfile(next);
+  };
+
+  const handleClaimAllBattlePass = () => {
+    const ready = BATTLE_PASS_TIERS.filter(
+      (t) => profile.battlePassXp >= t.xpRequired && profile.battlePassClaimedTier < t.tier
+    );
+    if (ready.length === 0) return;
+    const next: PlayerProfileDoc = {
+      ...profile,
+      battlePassClaimedTier: ready[ready.length - 1].tier,
+      unlockedHeroes: [...profile.unlockedHeroes],
+      unlockedWeapons: [...profile.unlockedWeapons],
+    };
+    for (const tier of ready) {
+      if (tier.rewardType === 'gold') {
+        next.gold += Number(tier.rewardValue);
+      } else if (tier.rewardType === 'hero') {
+        const hId = String(tier.rewardValue);
+        if (!next.unlockedHeroes.includes(hId)) next.unlockedHeroes.push(hId);
+        else next.gold += 700;
+      } else if (tier.rewardType === 'weapon') {
+        const wId = String(tier.rewardValue);
+        if (!next.unlockedWeapons.includes(wId)) next.unlockedWeapons.push(wId);
+        else next.gold += 450;
+      }
+    }
+    sound.unlock();
+    sound.playVictory();
+    persistProfile(next);
+  };
+
+  // Live Missions progress & Red Notification Badges
+  const missionRows = useMemo(() => {
+    const claimedSet = new Set(profile.claimedMissions || []);
+    const totalUpgrades =
+      Object.values(profile.heroLevels).reduce((acc, lv) => acc + Math.max(0, lv - 1), 0) +
+      Object.values(profile.weaponLevels).reduce((acc, lv) => acc + Math.max(0, lv - 1), 0);
+    const totalUnlocks = profile.unlockedHeroes.length + profile.unlockedWeapons.length;
+
+    return MISSIONS.map((m) => {
+      let current = 0;
+      if (m.kind === 'kills') current = profile.totalKills;
+      else if (m.kind === 'stage') current = profile.highestStage;
+      else if (m.kind === 'upgrades') current = totalUpgrades;
+      else if (m.kind === 'squad') current = profile.bestSquadReached || 1;
+      else if (m.kind === 'endless') current = profile.endlessBestWave;
+      else if (m.kind === 'stars') current = profile.totalStars;
+      else if (m.kind === 'unlocks') current = totalUnlocks;
+
+      const claimed = claimedSet.has(m.id);
+      const completed = current >= m.target;
+      return {
+        mission: m,
+        current: Math.min(current, m.target),
+        claimed,
+        completed,
+        canClaim: completed && !claimed,
+      };
+    });
+  }, [profile]);
+
+  const todayKey = getTodayDateKey();
+  const dailyMissionRows = useMemo(() => {
+    const isToday = profile.dailyDate === todayKey;
+    const dRuns = isToday ? profile.dailyRuns || 0 : 0;
+    const dKills = isToday ? profile.dailyKills || 0 : 0;
+    const dBoss = isToday ? profile.dailyBossKills || 0 : 0;
+    const dClaimed = new Set(isToday ? profile.dailyClaimedIds || [] : []);
+    return DAILY_MISSIONS.map((m) => {
+      const current = m.kind === 'runs' ? dRuns : m.kind === 'kills' ? dKills : dBoss;
+      const claimed = dClaimed.has(m.id);
+      const completed = current >= m.target;
+      return { mission: m, current: Math.min(current, m.target), claimed, completed, canClaim: completed && !claimed };
+    });
+  }, [profile.dailyDate, profile.dailyRuns, profile.dailyKills, profile.dailyBossKills, profile.dailyClaimedIds, todayKey]);
+
+  const canClaimDailyStreak = profile.lastDailyClaimDate !== todayKey;
+  const effectiveDailyStreak = useMemo(() => {
+    if (!profile.lastDailyClaimDate) return 0;
+    if (profile.lastDailyClaimDate === todayKey || profile.lastDailyClaimDate === getYesterdayDateKey()) {
+      return profile.dailyStreak || 0;
+    }
+    return 0;
+  }, [profile.lastDailyClaimDate, profile.dailyStreak, todayKey]);
+
+  const handleClaimDailyStreak = () => {
+    if (!canClaimDailyStreak) return;
+    const nextDay = (effectiveDailyStreak % 7) + 1;
+    const reward = DAILY_STREAK_REWARDS[nextDay - 1] || DAILY_STREAK_REWARDS[0];
+    sound.unlock();
+    sound.playVictory();
+    persistProfile({
+      ...profile,
+      gold: profile.gold + reward.gold,
+      battlePassXp: profile.battlePassXp + reward.bpXp,
+      dailyStreak: nextDay,
+      lastDailyClaimDate: todayKey,
+    });
+  };
+
+  const handleClaimDailyMission = (m: DailyMissionDef) => {
+    const isToday = profile.dailyDate === todayKey;
+    const claimed = isToday ? profile.dailyClaimedIds || [] : [];
+    if (claimed.includes(m.id)) return;
+    sound.unlock();
+    sound.playVictory();
+    persistProfile({
+      ...profile,
+      gold: profile.gold + m.rewardGold,
+      battlePassXp: profile.battlePassXp + m.rewardBpXp,
+      dailyDate: todayKey,
+      dailyRuns: isToday ? profile.dailyRuns || 0 : 0,
+      dailyKills: isToday ? profile.dailyKills || 0 : 0,
+      dailyBossKills: isToday ? profile.dailyBossKills || 0 : 0,
+      dailyClaimedIds: [...claimed, m.id],
+    });
+  };
+
+  const claimableMissionsCount = useMemo(
+    () =>
+      missionRows.filter((r) => r.canClaim).length +
+      dailyMissionRows.filter((r) => r.canClaim).length,
+    [missionRows, dailyMissionRows]
+  );
+
+  const claimablePassCount = useMemo(
+    () =>
+      BATTLE_PASS_TIERS.filter(
+        (t) => profile.battlePassXp >= t.xpRequired && profile.battlePassClaimedTier < t.tier
+      ).length,
+    [profile.battlePassXp, profile.battlePassClaimedTier]
+  );
+
+  const canActHeroes = useMemo(() => {
+    const eqLvl = profile.heroLevels[profile.selectedHeroId] || 1;
+    if (eqLvl < 20 && profile.gold >= getUpgradeCost(220, eqLvl)) return true;
+    return HEROES.some(
+      (h) =>
+        !profile.unlockedHeroes.includes(h.id) &&
+        profile.highestStage >= h.unlockStage &&
+        profile.gold >= h.unlockCost
+    );
+  }, [profile.gold, profile.heroLevels, profile.selectedHeroId, profile.unlockedHeroes]);
+
+  const canActArmory = useMemo(() => {
+    const eqLvl = profile.weaponLevels[profile.selectedWeaponId] || 1;
+    if (eqLvl < 20 && profile.gold >= getUpgradeCost(180, eqLvl)) return true;
+    return WEAPONS.some(
+      (w) => !profile.unlockedWeapons.includes(w.id) && profile.gold >= w.unlockCost
+    );
+  }, [profile.gold, profile.weaponLevels, profile.selectedWeaponId, profile.unlockedWeapons]);
+
+  const handleClaimMission = (m: MissionDef) => {
+    const claimed = profile.claimedMissions || [];
+    if (claimed.includes(m.id)) return;
+    sound.unlock();
+    sound.playVictory();
+    const next: PlayerProfileDoc = {
+      ...profile,
+      gold: profile.gold + m.rewardGold,
+      battlePassXp: profile.battlePassXp + m.rewardBpXp,
+      claimedMissions: [...claimed, m.id],
+    };
+    persistProfile(next);
+  };
+
+  const handleClaimAllMissions = () => {
+    const readyPerm = missionRows.filter((r) => r.canClaim).map((r) => r.mission);
+    const readyDaily = dailyMissionRows.filter((r) => r.canClaim).map((r) => r.mission);
+    if (readyPerm.length === 0 && readyDaily.length === 0) return;
+    const isToday = profile.dailyDate === todayKey;
+    const claimed = profile.claimedMissions || [];
+    const dailyClaimed = isToday ? profile.dailyClaimedIds || [] : [];
+    const addGold =
+      readyPerm.reduce((sum, m) => sum + m.rewardGold, 0) +
+      readyDaily.reduce((sum, m) => sum + m.rewardGold, 0);
+    const addXp =
+      readyPerm.reduce((sum, m) => sum + m.rewardBpXp, 0) +
+      readyDaily.reduce((sum, m) => sum + m.rewardBpXp, 0);
+    sound.unlock();
+    sound.playVictory();
+    const next: PlayerProfileDoc = {
+      ...profile,
+      gold: profile.gold + addGold,
+      battlePassXp: profile.battlePassXp + addXp,
+      claimedMissions: [...claimed, ...readyPerm.map((m) => m.id)],
+      dailyDate: todayKey,
+      dailyRuns: isToday ? profile.dailyRuns || 0 : 0,
+      dailyKills: isToday ? profile.dailyKills || 0 : 0,
+      dailyBossKills: isToday ? profile.dailyBossKills || 0 : 0,
+      dailyClaimedIds: [...dailyClaimed, ...readyDaily.map((m) => m.id)],
+    };
+    persistProfile(next);
+  };
+
+  const chapterStages = STAGES.filter((s) => s.chapterId === selectedChapter);
+  const standaloneHref = typeof window !== 'undefined' ? window.location.href : '/';
+
+  return (
+    <div className="app-shell">
+      {/* 3D WebGL Canvas */}
+      <div ref={canvasHostRef} className="canvas-layer" />
+
+      {/* Floating 3D-Projected Damage Numbers */}
+      {inCombat && (
+        <div className="float-layer">
+          {floats.map((f) => (
+            <div
+              key={f.id}
+              className={`float-dmg ${f.big ? 'big' : ''}`}
+              style={{ left: `${f.xPct}%`, top: `${f.yPct}%`, color: f.color }}
+            >
+              {f.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* LOBBY OVERLAY */}
+      {!inCombat && (
+        <div className="overlay-layer">
+          <div>
+            <div className="top-bar interactive">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                {props.onExitToHub && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={props.onExitToHub}
+                    aria-label="Back to AdGames Hub"
+                    title="AdGames Hub"
+                  >
+                    <ArrowLeft size={15} />
+                  </button>
+                )}
+                <div className="pill pill-gold">
+                  <Sparkles size={13} />
+                  <span>{profile.gold.toLocaleString()}</span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {user ? (
+                  <button
+                    className="auth-btn signed"
+                    onClick={() => signOutUser()}
+                    title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
+                  >
+                    <Cloud size={13} />
+                    <span>{(user.displayName || user.email?.split('@')[0] || 'Saved').split(' ')[0]}</span>
+                    <LogOut size={12} />
+                  </button>
+                ) : (
+                  <button className="auth-btn" onClick={handleSignInClick}>
+                    <Cloud size={13} />
+                    <span>{isAr ? 'حفظ' : 'Save'}</span>
+                  </button>
+                )}
+
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowDaily(true)}
+                  aria-label="Daily Rewards"
+                  title={isAr ? 'مكافأة اليوم' : 'Daily Rewards'}
+                  style={{ position: 'relative' }}
+                >
+                  <Calendar size={15} color="#fbbf24" />
+                  {canClaimDailyStreak && <span className="notif-dot" style={{ top: -2, right: -2 }} />}
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowLeaderboard(true)}
+                  aria-label="Leaderboard"
+                  title={isAr ? 'المتصدرين' : 'Leaderboard'}
+                >
+                  <Trophy size={15} color="#38bdf8" />
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowBugModal(true)}
+                  aria-label="Report Bug"
+                  title={isAr ? 'إبلاغ عن مشكلة' : 'Report a Bug'}
+                >
+                  <Bug size={15} color="#fca5a5" />
+                </button>
+                {isAdmin && (
+                  <button
+                    className="icon-btn admin-entry"
+                    onClick={() => setShowAdmin(true)}
+                    aria-label="Admin Dashboard"
+                    title={isAr ? 'لوحة الإحصائيات' : 'Admin Dashboard'}
+                  >
+                    <Activity size={16} />
+                  </button>
+                )}
+                <button className="icon-btn" onClick={toggleMute} aria-label="Mute">
+                  {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => setLang(isAr ? 'en' : 'ar')}
+                  aria-label="Language"
+                >
+                  <Globe size={16} />
+                </button>
+              </div>
+            </div>
+
+            {(authPopupBlocked || isEmbeddedWebview()) && !user && (
+              <div className="alert-banner interactive" role="alert">
+                <span>
+                  {isAr
+                    ? 'لتسجيل الدخول وحفظ التقدم افتح الرابط في المتصفح:'
+                    : 'To sign in and save progress:'}
+                </span>
+                <a href={standaloneHref} target="_blank" rel="noopener noreferrer">
+                  {isAr ? 'فتح في المتصفح' : 'Open in Browser to Sign In'}
+                </a>
+              </div>
+            )}
+
+            {syncNotice && (
+              <div className="alert-banner interactive" role="alert">
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{syncNotice}</span>
+                <button className="mini-btn" onClick={() => setSyncNotice(null)}>
+                  ×
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="lobby-body">
+            {/* Compact Top Title tucked high so 3D Hero owns the center stage */}
+            <div className="lobby-brand-strip">
+              <h1 className="game-logo">LAST STAND: ZERO HOUR</h1>
+              {tab === 'play' && claimableMissionsCount + claimablePassCount > 0 && (
+                <button
+                  type="button"
+                  className="reward-toast-pill interactive"
+                  onClick={() => setTab(claimableMissionsCount > 0 ? 'missions' : 'pass')}
+                >
+                  <Gift size={13} />
+                  <span>
+                    {isAr
+                      ? `${claimableMissionsCount + claimablePassCount} مكافأة جاهزة للاستلام!`
+                      : `${claimableMissionsCount + claimablePassCount} Reward${
+                          claimableMissionsCount + claimablePassCount > 1 ? 's' : ''
+                        } Ready to Claim!`}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* Open Transparent 3D Showcase Window (boots-to-helmet completely clear!) */}
+            <div className="hero-stage-spacer" />
+
+            {/* Minimal Floating Nameplate directly under the hero's pedestal */}
+            {(tab === 'play' || tab === 'heroes' || tab === 'armory') && (
+              <div className="hero-nameplate">
+                <div className="hero-nameplate-main">
+                  <span
+                    className="hero-dot"
+                    style={{ background: showcasedHero.accentColor }}
+                  />
+                  <span className="hero-nameplate-name">
+                    {isAr ? showcasedHero.nameAr : showcasedHero.nameEn}
+                  </span>
+                  <span className="hero-lvl-tag">
+                    Lv.{profile.heroLevels[showcasedHero.id] || 1}
+                  </span>
+                </div>
+                <div className="hero-nameplate-sub">
+                  <span>
+                    {tab === 'armory'
+                      ? isAr
+                        ? showcasedWeapon.nameAr
+                        : showcasedWeapon.nameEn
+                      : isAr
+                        ? `${showcasedHero.roleAr} • ${showcasedWeapon.nameAr}`
+                        : `${showcasedHero.roleEn} • ${showcasedWeapon.nameEn}`}
+                  </span>
+                  <span className="spin-hint">{isAr ? '⟲ اسحب للتدوير' : '⟲ Drag 360°'}</span>
+                </div>
+              </div>
+            )}
+
+            <div className={`lobby-dock interactive ${tab === 'pass' || tab === 'missions' ? 'tall' : ''}`}>
+              {/* TAB: PLAY / CAMPAIGN (Ultra-compact so 55%+ of screen shows the 3D hero!) */}
+              {tab === 'play' && (
+                <>
+                  <div className="dock-top-row">
+                    <div className="chapter-tabs compact">
+                      {CHAPTERS.map((ch) => (
+                        <button
+                          key={ch.id}
+                          className={`chip ${selectedChapter === ch.id ? 'active' : ''}`}
+                          onClick={() => {
+                            setSelectedChapter(ch.id);
+                            const firstStage = (ch.id - 1) * 5 + 1;
+                            if (firstStage <= profile.highestStage) {
+                              setSelectedStage(firstStage);
+                            }
+                          }}
+                        >
+                          {isAr ? `فصل ${ch.id}` : `Ch ${ch.id}`}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      className={`hc-toggle ${hardcoreMode ? 'on' : ''}`}
+                      onClick={() => setHardcoreMode((v) => !v)}
+                      title={isAr ? 'وضع غلطتك بموتة (صحة 50% ومكافأة 2×)' : 'Hardcore 50% HP / 2× Rewards'}
+                    >
+                      <Skull size={13} />
+                      <span>{hardcoreMode ? '1.5× ON' : isAr ? 'صعب 1.5×' : 'HC 1.5×'}</span>
+                    </button>
+                  </div>
+
+                  <div className="stage-grid compact">
+                    {chapterStages.map((st) => {
+                      const unlocked = st.stage <= profile.highestStage;
+                      const stars = profile.stageStars[`s${st.stage}`] || 0;
+                      return (
+                        <button
+                          key={st.stage}
+                          disabled={!unlocked}
+                          className={`stage-btn ${selectedStage === st.stage ? 'selected' : ''} ${
+                            !unlocked ? 'locked' : ''
+                          }`}
+                          onClick={() => setSelectedStage(st.stage)}
+                        >
+                          <span className="stage-num">
+                            {st.hasBoss ? `💀${st.stage}` : st.stage}
+                          </span>
+                          <div className="stage-stars">
+                            {[1, 2, 3].map((n) => (
+                              <Star
+                                key={n}
+                                size={9}
+                                fill={stars >= n ? '#fbbf24' : 'transparent'}
+                                color={stars >= n ? '#fbbf24' : '#475569'}
+                              />
+                            ))}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="cta-row">
+                    <button className="btn-primary" onClick={() => startMission('campaign')}>
+                      <Play size={18} fill="currentColor" />
+                      <span>
+                        {isAr ? `ابدأ المرحلة ${selectedStage}` : `PLAY STAGE ${selectedStage}`}
+                      </span>
+                    </button>
+                    <button className="btn-secondary" onClick={() => startMission('endless', 1)}>
+                      <Flame size={16} />
+                      <span>{isAr ? 'موجات' : 'Endless'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* TAB: HEROES — Compact 4-hero horizontal strip + instant live 3D preview! */}
+              {tab === 'heroes' && (() => {
+                const h = showcasedHero;
+                const unlocked = profile.unlockedHeroes.includes(h.id);
+                const equipped = profile.selectedHeroId === h.id;
+                const lvl = profile.heroLevels[h.id] || 1;
+                const upgCost = getUpgradeCost(220, lvl);
+                return (
+                  <>
+                    <div className="roster-strip">
+                      {HEROES.map((item) => {
+                        const isSel = item.id === h.id;
+                        const isEq = profile.selectedHeroId === item.id;
+                        const isUnl = profile.unlockedHeroes.includes(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`roster-tile ${isSel ? 'selected' : ''} ${!isUnl ? 'locked' : ''}`}
+                            onClick={() => setPreviewHeroId(item.id)}
+                          >
+                            <span
+                              className="roster-swatch"
+                              style={{ background: item.accentColor }}
+                            />
+                            <span className="roster-name">
+                              {isAr
+                                ? item.id === 'marcus'
+                                  ? 'ماركوس'
+                                  : item.id === 'elena'
+                                    ? 'إيلينا'
+                                    : item.id === 'tarek'
+                                      ? 'طارق'
+                                      : 'سارة'
+                                : item.nameEn.split(' ').pop()}
+                            </span>
+                            <span className="roster-state">
+                              {isEq ? '★' : isUnl ? `Lv.${profile.heroLevels[item.id] || 1}` : '🔒'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="detail-bar">
+                      <div className="detail-info">
+                        <div className="detail-ult">
+                          {isAr ? `${h.ultimateAr}: ${h.ultimateDescAr}` : `${h.ultimateEn}: ${h.ultimateDescEn}`}
+                        </div>
+                        <div className="stat-row">
+                          <span className="stat-badge">HP {getEffectiveHeroHp(h, lvl)}</span>
+                          <span className="stat-badge">DMG ×{getEffectiveHeroDamageMult(h, lvl)}</span>
+                          <span className="stat-badge">CRIT +{Math.round(h.critBonus * 100)}%</span>
+                        </div>
+                      </div>
+
+                      <div className="detail-actions">
+                        {unlocked ? (
+                          <>
+                            <button
+                              className={`mini-btn ${equipped ? 'green' : ''}`}
+                              onClick={() => handleEquipHero(h.id)}
+                              disabled={equipped}
+                            >
+                              {equipped ? (isAr ? 'مُختار' : 'Active') : isAr ? 'اختيار' : 'Equip'}
+                            </button>
+                            <button
+                              className="mini-btn gold"
+                              disabled={profile.gold < upgCost || lvl >= 20 || saving}
+                              onClick={() => handleUnlockOrUpgradeHero(h.id)}
+                            >
+                              {lvl >= 20 ? 'MAX' : `${isAr ? 'ترقية' : 'Upg'} ${upgCost}`}
+                            </button>
+                          </>
+                        ) : profile.highestStage < h.unlockStage ? (
+                          <button className="mini-btn" disabled>
+                            {isAr ? `🔒 مرحلة ${h.unlockStage}` : `🔒 Stage ${h.unlockStage}`}
+                          </button>
+                        ) : (
+                          <button
+                            className="mini-btn gold"
+                            disabled={profile.gold < h.unlockCost || saving}
+                            onClick={() => handleUnlockOrUpgradeHero(h.id)}
+                          >
+                            {isAr ? `فتح ${h.unlockCost}` : `Unlock ${h.unlockCost}`}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+
+              {/* TAB: ARMORY — Compact 4-weapon horizontal strip + live 3D weapon preview! */}
+              {tab === 'armory' && (() => {
+                const w = showcasedWeapon;
+                const unlocked = profile.unlockedWeapons.includes(w.id);
+                const equipped = profile.selectedWeaponId === w.id;
+                const lvl = profile.weaponLevels[w.id] || 1;
+                const upgCost = getUpgradeCost(180, lvl);
+                return (
+                  <>
+                    <div className="roster-strip">
+                      {WEAPONS.map((item) => {
+                        const isSel = item.id === w.id;
+                        const isEq = profile.selectedWeaponId === item.id;
+                        const isUnl = profile.unlockedWeapons.includes(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`roster-tile ${isSel ? 'selected' : ''} ${!isUnl ? 'locked' : ''}`}
+                            onClick={() => setPreviewWeaponId(item.id)}
+                          >
+                            <span
+                              className="roster-swatch"
+                              style={{ background: item.accentHex }}
+                            />
+                            <span className="roster-name">
+                              {item.id === 'ar_m4'
+                                ? 'M4'
+                                : item.id === 'smg_mp5'
+                                  ? 'Vector'
+                                  : item.id === 'sg_m870'
+                                    ? 'M870'
+                                    : 'M24'}
+                            </span>
+                            <span className="roster-state">
+                              {isEq ? '★' : isUnl ? `Lv.${profile.weaponLevels[item.id] || 1}` : '🔒'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="detail-bar">
+                      <div className="detail-info">
+                        <div className="detail-ult">
+                          {isAr ? `${w.nameAr} • ${w.classAr}` : `${w.nameEn} • ${w.classEn}`}
+                        </div>
+                        <div className="stat-row">
+                          <span className="stat-badge">
+                            DMG {getEffectiveWeaponDamage(w, lvl)}
+                            {w.pellets > 1 ? `×${w.pellets}` : ''}
+                          </span>
+                          <span className="stat-badge">ROF {w.fireRate}/s</span>
+                          {w.pierce > 1 && <span className="stat-badge">PIERCE {w.pierce}</span>}
+                        </div>
+                      </div>
+
+                      <div className="detail-actions">
+                        {unlocked ? (
+                          <>
+                            <button
+                              className={`mini-btn ${equipped ? 'green' : ''}`}
+                              onClick={() => handleEquipWeapon(w.id)}
+                              disabled={equipped}
+                            >
+                              {equipped ? (isAr ? 'مجهّز' : 'Equipped') : isAr ? 'تجهيز' : 'Equip'}
+                            </button>
+                            <button
+                              className="mini-btn gold"
+                              disabled={profile.gold < upgCost || lvl >= 20 || saving}
+                              onClick={() => handleUnlockOrUpgradeWeapon(w.id)}
+                            >
+                              {lvl >= 20 ? 'MAX' : `${isAr ? 'ترقية' : 'Upg'} ${upgCost}`}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="mini-btn gold"
+                            disabled={profile.gold < w.unlockCost || saving}
+                            onClick={() => handleUnlockOrUpgradeWeapon(w.id)}
+                          >
+                            {isAr ? `شراء ${w.unlockCost}` : `Buy ${w.unlockCost}`}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+
+              {/* TAB: BATTLE PASS */}
+              {tab === 'pass' && (
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      marginBottom: 8,
+                      fontSize: 13,
+                      fontWeight: 800,
+                    }}
+                  >
+                    <span>{isAr ? 'تذكرة الناجي (الموسم 1)' : 'Survivor Pass — Season 1'}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ color: '#fbbf24' }}>{profile.battlePassXp} XP</span>
+                      {claimablePassCount > 0 && (
+                        <button
+                          type="button"
+                          className="mini-btn claim"
+                          disabled={saving}
+                          onClick={handleClaimAllBattlePass}
+                          style={{ padding: '4px 10px', fontSize: 11 }}
+                        >
+                          {isAr
+                            ? `استلام الكل (${claimablePassCount})`
+                            : `CLAIM ALL (${claimablePassCount})`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="item-grid">
+                    {BATTLE_PASS_TIERS.map((t) => {
+                      const reached = profile.battlePassXp >= t.xpRequired;
+                      const claimed = profile.battlePassClaimedTier >= t.tier;
+                      const canClaim = reached && !claimed && profile.battlePassClaimedTier === t.tier - 1;
+                      return (
+                        <div key={t.tier} className={`tactical-card ${canClaim ? 'active' : ''}`}>
+                          <div className="card-meta">
+                            <div className="card-title">
+                              <span className="stat-badge">T{t.tier}</span>
+                              <span>{isAr ? t.labelAr : t.labelEn}</span>
+                            </div>
+                            <div className="card-sub">
+                              {isAr ? `المطلوب: ${t.xpRequired} XP` : `Requires ${t.xpRequired} XP`}
+                            </div>
+                          </div>
+                          <button
+                            className={`mini-btn ${claimed ? 'green' : canClaim ? 'gold' : ''}`}
+                            disabled={!canClaim || saving}
+                            onClick={() => handleClaimBattlePass(t.tier)}
+                          >
+                            {claimed
+                              ? isAr
+                                ? 'تم الاستلام'
+                                : 'Claimed'
+                              : canClaim
+                                ? isAr
+                                  ? 'استلام'
+                                  : 'Claim'
+                                : `${Math.min(100, Math.round((profile.battlePassXp / t.xpRequired) * 100))}%`}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: MISSIONS & COMBAT LOG */}
+              {tab === 'missions' && (
+                <div>
+                  <div className="chapter-tabs" style={{ marginBottom: 8 }}>
+                    <button
+                      type="button"
+                      className={`chip ${missionsSubTab === 'missions' ? 'active' : ''}`}
+                      onClick={() => setMissionsSubTab('missions')}
+                    >
+                      {isAr
+                        ? `المهام (${claimableMissionsCount})`
+                        : `Missions${claimableMissionsCount > 0 ? ` (${claimableMissionsCount})` : ''}`}
+                    </button>
+                    <button
+                      type="button"
+                      className={`chip ${missionsSubTab === 'log' ? 'active' : ''}`}
+                      onClick={() => setMissionsSubTab('log')}
+                    >
+                      {isAr ? 'الإحصائيات والسجل' : 'Stats & Log'}
+                    </button>
+                    {missionsSubTab === 'missions' && claimableMissionsCount > 0 && (
+                      <button
+                        type="button"
+                        className="mini-btn claim"
+                        disabled={saving}
+                        onClick={handleClaimAllMissions}
+                        style={{ marginInlineStart: 'auto', padding: '5px 11px', fontSize: 11.5 }}
+                      >
+                        {isAr
+                          ? `استلام الكل (${claimableMissionsCount})`
+                          : `CLAIM ALL (${claimableMissionsCount})`}
+                      </button>
+                    )}
+                  </div>
+
+                  {missionsSubTab === 'missions' ? (
+                    <div className="item-grid">
+                      {dailyMissionRows.map(({ mission: m, current, claimed, canClaim }) => {
+                        const pct = Math.min(100, Math.round((current / m.target) * 100));
+                        return (
+                          <div
+                            key={m.id}
+                            className={`tactical-card ${canClaim ? 'active' : ''}`}
+                            style={{ opacity: claimed ? 0.6 : 1, borderColor: 'rgba(251,191,36,0.45)' }}
+                          >
+                            <div className="card-meta">
+                              <div className="card-title">
+                                <span className="stat-badge" style={{ color: '#fde047', fontSize: 9.5 }}>24H</span>
+                                <span>{isAr ? m.titleAr : m.titleEn}</span>
+                              </div>
+                              <div className="mission-progress-wrap">
+                                <div className="mission-progress-track">
+                                  <div
+                                    className="mission-progress-fill"
+                                    style={{
+                                      width: `${pct}%`,
+                                      background: canClaim
+                                        ? 'linear-gradient(90deg, #10b981, #34d399)'
+                                        : 'linear-gradient(90deg, #fbbf24, #f59e0b)',
+                                    }}
+                                  />
+                                </div>
+                                <span className="mission-progress-label">
+                                  {current}/{m.target}
+                                </span>
+                              </div>
+                              <div className="stat-row">
+                                <span className="stat-badge" style={{ color: '#fde047' }}>
+                                  +{m.rewardGold} {isAr ? 'ذهب' : 'Gold'}
+                                </span>
+                                <span className="stat-badge" style={{ color: '#7dd3fc' }}>
+                                  +{m.rewardBpXp} XP
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              className={`mini-btn ${claimed ? 'green' : canClaim ? 'claim' : ''}`}
+                              disabled={!canClaim || saving}
+                              onClick={() => handleClaimDailyMission(m)}
+                            >
+                              {claimed
+                                ? isAr ? 'تم' : 'Done'
+                                : canClaim
+                                  ? isAr ? 'استلام!' : 'CLAIM!'
+                                  : `${pct}%`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {[...missionRows]
+                        .sort((a, b) => Number(b.canClaim) - Number(a.canClaim) || Number(a.claimed) - Number(b.claimed))
+                        .map(({ mission: m, current, claimed, canClaim }) => {
+                          const pct = Math.min(100, Math.round((current / m.target) * 100));
+                          return (
+                            <div
+                              key={m.id}
+                              className={`tactical-card ${canClaim ? 'active' : ''}`}
+                              style={{ opacity: claimed ? 0.62 : 1 }}
+                            >
+                              <div className="card-meta">
+                                <div className="card-title">
+                                  <span>{isAr ? m.titleAr : m.titleEn}</span>
+                                </div>
+                                <div className="mission-progress-wrap">
+                                  <div className="mission-progress-track">
+                                    <div
+                                      className="mission-progress-fill"
+                                      style={{
+                                        width: `${pct}%`,
+                                        background: canClaim
+                                          ? 'linear-gradient(90deg, #10b981, #34d399)'
+                                          : 'linear-gradient(90deg, #38bdf8, #0ea5e9)',
+                                      }}
+                                    />
+                                  </div>
+                                  <span className="mission-progress-label">
+                                    {current}/{m.target}
+                                  </span>
+                                </div>
+                                <div className="stat-row">
+                                  <span className="stat-badge" style={{ color: '#fde047' }}>
+                                    +{m.rewardGold} {isAr ? 'ذهب' : 'Gold'}
+                                  </span>
+                                  <span className="stat-badge" style={{ color: '#7dd3fc' }}>
+                                    +{m.rewardBpXp} XP
+                                  </span>
+                                </div>
+                              </div>
+
+                              <button
+                                className={`mini-btn ${claimed ? 'green' : canClaim ? 'claim' : ''}`}
+                                disabled={!canClaim || saving}
+                                onClick={() => handleClaimMission(m)}
+                              >
+                                {claimed
+                                  ? isAr
+                                    ? 'تم'
+                                    : 'Done'
+                                  : canClaim
+                                    ? isAr
+                                      ? 'استلام!'
+                                      : 'CLAIM!'
+                                    : `${pct}%`}
+                              </button>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  ) : (
+                    <div className="item-grid">
+                      <div className="tactical-card">
+                        <div className="card-meta">
+                          <div className="card-title">
+                            {isAr ? 'إحصائيات القائد' : 'Commander Stats'}
+                          </div>
+                          <div className="stat-row">
+                            <span className="stat-badge">
+                              💀 {profile.totalKills} {isAr ? 'قتيل' : 'Kills'}
+                            </span>
+                            <span className="stat-badge">⭐ {profile.totalStars}</span>
+                            <span className="stat-badge">
+                              🔥 {isAr ? `أعلى موجة ${profile.endlessBestWave}` : `Best Wave ${profile.endlessBestWave}`}
+                            </span>
+                          </div>
+                        </div>
+                        {!user && (
+                          <button className="mini-btn gold" onClick={handleSignInClick}>
+                            {isAr ? 'حفظ سحابي' : 'Cloud Save'}
+                          </button>
+                        )}
+                      </div>
+
+                      {runs.length === 0 ? (
+                        <div style={{ fontSize: 12, color: '#cbd5e1', textAlign: 'center', padding: 14 }}>
+                          {user
+                            ? isAr
+                              ? 'العب أول مرحلة عشان يظهر سجل معاركك هنا.'
+                              : 'Complete a mission to see your combat log here.'
+                            : isAr
+                              ? 'سجّل الدخول بحساب Google لمزامنة سجل المعارك وتقدمك.'
+                              : 'Sign in with Google to sync your mission log across devices.'}
+                        </div>
+                      ) : (
+                        runs.map((r) => (
+                          <div key={r.id} className="tactical-card">
+                            <div className="card-meta">
+                              <div className="card-title">
+                                <span>
+                                  {r.mode === 'endless'
+                                    ? isAr
+                                      ? `موجات (موجة ${r.stageNumber})`
+                                      : `Endless Wave ${r.stageNumber}`
+                                    : isAr
+                                      ? `المرحلة ${r.stageNumber}`
+                                      : `Stage ${r.stageNumber}`}
+                                </span>
+                                <span
+                                  className="stat-badge"
+                                  style={{ color: r.victory ? '#34d399' : '#fca5a5' }}
+                                >
+                                  {r.victory ? (isAr ? 'نصر' : 'WIN') : isAr ? 'هزيمة' : 'FAIL'}
+                                </span>
+                              </div>
+                              <div className="card-sub">
+                                💀 {r.kills} • +{r.goldEarned} {isAr ? 'ذهب' : 'Gold'}
+                              </div>
+                            </div>
+                            <div className="stage-stars">
+                              {[1, 2, 3].map((n) => (
+                                <Star
+                                  key={n}
+                                  size={12}
+                                  fill={r.starsEarned >= n ? '#fbbf24' : 'transparent'}
+                                  color={r.starsEarned >= n ? '#fbbf24' : '#64748b'}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom 5-Tab Bar with Live Red Notification Dots */}
+          <nav className="bottom-nav interactive">
+            <button className={`nav-item ${tab === 'play' ? 'active' : ''}`} onClick={() => setTab('play')}>
+              <Swords size={18} />
+              <span>{isAr ? 'المراحل' : 'Play'}</span>
+            </button>
+            <button className={`nav-item ${tab === 'heroes' ? 'active' : ''}`} onClick={() => setTab('heroes')}>
+              {canActHeroes && <span className="notif-dot" />}
+              <Shield size={18} />
+              <span>{isAr ? 'الأبطال' : 'Heroes'}</span>
+            </button>
+            <button className={`nav-item ${tab === 'armory' ? 'active' : ''}`} onClick={() => setTab('armory')}>
+              {canActArmory && <span className="notif-dot" />}
+              <Crosshair size={18} />
+              <span>{isAr ? 'الأسلحة' : 'Armory'}</span>
+            </button>
+            <button className={`nav-item ${tab === 'pass' ? 'active' : ''}`} onClick={() => setTab('pass')}>
+              {claimablePassCount > 0 && <span className="notif-count">{claimablePassCount}</span>}
+              <Award size={18} />
+              <span>{isAr ? 'التذكرة' : 'Pass'}</span>
+            </button>
+            <button className={`nav-item ${tab === 'missions' ? 'active' : ''}`} onClick={() => setTab('missions')}>
+              {claimableMissionsCount > 0 && <span className="notif-count">{claimableMissionsCount}</span>}
+              <Target size={18} />
+              <span>{isAr ? 'المهام' : 'Missions'}</span>
+            </button>
+          </nav>
+        </div>
+      )}
+
+      {/* COMBAT HUD OVERLAY */}
+      {inCombat && hud && (
+        <div className="overlay-layer">
+          <div className="combat-top">
+            <div className="hud-row">
+              <div className="bar-wrap">
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%`,
+                    background:
+                      hud.hp / hud.maxHp > 0.35
+                        ? 'linear-gradient(90deg, #10b981, #34d399)'
+                        : 'linear-gradient(90deg, #dc2626, #f87171)',
+                  }}
+                />
+                <div className="bar-label">
+                  HP {hud.hp}/{hud.maxHp}
+                </div>
+              </div>
+
+              <div className="pill">
+                <Users size={13} color="#38bdf8" />
+                <span>×{hud.squadCount}</span>
+              </div>
+
+              <div className="pill">
+                <Skull size={13} color="#f87171" />
+                <span>{hud.kills}</span>
+              </div>
+
+              <button
+                className="icon-btn interactive"
+                onClick={() => {
+                  const next = !paused;
+                  setPaused(next);
+                  engineRef.current?.setPaused(next);
+                }}
+              >
+                <Pause size={16} />
+              </button>
+            </div>
+
+            {/* Stage Progress Bar */}
+            <div className="bar-wrap" style={{ height: 10 }}>
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${Math.round(hud.progress * 100)}%`,
+                  background: 'linear-gradient(90deg, #f59e0b, #fde047)',
+                }}
+              />
+            </div>
+
+            {/* Boss HP Bar + Enrage Timer */}
+            {hud.bossName && hud.bossMaxHp > 0 && (
+              <div className="boss-bar">
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 900,
+                    color: '#fca5a5',
+                    marginBottom: 4,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span>
+                    ⚠ {hud.bossName} — {hud.bossHp}/{hud.bossMaxHp}
+                  </span>
+                  <span style={{ color: hud.bossEnraged ? '#f87171' : '#fbbf24' }}>
+                    {hud.bossEnraged
+                      ? isAr
+                        ? '🔥 غاضب!'
+                        : '🔥 ENRAGED!'
+                      : `⏱ ${hud.bossEnrageLeft}s`}
+                  </span>
+                </div>
+                <div className="bar-wrap" style={{ height: 11 }}>
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${(hud.bossHp / hud.bossMaxHp) * 100}%`,
+                      background: hud.bossEnraged
+                        ? 'linear-gradient(90deg, #dc2626, #f97316)'
+                        : 'linear-gradient(90deg, #991b1b, #ef4444)',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Kill Combo Streak + Weapon Jammed + Hardcore + Active Buffs */}
+            {(hud.combo >= 3 ||
+              hud.activeBuffs.length > 0 ||
+              hud.overdriveSec > 0 ||
+              hud.weaponJammedSec > 0 ||
+              hud.hardcore) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                {hud.combo >= 3 && (
+                  <span className="combo-pill">
+                    🔥 {hud.combo}× COMBO
+                  </span>
+                )}
+                {hud.hardcore && (
+                  <span className="stat-badge" style={{ background: 'rgba(220,38,38,0.72)', color: '#fff' }}>
+                    💀 HARDCORE 2×
+                  </span>
+                )}
+                {hud.weaponJammedSec > 0 && (
+                  <span className="stat-badge" style={{ background: 'rgba(239,68,68,0.88)', color: '#fff' }}>
+                    ⚠ {isAr ? `عطل سلاح ${hud.weaponJammedSec}s` : `JAMMED ${hud.weaponJammedSec}s`}
+                  </span>
+                )}
+                {hud.overdriveSec > 0 && (
+                  <span className="stat-badge" style={{ background: 'rgba(14,165,233,0.45)', color: '#e0f2fe' }}>
+                    ⚡ OVERDRIVE {hud.overdriveSec}s
+                  </span>
+                )}
+                {hud.activeBuffs.map((b) => (
+                  <span
+                    key={b}
+                    className="stat-badge"
+                    style={{
+                      background: b.includes('-') ? 'rgba(220,38,38,0.48)' : 'rgba(16,185,129,0.38)',
+                      color: b.includes('-') ? '#fecaca' : '#d1fae5',
+                    }}
+                  >
+                    {b}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="combat-bottom">
+            <div className="drag-hint">
+              {isAr ? '◄ اسحب يمين وشمال للتحرك ►' : '◄ DRAG LEFT / RIGHT ►'}
+            </div>
+
+            <div className="skill-stack interactive">
+              <button
+                className="skill-btn"
+                disabled={hud.grenades <= 0}
+                onClick={() => engineRef.current?.throwGrenade()}
+                style={{ opacity: hud.grenades > 0 ? 1 : 0.4 }}
+              >
+                <Bomb size={20} color="#fb923c" />
+                <span>×{hud.grenades}</span>
+              </button>
+
+              <button
+                className={`skill-btn ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
+                disabled={hud.ultimateCharge < 100}
+                onClick={() => engineRef.current?.triggerUltimate()}
+              >
+                <Zap size={22} color={hud.ultimateCharge >= 100 ? '#fff' : '#fbbf24'} />
+                <span>{hud.ultimateCharge >= 100 ? (isAr ? 'جاهز!' : 'ULT') : `${hud.ultimateCharge}%`}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PAUSE MODAL */}
+      {inCombat && paused && !lastResult && (
+        <div className="modal-backdrop">
+          <div className="modal-box">
+            <h2 style={{ margin: '0 0 14px' }}>{isAr ? 'إيقاف مؤقت' : 'PAUSED'}</h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  setPaused(false);
+                  engineRef.current?.setPaused(false);
+                }}
+              >
+                {isAr ? 'استكمال المعركة' : 'Resume'}
+              </button>
+              <button className="btn-secondary" onClick={exitToLobby}>
+                {isAr ? 'العودة للقائمة الرئيسية' : 'Return to Base'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VICTORY / DEFEAT MODAL WITH SMART UPGRADE COACH */}
+      {lastResult && (() => {
+        const wLvl = profile.weaponLevels[currentWeapon.id] || 1;
+        const wCost = getUpgradeCost(180, wLvl);
+        const canUpgWeapon = wLvl < 20 && profile.gold >= wCost;
+
+        const hLvl = profile.heroLevels[currentHero.id] || 1;
+        const hCost = getUpgradeCost(220, hLvl);
+        const canUpgHero = hLvl < 20 && profile.gold >= hCost;
+
+        const nextClaimableMission = missionRows.find((r) => r.canClaim);
+        const missingGoldForWeapon = Math.max(0, wCost - profile.gold);
+
+        return (
+          <div className="modal-backdrop">
+            <div className="modal-box">
+              <h2
+                style={{
+                  margin: '0 0 8px',
+                  fontSize: 26,
+                  color: lastResult.victory ? '#fde047' : '#fb7185',
+                }}
+              >
+                {lastResult.victory
+                  ? isAr
+                    ? 'انتصار ساحق!'
+                    : 'MISSION CLEARED!'
+                  : isAr
+                    ? 'سقطت الفرقة!'
+                    : 'SQUAD OVERRUN'}
+              </h2>
+
+              {lastResult.mode === 'campaign' && lastResult.victory && (
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 12 }}>
+                  {[1, 2, 3].map((n) => (
+                    <Star
+                      key={n}
+                      size={28}
+                      fill={lastResult.starsEarned >= n ? '#fbbf24' : 'transparent'}
+                      color={lastResult.starsEarned >= n ? '#fbbf24' : '#64748b'}
+                    />
+                  ))}
+                </div>
+              )}
+
+              <div className="stat-row" style={{ justifyContent: 'center', marginBottom: 14 }}>
+                <span className="stat-badge">💀 {lastResult.kills}</span>
+                {lastResult.maxCombo >= 3 && (
+                  <span className="stat-badge" style={{ color: '#fb923c' }}>
+                    🔥 {lastResult.maxCombo}× Max
+                  </span>
+                )}
+                <span className="stat-badge" style={{ color: '#fde047' }}>
+                  +{lastResult.goldEarned} {isAr ? 'ذهب' : 'Gold'}
+                </span>
+                <span className="stat-badge" style={{ color: '#7dd3fc' }}>
+                  +{lastResult.bpXpEarned} XP
+                </span>
+              </div>
+
+              {/* SMART DEFEAT COACH: Recommends instant upgrade or mission claim! */}
+              {!lastResult.victory && (
+                <div className="coach-card">
+                  <div className="coach-head">
+                    <TrendingUp size={15} color="#fde047" />
+                    <span>{isAr ? 'نصيحة للفوز في المحاولة الجاية' : 'POWER UP TO WIN NEXT RUN'}</span>
+                  </div>
+
+                  {nextClaimableMission ? (
+                    <>
+                      <div className="coach-body">
+                        {isAr
+                          ? `مهمة "${nextClaimableMission.mission.titleAr}" خلصت! استلم +${nextClaimableMission.mission.rewardGold} ذهب عشان ترقّي أسلحتك.`
+                          : `Mission "${nextClaimableMission.mission.titleEn}" complete! Claim +${nextClaimableMission.mission.rewardGold} Gold to upgrade.`}
+                      </div>
+                      <button
+                        className="mini-btn claim"
+                        style={{ width: '100%', padding: '9px 12px', fontSize: 13 }}
+                        onClick={() => {
+                          exitToLobby();
+                          setTab('missions');
+                          setMissionsSubTab('missions');
+                        }}
+                      >
+                        🎁 {isAr ? 'استلم مكافأة المهمة' : 'Claim Mission Reward'}
+                      </button>
+                    </>
+                  ) : canUpgWeapon ? (
+                    <>
+                      <div className="coach-body">
+                        {isAr
+                          ? `معاك ${profile.gold} ذهب — رقّي ${currentWeapon.nameAr} لـ Lv.${wLvl + 1} (+18% ضرر) فوراً!`
+                          : `You have ${profile.gold} Gold — upgrade ${currentWeapon.nameEn} to Lv.${wLvl + 1} (+18% DMG) right now!`}
+                      </div>
+                      <button
+                        className="mini-btn claim"
+                        style={{ width: '100%', padding: '9px 12px', fontSize: 13 }}
+                        disabled={saving}
+                        onClick={() => handleUnlockOrUpgradeWeapon(currentWeapon.id)}
+                      >
+                        ⚡ {isAr ? `ترقية السلاح الآن (${wCost} ذهب)` : `Upgrade ${currentWeapon.nameEn} (${wCost} Gold)`}
+                      </button>
+                    </>
+                  ) : canUpgHero ? (
+                    <>
+                      <div className="coach-body">
+                        {isAr
+                          ? `رقّي ${currentHero.nameAr} لـ Lv.${hLvl + 1} (+12% صحة و+8% ضرر) عشان تصمد أكتر!`
+                          : `Upgrade ${currentHero.nameEn} to Lv.${hLvl + 1} (+12% HP & +8% DMG) to survive longer!`}
+                      </div>
+                      <button
+                        className="mini-btn claim"
+                        style={{ width: '100%', padding: '9px 12px', fontSize: 13 }}
+                        disabled={saving}
+                        onClick={() => handleUnlockOrUpgradeHero(currentHero.id)}
+                      >
+                        🛡️ {isAr ? `ترقية البطل الآن (${hCost} ذهب)` : `Upgrade ${currentHero.nameEn} (${hCost} Gold)`}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="coach-body">
+                        {isAr
+                          ? `ناقصك ${missingGoldForWeapon} ذهب بس لترقية سلاحك — العب جولة موجات (Endless) أو عيد المرحلة لتجميع ذهب سريع!`
+                          : `Only ${missingGoldForWeapon} Gold away from upgrading your weapon — play Endless or check Missions for fast Gold!`}
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          className="mini-btn gold"
+                          style={{ flex: 1, padding: '8px 10px' }}
+                          onClick={() => {
+                            exitToLobby();
+                            setTab('missions');
+                          }}
+                        >
+                          🎯 {isAr ? 'شوف المهام' : 'View Missions'}
+                        </button>
+                        <button
+                          className="mini-btn"
+                          style={{ flex: 1, padding: '8px 10px' }}
+                          onClick={() => startMission('endless', 1)}
+                        >
+                          🔥 {isAr ? 'جمع ذهب (موجات)' : 'Farm Endless'}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {!user && (
+                <button
+                  className="btn-secondary"
+                  style={{ width: '100%', marginBottom: 10 }}
+                  onClick={() =>
+                    persistProfile(profile, {
+                      stageNumber: lastResult.stageNumber,
+                      mode: lastResult.mode,
+                      heroId: profile.selectedHeroId,
+                      weaponId: profile.selectedWeaponId,
+                      kills: lastResult.kills,
+                      starsEarned: lastResult.starsEarned,
+                      goldEarned: lastResult.goldEarned,
+                      victory: lastResult.victory,
+                    })
+                  }
+                >
+                  <Cloud size={15} />
+                  <span>{isAr ? 'احفظ تقدمك بحساب Google' : 'Save Progress with Google'}</span>
+                </button>
+              )}
+
+              <div className="cta-row">
+                {lastResult.mode === 'campaign' && lastResult.victory && lastResult.stageNumber < 15 ? (
+                  <button
+                    className="btn-primary"
+                    onClick={() => {
+                      const nextStage = lastResult.stageNumber + 1;
+                      setSelectedStage(nextStage);
+                      setSelectedChapter(Math.ceil(nextStage / 5));
+                      startMission('campaign', nextStage);
+                    }}
+                  >
+                    {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
+                  </button>
+                ) : (
+                  <button
+                    className="btn-primary"
+                    onClick={() => startMission(lastResult.mode, lastResult.stageNumber)}
+                  >
+                    {isAr ? 'إعادة المحاولة' : 'Retry'}
+                  </button>
+                )}
+                <button className="btn-secondary" onClick={exitToLobby}>
+                  {isAr ? 'القاعدة' : 'Base'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {inCombat && perkChoices && !lastResult && (
+        <PerkPickerModal choices={perkChoices} isAr={isAr} onSelect={handleSelectPerk} />
+      )}
+
+      {showDaily && (
+        <DailyStreakModal
+          streak={effectiveDailyStreak}
+          canClaim={canClaimDailyStreak}
+          saving={saving}
+          isAr={isAr}
+          onClaim={handleClaimDailyStreak}
+          onClose={() => setShowDaily(false)}
+        />
+      )}
+
+      {showLeaderboard && (
+        <LeaderboardModal
+          currentUid={user?.uid}
+          isAr={isAr}
+          onClose={() => setShowLeaderboard(false)}
+        />
+      )}
+
+      {showBugModal && (
+        <BugReportModal
+          gameId="last-stand"
+          isAr={isAr}
+          stage={selectedStage}
+          heroId={profile.selectedHeroId}
+          weaponId={profile.selectedWeaponId}
+          onClose={() => setShowBugModal(false)}
+        />
+      )}
+
+      {showAuthModal && !user && (
+        <AuthModal
+          isAr={isAr}
+          hasGuestProgress={profile.totalKills > 0 || profile.highestStage > 1 || profile.gold !== 100}
+          onClose={() => setShowAuthModal(false)}
+          onPopupBlocked={() => setAuthPopupBlocked(true)}
+        />
+      )}
+
+      {showAdmin && isAdmin && (
+        <AdminDashboard onClose={() => setShowAdmin(false)} isAr={isAr} />
+      )}
+    </div>
+  );
+}

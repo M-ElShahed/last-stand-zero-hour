@@ -8,10 +8,11 @@ import {
 import { addBreadcrumb } from '../telemetry';
 
 interface Props {
+  gameId?: 'platform' | 'last-stand' | 'crownfall';
   isAr: boolean;
   stage: number;
-  heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
-  weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  heroId: string;
+  weaponId: string;
   onClose: () => void;
 }
 
@@ -31,6 +32,7 @@ const SEVERITIES: Array<{ id: BugSeverity; en: string; ar: string; color: string
 ];
 
 export const BugReportModal: React.FC<Props> = ({
+  gameId = 'platform',
   isAr,
   stage,
   heroId,
@@ -53,8 +55,9 @@ export const BugReportModal: React.FC<Props> = ({
     }
     setBusy(true);
     try {
-      addBreadcrumb(`bug_report:${category}:${severity}`);
+      addBreadcrumb(`bug_report:${gameId}:${category}:${severity}`);
       await submitBugReport({
+        gameId,
         category,
         severity,
         description,

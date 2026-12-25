@@ -1,21 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Flame, RefreshCw, Star, Trophy, X } from 'lucide-react';
-import { fetchLeaderboard, type LeaderboardEntryDoc } from '../firebase';
+import {
+  fetchCrownfallLeaderboard,
+  fetchLeaderboard,
+  type LeaderboardEntryDoc,
+} from '../firebase';
 
 interface Props {
+  gameId?: 'last-stand' | 'crownfall';
   currentUid?: string | null;
   isAr: boolean;
   onClose: () => void;
 }
 
-export const LeaderboardModal: React.FC<Props> = ({ currentUid, isAr, onClose }) => {
+export const LeaderboardModal: React.FC<Props> = ({
+  gameId = 'last-stand',
+  currentUid,
+  isAr,
+  onClose,
+}) => {
   const [sortBy, setSortBy] = useState<'endlessBestWave' | 'totalStars'>('endlessBestWave');
   const [rows, setRows] = useState<LeaderboardEntryDoc[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = async (mode: 'endlessBestWave' | 'totalStars') => {
     setLoading(true);
-    const data = await fetchLeaderboard(mode);
+    const data =
+      gameId === 'crownfall'
+        ? await fetchCrownfallLeaderboard(mode)
+        : await fetchLeaderboard(mode);
     setRows(data);
     setLoading(false);
   };

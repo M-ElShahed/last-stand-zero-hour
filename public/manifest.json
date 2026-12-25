@@ -1,7 +1,7 @@
 {
-  "name": "Last Stand: Zero Hour",
-  "short_name": "Last Stand",
-  "description": "3D Portrait Zombie Action Shooter — Heroes, Weapons, Perks & Boss Waves",
+  "name": "AdGames — Real Mobile Ad Games",
+  "short_name": "AdGames",
+  "description": "Play the real 3D mobile-ad games everyone wants — zero ads, one account.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

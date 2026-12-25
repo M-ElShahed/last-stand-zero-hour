@@ -465,6 +465,199 @@
         "appVersion",
         "createdAt"
       ]
+    },
+    "PlatformProfile": {
+      "title": "AdGames Platform Profile",
+      "description": "Unified player profile across all AdGames titles (level, XP, unified daily streak).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "platformXp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999999
+        },
+        "platformLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "totalRunsPlayed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999999
+        },
+        "gamesPlayed": {
+          "type": "array",
+          "maxItems": 10
+        },
+        "dailyStreak": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "lastDailyClaimDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "ios",
+            "android",
+            "desktop"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "platformXp",
+        "platformLevel",
+        "totalRunsPlayed",
+        "gamesPlayed",
+        "updatedAt"
+      ]
+    },
+    "CrownfallProfile": {
+      "title": "Crownfall Profile",
+      "description": "Per-game save profile for Crownfall: King's Stand (15 stages, 4 royal heroes, 4 bows, Lv 1-20 upgrades).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "gold": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999999
+        },
+        "highestStage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 15
+        },
+        "totalStars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 45
+        },
+        "totalKills": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99999999
+        },
+        "endlessBestWave": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "selectedHeroId": {
+          "type": "string",
+          "enum": [
+            "arthur",
+            "lyra",
+            "magnus",
+            "selene"
+          ]
+        },
+        "selectedWeaponId": {
+          "type": "string",
+          "enum": [
+            "bow_royal",
+            "xbow_rapid",
+            "warbow_tri",
+            "ballista_dragon"
+          ]
+        },
+        "unlockedHeroes": {
+          "type": "array",
+          "maxItems": 4
+        },
+        "unlockedWeapons": {
+          "type": "array",
+          "maxItems": 4
+        },
+        "heroLevels": {
+          "type": "object"
+        },
+        "weaponLevels": {
+          "type": "object"
+        },
+        "stageStars": {
+          "type": "object"
+        },
+        "battlePassXp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999999
+        },
+        "battlePassClaimedTier": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "claimedMissions": {
+          "type": "array",
+          "maxItems": 10
+        },
+        "bestTowersBuilt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "gold",
+        "highestStage",
+        "totalStars",
+        "totalKills",
+        "endlessBestWave",
+        "selectedHeroId",
+        "selectedWeaponId",
+        "unlockedHeroes",
+        "unlockedWeapons",
+        "heroLevels",
+        "weaponLevels",
+        "stageStars",
+        "battlePassXp",
+        "battlePassClaimedTier",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -487,6 +680,18 @@
     "/bugReports/{bugId}": {
       "schema": "BugReport",
       "description": "Player bug reports; create by owner with status=open, read/update/delete admin only."
+    },
+    "/platformProfiles/{userId}": {
+      "schema": "PlatformProfile",
+      "description": "Unified AdGames player account."
+    },
+    "/crownfallProfiles/{userId}": {
+      "schema": "CrownfallProfile",
+      "description": "Per-user Crownfall save profile."
+    },
+    "/crownfallLeaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Public Crownfall Hall of Fame."
     }
   }
 }

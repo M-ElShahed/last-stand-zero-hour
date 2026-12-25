@@ -156,7 +156,7 @@ export function formatAuthError(err: unknown, isAr: boolean): string {
 }
 
 export const ADMIN_EMAIL = 'maghool1532@gmail.com';
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '3.0.0';
 
 export type PlatformType = 'ios' | 'android' | 'desktop';
 
@@ -209,17 +209,67 @@ export interface LeaderboardEntryDoc {
   totalStars: number;
   totalKills: number;
   highestStage: number;
-  selectedHeroId: 'marcus' | 'elena' | 'tarek' | 'sara';
+  selectedHeroId: string;
+  updatedAt: string;
+}
+
+export interface PlatformProfileDoc {
+  ownerId: string;
+  displayName: string;
+  platformXp: number;
+  platformLevel: number;
+  totalRunsPlayed: number;
+  gamesPlayed: string[];
+  dailyStreak?: number;
+  lastDailyClaimDate?: string;
+  avatarColor?: string;
+  platform?: PlatformType;
+  createdAt?: string;
+  lastActiveAt?: string;
+  updatedAt: string;
+}
+
+export type CfHeroId = 'arthur' | 'lyra' | 'magnus' | 'selene';
+export type CfWeaponId = 'bow_royal' | 'xbow_rapid' | 'warbow_tri' | 'ballista_dragon';
+
+export interface CrownfallProfileDoc {
+  ownerId: string;
+  displayName: string;
+  gold: number;
+  highestStage: number;
+  totalStars: number;
+  totalKills: number;
+  endlessBestWave: number;
+  selectedHeroId: CfHeroId;
+  selectedWeaponId: CfWeaponId;
+  unlockedHeroes: string[];
+  unlockedWeapons: string[];
+  heroLevels: Record<string, number>;
+  weaponLevels: Record<string, number>;
+  stageStars: Record<string, number>;
+  battlePassXp: number;
+  battlePassClaimedTier: number;
+  claimedMissions?: string[];
+  bestTowersBuilt?: number;
+  platform?: PlatformType;
+  createdAt?: string;
+  lastActiveAt?: string;
+  dailyDate?: string;
+  dailyKills?: number;
+  dailyRuns?: number;
+  dailyBossKills?: number;
+  dailyClaimedIds?: string[];
   updatedAt: string;
 }
 
 export interface RunHistoryDoc {
   id?: string;
   ownerId: string;
+  gameId?: 'platform' | 'last-stand' | 'crownfall';
   stageNumber: number;
   mode: 'campaign' | 'endless';
-  heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
-  weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  heroId: string;
+  weaponId: string;
   kills: number;
   starsEarned: number;
   goldEarned: number;
@@ -256,8 +306,9 @@ export interface BugReportDoc {
   status: BugStatus;
   platform: PlatformType;
   stage: number;
-  heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
-  weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  heroId: string;
+  weaponId: string;
   appVersion: string;
   breadcrumbs?: string;
   viewport?: string;
@@ -519,10 +570,11 @@ export async function recordRunHistory(
   if (!user) {
     throw new Error('Authentication required before recording mission log.');
   }
-  const validHeroSet = new Set<string>(VALID_HERO_IDS);
-  const validWeaponSet = new Set<string>(VALID_WEAPON_IDS);
+  const validHeroSet = new Set<string>([...VALID_HERO_IDS, 'arthur', 'lyra', 'magnus', 'selene']);
+  const validWeaponSet = new Set<string>([...VALID_WEAPON_IDS, 'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon']);
   const payload: Omit<RunHistoryDoc, 'id'> = {
     ownerId: user.uid,
+    ...(run.gameId ? { gameId: run.gameId } : {}),
     stageNumber: clampInt(run.stageNumber, 1, 9999, 1),
     mode: run.mode === 'endless' ? 'endless' : 'campaign',
     heroId: validHeroSet.has(run.heroId) ? run.heroId : 'marcus',
@@ -705,25 +757,29 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
 }
 
 export async function submitBugReport(input: {
+  gameId?: 'platform' | 'last-stand' | 'crownfall';
   category: BugCategory;
   severity: BugSeverity;
   description: string;
   stage: number;
-  heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
-  weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  heroId: string;
+  weaponId: string;
 }): Promise<void> {
   const user = auth.currentUser;
   const description = input.description.trim().slice(0, 600);
   if (description.length < 3) throw new Error('Description is too short.');
+  const validH = new Set(['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']);
+  const validW = new Set(['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24', 'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon']);
   const base = {
+    ...(input.gameId ? { gameId: input.gameId } : {}),
     category: input.category,
     severity: input.severity,
     description,
     status: 'open' as BugStatus,
     platform: detectPlatform(),
     stage: clampInt(input.stage, 0, 15, 0),
-    heroId: input.heroId,
-    weaponId: input.weaponId,
+    heroId: validH.has(input.heroId) ? input.heroId : 'marcus',
+    weaponId: validW.has(input.weaponId) ? input.weaponId : 'ar_m4',
     appVersion: APP_VERSION,
     breadcrumbs: getBreadcrumbsText(),
     viewport: getViewportLabel(),
@@ -802,6 +858,188 @@ export async function deleteCrashLog(id: string): Promise<void> {
     await deleteDoc(doc(db, 'crashLogs', id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `crashLogs/${id}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AdGames Unified Platform Profile + Crownfall Per-Game Cloud Sync
+// ---------------------------------------------------------------------------
+
+const VALID_CF_HERO_IDS = ['arthur', 'lyra', 'magnus', 'selene'] as const;
+const VALID_CF_WEAPON_IDS = ['bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'] as const;
+const VALID_CF_MISSION_IDS = new Set([
+  'cf_kills_25', 'cf_stage_1', 'cf_upgrade_1', 'cf_towers_4', 'cf_kills_100',
+  'cf_endless_2', 'cf_stage_3', 'cf_stars_6', 'cf_unlock_1', 'cf_kills_300',
+]);
+
+export function subscribeToPlatformProfile(
+  uid: string,
+  onData: (profile: PlatformProfileDoc | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'platformProfiles', uid),
+    (snap) => onData(snap.exists() ? (snap.data() as PlatformProfileDoc) : null),
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `platformProfiles/${uid}`);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+}
+
+export async function savePlatformProfile(profile: PlatformProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const nowIso = new Date().toISOString();
+  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Commander').trim();
+  const payload: PlatformProfileDoc = {
+    ownerId: user.uid,
+    displayName: (rawName || 'Commander').slice(0, 40),
+    platformXp: clampInt(profile.platformXp, 0, 9999999, 0),
+    platformLevel: clampInt(profile.platformLevel, 1, 100, 1),
+    totalRunsPlayed: clampInt(profile.totalRunsPlayed, 0, 999999, 0),
+    gamesPlayed: Array.from(new Set((Array.isArray(profile.gamesPlayed) ? profile.gamesPlayed : []).map((g) => String(g).slice(0, 32)))).slice(0, 10),
+    dailyStreak: clampInt(profile.dailyStreak, 0, 7, 0),
+    ...(isDateKey(profile.lastDailyClaimDate) ? { lastDailyClaimDate: profile.lastDailyClaimDate } : {}),
+    avatarColor: String(profile.avatarColor || '#38bdf8').slice(0, 16),
+    platform: detectPlatform(),
+    createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
+    lastActiveAt: nowIso,
+    updatedAt: nowIso,
+  };
+  await setDoc(doc(db, 'platformProfiles', user.uid), payload).catch((e) => {
+    console.warn('Platform profile save skipped:', e);
+  });
+}
+
+export function subscribeToCrownfallProfile(
+  uid: string,
+  onData: (profile: CrownfallProfileDoc | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'crownfallProfiles', uid),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as CrownfallProfileDoc;
+        onData({
+          ...data,
+          claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions : [],
+          bestTowersBuilt: typeof data.bestTowersBuilt === 'number' ? data.bestTowersBuilt : 0,
+        });
+      } else {
+        onData(null);
+      }
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `crownfallProfiles/${uid}`);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+}
+
+function sanitizeCrownfallProfile(profile: CrownfallProfileDoc, user: User): CrownfallProfileDoc {
+  const validHeroSet = new Set<string>(VALID_CF_HERO_IDS);
+  const validWeaponSet = new Set<string>(VALID_CF_WEAPON_IDS);
+  const selectedHeroId: CfHeroId = validHeroSet.has(profile.selectedHeroId) ? profile.selectedHeroId : 'arthur';
+  const selectedWeaponId: CfWeaponId = validWeaponSet.has(profile.selectedWeaponId) ? profile.selectedWeaponId : 'bow_royal';
+  const unlockedHeroes = Array.from(new Set(['arthur', selectedHeroId, ...(Array.isArray(profile.unlockedHeroes) ? profile.unlockedHeroes : [])])).filter((id) => validHeroSet.has(id));
+  const unlockedWeapons = Array.from(new Set(['bow_royal', selectedWeaponId, ...(Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : [])])).filter((id) => validWeaponSet.has(id));
+  const heroLevels: Record<string, number> = {};
+  for (const hId of VALID_CF_HERO_IDS) heroLevels[hId] = clampInt(profile.heroLevels?.[hId], 1, 20, 1);
+  const weaponLevels: Record<string, number> = {};
+  for (const wId of VALID_CF_WEAPON_IDS) weaponLevels[wId] = clampInt(profile.weaponLevels?.[wId], 1, 20, 1);
+  const stageStars: Record<string, number> = {};
+  if (profile.stageStars && typeof profile.stageStars === 'object') {
+    for (let st = 1; st <= 15; st++) {
+      const k = `s${st}`;
+      if (k in profile.stageStars) {
+        const stars = clampInt(profile.stageStars[k], 0, 3, 0);
+        if (stars > 0) stageStars[k] = stars;
+      }
+    }
+  }
+  const claimedMissions = Array.from(new Set((Array.isArray(profile.claimedMissions) ? profile.claimedMissions : []).filter((id) => VALID_CF_MISSION_IDS.has(id)))).slice(0, 10);
+  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'King').trim();
+  const nowIso = new Date().toISOString();
+  return {
+    ownerId: user.uid,
+    displayName: (rawName || 'King').slice(0, 40),
+    gold: clampInt(profile.gold, 0, 9999999, 100),
+    highestStage: clampInt(profile.highestStage, 1, 15, 1),
+    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
+    endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
+    selectedHeroId,
+    selectedWeaponId,
+    unlockedHeroes,
+    unlockedWeapons,
+    heroLevels,
+    weaponLevels,
+    stageStars,
+    battlePassXp: clampInt(profile.battlePassXp, 0, 999999, 0),
+    battlePassClaimedTier: clampInt(profile.battlePassClaimedTier, 0, 10, 0),
+    claimedMissions,
+    bestTowersBuilt: clampInt(profile.bestTowersBuilt, 0, 20, 0),
+    platform: detectPlatform(),
+    createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
+    lastActiveAt: nowIso,
+    ...(isDateKey(profile.dailyDate) ? { dailyDate: profile.dailyDate } : {}),
+    dailyKills: clampInt(profile.dailyKills, 0, 100000, 0),
+    dailyRuns: clampInt(profile.dailyRuns, 0, 1000, 0),
+    dailyBossKills: clampInt(profile.dailyBossKills, 0, 1000, 0),
+    dailyClaimedIds: Array.from(new Set((Array.isArray(profile.dailyClaimedIds) ? profile.dailyClaimedIds : []).filter((id) => VALID_DAILY_IDS.has(id)))).slice(0, 3),
+    updatedAt: nowIso,
+  };
+}
+
+export async function saveCrownfallProfile(profile: CrownfallProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const payload = sanitizeCrownfallProfile(profile, user);
+  try {
+    await setDoc(doc(db, 'crownfallProfiles', user.uid), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `crownfallProfiles/${user.uid}`);
+  }
+}
+
+export async function syncCrownfallLeaderboard(profile: CrownfallProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const validHeroSet = new Set<string>(VALID_CF_HERO_IDS);
+  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'King').trim();
+  const entry: LeaderboardEntryDoc = {
+    ownerId: user.uid,
+    displayName: (rawName || 'King').slice(0, 40),
+    endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
+    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
+    highestStage: clampInt(profile.highestStage, 1, 15, 1),
+    selectedHeroId: validHeroSet.has(profile.selectedHeroId) ? profile.selectedHeroId : 'arthur',
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(doc(db, 'crownfallLeaderboard', user.uid), entry).catch((e) => {
+    console.warn('Crownfall leaderboard sync skipped:', e);
+  });
+}
+
+export async function fetchCrownfallLeaderboard(
+  sortBy: 'endlessBestWave' | 'totalStars' = 'endlessBestWave'
+): Promise<LeaderboardEntryDoc[]> {
+  try {
+    const q = query(collection(db, 'crownfallLeaderboard'), orderBy(sortBy, 'desc'), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as LeaderboardEntryDoc);
+  } catch (err) {
+    console.warn('Crownfall leaderboard fetch failed:', err);
+    return [];
   }
 }
 

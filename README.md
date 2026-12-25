@@ -1,73 +1,58 @@
-# Last Stand: Zero Hour
+# AdGames — Real 3D Mobile Ad Games Platform
 
-A 3D mobile (portrait) zombie squad shooter built with **Three.js + React + Vite**, with **Firebase Auth** (Google sign-in) and **Firestore** for cloud saves. It's hosted on **Google Cloud Run**.
+> **"Play the real mobile-ad games everyone wants — 3D, zero ads, one unified account."**
 
-Live: https://last-stand-shooter.cloud.run
+Built with **Three.js + React + Vite + Firebase Auth + Firestore** and hosted on **Google Cloud Run**:
+https://last-stand-shooter.cloud.run
 
 ---
 
-## 1. Run it on your computer
+## Games on the Platform
+1. **Crownfall: King's Stand** (`src/games/crownfall/`) — *Kingshot-ad 3D Action Tower Defense* (move the 3D King, collect gold coins, stand on glowing floor pads to build Archer Towers, Knight Barracks, Stone Walls, and Gold Mills; 15 stages, 4 royal heroes, 4 bows, Lv 1–20 upgrades, Royal Pass, Missions, Leaderboard).
+2. **Last Stand: Zero Hour** (`src/games/last-stand/`) — *3D Zombie Squad Highway Shooter* (multiplier gates, 15 stages, 4 heroes, 4 weapons, Roguelike Perks, Endless mode, Leaderboard).
+3. **Roadmap in Hub** (`src/platform/registry.ts`): Hero Tower Math 3D, Crowd Clash 3D, Pull The Pin 3D, Bridge Sniper & Jam 3D.
 
-Prerequisites: [Node.js 22+](https://nodejs.org) (or [Bun](https://bun.sh)).
+---
+
+## Run Locally
 
 ```bash
 npm install          # or: bun install
-npm run dev          # starts Vite dev server at http://localhost:5173 (hot reload)
+npm run dev          # Vite dev server at http://localhost:5173
 ```
 
-Production build + local server (same as Cloud Run):
+Production build + local server:
 
 ```bash
-npm run build        # outputs dist/
-node server.js       # serves dist/ + telemetry API at http://localhost:8080
+npm run build        # outputs dist/ (code-split per game!)
+node server.js       # serves dist/ + live telemetry API at http://localhost:8080
 ```
 
-> Google sign-in works on `localhost`. If you open the game through another domain, add that domain under
-> Firebase Console → Authentication → Settings → Authorized domains.
-
 ---
 
-## 2. Where to change things
+## Project Architecture (Easy to Extend)
 
-| What you want to change | File |
+| Area | Path |
 |---|---|
-| Heroes, weapons, stats, prices, stages, chapters, missions, Battle Pass | `src/game/data.ts` |
-| Gameplay: zombies, waves, shooting, squad, camera, HUD events | `src/game/GameEngine.ts` |
-| Hero 3D models, rifle pose / hand IK | `src/game/characterMesh.ts`, `src/game/modelLoader.ts` |
-| Map, sky, lighting, road and props | `src/game/environment.ts` |
-| Sounds | `src/game/sound.ts` |
-| Lobby UI, tabs, menus, texts (English / Arabic) | `src/App.tsx` |
-| Colors and look of the UI | `src/styles.css` |
-| Admin analytics dashboard | `src/components/AdminDashboard.tsx` |
-| Cloud save, crash reporting, admin queries | `src/firebase.ts` |
-| Web server and live-player / crash API | `server.js` |
-| Database security rules | `firestore.rules` |
+| Platform Shell, Unified Profile & Router | `src/App.tsx`, `src/platform/AdGamesHub.tsx` |
+| Game Catalog Registry | `src/platform/registry.ts` |
+| Game #1: Last Stand: Zero Hour | `src/games/last-stand/LastStandGame.tsx`, `src/game/` |
+| Game #2: Crownfall: King's Stand | `src/games/crownfall/` (`CrownfallGame.tsx`, `CrownfallEngine.ts`, `data.ts`) |
+| Shared Modals (Auth, Daily, Leaderboard, Perks, Bug Report, Admin) | `src/components/` |
+| Firebase Auth, Cloud Saves & Bug/Crash Tracking | `src/firebase.ts`, `src/telemetry.ts`, `firestore.rules` |
+| Express Server & Live Presence API | `server.js` |
 
-### 3D models
-Models live in `public/models/` (`.glb` format, Mixamo-rigged characters work best).
-To replace a model, drop in a new `.glb` **with a new filename**: the server caches files for one day. Then update the path in `src/game/modelLoader.ts`.
+### How to Add a New Game
+1. Create a folder `src/games/<your-game>/` with `<YourGame>.tsx`, `<YourGame>Engine.ts`, and `data.ts`.
+2. Flip `playable: true` in `src/platform/registry.ts`.
+3. Add a lazy import in `src/App.tsx`.
 
 ---
 
-## 3. Admin dashboard
-
-Sign in with the admin Google account (`ADMIN_EMAIL` in `src/firebase.ts`, which must match `isAdmin()` in `firestore.rules`). A green **Activity** icon then appears in the top bar. It shows:
-- live players online now (in memory, resets when the server restarts)
-- registered players, new players in the last 24h, active players, and device split
-- recent matches and win rate
-- crash reports with stack traces
-
-Crashes are also printed in the Cloud Run logs with the tag `[CLIENT_CRASH]`.
-
----
-
-## 4. Deploy
-
-Requires the [gcloud CLI](https://cloud.google.com/sdk/docs/install), signed in to the account that owns project `macro-ruler-3lhpf`.
+## Deploy to Cloud Run
 
 ```bash
 npm install && npm run build
-# keep the upload small: only production deps
 rm -rf node_modules && npm install --omit=dev
 
 gcloud alpha run deploy last-stand-action \
@@ -76,12 +61,3 @@ gcloud alpha run deploy last-stand-action \
   --region=europe-west2 --allow-unauthenticated --max=1 --no-cpu-boost \
   --labels=managed-by=antigravity --quiet
 ```
-
-Publish security rules after editing `firestore.rules`:
-
-```bash
-gcloud alpha firebase security-rules release "cloud.firestore/last-stand-db" \
-  --source=firestore.rules --project=macro-ruler-3lhpf --quiet
-```
-
-> ⚠️ Rules control who can read and write player data. Test any change carefully before you publish it.
