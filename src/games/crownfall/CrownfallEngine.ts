@@ -13,7 +13,7 @@ import type { PerkDef, PerkId } from '../../game/data';
 import { animateHeroRig, createHeroRig, type HumanoidRig } from '../../game/characterMesh';
 import { modelStore } from '../../game/modelLoader';
 import { sound } from '../../game/sound';
-import { getRouteLane, getRouteWaypoint, getWaveTuning, type CfRouteLane } from './CrownfallTactics';
+import { getRouteEndIndex, getRouteLane, getRouteWaypoint, getWaveTuning, type CfRouteLane } from './CrownfallTactics';
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -1499,7 +1499,7 @@ export class CrownfallEngine {
       const dx = tx - ex;
       const dz = tz - ez;
       const dist = Math.hypot(dx, dz);
-      const routeEnd = e.routeIndex >= 6;
+      const routeEnd = e.routeIndex >= getRouteEndIndex(e.routeLane);
       if (!routeEnd && dist < 0.72) {
         e.routeIndex += 1;
         continue;
