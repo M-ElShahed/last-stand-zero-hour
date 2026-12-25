@@ -37,10 +37,12 @@ import { PerkPickerModal } from '../../components/PerkPickerModal';
 import {
   ADMIN_EMAIL,
   auth,
+  formatSyncError,
   isEmbeddedWebview,
   normalizeLocalhostUrl,
   onAuthStateChanged,
   recordRunHistory,
+  reportCrash,
   savePlayerProfile,
   sendPresencePing,
   signOutUser,
@@ -268,9 +270,15 @@ export default function LastStandGame(props: {
     };
   }, []);
 
+  const savingRef = useRef<boolean>(false);
+  const isArRef = useRef<boolean>(isAr);
+  isArRef.current = isAr;
+
   // Persist helper: saves to cloud if signed in, or seamlessly to localStorage for Guest play
   const persistProfile = useCallback(
     async (next: PlayerProfileDoc, runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>) => {
+      if (savingRef.current) return;
+      const prev = profileRef.current;
       setProfile(next);
       setSyncNotice(null);
       const activeUser = auth.currentUser;
@@ -282,6 +290,7 @@ export default function LastStandGame(props: {
         }
         return;
       }
+      savingRef.current = true;
       setSaving(true);
       try {
         const owned: PlayerProfileDoc = {
@@ -294,8 +303,16 @@ export default function LastStandGame(props: {
           await recordRunHistory(runToRecord);
         }
       } catch (err: unknown) {
-        setSyncNotice(err instanceof Error ? err.message : String(err));
+        setProfile(prev);
+        setSyncNotice(formatSyncError(err, isArRef.current));
+        void reportCrash({
+          message: err instanceof Error ? err.message : String(err),
+          stack: err instanceof Error ? err.stack : '',
+          context: 'last-stand:persistProfile',
+          stage: prev.highestStage,
+        });
       } finally {
+        savingRef.current = false;
         setSaving(false);
       }
     },
@@ -377,7 +394,15 @@ export default function LastStandGame(props: {
           };
           savePlayerProfile({ ...updated, ownerId: uid })
             .then(() => Promise.all([recordRunHistory(runLog), syncLeaderboardEntry({ ...updated, ownerId: uid })]))
-            .catch((e) => setSyncNotice(e instanceof Error ? e.message : String(e)));
+            .catch((e) => {
+              setSyncNotice(formatSyncError(e, isArRef.current));
+              void reportCrash({
+                message: e instanceof Error ? e.message : String(e),
+                stack: e instanceof Error ? e.stack : '',
+                context: 'last-stand:onRunEnd',
+                stage: result.stageNumber,
+              });
+            });
         }
       },
     });

@@ -27,7 +27,9 @@ import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { PerkPickerModal } from '../../components/PerkPickerModal';
 import {
   auth,
+  formatSyncError,
   recordRunHistory,
+  reportCrash,
   saveCrownfallProfile,
   sendPresencePing,
   subscribeToCrownfallProfile,
@@ -222,7 +224,13 @@ export default function CrownfallGame({
     return () => unsub();
   }, [user]);
 
+  const savingRef = useRef<boolean>(false);
+  const isArRef = useRef<boolean>(isAr);
+  isArRef.current = isAr;
+
   const persistProfile = useCallback(async (next: CrownfallProfileDoc) => {
+    if (savingRef.current) return;
+    const prev = profileRef.current;
     setProfile(next);
     setSyncNotice(null);
     const activeUser = auth.currentUser;
@@ -230,6 +238,7 @@ export default function CrownfallGame({
       try { localStorage.setItem(CF_GUEST_KEY, JSON.stringify(next)); } catch { /* ignore */ }
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       const owned: CrownfallProfileDoc = {
@@ -239,8 +248,16 @@ export default function CrownfallGame({
       };
       await saveCrownfallProfile(owned);
     } catch (err) {
-      setSyncNotice(err instanceof Error ? err.message : String(err));
+      setProfile(prev);
+      setSyncNotice(formatSyncError(err, isArRef.current));
+      void reportCrash({
+        message: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : '',
+        context: 'crownfall:persistProfile',
+        stage: prev.highestStage,
+      });
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, []);
@@ -311,7 +328,15 @@ export default function CrownfallGame({
                 syncCrownfallLeaderboard({ ...updated, ownerId: uid }),
               ])
             )
-            .catch((e) => setSyncNotice(e instanceof Error ? e.message : String(e)));
+            .catch((e) => {
+              setSyncNotice(formatSyncError(e, isArRef.current));
+              void reportCrash({
+                message: e instanceof Error ? e.message : String(e),
+                stack: e instanceof Error ? e.stack : '',
+                context: 'crownfall:onRunEnd',
+                stage: result.stageNumber,
+              });
+            });
         } else {
           try { localStorage.setItem(CF_GUEST_KEY, JSON.stringify(updated)); } catch { /* ignore */ }
         }
