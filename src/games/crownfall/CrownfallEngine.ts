@@ -13,6 +13,7 @@ import type { PerkDef, PerkId } from '../../game/data';
 import { animateHeroRig, createHeroRig, type HumanoidRig } from '../../game/characterMesh';
 import { modelStore } from '../../game/modelLoader';
 import { sound } from '../../game/sound';
+import { getRouteLane, getRouteWaypoint, getWaveTuning, type CfRouteLane } from './CrownfallTactics';
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -81,6 +82,8 @@ interface BuildPad {
 interface CfEnemy {
   id: number;
   kind: EnemyKind;
+  routeLane: CfRouteLane;
+  routeIndex: number;
   mesh: THREE.Group;
   hpBar?: THREE.Mesh;
   hp: number;
@@ -805,7 +808,8 @@ export class CrownfallEngine {
 
   private spawnEnemy(kind: EnemyKind, x: number, z: number): void {
     const stage = this.currentStage!;
-    const scale = stage.enemyHpScale * (1 + (this.wave - 1) * 0.22);
+    const tuning = getWaveTuning(stage.stage, this.wave, this.hardcore);
+    const scale = tuning.hpMultiplier;
     const group = new THREE.Group();
 
     const s = kind === 'boss' ? 1.85 : kind === 'ram' ? 1.45 : kind === 'shield' ? 1.12 : 0.96;
@@ -878,12 +882,14 @@ export class CrownfallEngine {
     const enemy: CfEnemy = {
       id: this.nextId++,
       kind,
+      routeLane: getRouteLane(x),
+      routeIndex: 0,
       mesh: group,
       hpBar,
       hp,
       maxHp: hp,
-      speed: (kind === 'boss' ? 1.85 : kind === 'ram' ? 2.15 : kind === 'shield' ? 2.55 : 3.35) * stage.enemySpeedScale,
-      dmg: kind === 'boss' ? 24 : kind === 'ram' ? 18 : 8,
+      speed: (kind === 'boss' ? 1.65 : kind === 'ram' ? 1.9 : kind === 'shield' ? 2.25 : 2.8) * tuning.speedMultiplier * stage.enemySpeedScale,
+      dmg: Math.round((kind === 'boss' ? 24 : kind === 'ram' ? 18 : 8) * tuning.damageMultiplier),
       rewardCoins: kind === 'boss' ? 45 : kind === 'ram' ? 14 : kind === 'shield' ? 8 : 5,
       attackCd: 0,
       hitFlash: 0,
@@ -1337,7 +1343,7 @@ export class CrownfallEngine {
     if (this.waveEnemiesLeftToSpawn > 0) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.spawnTimer = Math.max(0.45, 1.25 - this.wave * 0.07);
+        this.spawnTimer = getWaveTuning(this.currentStage?.stage || 1, this.wave, this.hardcore).spawnInterval;
         this.waveEnemiesLeftToSpawn -= 1;
         const lanePick = Math.random();
         const sx = lanePick < 0.33 ? -5.0 + (Math.random() - 0.5) * 1.5 : lanePick < 0.66 ? 5.0 + (Math.random() - 0.5) * 1.5 : (Math.random() - 0.5) * 3.0;
@@ -1472,7 +1478,7 @@ export class CrownfallEngine {
       }
 
       // Check central Barricade Wall
-      if (wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex) < 3.1 && ez > 0.3 && ez < 1.9) {
+      if (e.routeLane === 'center' && wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex) < 1.45 && ez > 0.3 && ez < 1.9) {
         if (e.attackCd <= 0) {
           e.attackCd = 0.85;
           wallPad.wallHp -= e.dmg;
@@ -1487,18 +1493,23 @@ export class CrownfallEngine {
         continue;
       }
 
-      // March toward Castle Keep gate (0, 8.8)
-      const tx = 0;
-      const tz = 8.6;
+      // Follow an explicit lane route. Side lanes flank the central wall instead of
+      // being funnelled into the same collision zone.
+      const [tx, tz] = getRouteWaypoint(e.routeLane, e.routeIndex);
       const dx = tx - ex;
       const dz = tz - ez;
       const dist = Math.hypot(dx, dz);
-      if (dist > 1.2) {
+      const routeEnd = e.routeIndex >= 6;
+      if (!routeEnd && dist < 0.72) {
+        e.routeIndex += 1;
+        continue;
+      }
+      if (routeEnd && dist > 1.2) {
         const step = e.speed * frostMult * dt;
         e.mesh.position.x += (dx / dist) * step;
         e.mesh.position.z += (dz / dist) * step;
         e.mesh.rotation.y = Math.atan2(dx, dz);
-      } else if (e.attackCd <= 0) {
+      } else if (routeEnd && e.attackCd <= 0) {
         e.attackCd = 0.95;
         this.keepHp -= e.dmg;
         sound.haptic(18);
@@ -1508,6 +1519,11 @@ export class CrownfallEngine {
           this.finishRun(false);
           return;
         }
+      } else if (!routeEnd && dist > 0.001) {
+        const step = Math.min(dist, e.speed * frostMult * dt);
+        e.mesh.position.x += (dx / dist) * step;
+        e.mesh.position.z += (dz / dist) * step;
+        e.mesh.rotation.y = Math.atan2(dx, dz);
       }
     }
 
