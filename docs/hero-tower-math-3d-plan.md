@@ -204,7 +204,7 @@ The first playable implementation slice is now included on this PR branch:
 
 - Added a dedicated lazy-loaded `src/games/hero-tower-math/` game package.
 - Added safe arithmetic, exact gate previews, combat resolution and deterministic 30-floor / 5-tower campaign data.
-- Added a portrait-first Three.js scene with a procedural fantasy hero, a following squad, ten paired choice gates, five distinct procedural tower environments, a themed enemy/guardian encounter, a pulsing boss-attack telegraph and a treasure finale.
+- Added a portrait-first Three.js scene with a procedural fantasy hero, a following squad, ten paired choice gates, three lane-based spike hazards, five distinct procedural tower environments, a themed enemy/guardian encounter, a pulsing boss-attack telegraph and a treasure finale.
 - Added drag, keyboard and explicit left/right lane controls, pause/resume, stage results, stars, coins and three upgrade tracks.
 - Added guest local persistence plus authenticated Firebase cloud save in the separate `heroTowerProfiles` collection. Firestore rules validate owner-scoped profile shape, daily mission progress and the 30-floor stage-star map.
 - Added three daily missions with claimable coin rewards, daily reset and cross-device progress sync.
