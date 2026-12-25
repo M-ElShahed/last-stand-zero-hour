@@ -1733,6 +1733,29 @@ export class CrownfallEngine {
       }
     }
 
+    // Keep enemy silhouettes readable: gently separate overlapping units without
+    // allowing a crowd to permanently block a lane.
+    for (let i = 0; i < this.enemies.length; i++) {
+      const a = this.enemies[i];
+      if (a.dying) continue;
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        const b = this.enemies[j];
+        if (b.dying) continue;
+        const dx = b.mesh.position.x - a.mesh.position.x;
+        const dz = b.mesh.position.z - a.mesh.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.001 && dist < 0.78) {
+          const push = (0.78 - dist) * 0.24;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          a.mesh.position.x -= nx * push;
+          a.mesh.position.z -= nz * push;
+          b.mesh.position.x += nx * push;
+          b.mesh.position.z += nz * push;
+        }
+      }
+    }
+
     // 8. Spinning Magnetic 3D Gold Coins
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
