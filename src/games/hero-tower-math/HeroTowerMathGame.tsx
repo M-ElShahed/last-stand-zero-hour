@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Crown, Flame, Gem, Pause, Play, Shield, Star, Trophy, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowLeft, Crown, Pause, Play, Star, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { sound } from '../../game/sound';
 import type { Lang } from '../../game/data';
 import { HeroTowerScene } from './HeroTowerScene';
@@ -21,7 +21,6 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
   const [screen, setScreen] = useState<'map' | 'run' | 'result' | 'upgrade'>('map');
   const [power, setPower] = useState(20);
   const [shield, setShield] = useState(0);
-  const [coins, setCoins] = useState(0);
   const [gates, setGates] = useState<[MathGate, MathGate]>(() => makeGatePair(20, 1, 0));
   const [choiceIndex, setChoiceIndex] = useState(0);
   const [choiceCount, setChoiceCount] = useState(0);
@@ -47,7 +46,8 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     resolvedRef.current = true;
     const stars = won ? (finalPower >= stage.targetPower ? 3 : finalPower >= stage.recommendedPower ? 2 : 1) : 0;
     const reward = won ? 55 + stageId * 8 + stars * 20 : 12;
-    setCoins(reward); setResult({ victory: won, stars, reward, message: won ? (ar ? 'تم فتح الطابق!' : 'Floor conquered!') : (ar ? 'قوة جيشك لم تكن كافية' : 'Your squad needs more power') });
+    setResult({ victory: won, stars, reward, message: won ? (ar ? 'تم فتح الطابق!' : 'Floor conquered!') : (ar ? 'قوة جيشك لم تكن كافية' : 'Your squad needs more power') });
+    if (won) sound.playVictory();
     setScreen('result'); setPaused(false);
     if (won) {
       setSave(current => { const previous = current.stageStars[String(stageId)] || 0; const earned = Math.max(0, stars - previous); return { ...current, highestStage: Math.max(current.highestStage, Math.min(30, stageId + 1)), stars: current.stars + earned, stageStars: { ...current.stageStars, [String(stageId)]: Math.max(previous, stars) }, coins: current.coins + reward }; });
@@ -64,7 +64,7 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     if (gate.operation === 'shield') setShield(value => value + 1);
     setChoiceCount(value => value + 1);
     setNotice(`${formatGate(gate)}  →  ${next.toLocaleString()}`);
-    sound.unlock();
+    sound.unlock(); sound.playGateBuff(next >= powerRef.current);
     const nextPair = makeGatePair(next, stageId, choiceCount + 1);
     setGates(nextPair); gatesRef.current = nextPair;
   }, [choiceCount, screen, stageId]);
@@ -142,7 +142,7 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     </main>}
 
     {screen === 'run' && <main className="htm-run">
-      <div className="htm-run-hud"><div><small>{stage.name}</small><b>{ar ? 'قوة الجيش' : 'SQUAD POWER'}: {power.toLocaleString()}</b></div><div><span>🛡 {shield}</span><span>⚔ {choiceCount}/3</span><button style={cssButton} onClick={() => setPaused(true)}><Pause size={16}/></button></div></div>
+      <div className="htm-run-hud"><div><small>{stage.name}</small><b>{ar ? 'قوة الجيش' : 'SQUAD POWER'}: {power.toLocaleString()}</b></div><div><span>🛡 {shield}</span><span>⚔ {choiceCount}/10</span><button style={cssButton} onClick={() => setPaused(true)}><Pause size={16}/></button></div></div>
       <div className="htm-canvas-wrap"><div className="htm-canvas" ref={hostRef}/><div className="htm-canvas-vignette"/><div className="htm-gate-hint">{ar ? 'اسحب يميناً أو يساراً لاختيار البوابة' : 'DRAG LEFT OR RIGHT TO CHOOSE A GATE'}</div></div>
       <div className="htm-choice-panel"><div className="htm-choice-title">{ar ? 'اختر بوابتك القادمة' : 'CHOOSE YOUR NEXT GATE'}</div><div className="htm-gate-buttons">{gates.map((gate, index) => <button key={gate.id} onClick={() => { setChoiceIndex(index); choiceRef.current = index; resolveGate(index); }}><small>{ar ? (index === 0 ? 'المسار الأيسر' : 'المسار الأيمن') : (index === 0 ? 'LEFT LANE' : 'RIGHT LANE')}</small><b>{formatGate(gate)}</b><strong>{gate.result.toLocaleString()}</strong></button>)}</div>{notice && <div className="htm-notice">{notice}</div>}</div>
     </main>}
