@@ -40,6 +40,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   powerRef.current = power; gatesRef.current = gates;
   const stage = getStage(stageId);
   const isBoss = stage.floor === 6;
+  const encounter = isBoss ? stage.boss : stage.enemy;
   useEffect(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage may be unavailable */ } }, [save]);
   const toCloudProfile = useCallback((value: Save): HeroTowerProfileDoc => ({
     ownerId: user?.uid || '',
@@ -185,7 +186,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
       <div className="htm-tower-grid">{towerGroups.map((group, index) => <section className="htm-tower-card" key={index} style={{ borderColor: `#${group[0].themeColor.toString(16).padStart(6,'0')}88` }}>
         <div className="htm-tower-art" style={{ background: `linear-gradient(160deg,#${group[0].themeColor.toString(16).padStart(6,'0')}55,#101d32)` }}><div className="htm-tower-silhouette">♜</div><span>TOWER {index + 1}</span></div>
         <b>{group[0].name.split(' • ')[0]}</b><small>{group[0].theme}</small>
-        <div className="htm-floor-list">{group.map(floor => <button key={floor.id} disabled={floor.id > save.highestStage} className={stageId === floor.id ? 'selected' : ''} onClick={() => setStage(floor.id)}>{floor.floor > 0 ? floor.floor : '★'}{floor.id > save.highestStage ? ' 🔒' : ''}</button>)}</div>
+        <div className="htm-floor-list">{group.map(floor => <button key={floor.id} disabled={floor.id > save.highestStage} className={stageId === floor.id ? 'selected' : ''} onClick={() => setStage(floor.id)}>{floor.floor}{save.stageStars[String(floor.id)] ? ' ★'.repeat(save.stageStars[String(floor.id)]) : ''}{floor.id > save.highestStage ? ' 🔒' : ''}</button>)}</div>
       </section>)}</div>
       <div className="htm-footer-note">30 FLOORS • 5 KINGDOMS • 5 GUARDIANS</div>
     </main>}
@@ -196,9 +197,9 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     </main>}
 
     {screen === 'run' && <main className="htm-run">
-      <div className="htm-run-hud"><div><small>{stage.name}</small><b>{ar ? 'قوة الجيش' : 'SQUAD POWER'}: {power.toLocaleString()}</b></div><div><span>🛡 {shield}</span><span>⚔ {choiceCount}/10</span><button style={cssButton} onClick={() => setPaused(true)}><Pause size={16}/></button></div></div>
+      <div className="htm-run-hud"><div><small>{stage.name} • {stage.challenge}</small><b>{ar ? 'قوة الجيش' : 'SQUAD POWER'}: {power.toLocaleString()}</b><span className="htm-enemy-readout">{encounter.name} • {ar ? 'قوة الخصم' : 'ENEMY POWER'}: {encounter.power.toLocaleString()} {isBoss ? '👑' : '⚔️'}</span></div><div><span>🛡 {shield}</span><span>⚔ {choiceCount}/10</span><button style={cssButton} onClick={() => setPaused(true)}><Pause size={16}/></button></div></div>
       <div className="htm-canvas-wrap"><div className="htm-canvas" ref={hostRef}/><div className="htm-canvas-vignette"/><div className="htm-gate-hint">{ar ? 'اسحب يميناً أو يساراً لاختيار البوابة' : 'DRAG LEFT OR RIGHT TO CHOOSE A GATE'}</div></div>
-      <div className="htm-choice-panel"><div className="htm-choice-title">{ar ? 'اختر بوابتك القادمة' : 'CHOOSE YOUR NEXT GATE'}</div><div className="htm-gate-buttons">{gates.map((gate, index) => <button key={gate.id} onClick={() => { setChoiceIndex(index); sceneRef.current?.setLane(index); }}><small>{ar ? (index === 0 ? 'المسار الأيسر' : 'المسار الأيمن') : (index === 0 ? 'LEFT LANE' : 'RIGHT LANE')}</small><b>{formatGate(gate)}</b><strong>{gate.result.toLocaleString()}</strong></button>)}</div>{notice && <div className="htm-notice">{notice}</div>}</div>
+      <div className="htm-choice-panel"><div className="htm-choice-title">{ar ? 'اختر بوابتك القادمة' : 'CHOOSE YOUR NEXT GATE'}</div><div className="htm-gate-buttons">{gates.map((gate, index) => <button key={gate.id} className={choiceIndex === index ? 'chosen' : ''} onClick={() => { setChoiceIndex(index); sceneRef.current?.setLane(index); }}><small>{ar ? (index === 0 ? 'المسار الأيسر' : 'المسار الأيمن') : (index === 0 ? 'LEFT LANE' : 'RIGHT LANE')}</small><b>{formatGate(gate)}</b><strong>{gate.result.toLocaleString()}</strong></button>)}</div>{notice && <div className="htm-notice">{notice}</div>}</div>
     </main>}
 
     {screen === 'result' && result && <div className="htm-modal-layer"><section className="htm-result-card" style={panelStyle}><div className="htm-result-icon">{result.victory ? '🏆' : '🛡️'}</div><span className="htm-kicker">{result.victory ? 'VICTORY' : 'TRY AGAIN'}</span><h1>{result.message}</h1><div className="htm-result-stars">{[1,2,3].map(n => <Star key={n} fill={n <= result.stars ? '#fbbf24' : 'transparent'} color={n <= result.stars ? '#fbbf24' : '#64748b'} size={32}/>)}</div><p>{ar ? 'قوة الجيش النهائية' : 'FINAL SQUAD POWER'}: <b>{power.toLocaleString()}</b></p><p>🪙 +{result.reward}</p><div className="htm-map-actions"><button className="htm-primary" onClick={() => { setStageId(Math.min(30, stageId + (result.victory ? 1 : 0))); setScreen('map'); }}>{ar ? 'متابعة' : 'CONTINUE'}</button><button style={cssButton} onClick={startRun}>{ar ? 'إعادة' : 'RETRY'}</button></div></section></div>}
