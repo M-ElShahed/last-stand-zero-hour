@@ -223,6 +223,10 @@ export class CrownfallEngine {
   private rafId = 0;
   private destroyed = false;
   private lastTime = 0;
+  private maxPixelRatio = 1.75;
+  private minPixelRatio = 0.85;
+  private averageFrameMs = 16.7;
+  private qualityCheckTimer = 0;
 
   private lobbyGroup = new THREE.Group();
   private combatGroup = new THREE.Group();
@@ -332,7 +336,9 @@ export class CrownfallEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
+    this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+    this.minPixelRatio = Math.min(0.85, this.maxPixelRatio);
+    this.renderer.setPixelRatio(this.maxPixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = isLowPowerDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1861,8 +1867,27 @@ export class CrownfallEngine {
   private loop = (now: number): void => {
     if (this.destroyed) return;
     this.rafId = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    const rawFrameMs = this.lastTime === 0 ? 16.7 : now - this.lastTime;
+    const dt = Math.min(0.05, rawFrameMs / 1000);
     this.lastTime = now;
+
+    // Smooth short spikes and adjust resolution gradually to avoid visible quality flicker.
+    this.averageFrameMs += (Math.min(50, Math.max(5, rawFrameMs)) - this.averageFrameMs) * 0.06;
+    this.qualityCheckTimer += dt;
+    if (this.qualityCheckTimer >= 2.5) {
+      this.qualityCheckTimer = 0;
+      const currentRatio = this.renderer.getPixelRatio();
+      let nextRatio = currentRatio;
+      if (this.averageFrameMs > 22 && currentRatio > this.minPixelRatio) {
+        nextRatio = Math.max(this.minPixelRatio, currentRatio - 0.1);
+      } else if (this.averageFrameMs < 15 && currentRatio < this.maxPixelRatio) {
+        nextRatio = Math.min(this.maxPixelRatio, currentRatio + 0.05);
+      }
+      if (Math.abs(nextRatio - currentRatio) >= 0.01) {
+        this.renderer.setPixelRatio(nextRatio);
+        this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+      }
+    }
 
     if (this.mode === 'lobby') {
       if (this.lobbyHeroRig) {
