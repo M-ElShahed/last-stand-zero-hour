@@ -130,6 +130,7 @@ interface CfArrow {
   isFire: boolean;
   slowDuration: number;
   splashRadius: number;
+  trailTimer: number;
 }
 
 interface CfCoin {
@@ -285,6 +286,10 @@ export class CrownfallEngine {
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
+  private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
+  private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
+  private readonly vfxMaterials = new Map<number, THREE.MeshBasicMaterial>();
+  private readonly arrowMaterials = new Map<number, THREE.MeshBasicMaterial>();
   private keepMesh: THREE.Group | null = null;
   private groundRing: THREE.Mesh | null = null;
 
@@ -1070,10 +1075,13 @@ export class CrownfallEngine {
   private fireArrow(originX: number, originZ: number, targetX: number, targetZ: number, dmg: number, crit: boolean, pierce: number, isFire: boolean, spreadOffset = 0, effect: { slowDuration?: number; splashRadius?: number; color?: number } = {}): void {
     const angle = Math.atan2(targetX - originX, targetZ - originZ) + spreadOffset;
     const speed = 26;
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11, 0.11, 0.95),
-      new THREE.MeshBasicMaterial({ color: effect.color ?? (isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8) })
-    );
+    const arrowColor = effect.color ?? (isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8);
+    let arrowMaterial = this.arrowMaterials.get(arrowColor);
+    if (!arrowMaterial) {
+      arrowMaterial = new THREE.MeshBasicMaterial({ color: arrowColor });
+      this.arrowMaterials.set(arrowColor, arrowMaterial);
+    }
+    const mesh = new THREE.Mesh(this.arrowGeometry, arrowMaterial);
     mesh.position.set(originX, 1.35, originZ);
     mesh.rotation.y = angle;
     this.combatGroup.add(mesh);
@@ -1090,6 +1098,7 @@ export class CrownfallEngine {
       isFire,
       slowDuration: effect?.slowDuration || 0,
       splashRadius: effect?.splashRadius || 0,
+      trailTimer: 0,
     });
   }
 
@@ -1123,10 +1132,21 @@ export class CrownfallEngine {
     }
   }
 
+  private getVfxMaterial(color: number): THREE.MeshBasicMaterial {
+    let material = this.vfxMaterials.get(color);
+    if (!material) {
+      material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+      this.vfxMaterials.set(color, material);
+    }
+    return material;
+  }
+
   private spawnBurst(x: number, y: number, z: number, color: number, count = 6): void {
-    const mat = new THREE.MeshBasicMaterial({ color });
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), mat);
+    const mat = this.getVfxMaterial(color);
+    const available = Math.max(0, 120 - this.particles.length);
+    const particleCount = Math.min(count, available);
+    for (let i = 0; i < particleCount; i++) {
+      const m = new THREE.Mesh(this.particleGeometry, mat);
       m.position.set(x, y, z);
       this.combatGroup.add(m);
       this.particles.push({
@@ -1281,6 +1301,7 @@ export class CrownfallEngine {
     const finalDmg = Math.max(1, Math.round(dmg * fireBonus));
     e.hp -= finalDmg;
     e.hitFlash = 0.08;
+    this.spawnBurst(e.mesh.position.x, e.kind === 'boss' ? 1.8 : 1.0, e.mesh.position.z, crit ? 0xfde047 : 0xf8fafc, crit ? 7 : 3);
     if (e.hpBar) e.hpBar.scale.x = Math.max(0.01, e.hp / e.maxHp);
     if (crit || e.kind === 'boss') {
       this.emitFloating(
@@ -1555,6 +1576,12 @@ export class CrownfallEngine {
       a.mesh.position.x += a.vx * dt;
       a.mesh.position.z += a.vz * dt;
       let remove = a.life <= 0;
+      a.trailTimer -= dt;
+      if (a.trailTimer <= 0 && a.life > 0.08 && this.particles.length < 120) {
+        const trailColor = (a.mesh.material as THREE.MeshBasicMaterial).color.getHex();
+        this.spawnBurst(a.mesh.position.x, 1.25, a.mesh.position.z, trailColor, 1);
+        a.trailTimer = 0.055;
+      }
       if (!remove) {
         for (const e of this.enemies) {
           if (e.dying || a.hitIds.has(e.id)) continue;
@@ -1960,6 +1987,12 @@ export class CrownfallEngine {
     this.renderer.domElement.removeEventListener('pointerdown', this.boundPointerDown);
     sound.setMusicMode('none');
     this.renderer.dispose();
+    this.particleGeometry.dispose();
+    this.arrowGeometry.dispose();
+    for (const material of this.vfxMaterials.values()) material.dispose();
+    for (const material of this.arrowMaterials.values()) material.dispose();
+    this.vfxMaterials.clear();
+    this.arrowMaterials.clear();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
