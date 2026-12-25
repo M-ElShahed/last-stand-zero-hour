@@ -136,6 +136,7 @@ export default function CrownfallGame({
   const [lastResult, setLastResult] = useState<CrownfallRunResult | null>(null);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
   const [selectedBuildKind, setSelectedBuildKind] = useState<CfBuildKind>('tower');
+  const [showBuildPanel, setShowBuildPanel] = useState(false);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<CrownfallEngine | null>(null);
@@ -313,6 +314,7 @@ export default function CrownfallGame({
     setLastResult(null);
     setPaused(false);
     setPerkChoices(null);
+    setShowBuildPanel(false);
     runMetaRef.current = { mode, stage: stageNum };
     setInCombat(true);
     engineRef.current?.startRun({
@@ -332,6 +334,7 @@ export default function CrownfallGame({
     setPaused(false);
     setLastResult(null);
     setPerkChoices(null);
+    setShowBuildPanel(false);
     engineRef.current?.showLobbyHero(currentHero, currentWeapon);
   };
 
@@ -975,7 +978,8 @@ export default function CrownfallGame({
               </div>
             )}
 
-            <div style={{ marginTop: 8, padding: 8, borderRadius: 12, background: 'rgba(7,18,34,0.82)', border: '1px solid rgba(148,163,184,0.28)', pointerEvents: 'auto' }}>
+            <button type="button" onClick={() => setShowBuildPanel((v) => !v)} style={{ marginTop: 7, padding:'6px 10px', borderRadius:8, border:'1px solid rgba(251,191,36,0.55)', background:'rgba(30,41,59,0.9)', color:'#fef3c7', fontSize:10, fontWeight:900, pointerEvents:'auto' }}>{showBuildPanel ? (isAr ? 'إخفاء البناء ▲' : 'HIDE BUILDER ▲') : (isAr ? '🏗️ بناء الدفاعات ▼' : '🏗️ BUILD DEFENSES ▼')}</button>
+            {showBuildPanel && <div style={{ marginTop: 6, padding: 8, borderRadius: 12, background: 'rgba(7,18,34,0.9)', border: '1px solid rgba(148,163,184,0.28)', pointerEvents: 'auto', maxHeight:150, overflowY:'auto' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
                 <strong style={{ fontSize: 11, color: '#f8fafc' }}>{isAr ? 'بناء الدفاعات' : 'DEFENSE BUILDER'}</strong>
                 <span style={{ fontSize: 10, color: '#fbbf24' }}>{isAr ? 'اختر برجاً ثم موقعاً' : 'Choose tower, then slot'}</span>
@@ -1003,7 +1007,7 @@ export default function CrownfallGame({
                   );
                 })}
               </div>
-            </div>
+            </div>}
           </div>
 
           <div className="combat-bottom" style={{ display:'flex', alignItems:'center', gap:6 }}>
