@@ -49,6 +49,11 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - Disabled browser touch gestures on the game canvas so drag-to-move input does not compete with page scrolling.
 - Added gradual adaptive resolution scaling: sustained slow frames lower render pixel ratio in small steps, while sustained headroom restores quality up to the device-specific cap. This avoids abrupt quality changes and keeps the mobile GPU workload bounded.
 
+### Combat VFX pass
+- Added readable impact sparks on regular and critical hits, plus short colored trails behind projectiles.
+- Reused shared particle/projectile geometries and cached materials to avoid allocating a new geometry/material for every projectile or particle.
+- Capped active particles at 120 to bound transient GPU work on mobile; cached VFX resources are disposed with the engine.
+
 ## Remaining production work
 
 1. Run `npm ci` and `npm run build`; resolve any TypeScript or bundler errors.
