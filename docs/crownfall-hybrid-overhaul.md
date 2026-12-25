@@ -56,6 +56,13 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - Activated enemy hit-reaction feedback with a short impact squash/pulse, fixing the previously unused hit-flash timer.
 - Boss and Healer aura rings now animate; the boss aura intensifies and accelerates below 50% HP to make the enrage phase visible.
 
+
+### Battlefield environment dressing
+- Added low-poly rock clusters and kingdom-tinted shrubs along the battlefield perimeter to give the lanes more depth without cluttering the combat area.
+- Added kingdom-colored approach pennants beside the keep and broken-stone road edging to better frame the playable routes.
+- Reused shared rock/shrub geometries and materials across repeated props to keep the added scene cost bounded.
+- These are procedural environment details, not a replacement for a professionally authored 3D environment/asset pack.
+
 ## Remaining production work
 
 1. Run `npm ci` and `npm run build`; resolve any TypeScript or bundler errors.
