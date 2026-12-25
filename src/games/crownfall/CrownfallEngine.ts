@@ -1043,10 +1043,7 @@ export class CrownfallEngine {
     if (!pad || pad.level >= pad.maxLevel) return false;
     const cost = pad.costs[pad.level];
     if (this.battleCoins < cost) return false;
-    if (pad.level === 0) {
-      if (pad.kind === 'tower') pad.kind = requestedKind;
-      else if (requestedKind !== 'tower') return false;
-    }
+    if (pad.level === 0 && pad.kind === 'tower') pad.kind = requestedKind;
     this.battleCoins -= cost;
     pad.level += 1;
     if (pad.kind === 'wall') {
