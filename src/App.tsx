@@ -17,13 +17,18 @@ import {
   Star,
   Swords,
   Target,
+  Calendar,
   TrendingUp,
+  Trophy,
   Users,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
+import { DailyStreakModal } from './components/DailyStreakModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { PerkPickerModal } from './components/PerkPickerModal';
 import {
   ADMIN_EMAIL,
   auth,
@@ -37,6 +42,7 @@ import {
   signOutUser,
   subscribeToPlayerProfile,
   subscribeToRunHistory,
+  syncLeaderboardEntry,
   type PlayerProfileDoc,
   type RunHistoryDoc,
   type User,
@@ -44,6 +50,10 @@ import {
 import {
   BATTLE_PASS_TIERS,
   CHAPTERS,
+  DAILY_MISSIONS,
+  DAILY_STREAK_REWARDS,
+  getTodayDateKey,
+  getYesterdayDateKey,
   getEffectiveHeroDamageMult,
   getEffectiveHeroHp,
   getEffectiveWeaponDamage,
@@ -55,8 +65,11 @@ import {
   STAGES,
   WEAPONS,
   type HeroId,
+  type DailyMissionDef,
   type Lang,
   type MissionDef,
+  type PerkDef,
+  type PerkId,
   type WeaponId,
 } from './game/data';
 import {
@@ -126,6 +139,9 @@ export default function App() {
 
   const isAr = lang === 'ar';
   const [showAdmin, setShowAdmin] = useState<boolean>(false);
+  const [showDaily, setShowDaily] = useState<boolean>(false);
+  const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
+  const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
   const isAdmin = !!user && user.email === ADMIN_EMAIL && user.emailVerified;
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
@@ -273,6 +289,7 @@ export default function App() {
           setFloats((prev) => prev.filter((item) => item.id !== evt.id));
         }, 720);
       },
+      onPerkChoices: (choices) => setPerkChoices(choices),
       onRunEnd: (result) => {
         setLastResult(result);
         const cur = profileRef.current;
@@ -300,12 +317,21 @@ export default function App() {
           stageStars: nextStarsMap,
           battlePassXp: cur.battlePassXp + result.bpXpEarned,
           bestSquadReached: Math.max(cur.bestSquadReached || 1, result.bestSquad || 1),
+          dailyDate: getTodayDateKey(),
+          dailyRuns: (cur.dailyDate === getTodayDateKey() ? cur.dailyRuns || 0 : 0) + 1,
+          dailyKills: (cur.dailyDate === getTodayDateKey() ? cur.dailyKills || 0 : 0) + result.kills,
+          dailyBossKills:
+            (cur.dailyDate === getTodayDateKey() ? cur.dailyBossKills || 0 : 0) +
+            (result.bossKilled ? 1 : 0),
+          dailyClaimedIds: cur.dailyDate === getTodayDateKey() ? cur.dailyClaimedIds || [] : [],
           updatedAt: new Date().toISOString(),
         };
         setProfile(updated);
 
+        setPerkChoices(null);
         // Auto-save to cloud immediately if already signed in
         if (auth.currentUser) {
+          const uid = auth.currentUser.uid;
           const runLog: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'> = {
             stageNumber: result.stageNumber,
             mode: result.mode,
@@ -316,8 +342,8 @@ export default function App() {
             goldEarned: result.goldEarned,
             victory: result.victory,
           };
-          savePlayerProfile({ ...updated, ownerId: auth.currentUser.uid })
-            .then(() => recordRunHistory(runLog))
+          savePlayerProfile({ ...updated, ownerId: uid })
+            .then(() => Promise.all([recordRunHistory(runLog), syncLeaderboardEntry({ ...updated, ownerId: uid })]))
             .catch((e) => setSyncNotice(e instanceof Error ? e.message : String(e)));
         }
       },
@@ -381,8 +407,13 @@ export default function App() {
   };
 
   const toggleMute = () => {
-    sound.muted = !muted;
+    sound.setMuted(!muted);
     setMuted(!muted);
+  };
+
+  const handleSelectPerk = (id: PerkId) => {
+    setPerkChoices(null);
+    engineRef.current?.selectPerk(id);
   };
 
   const handleSignInClick = async () => {
@@ -562,9 +593,68 @@ export default function App() {
     });
   }, [profile]);
 
+  const todayKey = getTodayDateKey();
+  const dailyMissionRows = useMemo(() => {
+    const isToday = profile.dailyDate === todayKey;
+    const dRuns = isToday ? profile.dailyRuns || 0 : 0;
+    const dKills = isToday ? profile.dailyKills || 0 : 0;
+    const dBoss = isToday ? profile.dailyBossKills || 0 : 0;
+    const dClaimed = new Set(isToday ? profile.dailyClaimedIds || [] : []);
+    return DAILY_MISSIONS.map((m) => {
+      const current = m.kind === 'runs' ? dRuns : m.kind === 'kills' ? dKills : dBoss;
+      const claimed = dClaimed.has(m.id);
+      const completed = current >= m.target;
+      return { mission: m, current: Math.min(current, m.target), claimed, completed, canClaim: completed && !claimed };
+    });
+  }, [profile.dailyDate, profile.dailyRuns, profile.dailyKills, profile.dailyBossKills, profile.dailyClaimedIds, todayKey]);
+
+  const canClaimDailyStreak = profile.lastDailyClaimDate !== todayKey;
+  const effectiveDailyStreak = useMemo(() => {
+    if (!profile.lastDailyClaimDate) return 0;
+    if (profile.lastDailyClaimDate === todayKey || profile.lastDailyClaimDate === getYesterdayDateKey()) {
+      return profile.dailyStreak || 0;
+    }
+    return 0;
+  }, [profile.lastDailyClaimDate, profile.dailyStreak, todayKey]);
+
+  const handleClaimDailyStreak = () => {
+    if (!canClaimDailyStreak) return;
+    const nextDay = (effectiveDailyStreak % 7) + 1;
+    const reward = DAILY_STREAK_REWARDS[nextDay - 1] || DAILY_STREAK_REWARDS[0];
+    sound.unlock();
+    sound.playVictory();
+    persistProfile({
+      ...profile,
+      gold: profile.gold + reward.gold,
+      battlePassXp: profile.battlePassXp + reward.bpXp,
+      dailyStreak: nextDay,
+      lastDailyClaimDate: todayKey,
+    });
+  };
+
+  const handleClaimDailyMission = (m: DailyMissionDef) => {
+    const isToday = profile.dailyDate === todayKey;
+    const claimed = isToday ? profile.dailyClaimedIds || [] : [];
+    if (claimed.includes(m.id)) return;
+    sound.unlock();
+    sound.playVictory();
+    persistProfile({
+      ...profile,
+      gold: profile.gold + m.rewardGold,
+      battlePassXp: profile.battlePassXp + m.rewardBpXp,
+      dailyDate: todayKey,
+      dailyRuns: isToday ? profile.dailyRuns || 0 : 0,
+      dailyKills: isToday ? profile.dailyKills || 0 : 0,
+      dailyBossKills: isToday ? profile.dailyBossKills || 0 : 0,
+      dailyClaimedIds: [...claimed, m.id],
+    });
+  };
+
   const claimableMissionsCount = useMemo(
-    () => missionRows.filter((r) => r.canClaim).length,
-    [missionRows]
+    () =>
+      missionRows.filter((r) => r.canClaim).length +
+      dailyMissionRows.filter((r) => r.canClaim).length,
+    [missionRows, dailyMissionRows]
   );
 
   const claimablePassCount = useMemo(
@@ -609,18 +699,30 @@ export default function App() {
   };
 
   const handleClaimAllMissions = () => {
-    const ready = missionRows.filter((r) => r.canClaim).map((r) => r.mission);
-    if (ready.length === 0) return;
+    const readyPerm = missionRows.filter((r) => r.canClaim).map((r) => r.mission);
+    const readyDaily = dailyMissionRows.filter((r) => r.canClaim).map((r) => r.mission);
+    if (readyPerm.length === 0 && readyDaily.length === 0) return;
+    const isToday = profile.dailyDate === todayKey;
     const claimed = profile.claimedMissions || [];
-    const addGold = ready.reduce((sum, m) => sum + m.rewardGold, 0);
-    const addXp = ready.reduce((sum, m) => sum + m.rewardBpXp, 0);
+    const dailyClaimed = isToday ? profile.dailyClaimedIds || [] : [];
+    const addGold =
+      readyPerm.reduce((sum, m) => sum + m.rewardGold, 0) +
+      readyDaily.reduce((sum, m) => sum + m.rewardGold, 0);
+    const addXp =
+      readyPerm.reduce((sum, m) => sum + m.rewardBpXp, 0) +
+      readyDaily.reduce((sum, m) => sum + m.rewardBpXp, 0);
     sound.unlock();
     sound.playVictory();
     const next: PlayerProfileDoc = {
       ...profile,
       gold: profile.gold + addGold,
       battlePassXp: profile.battlePassXp + addXp,
-      claimedMissions: [...claimed, ...ready.map((m) => m.id)],
+      claimedMissions: [...claimed, ...readyPerm.map((m) => m.id)],
+      dailyDate: todayKey,
+      dailyRuns: isToday ? profile.dailyRuns || 0 : 0,
+      dailyKills: isToday ? profile.dailyKills || 0 : 0,
+      dailyBossKills: isToday ? profile.dailyBossKills || 0 : 0,
+      dailyClaimedIds: [...dailyClaimed, ...readyDaily.map((m) => m.id)],
     };
     persistProfile(next);
   };
@@ -676,6 +778,24 @@ export default function App() {
                   </button>
                 )}
 
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowDaily(true)}
+                  aria-label="Daily Rewards"
+                  title={isAr ? 'مكافأة اليوم' : 'Daily Rewards'}
+                  style={{ position: 'relative' }}
+                >
+                  <Calendar size={15} color="#fbbf24" />
+                  {canClaimDailyStreak && <span className="notif-dot" style={{ top: -2, right: -2 }} />}
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowLeaderboard(true)}
+                  aria-label="Leaderboard"
+                  title={isAr ? 'المتصدرين' : 'Leaderboard'}
+                >
+                  <Trophy size={15} color="#38bdf8" />
+                </button>
                 {isAdmin && (
                   <button
                     className="icon-btn admin-entry"
@@ -1145,6 +1265,58 @@ export default function App() {
 
                   {missionsSubTab === 'missions' ? (
                     <div className="item-grid">
+                      {dailyMissionRows.map(({ mission: m, current, claimed, canClaim }) => {
+                        const pct = Math.min(100, Math.round((current / m.target) * 100));
+                        return (
+                          <div
+                            key={m.id}
+                            className={`tactical-card ${canClaim ? 'active' : ''}`}
+                            style={{ opacity: claimed ? 0.6 : 1, borderColor: 'rgba(251,191,36,0.45)' }}
+                          >
+                            <div className="card-meta">
+                              <div className="card-title">
+                                <span className="stat-badge" style={{ color: '#fde047', fontSize: 9.5 }}>24H</span>
+                                <span>{isAr ? m.titleAr : m.titleEn}</span>
+                              </div>
+                              <div className="mission-progress-wrap">
+                                <div className="mission-progress-track">
+                                  <div
+                                    className="mission-progress-fill"
+                                    style={{
+                                      width: `${pct}%`,
+                                      background: canClaim
+                                        ? 'linear-gradient(90deg, #10b981, #34d399)'
+                                        : 'linear-gradient(90deg, #fbbf24, #f59e0b)',
+                                    }}
+                                  />
+                                </div>
+                                <span className="mission-progress-label">
+                                  {current}/{m.target}
+                                </span>
+                              </div>
+                              <div className="stat-row">
+                                <span className="stat-badge" style={{ color: '#fde047' }}>
+                                  +{m.rewardGold} {isAr ? 'ذهب' : 'Gold'}
+                                </span>
+                                <span className="stat-badge" style={{ color: '#7dd3fc' }}>
+                                  +{m.rewardBpXp} XP
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              className={`mini-btn ${claimed ? 'green' : canClaim ? 'claim' : ''}`}
+                              disabled={!canClaim || saving}
+                              onClick={() => handleClaimDailyMission(m)}
+                            >
+                              {claimed
+                                ? isAr ? 'تم' : 'Done'
+                                : canClaim
+                                  ? isAr ? 'استلام!' : 'CLAIM!'
+                                  : `${pct}%`}
+                            </button>
+                          </div>
+                        );
+                      })}
                       {[...missionRows]
                         .sort((a, b) => Number(b.canClaim) - Number(a.canClaim) || Number(a.claimed) - Number(b.claimed))
                         .map(({ mission: m, current, claimed, canClaim }) => {
@@ -1701,6 +1873,29 @@ export default function App() {
           </div>
         );
       })()}
+
+      {inCombat && perkChoices && !lastResult && (
+        <PerkPickerModal choices={perkChoices} isAr={isAr} onSelect={handleSelectPerk} />
+      )}
+
+      {showDaily && (
+        <DailyStreakModal
+          streak={effectiveDailyStreak}
+          canClaim={canClaimDailyStreak}
+          saving={saving}
+          isAr={isAr}
+          onClaim={handleClaimDailyStreak}
+          onClose={() => setShowDaily(false)}
+        />
+      )}
+
+      {showLeaderboard && (
+        <LeaderboardModal
+          currentUid={user?.uid}
+          isAr={isAr}
+          onClose={() => setShowLeaderboard(false)}
+        />
+      )}
 
       {showAdmin && isAdmin && (
         <AdminDashboard onClose={() => setShowAdmin(false)} isAr={isAr} />

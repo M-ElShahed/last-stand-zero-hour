@@ -15,7 +15,10 @@ import {
   getEffectiveHeroHp,
   getEffectiveWeaponDamage,
   type ChapterTheme,
+  PERKS,
   type HeroDef,
+  type PerkDef,
+  type PerkId,
   type StageDef,
   type WeaponDef,
 } from './data';
@@ -71,6 +74,7 @@ export interface RunResult {
   goldEarned: number;
   bpXpEarned: number;
   waveReached: number;
+  bossKilled: boolean;
 }
 
 interface ZombieEntity {
@@ -84,6 +88,8 @@ interface ZombieEntity {
   radius: number;
   seed: number;
   hitFlashTimer: number;
+  burnTimer?: number;
+  burnDps?: number;
   flinch: number;
   knockbackCd: number;
   dying: boolean;
@@ -256,6 +262,10 @@ export class GameEngine {
   private runMode: 'campaign' | 'endless' = 'campaign';
   private hardcore = false;
   private alreadyCleared = false;
+  private activePerks = new Set<PerkId>();
+  private perkCritBonus = 0;
+  private perkDroneCooldown = 0;
+  private bossKilledThisRun = false;
 
   private playerX = 0;
   private targetPlayerX = 0;
@@ -302,6 +312,7 @@ export class GameEngine {
   private onHudUpdate: (hud: CombatHudSnapshot) => void;
   private onFloatingText: (evt: FloatingTextEvent) => void;
   private onRunEnd: (result: RunResult) => void;
+  private onPerkChoices?: (choices: PerkDef[]) => void;
   private hudEmitTimer = 0;
   private nextEntityId = 1;
 
@@ -311,12 +322,14 @@ export class GameEngine {
       onHudUpdate: (hud: CombatHudSnapshot) => void;
       onFloatingText: (evt: FloatingTextEvent) => void;
       onRunEnd: (result: RunResult) => void;
+      onPerkChoices?: (choices: PerkDef[]) => void;
     }
   ) {
     this.container = container;
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onFloatingText = callbacks.onFloatingText;
     this.onRunEnd = callbacks.onRunEnd;
+    this.onPerkChoices = callbacks.onPerkChoices;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x11151d);
@@ -402,6 +415,7 @@ export class GameEngine {
     this.mode = 'lobby';
     this.paused = false;
     this.lobbyGroup.visible = true;
+    sound.setMusicMode('lobby');
     this.combatGroup.visible = false;
     this.clearCombatWorld();
 
@@ -469,6 +483,11 @@ export class GameEngine {
     this.runMode = params.mode;
     this.hardcore = params.hardcore;
     this.alreadyCleared = Boolean(params.alreadyCleared);
+    this.activePerks.clear();
+    this.perkCritBonus = 0;
+    this.perkDroneCooldown = 0;
+    this.bossKilledThisRun = false;
+    sound.setMusicMode('combat');
     this.currentHero = params.hero;
     this.currentHeroLevel = params.heroLevel;
     this.currentWeapon = params.weapon;
@@ -587,6 +606,43 @@ export class GameEngine {
     }
 
     this.emitHud();
+  }
+
+  public selectPerk(id: PerkId): void {
+    this.activePerks.add(id);
+    sound.unlock();
+    sound.playGateBuff(true);
+    sound.haptic([18, 25, 22]);
+    if (id === 'overclock') {
+      this.fireRateMult *= 1.28;
+      this.perkCritBonus += 0.12;
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 1), '⚙️ OVERCLOCK!', '#fbbf24', true);
+    } else if (id === 'aegis') {
+      this.maxHp = Math.round(this.maxHp * 1.25);
+      const heal = Math.round(this.maxHp * 0.35);
+      this.hp = Math.min(this.maxHp, this.hp + heal);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 1), `🛡️ +${heal} HP`, '#a855f7', true);
+    } else if (id === 'drone') {
+      if (this.heroRig?.droneGroup) this.heroRig.droneGroup.visible = true;
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 1), '🤖 DRONE ONLINE', '#10b981', true);
+    } else if (id === 'incendiary') {
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 1), '🔥 INCENDIARY!', '#f97316', true);
+    } else if (id === 'ricochet') {
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 1), '⚡ RICOCHET!', '#38bdf8', true);
+    } else if (id === 'vampiric') {
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 1), '❤️‍🔥 SIPHON!', '#ef4444', true);
+    }
+    this.paused = false;
+    this.emitHud();
+  }
+
+  private offerPerkChoices(): void {
+    if (!this.onPerkChoices || this.runEnded) return;
+    const pool = PERKS.filter((pk) => !this.activePerks.has(pk.id));
+    if (pool.length === 0) return;
+    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+    this.paused = true;
+    this.onPerkChoices(shuffled);
   }
 
   public setPaused(p: boolean): void {
@@ -1269,6 +1325,28 @@ export class GameEngine {
     }
 
     sound.playHit(crit && !blocked);
+    if (crit && !blocked) sound.haptic(8);
+    if (this.activePerks.has('incendiary') && !fromBarrel && z.hp > 0) {
+      z.burnTimer = 2.0;
+      z.burnDps = Math.max(z.burnDps || 0, finalDmg * 0.18);
+    }
+    if (this.activePerks.has('ricochet') && !fromBarrel && !ignoreShield && shotOriginX !== undefined) {
+      let best: ZombieEntity | null = null;
+      let bestD2 = 30;
+      for (const other of this.zombies) {
+        if (other === z || other.dying) continue;
+        const dx = other.rig.root.position.x - z.rig.root.position.x;
+        const dz = other.rig.root.position.z - z.rig.root.position.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = other;
+        }
+      }
+      if (best) {
+        this.damageZombie(best, Math.max(1, Math.round(finalDmg * 0.65)), false, 0, true, true);
+      }
+    }
 
     if (z.hp <= 0) {
       if (z.chargeBeam) {
@@ -1284,6 +1362,10 @@ export class GameEngine {
       );
       z.deathSpin.set(-6.5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
       this.kills += 1;
+      if (this.activePerks.has('vampiric') && this.kills % 5 === 0 && this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + 4);
+        this.emitFloating(new THREE.Vector3(this.playerX, 2.3, PLAYER_Z), '+4 HP', '#34d399', false);
+      }
       this.combo += 1;
       this.comboTimer = 3.2;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -1301,7 +1383,9 @@ export class GameEngine {
         this.spawnExplosion(z.rig.root.position, 4.4, finalDmg * 2.4, 0x84cc16);
       }
       if (z.type === 'boss') {
+        this.bossKilledThisRun = true;
         this.slowMoTimer = 0.75;
+        sound.haptic([50, 30, 80]);
         this.spawnExplosion(z.rig.root.position, 6.0, 200, 0xff2a55);
         this.bossEntity = null;
         if (this.runMode === 'campaign') {
@@ -1359,7 +1443,7 @@ export class GameEngine {
     for (let i = 0; i < pellets; i++) {
       const spreadOffset = (Math.random() - 0.5) * weapon.spread;
       const angle = aimAngleY + spreadOffset;
-      const critChance = isBulletTime ? 1.0 : weapon.critChance + this.currentHero.critBonus;
+      const critChance = isBulletTime ? 1.0 : weapon.critChance + this.currentHero.critBonus + this.perkCritBonus;
       const isCrit = Math.random() < critChance;
       const dmg =
         baseDmg *
@@ -1481,7 +1565,9 @@ export class GameEngine {
       goldEarned,
       bpXpEarned,
       waveReached: this.wave,
+      bossKilled: this.bossKilledThisRun,
     });
+    sound.setMusicMode('lobby');
   }
 
   private emitHud(): void {
@@ -1578,7 +1664,7 @@ export class GameEngine {
         this.ultimateActiveSec = Math.max(0, this.ultimateActiveSec - dt);
         if (this.ultimateActiveSec === 0) {
           if (this.heroRig.shieldMesh) this.heroRig.shieldMesh.visible = false;
-          if (this.heroRig.droneGroup) this.heroRig.droneGroup.visible = false;
+          if (this.heroRig.droneGroup && !this.activePerks.has('drone')) this.heroRig.droneGroup.visible = false;
         }
       }
 
@@ -1594,6 +1680,18 @@ export class GameEngine {
           );
           const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 6.5;
           this.spawnExplosion(strikePos, 4.6, dmg, 0xf59e0b);
+        }
+      }
+
+      if (this.activePerks.has('drone')) {
+        this.perkDroneCooldown -= dt;
+        if (this.perkDroneCooldown <= 0) {
+          this.perkDroneCooldown = 0.65;
+          const nearest = this.findNearestTarget(false);
+          if (nearest) {
+            const dDmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 0.85;
+            this.damageZombie(nearest, dDmg, false, 0, true, true);
+          }
         }
       }
 
@@ -1644,6 +1742,7 @@ export class GameEngine {
       if (this.runMode === 'campaign' && !this.surgeTriggered && this.runTime >= stage.durationSec * 0.5) {
         this.surgeTriggered = true;
         this.emitFloating(new THREE.Vector3(0, 3.0, -14), '⚠ HORDE SURGE!', '#f59e0b', true);
+        this.offerPerkChoices();
         this.createBarrel((Math.random() - 0.5) * 2.2, -32);
         const surgeCount = 7 + Math.floor(stage.stage / 3);
         for (let i = 0; i < surgeCount; i++) {
@@ -1671,7 +1770,10 @@ export class GameEngine {
         this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z), `WAVE ${this.wave}!`, '#38bdf8', true);
         if (this.wave % 3 === 0) {
           this.spawnZombie('boss', 0, -42);
+          sound.setMusicMode('boss');
+          sound.haptic([40, 30, 60]);
         }
+        this.offerPerkChoices();
       }
 
       if (this.nextSpawnTimer <= 0) {
@@ -1702,6 +1804,8 @@ export class GameEngine {
         if (stage.hasBoss && !this.bossSpawned) {
           this.bossSpawned = true;
           this.spawnZombie('boss', 0, -42);
+          sound.setMusicMode('boss');
+          sound.haptic([40, 30, 60]);
           this.emitFloating(
             new THREE.Vector3(0, 3.4, -18),
             `⚠ ${this.currentChapter.bossNameEn}`,
@@ -2043,6 +2147,16 @@ export class GameEngine {
       if (z.knockbackCd > 0) z.knockbackCd = Math.max(0, z.knockbackCd - dt);
       if (z.flinch > 0) z.flinch = Math.max(0, z.flinch - dt * 9);
 
+      if (z.burnTimer && z.burnTimer > 0 && !z.dying) {
+        z.burnTimer -= dt;
+        const bDmg = (z.burnDps || 4) * dt;
+        z.hp -= bDmg;
+        if (z.rig.hpBarFill) z.rig.hpBarFill.scale.x = Math.max(0.01, z.hp / z.maxHp);
+        if (z.hp <= 0) {
+          this.damageZombie(z, 1, false, 0, true, true);
+          continue;
+        }
+      }
       if (z.hitFlashTimer > 0) {
         z.hitFlashTimer -= dt;
         if (z.hitFlashTimer <= 0) {

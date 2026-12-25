@@ -197,10 +197,87 @@ class SoundEngine {
     });
   }
 
-  public haptic(ms = 12): void {
+  private musicMode: 'none' | 'lobby' | 'combat' | 'boss' = 'none';
+  private musicTimer: number | null = null;
+  private musicStep = 0;
+
+  public setMuted(val: boolean): void {
+    this.muted = val;
+    if (val) this.stopMusicLoop();
+    else if (this.musicMode !== 'none') this.startMusicLoop();
+  }
+
+  public setMusicMode(mode: 'none' | 'lobby' | 'combat' | 'boss'): void {
+    if (this.musicMode === mode) return;
+    this.musicMode = mode;
+    this.musicStep = 0;
+    this.stopMusicLoop();
+    if (mode !== 'none' && !this.muted) {
+      this.startMusicLoop();
+    }
+  }
+
+  private stopMusicLoop(): void {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  private startMusicLoop(): void {
+    this.stopMusicLoop();
+    const stepMs = this.musicMode === 'boss' ? 165 : this.musicMode === 'combat' ? 210 : 340;
+    const patterns: Record<'lobby' | 'combat' | 'boss', number[]> = {
+      lobby: [220, 0, 261.63, 329.63, 293.66, 0, 261.63, 196],
+      combat: [110, 110, 164.81, 130.81, 110, 146.83, 164.81, 196],
+      boss: [98, 98, 146.83, 138.59, 98, 196, 185, 146.83],
+    };
+    this.musicTimer = window.setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running' || this.musicMode === 'none') return;
+      const notes = patterns[this.musicMode];
+      const freq = notes[this.musicStep % notes.length];
+      const step = this.musicStep++;
+      if (!freq) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = this.musicMode === 'lobby' ? 'triangle' : 'sawtooth';
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(this.musicMode === 'boss' ? 620 : this.musicMode === 'combat' ? 480 : 700, now);
+      osc.frequency.setValueAtTime(freq, now);
+      const vol = this.musicMode === 'lobby' ? 0.022 : this.musicMode === 'boss' ? 0.042 : 0.032;
+      const dur = stepMs / 1000 * 0.85;
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+
+      // Subtle kick pulse on beat 0 & 4 during combat/boss
+      if (this.musicMode !== 'lobby' && step % 4 === 0) {
+        const kick = this.ctx.createOscillator();
+        const kGain = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(110, now);
+        kick.frequency.exponentialRampToValueAtTime(38, now + 0.11);
+        kGain.gain.setValueAtTime(0.075, now);
+        kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        kick.connect(kGain);
+        kGain.connect(this.ctx.destination);
+        kick.start(now);
+        kick.stop(now + 0.13);
+      }
+    }, stepMs);
+  }
+
+  public haptic(pattern: number | number[] = 12): void {
+    if (this.muted) return;
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
-        navigator.vibrate(ms);
+        navigator.vibrate(pattern);
       } catch {
         // Ignore unsupported devices
       }

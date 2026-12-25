@@ -3,7 +3,7 @@ rules_version = '2';
 // Assumed Data Model:
 // Collection playerProfiles (ID: Firebase Auth UID) ->
 //   ownerId: string (required, immutable, matches {userId}, size 1..128)
-//   displayName: string (required, size 1..100)
+//   displayName: string (required, size 1..50)
 //   gold: int (required, 0..9999999)
 //   highestStage: int (required, 1..15)
 //   totalStars: int (required, 0..45)
@@ -21,49 +21,29 @@ rules_version = '2';
 //   claimedMissions: list<string> (optional, size <= 10, unique valid IDs)
 //   bestSquadReached: int (optional, 1..4)
 //   platform: string (optional, enum ios|android|desktop)
-//   createdAt: string (optional, ISO-8601, size 10..64)
-//   lastActiveAt: string (optional, ISO-8601, size 10..64)
-//   updatedAt: string (required, ISO-8601, size 10..64)
+//   createdAt: string (optional, immutable once set, ISO-8601)
+//   lastActiveAt: string (optional, ISO-8601)
+//   dailyStreak: int (optional, 0..7)
+//   lastDailyClaimDate: string (optional, YYYY-MM-DD)
+//   dailyDate: string (optional, YYYY-MM-DD)
+//   dailyKills: int (optional, 0..100000)
+//   dailyRuns: int (optional, 0..1000)
+//   dailyBossKills: int (optional, 0..1000)
+//   dailyClaimedIds: list<string> (optional, size <= 3, valid daily IDs)
+//   updatedAt: string (required, ISO-8601)
 //
-// Collection runHistory (ID: auto-generated) ->
-//   ownerId: string (required, immutable, matches request.auth.uid, size 1..128)
-//   stageNumber: int (required, 1..9999)
-//   mode: string (required, enum campaign|endless)
-//   heroId: string (required, enum marcus|elena|tarek|sara)
-//   weaponId: string (required, enum ar_m4|smg_mp5|sg_m870|sr_m24)
-//   kills: int (required, 0..100000)
-//   starsEarned: int (required, 0..3)
-//   goldEarned: int (required, 0..100000)
-//   victory: bool (required)
-//   createdAt: string (required, ISO-8601, size 10..64)
-//
-// Collection crashLogs (ID: auto-generated) ->
-//   ownerId: string (required, matches request.auth.uid, size 1..128)
-//   displayName: string (required, size 1..100)
-//   message: string (required, size 1..500)
-//   stack: string (required, size 0..2000)
-//   context: string (required, size 1..120)
-//   platform: string (required, enum ios|android|desktop)
-//   stage: int (required, 0..15)
-//   appVersion: string (required, size 1..32)
-//   createdAt: string (required, ISO-8601, size 10..64)
+// Collection runHistory (ID: auto-generated) -> immutable combat logs
+// Collection crashLogs (ID: auto-generated) -> admin-only crash reports
+// Collection leaderboard (ID: Firebase Auth UID) ->
+//   Public Hall of Fame (non-PII stats only):
+//   ownerId, displayName, endlessBestWave, totalStars, totalKills,
+//   highestStage, selectedHeroId, updatedAt.
 //
 // Access Matrix:
-// - playerProfiles/{userId}:
-//     get: owner or verified admin
-//     list: verified admin only (private per-user save docs)
-//     create: owner only (ownerId == userId && isValidPlayerProfile)
-//     update: owner only (isValidPlayerProfile && ownerId == userId && ownerId immutable)
-//     delete: owner only
-// - runHistory/{runId}:
-//     get, list: authenticated owner or verified admin
-//     create: authenticated owner only (ownerId == request.auth.uid && isValidRunHistory)
-//     update: denied (immutable combat log)
-//     delete: authenticated owner only
-// - crashLogs/{crashId}:
-//     get, list, delete: verified admin only
-//     create: authenticated user (ownerId == request.auth.uid && isValidCrashLog)
-//     update: denied (immutable crash record)
+// - playerProfiles/{userId}: get owner|admin, list admin, create/update/delete owner
+// - runHistory/{runId}: get/list owner|admin, create/delete owner, update denied
+// - crashLogs/{crashId}: get/list/delete admin, create auth owner, update denied
+// - leaderboard/{userId}: read public, create/update owner, delete owner|admin
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -102,6 +82,10 @@ service cloud.firestore {
         && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$');
     }
 
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
     function isValidHeroLevels(m) {
       return m is map
         && m.size() <= 4
@@ -131,28 +115,37 @@ service cloud.firestore {
         ));
     }
 
+    function isValidDailyFields(data) {
+      return (!('dailyStreak' in data) || (data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 7))
+        && (!('lastDailyClaimDate' in data) || isValidDateKey(data.lastDailyClaimDate))
+        && (!('dailyDate' in data) || isValidDateKey(data.dailyDate))
+        && (!('dailyKills' in data) || (data.dailyKills is int && data.dailyKills >= 0 && data.dailyKills <= 100000))
+        && (!('dailyRuns' in data) || (data.dailyRuns is int && data.dailyRuns >= 0 && data.dailyRuns <= 1000))
+        && (!('dailyBossKills' in data) || (data.dailyBossKills is int && data.dailyBossKills >= 0 && data.dailyBossKills <= 1000))
+        && (!('dailyClaimedIds' in data) || (
+          data.dailyClaimedIds is list
+          && data.dailyClaimedIds.size() <= 3
+          && (data.dailyClaimedIds.size() == 0 || data.dailyClaimedIds.hasOnly(['d_runs_2', 'd_kills_40', 'd_boss_1']))
+        ));
+    }
+
     function isValidPlayerProfile(data) {
-      let requiredFields = [
-        'ownerId', 'displayName', 'gold', 'highestStage', 'totalStars',
-        'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
-        'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
-        'stageStars', 'battlePassXp', 'battlePassClaimedTier', 'updatedAt'
-      ];
       let allowedFields = [
         'ownerId', 'displayName', 'gold', 'highestStage', 'totalStars',
         'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
         'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
         'stageStars', 'battlePassXp', 'battlePassClaimedTier',
-        'claimedMissions', 'bestSquadReached', 'platform', 'createdAt', 'lastActiveAt', 'updatedAt'
+        'claimedMissions', 'bestSquadReached', 'platform', 'createdAt', 'lastActiveAt',
+        'dailyStreak', 'lastDailyClaimDate', 'dailyDate', 'dailyKills', 'dailyRuns',
+        'dailyBossKills', 'dailyClaimedIds', 'updatedAt'
       ];
       let validMissionIds = [
         'm_kills_25', 'm_stage_1', 'm_upgrade_1', 'm_squad_3', 'm_kills_100',
         'm_endless_2', 'm_stage_3', 'm_stars_6', 'm_unlock_1', 'm_kills_300'
       ];
-      return data.keys().hasAll(requiredFields)
-        && data.keys().hasOnly(allowedFields)
+      return data.keys().hasOnly(allowedFields)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
         && data.gold is int && data.gold >= 0 && data.gold <= 9999999
         && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
         && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
@@ -163,12 +156,10 @@ service cloud.firestore {
         && data.unlockedHeroes is list && data.unlockedHeroes.size() >= 1 && data.unlockedHeroes.size() <= 4
         && data.unlockedHeroes.hasOnly(['marcus', 'elena', 'tarek', 'sara'])
         && data.unlockedHeroes.hasAll(['marcus'])
-        && data.unlockedHeroes.toSet().size() == data.unlockedHeroes.size()
         && data.selectedHeroId in data.unlockedHeroes
         && data.unlockedWeapons is list && data.unlockedWeapons.size() >= 1 && data.unlockedWeapons.size() <= 4
         && data.unlockedWeapons.hasOnly(['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'])
         && data.unlockedWeapons.hasAll(['ar_m4'])
-        && data.unlockedWeapons.toSet().size() == data.unlockedWeapons.size()
         && data.selectedWeaponId in data.unlockedWeapons
         && isValidHeroLevels(data.heroLevels)
         && isValidWeaponLevels(data.weaponLevels)
@@ -178,10 +169,7 @@ service cloud.firestore {
         && (!('claimedMissions' in data) || (
           data.claimedMissions is list
           && data.claimedMissions.size() <= 10
-          && (data.claimedMissions.size() == 0 || (
-            data.claimedMissions.hasOnly(validMissionIds)
-            && data.claimedMissions.toSet().size() == data.claimedMissions.size()
-          ))
+          && (data.claimedMissions.size() == 0 || data.claimedMissions.hasOnly(validMissionIds))
         ))
         && (!('bestSquadReached' in data) || (
           data.bestSquadReached is int && data.bestSquadReached >= 1 && data.bestSquadReached <= 4
@@ -189,6 +177,7 @@ service cloud.firestore {
         && (!('platform' in data) || isValidPlatform(data.platform))
         && (!('createdAt' in data) || isValidIsoTimestamp(data.createdAt))
         && (!('lastActiveAt' in data) || isValidIsoTimestamp(data.lastActiveAt))
+        && isValidDailyFields(data)
         && isValidIsoTimestamp(data.updatedAt);
     }
 
@@ -201,7 +190,7 @@ service cloud.firestore {
         && data.keys().hasOnly(requiredFields)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
-        && data.mode is string && data.mode.size() <= 16 && data.mode in ['campaign', 'endless']
+        && data.mode is string && data.mode in ['campaign', 'endless']
         && isValidHeroId(data.heroId)
         && isValidWeaponId(data.weaponId)
         && data.kills is int && data.kills >= 0 && data.kills <= 100000
@@ -229,6 +218,23 @@ service cloud.firestore {
         && isValidIsoTimestamp(data.createdAt);
     }
 
+    function isValidLeaderboardEntry(data) {
+      let requiredFields = [
+        'ownerId', 'displayName', 'endlessBestWave', 'totalStars',
+        'totalKills', 'highestStage', 'selectedHeroId', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(requiredFields)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
+        && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
+        && isValidHeroId(data.selectedHeroId)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
     match /playerProfiles/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
@@ -237,9 +243,9 @@ service cloud.firestore {
         && isValidPlayerProfile(request.resource.data);
       allow update: if isOwner(userId)
         && request.resource.data.ownerId == userId
-        && isValidPlayerProfile(request.resource.data)
-        && areImmutableFieldsUnchanged(['ownerId'])
-        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+        && request.resource.data.ownerId == resource.data.ownerId
+        && (!('createdAt' in resource.data) || request.resource.data.get('createdAt', null) == resource.data.createdAt)
+        && isValidPlayerProfile(request.resource.data);
       allow delete: if isOwner(userId);
     }
 
@@ -258,6 +264,18 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && isValidCrashLog(request.resource.data);
       allow update: if false;
+    }
+
+    match /leaderboard/{userId} {
+      allow read: if true;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data);
+      allow update: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     match /{document=**} {

@@ -486,3 +486,144 @@ export function getEffectiveHeroHp(hero: HeroDef, level: number): number {
 export function getEffectiveHeroDamageMult(hero: HeroDef, level: number): number {
   return Number((hero.damageBonus * (1 + (level - 1) * 0.08)).toFixed(2));
 }
+
+// ---------------------------------------------------------------------------
+// In-Run Roguelike Perks
+// ---------------------------------------------------------------------------
+export type PerkId = 'incendiary' | 'ricochet' | 'vampiric' | 'overclock' | 'drone' | 'aegis';
+
+export interface PerkDef {
+  id: PerkId;
+  icon: string;
+  accent: string;
+  titleEn: string;
+  titleAr: string;
+  descEn: string;
+  descAr: string;
+}
+
+export const PERKS: PerkDef[] = [
+  {
+    id: 'incendiary',
+    icon: '🔥',
+    accent: '#f97316',
+    titleEn: 'Incendiary Rounds',
+    titleAr: 'رصاص حارق',
+    descEn: 'Bullets ignite zombies for +35% burn damage over 2s',
+    descAr: 'الطلقات تشعل الزومبي بضرر حرق إضافي +35% لمدة ثانيتين',
+  },
+  {
+    id: 'ricochet',
+    icon: '⚡',
+    accent: '#38bdf8',
+    titleEn: 'Chain Ricochet',
+    titleAr: 'ارتداد كهربائي',
+    descEn: 'Shots bounce to a nearby zombie for 65% damage',
+    descAr: 'الطلقات ترتد تلقائياً لأقرب زومبي بـ 65% من الضرر',
+  },
+  {
+    id: 'vampiric',
+    icon: '❤️‍🔥',
+    accent: '#ef4444',
+    titleEn: 'Combat Siphon',
+    titleAr: 'امتصاص قتالي',
+    descEn: 'Restore +4 HP every 5 zombie eliminations',
+    descAr: 'استعادة +4 صحة مع كل 5 قتلات للزومبي',
+  },
+  {
+    id: 'overclock',
+    icon: '⚙️',
+    accent: '#fbbf24',
+    titleEn: 'Trigger Overclock',
+    titleAr: 'تسريع الإطلاق',
+    descEn: '+28% fire rate & +12% critical hit chance this run',
+    descAr: '+28% سرعة إطلاق و+12% فرصة ضربة حرجة طوال الجولة',
+  },
+  {
+    id: 'drone',
+    icon: '🤖',
+    accent: '#10b981',
+    titleEn: 'Tactical Drone',
+    titleAr: 'درون قتالي',
+    descEn: 'Deploy a hovering laser drone that auto-targets zombies',
+    descAr: 'استدعاء درون ليزر طائر يطلق النار تلقائياً على الزومبي',
+  },
+  {
+    id: 'aegis',
+    icon: '🛡️',
+    accent: '#a855f7',
+    titleEn: 'Aegis Shield',
+    titleAr: 'درع إيجيس',
+    descEn: '+25% max HP & instantly restore 35% health',
+    descAr: '+25% أقصى صحة واستعادة 35% من الصحة فوراً',
+  },
+];
+
+// ---------------------------------------------------------------------------
+// 7-Day Daily Login Streak & Rotating Daily Missions
+// ---------------------------------------------------------------------------
+export interface DailyStreakReward {
+  day: number;
+  gold: number;
+  bpXp: number;
+}
+
+export const DAILY_STREAK_REWARDS: DailyStreakReward[] = [
+  { day: 1, gold: 120, bpXp: 40 },
+  { day: 2, gold: 180, bpXp: 60 },
+  { day: 3, gold: 240, bpXp: 80 },
+  { day: 4, gold: 300, bpXp: 100 },
+  { day: 5, gold: 400, bpXp: 120 },
+  { day: 6, gold: 500, bpXp: 150 },
+  { day: 7, gold: 850, bpXp: 250 },
+];
+
+export interface DailyMissionDef {
+  id: 'd_runs_2' | 'd_kills_40' | 'd_boss_1';
+  titleEn: string;
+  titleAr: string;
+  target: number;
+  kind: 'runs' | 'kills' | 'boss';
+  rewardGold: number;
+  rewardBpXp: number;
+}
+
+export const DAILY_MISSIONS: DailyMissionDef[] = [
+  {
+    id: 'd_runs_2',
+    titleEn: 'Daily: Play 2 Runs',
+    titleAr: 'يومي: العب جولتين',
+    target: 2,
+    kind: 'runs',
+    rewardGold: 90,
+    rewardBpXp: 60,
+  },
+  {
+    id: 'd_kills_40',
+    titleEn: 'Daily: Eliminate 40 Zombies',
+    titleAr: 'يومي: اقضِ على 40 زومبي',
+    target: 40,
+    kind: 'kills',
+    rewardGold: 110,
+    rewardBpXp: 70,
+  },
+  {
+    id: 'd_boss_1',
+    titleEn: 'Daily: Defeat 1 Boss',
+    titleAr: 'يومي: اهزم زعيم واحد',
+    target: 1,
+    kind: 'boss',
+    rewardGold: 150,
+    rewardBpXp: 90,
+  },
+];
+
+export function getTodayDateKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function getYesterdayDateKey(): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}

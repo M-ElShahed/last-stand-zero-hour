@@ -856,19 +856,92 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       modelPivot.add(sac);
     }
 
+    if (type === 'runner') {
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
+      [-0.08, 0.08].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeMat);
+        eye.position.set(ex, 1.56, 0.22);
+        modelPivot.add(eye);
+      });
+    }
+
+    if (type === 'spitter') {
+      const podMat = new THREE.MeshStandardMaterial({
+        color: 0x84cc16,
+        emissive: 0x65a30d,
+        emissiveIntensity: 2.2,
+      });
+      [-0.3, 0.3].forEach((px) => {
+        const pod = register(new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), podMat.clone()));
+        pod.position.set(px, 1.42, 0.06);
+        modelPivot.add(pod);
+      });
+    }
+
+    if (type === 'brute') {
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        metalness: 0.78,
+        roughness: 0.3,
+      });
+      [-0.44, 0.44].forEach((px) => {
+        const pauldron = register(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.42), armorMat.clone()));
+        pauldron.position.set(px, 1.45, 0.02);
+        modelPivot.add(pauldron);
+      });
+    }
+
     if (type === 'boss') {
       const core = register(
         new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.24, 0),
+          new THREE.OctahedronGeometry(0.26, 0),
           new THREE.MeshStandardMaterial({
             color: 0xff2244,
             emissive: 0xff1133,
-            emissiveIntensity: 2.8,
+            emissiveIntensity: 3.0,
           })
         )
       );
-      core.position.set(0, 1.25, 0.36);
+      core.position.set(0, 1.25, 0.38);
       modelPivot.add(core);
+
+      const bossArmorMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0x7f1d1d,
+        emissiveIntensity: 0.85,
+        metalness: 0.85,
+        roughness: 0.25,
+      });
+      [-0.5, 0.5].forEach((px) => {
+        const pauldron = register(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.48), bossArmorMat.clone()));
+        pauldron.position.set(px, 1.5, 0.04);
+        modelPivot.add(pauldron);
+      });
+
+      const hornMat = new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xef4444,
+        emissiveIntensity: 2.4,
+      });
+      [-0.22, 0.22].forEach((hx) => {
+        const horn = register(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 6), hornMat.clone()));
+        horn.position.set(hx, 1.88, 0.06);
+        horn.rotation.z = hx < 0 ? 0.35 : -0.35;
+        modelPivot.add(horn);
+      });
+
+      const auraRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.15, 1.42, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+        })
+      );
+      auraRing.rotation.x = -Math.PI / 2;
+      auraRing.position.y = 0.05;
+      root.add(auraRing);
     }
 
     let hpBarFill: THREE.Mesh | undefined;

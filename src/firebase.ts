@@ -110,7 +110,7 @@ export async function signOutUser(): Promise<void> {
 }
 
 export const ADMIN_EMAIL = 'maghool1532@gmail.com';
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '2.0.0';
 
 export type PlatformType = 'ios' | 'android' | 'desktop';
 
@@ -146,6 +146,24 @@ export interface PlayerProfileDoc {
   platform?: PlatformType;
   createdAt?: string;
   lastActiveAt?: string;
+  dailyStreak?: number;
+  lastDailyClaimDate?: string;
+  dailyDate?: string;
+  dailyKills?: number;
+  dailyRuns?: number;
+  dailyBossKills?: number;
+  dailyClaimedIds?: string[];
+  updatedAt: string;
+}
+
+export interface LeaderboardEntryDoc {
+  ownerId: string;
+  displayName: string;
+  endlessBestWave: number;
+  totalStars: number;
+  totalKills: number;
+  highestStage: number;
+  selectedHeroId: 'marcus' | 'elena' | 'tarek' | 'sara';
   updatedAt: string;
 }
 
@@ -368,13 +386,27 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
     platform: detectPlatform(),
     createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
     lastActiveAt: nowIso,
+    dailyStreak: clampInt(profile.dailyStreak, 0, 7, 0),
+    ...(isDateKey(profile.lastDailyClaimDate) ? { lastDailyClaimDate: profile.lastDailyClaimDate } : {}),
+    ...(isDateKey(profile.dailyDate) ? { dailyDate: profile.dailyDate } : {}),
+    dailyKills: clampInt(profile.dailyKills, 0, 100000, 0),
+    dailyRuns: clampInt(profile.dailyRuns, 0, 1000, 0),
+    dailyBossKills: clampInt(profile.dailyBossKills, 0, 1000, 0),
+    dailyClaimedIds: Array.from(
+      new Set((Array.isArray(profile.dailyClaimedIds) ? profile.dailyClaimedIds : []).filter((id) => VALID_DAILY_IDS.has(id)))
+    ).slice(0, 3),
     updatedAt: nowIso,
   };
 }
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const VALID_DAILY_IDS = new Set(['d_runs_2', 'd_kills_40', 'd_boss_1']);
 function isIsoString(v: unknown): v is string {
   return typeof v === 'string' && v.length >= 10 && v.length <= 64 && ISO_RE.test(v);
+}
+function isDateKey(v: unknown): v is string {
+  return typeof v === 'string' && v.length === 10 && DATE_RE.test(v);
 }
 
 export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void> {
@@ -562,6 +594,37 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
   );
 
   return { players, runs, crashes, live: { ...emptyLive, ...live }, fetchedAt: new Date().toISOString() };
+}
+
+export async function syncLeaderboardEntry(profile: PlayerProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const validHeroSet = new Set<string>(VALID_HERO_IDS);
+  const rawName = (profile.displayName || user.displayName || 'Commander').trim();
+  const entry: LeaderboardEntryDoc = {
+    ownerId: user.uid,
+    displayName: (rawName || 'Commander').slice(0, 40),
+    endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
+    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
+    highestStage: clampInt(profile.highestStage, 1, 15, 1),
+    selectedHeroId: validHeroSet.has(profile.selectedHeroId) ? profile.selectedHeroId : 'marcus',
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(doc(db, 'leaderboard', user.uid), entry).catch((e) => {
+    console.warn('Leaderboard sync skipped:', e);
+  });
+}
+
+export async function fetchLeaderboard(sortBy: 'endlessBestWave' | 'totalStars' = 'endlessBestWave'): Promise<LeaderboardEntryDoc[]> {
+  try {
+    const q = query(collection(db, 'leaderboard'), orderBy(sortBy, 'desc'), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as LeaderboardEntryDoc);
+  } catch (err) {
+    console.warn('Leaderboard fetch failed:', err);
+    return [];
+  }
 }
 
 export async function deleteCrashLog(id: string): Promise<void> {

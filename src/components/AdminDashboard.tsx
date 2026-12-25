@@ -312,6 +312,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                 </div>
               </div>
 
+              <div className="tactical-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                <div className="card-title">
+                  <span>{isAr ? '📊 تقدم اللاعبين ونسبة الفوز بالمراحل' : '📊 Stage Drop-off & Win-Rate Funnel'}</span>
+                </div>
+                {(() => {
+                  const totalP = Math.max(1, data.players.length);
+                  const stagesToShow = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15];
+                  return stagesToShow.map((stg) => {
+                    const reached = data.players.filter((p) => (p.highestStage || 1) >= stg).length;
+                    const pct = Math.round((reached / totalP) * 100);
+                    const stgRuns = data.runs.filter((r) => r.mode === 'campaign' && r.stageNumber === stg);
+                    const winPct =
+                      stgRuns.length > 0
+                        ? Math.round((stgRuns.filter((r) => r.victory).length / stgRuns.length) * 100)
+                        : null;
+                    return (
+                      <div key={stg} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }}>
+                        <span style={{ width: 42, fontWeight: 800, color: '#e2e8f0' }}>Stg {stg}</span>
+                        <div style={{ flex: 1, height: 7, borderRadius: 99, background: 'rgba(15,23,42,0.75)', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              width: `${pct}%`,
+                              height: '100%',
+                              background: pct > 50 ? '#34d399' : pct > 20 ? '#fbbf24' : '#f87171',
+                            }}
+                          />
+                        </div>
+                        <span style={{ width: 68, textAlign: 'end', color: '#bae6fd' }}>
+                          {reached} ({pct}%)
+                        </span>
+                        <span style={{ width: 52, textAlign: 'end', color: winPct !== null && winPct < 45 ? '#f87171' : '#fde047' }}>
+                          {winPct !== null ? `${winPct}% W` : '—'}
+                        </span>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#bae6fd' }}>
                 <span>
                   {isAr ? 'آخر تحديث:' : 'Updated:'} {new Date(data.fetchedAt).toLocaleTimeString()}
