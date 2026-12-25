@@ -277,6 +277,18 @@ export interface CrownfallProfileDoc {
   updatedAt: string;
 }
 
+export interface HeroTowerProfileDoc {
+  ownerId: string;
+  displayName: string;
+  highestStage: number;
+  totalStars: number;
+  coins: number;
+  stageStars: Record<string, number>;
+  upgrades: { power: number; shield: number; bonus: number };
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RunHistoryDoc {
   id?: string;
   ownerId: string;
@@ -928,6 +940,56 @@ export async function savePlatformProfile(profile: PlatformProfileDoc): Promise<
   await setDoc(doc(db, 'platformProfiles', user.uid), payload).catch((e) => {
     console.warn('Platform profile save skipped:', e);
   });
+}
+
+export function subscribeToHeroTowerProfile(
+  uid: string,
+  onData: (profile: HeroTowerProfileDoc | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'heroTowerProfiles', uid),
+    (snap) => onData(snap.exists() ? (snap.data() as HeroTowerProfileDoc) : null),
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `heroTowerProfiles/${uid}`);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+}
+
+export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const nowIso = new Date().toISOString();
+  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Player').trim();
+  const stageStars = Object.fromEntries(
+    Object.entries(profile.stageStars || {})
+      .filter(([key]) => /^s([1-9]|[12][0-9]|30)$/.test(key))
+      .map(([key, value]) => [key, clampInt(value, 0, 3, 0)])
+  );
+  const payload: HeroTowerProfileDoc = {
+    ownerId: user.uid,
+    displayName: (rawName || 'Player').slice(0, 50),
+    highestStage: clampInt(profile.highestStage, 1, 30, 1),
+    totalStars: clampInt(profile.totalStars, 0, 90, 0),
+    coins: clampInt(profile.coins, 0, 9999999, 0),
+    stageStars,
+    upgrades: {
+      power: clampInt(profile.upgrades?.power, 0, 5, 0),
+      shield: clampInt(profile.upgrades?.shield, 0, 5, 0),
+      bonus: clampInt(profile.upgrades?.bonus, 0, 5, 0),
+    },
+    createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
+    updatedAt: nowIso,
+  };
+  try {
+    await setDoc(doc(db, 'heroTowerProfiles', user.uid), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `heroTowerProfiles/${user.uid}`);
+  }
 }
 
 export function subscribeToCrownfallProfile(
