@@ -145,3 +145,23 @@ test('encounter selection respects the configured chapter probabilities', () => 
   assert.equal(encounterMod.chooseStageEncounter(profile, profile.gateChance + 0.001), 'barrel');
   assert.equal(encounterMod.chooseStageEncounter(profile, 0.999), 'crate');
 });
+
+
+test('campaign stages progressively unlock every tactical enemy counter', () => {
+  assert.equal(mod.chooseTacticalEnemy(1, 1, 0.8), 'runner');
+  assert.equal(mod.chooseTacticalEnemy(2, 1, 0.6), 'spitter');
+  assert.equal(mod.chooseTacticalEnemy(3, 1, 0.7), 'charger');
+  assert.equal(mod.chooseTacticalEnemy(4, 1, 0.8), 'bloater');
+  assert.equal(mod.chooseTacticalEnemy(4, 1, 0.9), 'shielder');
+  assert.equal(mod.chooseTacticalEnemy(5, 1, 0.96), 'brute');
+  for (let stage = 1; stage <= 15; stage++) {
+    const profile = mod.calculateTacticalProfile({
+      stage, wave: 1, elapsedSec: 30, durationSec: 60,
+      hpRatio: 0.75, squadCount: 2, weaponDps: 120,
+      killsPerMinute: 20, activeEnemies: 3, hardcore: false,
+    });
+    assert.ok(profile.spawnInterval >= 0.92 && profile.spawnInterval <= 1.9);
+    assert.ok(profile.clusterSize >= 2 && profile.clusterSize <= 5);
+    assert.ok(profile.maxAlive >= 18 && profile.maxAlive <= 32);
+  }
+});
