@@ -137,10 +137,32 @@ export class HeroTowerScene {
     }
   }
   private buildEnemy() {
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.72, 1.15, 5, 10), this.mat(0x7f1d1d)); body.position.y = 1.05; body.castShadow = true; this.enemy.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), this.mat(0xb91c1c)); head.position.y = 2.0; head.castShadow = true; this.enemy.add(head);
-    for (const side of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.8, 7), this.mat(0xfde68a)); horn.position.set(side * 0.42, 2.52, 0); horn.rotation.z = side * -0.45; this.enemy.add(horn); }
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.12), this.mat(this.themeColor, 0.35, 0.35)); chest.position.set(0, 1.45, 0.62); this.enemy.add(chest);
+    const palette: Record<Combatant['kind'], number> = {
+      goblin: 0x238b45, orc: 0x7f1d1d, archer: 0x92400e,
+      shield: 0x475569, splitter: 0x6d28d9, guardian: 0x991b1b,
+    };
+    const scale = this.boss ? 1.35 : this.enemyKind === 'goblin' ? 0.72 : this.enemyKind === 'archer' ? 0.82 : 1;
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.58 * scale, 0.95 * scale, 5, 10), this.mat(palette[this.enemyKind]));
+    body.position.y = 0.9 * scale; body.castShadow = true; this.enemy.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.43 * scale, 16, 12), this.mat(this.enemyKind === 'goblin' ? 0x4ade80 : palette[this.enemyKind]));
+    head.position.y = 1.72 * scale; head.castShadow = true; this.enemy.add(head);
+    if (this.enemyKind === 'guardian' || this.enemyKind === 'orc' || this.enemyKind === 'goblin') {
+      for (const side of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.15 * scale, 0.72 * scale, 7), this.mat(0xfde68a)); horn.position.set(side * 0.34 * scale, 2.15 * scale, 0); horn.rotation.z = side * -0.45; this.enemy.add(horn); }
+    }
+    if (this.enemyKind === 'shield' || this.enemyKind === 'guardian') {
+      const shield = new THREE.Mesh(new THREE.CircleGeometry(0.55 * scale, 8), this.mat(0xcbd5e1, 0.25, 0.55));
+      shield.position.set(0.58 * scale, 1.18 * scale, 0.38); shield.rotation.y = -0.25; this.enemy.add(shield);
+    }
+    if (this.enemyKind === 'archer') {
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 6, 16, Math.PI), this.mat(0xfbbf24, 0.4, 0.25));
+      bow.position.set(0.58, 1.35, 0.22); bow.rotation.z = -Math.PI / 2; this.enemy.add(bow);
+    }
+    if (this.enemyKind === 'splitter') {
+      const clone = new THREE.Group(); const miniBody = body.clone(); const miniHead = head.clone();
+      miniBody.position.y = 0.5; miniHead.position.y = 0.95; clone.add(miniBody, miniHead); clone.scale.setScalar(0.55); clone.position.set(0.95, 0, 0.2); this.enemy.add(clone);
+    }
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75 * scale, 0.22 * scale, 0.12), this.mat(this.themeColor, 0.35, 0.35));
+    chest.position.set(0, 1.25 * scale, 0.52); this.enemy.add(chest);
     this.enemy.position.set(0, 0, -145); this.scene.add(this.enemy);
     this.warningRing = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.08, 8, 32), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 }));
     this.warningRing.rotation.x = -Math.PI / 2; this.warningRing.position.set(0, 0.08, 1.8); this.warningRing.visible = false; this.scene.add(this.warningRing);
