@@ -107,6 +107,7 @@ export class HeroTowerScene {
     chestGroup.position.set(0, 0, -136); this.scene.add(chestGroup);
   }
   public setPaused(value: boolean) { this.paused = value; }
+  public setLane(side: number) { this.heroX = side === 0 ? -1.35 : 1.35; }
   public setPower(value: number) { const count = Math.min(this.squad.length, Math.max(1, Math.floor(Math.log2(Math.max(1, value))) + 1)); this.squad.forEach((ally, index) => { ally.visible = index < count; }); }
   public updateGateLabels(labels: [string, string]) {
     for (const gate of this.gates) {
