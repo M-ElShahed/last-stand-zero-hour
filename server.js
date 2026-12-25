@@ -14,11 +14,14 @@ app.use(express.json({ limit: '16kb' }));
 const SESSION_TTL_MS = 95_000;
 const MAX_SESSIONS = 500;
 const MAX_GUEST_CRASHES = 50;
+const MAX_GUEST_BUGS = 50;
 
 /** @type {Map<string, { platform: string; mode: string; stage: number; signedIn: boolean; lastSeen: number }>} */
 const activeSessions = new Map();
-/** @type {Array<{ id: string; message: string; stack: string; context: string; platform: string; stage: number; appVersion: string; createdAt: string }>} */
+/** @type {Array<{ id: string; message: string; stack: string; context: string; platform: string; stage: number; appVersion: string; breadcrumbs: string; createdAt: string }>} */
 const guestCrashes = [];
+/** @type {Array<{ id: string; category: string; severity: string; description: string; status: string; platform: string; stage: number; heroId: string; weaponId: string; appVersion: string; breadcrumbs: string; viewport: string; createdAt: string }>} */
+const guestBugs = [];
 
 function pruneSessions(now = Date.now()) {
   for (const [id, entry] of activeSessions.entries()) {
@@ -73,6 +76,7 @@ app.post('/api/telemetry/crash', (req, res) => {
     platform: ['ios', 'android', 'desktop'].includes(body.platform) ? body.platform : 'desktop',
     stage: Math.max(0, Math.min(15, Math.round(Number(body.stage) || 0))),
     appVersion: cleanStr(body.appVersion, 32) || 'web',
+    breadcrumbs: cleanStr(body.breadcrumbs, 1200),
     createdAt: new Date().toISOString(),
   };
 
@@ -87,6 +91,47 @@ app.post('/api/telemetry/crash', (req, res) => {
     guestCrashes.unshift(entry);
     if (guestCrashes.length > MAX_GUEST_CRASHES) {
       guestCrashes.length = MAX_GUEST_CRASHES;
+    }
+  }
+  res.status(200).json({ ok: true });
+});
+
+app.post('/api/telemetry/bug', (req, res) => {
+  const body = req.body || {};
+  const description = cleanStr(body.description, 600).trim();
+  if (description.length < 3) {
+    res.status(400).json({ ok: false });
+    return;
+  }
+  const entry = {
+    id: `gb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    category: ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other'].includes(body.category)
+      ? body.category
+      : 'other',
+    severity: ['low', 'medium', 'high'].includes(body.severity) ? body.severity : 'medium',
+    description,
+    status: 'open',
+    platform: ['ios', 'android', 'desktop'].includes(body.platform) ? body.platform : 'desktop',
+    stage: Math.max(0, Math.min(15, Math.round(Number(body.stage) || 0))),
+    heroId: ['marcus', 'elena', 'tarek', 'sara'].includes(body.heroId) ? body.heroId : 'marcus',
+    weaponId: ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'].includes(body.weaponId) ? body.weaponId : 'ar_m4',
+    appVersion: cleanStr(body.appVersion, 32) || 'web',
+    breadcrumbs: cleanStr(body.breadcrumbs, 1200),
+    viewport: cleanStr(body.viewport, 32),
+    createdAt: new Date().toISOString(),
+  };
+
+  console.warn('[PLAYER_BUG]', JSON.stringify({
+    category: entry.category,
+    severity: entry.severity,
+    stage: entry.stage,
+    description: entry.description.slice(0, 140),
+  }));
+
+  if (!body.signedIn) {
+    guestBugs.unshift(entry);
+    if (guestBugs.length > MAX_GUEST_BUGS) {
+      guestBugs.length = MAX_GUEST_BUGS;
     }
   }
   res.status(200).json({ ok: true });
@@ -113,6 +158,7 @@ app.get('/api/telemetry/summary', (_req, res) => {
     liveGuests,
     platforms,
     guestCrashes,
+    guestBugs,
   });
 });
 

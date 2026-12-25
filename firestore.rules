@@ -205,8 +205,12 @@ service cloud.firestore {
         'ownerId', 'displayName', 'message', 'stack',
         'context', 'platform', 'stage', 'appVersion', 'createdAt'
       ];
+      let allowedFields = [
+        'ownerId', 'displayName', 'message', 'stack',
+        'context', 'platform', 'stage', 'appVersion', 'breadcrumbs', 'createdAt'
+      ];
       return data.keys().hasAll(requiredFields)
-        && data.keys().hasOnly(requiredFields)
+        && data.keys().hasOnly(allowedFields)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
@@ -215,7 +219,38 @@ service cloud.firestore {
         && isValidPlatform(data.platform)
         && data.stage is int && data.stage >= 0 && data.stage <= 15
         && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
         && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidBugReport(data) {
+      let requiredFields = [
+        'ownerId', 'displayName', 'category', 'severity', 'description',
+        'status', 'platform', 'stage', 'heroId', 'weaponId', 'appVersion', 'createdAt'
+      ];
+      let allowedFields = [
+        'ownerId', 'displayName', 'category', 'severity', 'description',
+        'status', 'platform', 'stage', 'heroId', 'weaponId', 'appVersion',
+        'breadcrumbs', 'viewport', 'adminNote', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(allowedFields)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.category is string && data.category in ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other']
+        && data.severity is string && data.severity in ['low', 'medium', 'high']
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 600
+        && data.status is string && data.status in ['open', 'in_progress', 'resolved']
+        && isValidPlatform(data.platform)
+        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && isValidHeroId(data.heroId)
+        && isValidWeaponId(data.weaponId)
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
+        && (!('viewport' in data) || (data.viewport is string && data.viewport.size() <= 32))
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && isValidIsoTimestamp(data.createdAt)
+        && (!('updatedAt' in data) || isValidIsoTimestamp(data.updatedAt));
     }
 
     function isValidLeaderboardEntry(data) {
@@ -264,6 +299,17 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && isValidCrashLog(request.resource.data);
       allow update: if false;
+    }
+
+    match /bugReports/{bugId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && isValidBugReport(request.resource.data);
+      allow update: if isAdmin()
+        && request.resource.data.ownerId == resource.data.ownerId
+        && isValidBugReport(request.resource.data);
     }
 
     match /leaderboard/{userId} {

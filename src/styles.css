@@ -1219,3 +1219,28 @@ body,
 .auth-field input::placeholder {
   color: rgba(186, 230, 253, 0.55);
 }
+
+/* Compact top-bar on narrow mobile screens (360px-390px) */
+.top-bar {
+  padding-left: 8px;
+  padding-right: 8px;
+  gap: 4px;
+}
+.top-bar .icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+.top-bar .pill {
+  padding: 5px 8px;
+  font-size: 12px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.top-bar .auth-btn {
+  padding: 5px 8px;
+  font-size: 11px;
+  gap: 4px;
+  white-space: nowrap;
+}

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { reportCrash } from './firebase';
+import { addBreadcrumb } from './telemetry';
 import './styles.css';
 
 // Benign browser noise that should never be counted as a crash.
@@ -33,6 +34,15 @@ window.addEventListener('unhandledrejection', (event) => {
     context: 'promise.rejection',
   });
 });
+
+window.addEventListener('webglcontextlost', () => {
+  addBreadcrumb('webgl:contextlost');
+  void reportCrash({
+    message: 'WebGL rendering context lost',
+    context: 'webgl.contextlost',
+    force: true,
+  });
+}, true);
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

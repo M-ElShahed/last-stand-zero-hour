@@ -23,10 +23,12 @@ import {
   orderBy,
   query,
   setDoc,
+  updateDoc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -154,7 +156,7 @@ export function formatAuthError(err: unknown, isAr: boolean): string {
 }
 
 export const ADMIN_EMAIL = 'maghool1532@gmail.com';
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 
 export type PlatformType = 'ios' | 'android' | 'desktop';
 
@@ -235,7 +237,33 @@ export interface CrashLogDoc {
   platform: PlatformType;
   stage: number;
   appVersion: string;
+  breadcrumbs?: string;
   createdAt: string;
+  source?: 'firestore' | 'guest';
+}
+
+export type BugCategory = 'gameplay' | 'ui' | 'graphics' | 'audio' | 'account' | 'other';
+export type BugSeverity = 'low' | 'medium' | 'high';
+export type BugStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface BugReportDoc {
+  id?: string;
+  ownerId: string;
+  displayName: string;
+  category: BugCategory;
+  severity: BugSeverity;
+  description: string;
+  status: BugStatus;
+  platform: PlatformType;
+  stage: number;
+  heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
+  weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  appVersion: string;
+  breadcrumbs?: string;
+  viewport?: string;
+  adminNote?: string;
+  createdAt: string;
+  updatedAt?: string;
   source?: 'firestore' | 'guest';
 }
 
@@ -253,6 +281,22 @@ export interface LiveTelemetrySummary {
     platform: PlatformType;
     stage: number;
     appVersion: string;
+    breadcrumbs?: string;
+    createdAt: string;
+  }>;
+  guestBugs?: Array<{
+    id: string;
+    category: BugCategory;
+    severity: BugSeverity;
+    description: string;
+    status: BugStatus;
+    platform: PlatformType;
+    stage: number;
+    heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
+    weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+    appVersion: string;
+    breadcrumbs?: string;
+    viewport?: string;
     createdAt: string;
   }>;
 }
@@ -261,6 +305,7 @@ export interface AdminDashboardData {
   players: PlayerProfileDoc[];
   runs: RunHistoryDoc[];
   crashes: CrashLogDoc[];
+  bugs: BugReportDoc[];
   live: LiveTelemetrySummary;
   fetchedAt: string;
 }
@@ -560,6 +605,7 @@ export async function reportCrash(input: {
       platform: detectPlatform(),
       stage: clampInt(input.stage ?? 0, 0, 15, 0),
       appVersion: APP_VERSION,
+      breadcrumbs: getBreadcrumbsText(),
       signedIn: !!user,
     };
 
@@ -598,7 +644,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     guestCrashes: [],
   };
 
-  const [playersSnap, runsSnap, crashSnap, live] = await Promise.all([
+  const [playersSnap, runsSnap, crashSnap, bugsSnap, live] = await Promise.all([
     getDocs(query(collection(db, 'playerProfiles'), limit(500))).catch((e) =>
       handleFirestoreError(e, OperationType.LIST, 'playerProfiles')
     ),
@@ -607,6 +653,9 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     ),
     getDocs(query(collection(db, 'crashLogs'), orderBy('createdAt', 'desc'), limit(50))).catch((e) =>
       handleFirestoreError(e, OperationType.LIST, 'crashLogs')
+    ),
+    getDocs(query(collection(db, 'bugReports'), orderBy('createdAt', 'desc'), limit(50))).catch((e) =>
+      handleFirestoreError(e, OperationType.LIST, 'bugReports')
     ),
     fetch('/api/telemetry/summary', { cache: 'no-store' })
       .then((r) => (r.ok ? (r.json() as Promise<LiveTelemetrySummary>) : emptyLive))
@@ -637,7 +686,84 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     (b.createdAt || '').localeCompare(a.createdAt || '')
   );
 
-  return { players, runs, crashes, live: { ...emptyLive, ...live }, fetchedAt: new Date().toISOString() };
+  const fsBugs: BugReportDoc[] = bugsSnap.docs.map((d) => ({
+    id: d.id,
+    ...(d.data() as Omit<BugReportDoc, 'id'>),
+    source: 'firestore',
+  }));
+  const guestBugs: BugReportDoc[] = (live.guestBugs || []).map((g) => ({
+    ...g,
+    ownerId: 'guest',
+    displayName: 'Guest',
+    source: 'guest',
+  }));
+  const bugs = [...fsBugs, ...guestBugs].sort((a, b) =>
+    (b.createdAt || '').localeCompare(a.createdAt || '')
+  );
+
+  return { players, runs, crashes, bugs, live: { ...emptyLive, ...live }, fetchedAt: new Date().toISOString() };
+}
+
+export async function submitBugReport(input: {
+  category: BugCategory;
+  severity: BugSeverity;
+  description: string;
+  stage: number;
+  heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
+  weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+}): Promise<void> {
+  const user = auth.currentUser;
+  const description = input.description.trim().slice(0, 600);
+  if (description.length < 3) throw new Error('Description is too short.');
+  const base = {
+    category: input.category,
+    severity: input.severity,
+    description,
+    status: 'open' as BugStatus,
+    platform: detectPlatform(),
+    stage: clampInt(input.stage, 0, 15, 0),
+    heroId: input.heroId,
+    weaponId: input.weaponId,
+    appVersion: APP_VERSION,
+    breadcrumbs: getBreadcrumbsText(),
+    viewport: getViewportLabel(),
+  };
+
+  fetch('/api/telemetry/bug', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...base, signedIn: !!user }),
+    keepalive: true,
+  }).catch(() => undefined);
+
+  if (user) {
+    const docData: Omit<BugReportDoc, 'id' | 'source'> = {
+      ownerId: user.uid,
+      displayName: ((user.displayName || user.email?.split('@')[0] || 'Commander').trim() || 'Commander').slice(0, 100),
+      ...base,
+      createdAt: new Date().toISOString(),
+    };
+    await addDoc(collection(db, 'bugReports'), docData);
+  }
+}
+
+export async function updateBugReportStatus(id: string, status: BugStatus): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'bugReports', id), {
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `bugReports/${id}`);
+  }
+}
+
+export async function deleteBugReport(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'bugReports', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `bugReports/${id}`);
+  }
 }
 
 export async function syncLeaderboardEntry(profile: PlayerProfileDoc): Promise<void> {

@@ -274,6 +274,10 @@
         "createdAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "breadcrumbs": {
+          "type": "string",
+          "maxLength": 1200
         }
       },
       "required": [
@@ -345,6 +349,122 @@
         "selectedHeroId",
         "updatedAt"
       ]
+    },
+    "BugReport": {
+      "title": "Bug Report",
+      "description": "Player-submitted bug report triaged by admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "gameplay",
+            "ui",
+            "graphics",
+            "audio",
+            "account",
+            "other"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "in_progress",
+            "resolved"
+          ]
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "ios",
+            "android",
+            "desktop"
+          ]
+        },
+        "stage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "heroId": {
+          "type": "string",
+          "enum": [
+            "marcus",
+            "elena",
+            "tarek",
+            "sara"
+          ]
+        },
+        "weaponId": {
+          "type": "string",
+          "enum": [
+            "ar_m4",
+            "smg_mp5",
+            "sg_m870",
+            "sr_m24"
+          ]
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "breadcrumbs": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "viewport": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "category",
+        "severity",
+        "description",
+        "status",
+        "platform",
+        "stage",
+        "heroId",
+        "weaponId",
+        "appVersion",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -363,6 +483,10 @@
     "/leaderboard/{userId}": {
       "schema": "LeaderboardEntry",
       "description": "Public Hall of Fame entries, writable only by owner."
+    },
+    "/bugReports/{bugId}": {
+      "schema": "BugReport",
+      "description": "Player bug reports; create by owner with status=open, read/update/delete admin only."
     }
   }
 }

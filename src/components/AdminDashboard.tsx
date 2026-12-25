@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bug,
   CheckCircle2,
+  Copy,
   RefreshCw,
   Smartphone,
   Swords,
@@ -12,10 +13,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  deleteBugReport,
   deleteCrashLog,
   fetchAdminDashboardData,
   reportCrash,
+  updateBugReportStatus,
   type AdminDashboardData,
+  type BugReportDoc,
+  type BugStatus,
   type CrashLogDoc,
 } from '../firebase';
 
@@ -24,7 +29,7 @@ interface AdminDashboardProps {
   isAr: boolean;
 }
 
-type AdminTab = 'overview' | 'players' | 'matches' | 'crashes';
+type AdminTab = 'overview' | 'players' | 'matches' | 'crashes' | 'bugs';
 
 function formatAgo(iso?: string): string {
   if (!iso) return '—';
@@ -47,6 +52,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
   const [error, setError] = useState<string | null>(null);
   const [expandedCrashId, setExpandedCrashId] = useState<string | null>(null);
   const [testingCrash, setTestingCrash] = useState<boolean>(false);
+  const [bugFilter, setBugFilter] = useState<'all' | BugStatus>('all');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -120,6 +127,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
       crashCount: data.crashes.length,
     };
   }, [data]);
+
+  const groupedCrashes = useMemo(() => {
+    const list = data?.crashes || [];
+    const map = new Map<string, { latest: CrashLogDoc; count: number; ids: string[] }>();
+    for (const c of list) {
+      const key = `${c.context}::${c.message.slice(0, 120)}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+        if (c.source === 'firestore' && c.id) existing.ids.push(c.id);
+      } else {
+        map.set(key, { latest: c, count: 1, ids: c.source === 'firestore' && c.id ? [c.id] : [] });
+      }
+    }
+    return Array.from(map.values());
+  }, [data?.crashes]);
+
+  const openBugsCount = useMemo(
+    () => (data?.bugs || []).filter((b) => b.status !== 'resolved').length,
+    [data?.bugs]
+  );
+
+  const handleBugStatus = async (bug: BugReportDoc, nextStatus: BugStatus) => {
+    if (!bug.id || bug.source !== 'firestore') return;
+    try {
+      await updateBugReportStatus(bug.id, nextStatus);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              bugs: prev.bugs.map((b) => (b.id === bug.id ? { ...b, status: nextStatus } : b)),
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleDeleteBug = async (bug: BugReportDoc) => {
+    if (!bug.id || bug.source !== 'firestore') return;
+    try {
+      await deleteBugReport(bug.id);
+      setData((prev) => (prev ? { ...prev, bugs: prev.bugs.filter((b) => b.id !== bug.id) } : prev));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCopyDiag = (id: string, obj: unknown) => {
+    try {
+      navigator.clipboard?.writeText(JSON.stringify(obj, null, 2));
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1800);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const handleDeleteCrash = async (crash: CrashLogDoc) => {
     if (!crash.id || crash.source !== 'firestore') return;
@@ -216,6 +281,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
             }
           >
             {isAr ? `كراش (${metrics.crashCount})` : `Crashes (${metrics.crashCount})`}
+          </button>
+          <button
+            type="button"
+            className={`chip ${activeTab === 'bugs' ? 'active' : ''}`}
+            onClick={() => setActiveTab('bugs')}
+            style={
+              openBugsCount > 0 && activeTab !== 'bugs'
+                ? { borderColor: '#fbbf24', color: '#fde047' }
+                : undefined
+            }
+          >
+            {isAr ? `بلاغات (${openBugsCount})` : `Bugs (${openBugsCount})`}
           </button>
         </div>
 
@@ -439,7 +516,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
             </div>
           ) : data && activeTab === 'crashes' ? (
             <div className="item-grid">
-              {data.crashes.length === 0 ? (
+              {groupedCrashes.length === 0 ? (
                 <div style={{ padding: 22, textAlign: 'center', fontSize: 12.5, color: '#a7f3d0' }}>
                   <CheckCircle2 size={24} style={{ marginBottom: 6 }} />
                   <div>
@@ -447,7 +524,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                   </div>
                 </div>
               ) : (
-                data.crashes.map((c) => {
+                groupedCrashes.map(({ latest: c, count }) => {
                   const id = c.id || c.createdAt;
                   const open = expandedCrashId === id;
                   return (
@@ -468,9 +545,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                               fontWeight: 900,
                               color: '#fecaca',
                               wordBreak: 'break-word',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              flexWrap: 'wrap',
                             }}
                           >
-                            {c.message}
+                            {count > 1 && (
+                              <span className="stat-badge" style={{ background: 'rgba(239,68,68,0.35)', color: '#fff' }}>
+                                ×{count}
+                              </span>
+                            )}
+                            <span>{c.message}</span>
                           </div>
                           <div className="stat-row">
                             <span className="stat-badge">{c.context}</span>
@@ -482,20 +568,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                             <span className="stat-badge">{formatAgo(c.createdAt)}</span>
                           </div>
                         </div>
-                        {c.source === 'firestore' && c.id && (
+                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                           <button
                             type="button"
                             className="icon-btn"
-                            title="Resolve & Delete"
-                            onClick={() => handleDeleteCrash(c)}
-                            style={{ width: 30, height: 30, flexShrink: 0 }}
+                            title="Copy Diagnostics JSON"
+                            onClick={() => handleCopyDiag(id, c)}
+                            style={{ width: 30, height: 30 }}
                           >
-                            <Trash2 size={13} color="#fca5a5" />
+                            <Copy size={12} color={copiedId === id ? '#34d399' : '#bae6fd'} />
                           </button>
-                        )}
+                          {c.source === 'firestore' && c.id && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Resolve & Delete"
+                              onClick={() => handleDeleteCrash(c)}
+                              style={{ width: 30, height: 30 }}
+                            >
+                              <Trash2 size={13} color="#fca5a5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      {c.stack && (
+                      {(c.stack || c.breadcrumbs) && (
                         <div style={{ marginTop: 6 }}>
                           <button
                             type="button"
@@ -503,15 +600,119 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                             style={{ fontSize: 10, padding: '3px 8px' }}
                             onClick={() => setExpandedCrashId(open ? null : id)}
                           >
-                            {open ? (isAr ? 'إخفاء التفاصيل' : 'Hide Stack') : isAr ? 'عرض الـ Stack' : 'Show Stack'}
+                            {open ? (isAr ? 'إخفاء التفاصيل' : 'Hide Details') : isAr ? 'عرض الـ Stack والخطوات' : 'Show Stack & Crumbs'}
                           </button>
-                          {open && <pre className="admin-stack">{c.stack}</pre>}
+                          {open && (
+                            <>
+                              {c.breadcrumbs && (
+                                <pre className="admin-stack" style={{ color: '#bae6fd', marginTop: 5 }}>
+                                  {`Breadcrumbs:
+${c.breadcrumbs}`}
+                                </pre>
+                              )}
+                              {c.stack && <pre className="admin-stack">{c.stack}</pre>}
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
                   );
                 })
               )}
+            </div>
+          ) : data && activeTab === 'bugs' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {(['all', 'open', 'in_progress', 'resolved'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`chip ${bugFilter === st ? 'active' : ''}`}
+                    style={{ fontSize: 10.5, padding: '4px 8px' }}
+                    onClick={() => setBugFilter(st)}
+                  >
+                    {st === 'all' ? (isAr ? 'الكل' : 'All') : st === 'in_progress' ? 'In Progress' : st}
+                  </button>
+                ))}
+              </div>
+              <div className="item-grid">
+                {(data.bugs || []).filter((b) => bugFilter === 'all' || b.status === bugFilter).length === 0 ? (
+                  <div style={{ padding: 20, textAlign: 'center', fontSize: 12.5, color: '#bae6fd' }}>
+                    {isAr ? 'لا توجد بلاغات في هذا القسم.' : 'No bug reports in this filter.'}
+                  </div>
+                ) : (
+                  (data.bugs || [])
+                    .filter((b) => bugFilter === 'all' || b.status === bugFilter)
+                    .map((b) => {
+                      const id = b.id || b.createdAt;
+                      const sevColor = b.severity === 'high' ? '#f87171' : b.severity === 'medium' ? '#fbbf24' : '#38bdf8';
+                      return (
+                        <div
+                          key={id}
+                          className="tactical-card"
+                          style={{
+                            flexDirection: 'column',
+                            alignItems: 'stretch',
+                            borderColor: b.status === 'resolved' ? 'rgba(52,211,153,0.45)' : `${sevColor}88`,
+                            opacity: b.status === 'resolved' ? 0.72 : 1,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div className="stat-row" style={{ marginTop: 0, marginBottom: 4 }}>
+                                <span className="stat-badge" style={{ color: sevColor }}>{b.severity.toUpperCase()}</span>
+                                <span className="stat-badge">{b.category}</span>
+                                <span className="stat-badge">{b.status}</span>
+                                <span className="stat-badge">{formatAgo(b.createdAt)}</span>
+                              </div>
+                              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#fff', wordBreak: 'break-word' }}>
+                                {b.description}
+                              </div>
+                              <div className="stat-row">
+                                <span className="stat-badge">{b.source === 'guest' ? 'Guest' : b.displayName}</span>
+                                <span className="stat-badge">{b.platform}</span>
+                                {b.viewport && <span className="stat-badge">{b.viewport}</span>}
+                                <span className="stat-badge">Stg {b.stage} • {b.heroId}</span>
+                              </div>
+                            </div>
+                            {b.source === 'firestore' && b.id && (
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title="Delete Bug"
+                                onClick={() => handleDeleteBug(b)}
+                                style={{ width: 30, height: 30, flexShrink: 0 }}
+                              >
+                                <Trash2 size={13} color="#fca5a5" />
+                              </button>
+                            )}
+                          </div>
+                          {b.breadcrumbs && (
+                            <pre className="admin-stack" style={{ color: '#bae6fd', marginTop: 6, maxHeight: 80 }}>
+                              {b.breadcrumbs}
+                            </pre>
+                          )}
+                          {b.source === 'firestore' && b.id && (
+                            <div style={{ display: 'flex', gap: 6, marginTop: 7 }}>
+                              {(['open', 'in_progress', 'resolved'] as BugStatus[]).map((st) => (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  className={`mini-btn ${b.status === st ? 'green' : ''}`}
+                                  style={{ fontSize: 10, padding: '3px 8px' }}
+                                  disabled={b.status === st}
+                                  onClick={() => handleBugStatus(b, st)}
+                                >
+                                  {st === 'in_progress' ? 'In Progress' : st}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                )}
+              </div>
             </div>
           ) : null}
         </div>

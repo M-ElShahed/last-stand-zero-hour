@@ -3,6 +3,7 @@ import {
   Activity,
   Award,
   Bomb,
+  Bug,
   Cloud,
   Crosshair,
   Flame,
@@ -27,6 +28,8 @@ import {
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AuthModal } from './components/AuthModal';
+import { BugReportModal } from './components/BugReportModal';
+import { addBreadcrumb } from './telemetry';
 import { DailyStreakModal } from './components/DailyStreakModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PerkPickerModal } from './components/PerkPickerModal';
@@ -152,6 +155,7 @@ export default function App() {
   const isAr = lang === 'ar';
   const [showAdmin, setShowAdmin] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [showBugModal, setShowBugModal] = useState<boolean>(false);
   const [showDaily, setShowDaily] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
@@ -400,6 +404,7 @@ export default function App() {
     sound.unlock();
     const stageNum = stageOverride ?? selectedStage;
     const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
+    addBreadcrumb(`startRun:${mode}:s${stageNum}`);
     setLastResult(null);
     setPaused(false);
     runMetaRef.current = { mode, stage: stageNum };
@@ -429,6 +434,7 @@ export default function App() {
   };
 
   const handleSelectPerk = (id: PerkId) => {
+    addBreadcrumb(`perk:${id}`);
     setPerkChoices(null);
     engineRef.current?.selectPerk(id);
   };
@@ -798,6 +804,14 @@ export default function App() {
                   title={isAr ? 'المتصدرين' : 'Leaderboard'}
                 >
                   <Trophy size={15} color="#38bdf8" />
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={() => setShowBugModal(true)}
+                  aria-label="Report Bug"
+                  title={isAr ? 'إبلاغ عن مشكلة' : 'Report a Bug'}
+                >
+                  <Bug size={15} color="#fca5a5" />
                 </button>
                 {isAdmin && (
                   <button
@@ -1897,6 +1911,16 @@ export default function App() {
           currentUid={user?.uid}
           isAr={isAr}
           onClose={() => setShowLeaderboard(false)}
+        />
+      )}
+
+      {showBugModal && (
+        <BugReportModal
+          isAr={isAr}
+          stage={selectedStage}
+          heroId={profile.selectedHeroId}
+          weaponId={profile.selectedWeaponId}
+          onClose={() => setShowBugModal(false)}
         />
       )}
 
