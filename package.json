@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test:crownfall": "node --test scripts/test-crownfall-tactics.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

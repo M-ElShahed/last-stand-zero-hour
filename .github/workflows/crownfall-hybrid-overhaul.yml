@@ -1,0 +1,42 @@
+name: Crownfall Validation
+
+on:
+  push:
+    branches:
+      - main
+      - feature/crownfall-hybrid-overhaul
+    paths:
+      - 'src/games/crownfall/**'
+      - 'scripts/test-crownfall-tactics.mjs'
+      - 'package.json'
+      - 'docs/crownfall-hybrid-overhaul.md'
+      - '.github/workflows/crownfall-hybrid-overhaul.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/games/crownfall/**'
+      - 'scripts/test-crownfall-tactics.mjs'
+      - 'package.json'
+      - 'docs/crownfall-hybrid-overhaul.md'
+      - '.github/workflows/crownfall-hybrid-overhaul.yml'
+
+jobs:
+  build:
+    name: TypeScript and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run Crownfall tactics regression tests
+        run: npm run test:crownfall
+      - name: Build application
+        run: npm run build

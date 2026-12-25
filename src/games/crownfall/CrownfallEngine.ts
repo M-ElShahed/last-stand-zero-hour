@@ -20,6 +20,20 @@ import {
   type MedievalHeroRig,
 } from './medievalMesh';
 import { sound } from '../../game/sound';
+import {
+  CF_ENEMY_ROUTES,
+  getEnemyKindForWave,
+  getNearestForwardWaypointIndex,
+  getRouteEndIndex,
+  getRouteLane,
+  getRouteProgress,
+  getRouteWaypoint,
+  getWaveTuning,
+  isRangedTowerKind,
+  type CfEnemyKind,
+  type CfRangedTowerKind,
+  type CfRouteLane,
+} from './CrownfallTactics';
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -36,7 +50,22 @@ export interface CrownfallHudSnapshot {
   bossHp: number;
   bossMaxHp: number;
   hardcore: boolean;
-  padHint: string | null;
+  affordableBuildsCount: number;
+  buildPads: Array<{
+    id: string;
+    slotEn: string;
+    slotAr: string;
+    kind: PadKind | 'empty';
+    level: number;
+    maxLevel: number;
+    nextCost: number | null;
+    wallHp: number;
+    wallMaxHp: number;
+    targetMode: CfTowerTargetMode;
+    upgradePath: CfTowerUpgradePath;
+  }>;
+  rallyCooldown: number;
+  repairCooldown: number;
 }
 
 export interface CrownfallJoystickState {
@@ -69,33 +98,41 @@ export interface CrownfallRunResult {
   bossKilled: boolean;
 }
 
-type PadKind = 'tower' | 'barracks' | 'wall' | 'mill';
-type EnemyKind = 'raider' | 'shield' | 'ram' | 'boss';
+export type CfBuildKind = CfRangedTowerKind;
+type PadKind = CfBuildKind | 'barracks' | 'wall' | 'mill';
+export type CfTowerTargetMode = 'first' | 'strongest' | 'closest';
+export type CfTowerUpgradePath = 'power' | 'range' | 'rapid';
+type EnemyKind = CfEnemyKind;
 
 interface BuildPad {
   id: string;
+  slotEn: string;
+  slotAr: string;
   kind: PadKind;
   x: number;
   z: number;
   level: number;
   maxLevel: number;
   costs: number[];
-  progress: number;
   group: THREE.Group;
   labelMesh: THREE.Mesh;
-  ringFill: THREE.Mesh;
   structureGroup: THREE.Group;
   fireCd: number;
   spawnCd: number;
   millCd: number;
   wallHp: number;
   wallMaxHp: number;
+  targetMode: CfTowerTargetMode;
+  upgradePath: CfTowerUpgradePath;
 }
 
 interface CfEnemy {
   id: number;
   kind: EnemyKind;
+  routeLane: CfRouteLane;
+  routeIndex: number;
   rig: MedievalEnemyRig;
+  telegraphTimer: number;
   hp: number;
   maxHp: number;
   speed: number;
@@ -105,6 +142,8 @@ interface CfEnemy {
   hitFlash: number;
   dying: boolean;
   deathTimer: number;
+  slowTimer: number;
+  healCd: number;
   phase: number;
 }
 
@@ -129,6 +168,9 @@ interface CfArrow {
   pierce: number;
   hitIds: Set<number>;
   life: number;
+  slowDuration: number;
+  splashRadius: number;
+  trailTimer: number;
 }
 
 interface CfCoin {
@@ -237,11 +279,15 @@ export class CrownfallEngine {
   private rafId = 0;
   private destroyed = false;
   private lastTime = 0;
+  private maxPixelRatio = 1.75;
+  private minPixelRatio = 0.85;
+  private averageFrameMs = 16.7;
+  private qualityCheckTimer = 0;
 
   private lobbyGroup = new THREE.Group();
   private combatGroup = new THREE.Group();
   private lobbyHeroRig: MedievalHeroRig | null = null;
-  private lobbyRotation = 0; // MedievalHeroRig naturally faces +Z (toward camera)!
+  private lobbyRotation = 0; // MedievalHeroRig naturally faces +Z (toward camera)
   private lobbyDragging = false;
   private lobbyLastX = 0;
 
@@ -282,6 +328,8 @@ export class CrownfallEngine {
   private ultimateActiveSec = 0;
   private frostTimer = 0;
   private towerOverdriveTimer = 0;
+  private rallyCooldown = 0;
+  private repairCooldown = 0;
   private bossKilledThisRun = false;
   private bossEntity: CfEnemy | null = null;
   private activePerks = new Set<PerkId>();
@@ -294,6 +342,18 @@ export class CrownfallEngine {
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
+  private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
+  private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
+  private readonly coinGeometry = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10);
+  private readonly coinMaterial = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.5,
+    metalness: 0.85,
+    roughness: 0.2,
+  });
+  private readonly vfxMaterials = new Map<number, THREE.MeshBasicMaterial>();
+  private readonly arrowMaterials = new Map<number, THREE.MeshBasicMaterial>();
   private groundRing: THREE.Mesh | null = null;
 
   private onHudUpdate: (hud: CrownfallHudSnapshot) => void;
@@ -337,11 +397,24 @@ export class CrownfallEngine {
     this.scene.fog = new THREE.FogExp2(0x7cc8f0, 0.01);
 
     this.camera = new THREE.PerspectiveCamera(46, w / h, 0.2, 140);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+
+    // Keep the battlefield responsive on phones without flattening desktop visuals.
+    const isLowPowerDevice =
+      window.matchMedia('(max-width: 768px)').matches ||
+      (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
+    const pixelRatioCap = isLowPowerDevice ? 1.25 : 1.75;
+    const shadowMapSize = isLowPowerDevice ? 512 : 1024;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !isLowPowerDevice,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
+    this.minPixelRatio = Math.min(0.85, this.maxPixelRatio);
+    this.renderer.setPixelRatio(this.maxPixelRatio);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = isLowPowerDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
 
@@ -356,7 +429,7 @@ export class CrownfallEngine {
     const sun = new THREE.DirectionalLight(0xfff4d6, 2.25);
     sun.position.set(12, 24, 15);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
     sun.shadow.camera.left = -20;
     sun.shadow.camera.right = 20;
     sun.shadow.camera.top = 24;
@@ -474,6 +547,7 @@ export class CrownfallEngine {
     sound.setMusicMode('lobby');
 
     if (this.lobbyHeroRig) {
+      this.disposeCombatTree(this.lobbyHeroRig.root);
       this.lobbyGroup.remove(this.lobbyHeroRig.root);
       this.lobbyHeroRig = null;
     }
@@ -532,6 +606,8 @@ export class CrownfallEngine {
     this.ultimateActiveSec = 0;
     this.frostTimer = 0;
     this.towerOverdriveTimer = 0;
+    this.rallyCooldown = 0;
+    this.repairCooldown = 0;
     this.bossKilledThisRun = false;
     this.bossEntity = null;
     this.activePerks.clear();
@@ -546,7 +622,56 @@ export class CrownfallEngine {
     this.emitHud();
   }
 
+  private disposeCombatTree(root: THREE.Object3D): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    const sharedMaterials = new Set<THREE.Material>([
+      ...this.vfxMaterials.values(),
+      ...this.arrowMaterials.values(),
+      this.coinMaterial,
+    ]);
+    const visit = (node: THREE.Object3D): void => {
+      if (node.userData?.skipDispose) return;
+      const drawable = node as THREE.Object3D & {
+        geometry?: THREE.BufferGeometry;
+        material?: THREE.Material | THREE.Material[];
+      };
+      if (drawable.geometry) {
+        if (
+          drawable.geometry !== this.particleGeometry &&
+          drawable.geometry !== this.arrowGeometry &&
+          drawable.geometry !== this.coinGeometry
+        ) {
+          geometries.add(drawable.geometry);
+        }
+        const list = Array.isArray(drawable.material)
+          ? drawable.material
+          : drawable.material
+            ? [drawable.material]
+            : [];
+        for (const material of list) {
+          if (sharedMaterials.has(material)) continue;
+          materials.add(material);
+          for (const value of Object.values(material)) {
+            if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
+              textures.add(value as THREE.Texture);
+            }
+          }
+        }
+      }
+      for (const child of node.children) {
+        visit(child);
+      }
+    };
+    visit(root);
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    textures.forEach((texture) => texture.dispose());
+  }
+
   private clearCombat(): void {
+    this.disposeCombatTree(this.combatGroup);
     while (this.combatGroup.children.length > 0) {
       this.combatGroup.remove(this.combatGroup.children[0]);
     }
@@ -579,6 +704,28 @@ export class CrownfallEngine {
     centerRoad.receiveShadow = true;
     this.combatGroup.add(centerRoad);
 
+    const laneVisuals: Array<{ lane: CfRouteLane; color: number }> = [
+      { lane: 'left', color: 0x60a5fa },
+      { lane: 'center', color: 0xfbbf24 },
+      { lane: 'right', color: 0xf472b6 },
+    ];
+    for (const item of laneVisuals) {
+      const routePoints = CF_ENEMY_ROUTES[item.lane].map(([x, z]) => new THREE.Vector3(x, 0.055, z));
+      const routeLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(routePoints),
+        new THREE.LineBasicMaterial({ color: item.color, transparent: true, opacity: 0.5 })
+      );
+      this.combatGroup.add(routeLine);
+      for (const [mx, mz] of CF_ENEMY_ROUTES[item.lane].slice(1, 4)) {
+        const marker = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.07, 0.1, 1.35, 6),
+          new THREE.MeshStandardMaterial({ color: item.color, emissive: item.color, emissiveIntensity: 0.8 })
+        );
+        marker.position.set(mx, 0.68, mz);
+        this.combatGroup.add(marker);
+      }
+    }
+
     [-4.8, 4.8].forEach((lx) => {
       const sideRoad = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 26), roadMat);
       sideRoad.rotation.x = -Math.PI / 2;
@@ -588,9 +735,12 @@ export class CrownfallEngine {
       this.combatGroup.add(sideRoad);
     });
 
-    // Stylized medieval pine trees & rocks framing the valley
+    // Stylized medieval pine trees along the borders
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x1e293b : 0x15803d, roughness: 0.8 });
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x1e293b : 0x15803d,
+      roughness: 0.8,
+    });
     for (let i = 0; i < 16; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const tree = new THREE.Group();
@@ -607,6 +757,72 @@ export class CrownfallEngine {
       this.combatGroup.add(tree);
     }
 
+    // Environmental dressing: shared low-poly props keep the battlefield readable
+    // while adding depth beyond the road/tree silhouettes.
+    const rockMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x475569 : 0x78716c, roughness: 0.96 });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 2 ? 0x9a3412 : 0x3f7d3b, roughness: 1 });
+    const stoneGeo = new THREE.DodecahedronGeometry(0.42, 0);
+    const shrubGeo = new THREE.IcosahedronGeometry(0.58, 1);
+    const borderStonePositions: Array<[number, number, number, number]> = [
+      [-8.0, -17, 0.45, 0.8], [8.0, -16, 0.55, 1.1], [-8.7, -10, 0.35, 0.7],
+      [8.6, -8.5, 0.5, 0.9], [-9.0, -2.5, 0.42, 1.2], [9.0, -1.5, 0.38, 0.75],
+      [-8.2, 5.5, 0.5, 1.0], [8.1, 6.0, 0.48, 0.85], [-6.8, 9.0, 0.32, 0.7],
+      [6.9, 9.2, 0.36, 0.9],
+    ];
+    for (const [x, z, scale, yaw] of borderStonePositions) {
+      const stone = new THREE.Mesh(stoneGeo, rockMat);
+      stone.position.set(x, scale * 0.48, z);
+      stone.scale.set(scale * 1.25, scale, scale * 0.82);
+      stone.rotation.set(yaw * 0.18, yaw, yaw * 0.12);
+      stone.castShadow = true;
+      stone.receiveShadow = true;
+      this.combatGroup.add(stone);
+    }
+
+    const shrubPositions: Array<[number, number, number]> = [
+      [-10.2, -14, 0.85], [10.1, -12.5, 0.95], [-10.5, -5.5, 0.72],
+      [10.4, -4.2, 0.8], [-9.8, 3.2, 0.92], [9.9, 3.8, 0.78],
+      [-7.8, 8.6, 0.65], [7.7, 8.8, 0.72],
+    ];
+    for (const [x, z, scale] of shrubPositions) {
+      const shrub = new THREE.Mesh(shrubGeo, shrubMat);
+      shrub.position.set(x, scale * 0.48, z);
+      shrub.scale.set(scale * 1.25, scale * 0.8, scale);
+      shrub.rotation.y = (x * z) % Math.PI;
+      shrub.castShadow = true;
+      this.combatGroup.add(shrub);
+    }
+
+    // Small kingdom pennants make the keep approach feel inhabited.
+    const bannerPoleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.35 });
+    const bannerMat = new THREE.MeshStandardMaterial({
+      color: kingdom.id === 2 ? 0xf59e0b : kingdom.id === 3 ? 0x64748b : 0x2563eb,
+      roughness: 0.72,
+      side: THREE.DoubleSide,
+    });
+    for (const x of [-8.7, 8.7]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 3.2, 6), bannerPoleMat);
+      pole.position.set(x, 1.6, 7.2);
+      pole.castShadow = true;
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.25), bannerMat);
+      flag.position.set(x + (x < 0 ? 0.42 : -0.42), 2.55, 7.2);
+      flag.rotation.y = x < 0 ? -0.12 : Math.PI + 0.12;
+      this.combatGroup.add(pole, flag);
+    }
+
+    // Subtle broken-stone edging separates the playable roads from grass.
+    const edgingMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
+    const edgingGeo = new THREE.BoxGeometry(0.22, 0.16, 1.35);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const edge = new THREE.Mesh(edgingGeo, edgingMat);
+        edge.position.set(side * (2.35 + i * 0.025), 0.09, -19 + i * 2.45);
+        edge.rotation.y = ((i % 3) - 1) * 0.045;
+        edge.castShadow = true;
+        this.combatGroup.add(edge);
+      }
+    }
+
     // 3D Castle Keep at South end (z = 12.2, clear of King & camera)
     const keep = new THREE.Group();
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.7 });
@@ -616,12 +832,20 @@ export class CrownfallEngine {
     base.castShadow = true;
     keep.add(base);
 
-    const gateArch = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 2.1, 3.55),
-      new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 })
-    );
-    gateArch.position.y = 1.05;
-    keep.add(gateArch);
+    const gateDoor = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.25, 0.28), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.82 }));
+    gateDoor.position.set(0, 1.12, -1.72);
+    keep.add(gateDoor);
+    const gateFrameMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x92400e, emissiveIntensity: 0.5, metalness: 0.72, roughness: 0.28 });
+    const gatePostL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.55, 0.38), gateFrameMat);
+    gatePostL.position.set(-1.18, 1.28, -1.82);
+    const gatePostR = gatePostL.clone();
+    gatePostR.position.x = 1.18;
+    const gateHeader = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.32, 0.42), gateFrameMat);
+    gateHeader.position.set(0, 2.55, -1.82);
+    keep.add(gatePostL, gatePostR, gateHeader);
+    const gateGlow = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.9, 0.06), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.2 }));
+    gateGlow.position.set(0, 1.12, -2.02);
+    keep.add(gateGlow);
 
     [-3.7, 0, 3.7].forEach((tx, idx) => {
       const h = idx === 1 ? 3.4 : 4.0;
@@ -636,26 +860,38 @@ export class CrownfallEngine {
     keep.position.set(0, 0, 12.2);
     this.combatGroup.add(keep);
 
-    // 6 Glowing Floor Build Pads (Kingshot signature walk-on pads)
-    const padConfigs: Array<{ id: string; kind: PadKind; x: number; z: number; costs: number[] }> = [
-      { id: 'tower_l', kind: 'tower', x: -3.5, z: -1.5, costs: [15, 30, 55] },
-      { id: 'tower_r', kind: 'tower', x: 3.5, z: -1.5, costs: [15, 30, 55] },
-      { id: 'barracks_l', kind: 'barracks', x: -4.1, z: 4.4, costs: [20, 40, 65] },
-      { id: 'barracks_r', kind: 'barracks', x: 4.1, z: 4.4, costs: [20, 40, 65] },
-      { id: 'wall_c', kind: 'wall', x: 0, z: 1.5, costs: [18, 35, 60] },
-      { id: 'mill_c', kind: 'mill', x: -6.0, z: 1.2, costs: [12, 25, 45] },
+    // 10 Tactical Build Pads positioned cleanly outside enemy lane routes.
+    const padConfigs: Array<{ id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[] }> = [
+      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -6.8, z: -10.5, costs: [24, 44, 72] },
+      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 6.8, z: -10.5, costs: [24, 44, 72] },
+      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -6.5, z: -5.6, costs: [20, 38, 65] },
+      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 6.5, z: -5.6, costs: [20, 38, 65] },
+      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -5.9, z: -1.2, costs: [15, 30, 55] },
+      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 5.9, z: -1.2, costs: [15, 30, 55] },
+      { id: 'wall_c', slotEn: 'CENTER', slotAr: 'الوسط', kind: 'wall', x: 0, z: 1.5, costs: [18, 35, 60] },
+      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -6.2, z: 2.4, costs: [12, 25, 45] },
+      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -4.4, z: 5.2, costs: [20, 40, 65] },
+      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 4.4, z: 5.2, costs: [20, 40, 65] },
     ];
-    for (const cfg of padConfigs) this.createBuildPad(cfg);
+
+    for (const cfg of padConfigs) {
+      this.createBuildPad(cfg);
+    }
   }
 
   private getPadVisuals(kind: PadKind): { icon: string; title: string; color: string } {
-    if (kind === 'tower') return { icon: '🏹', title: 'TOWER', color: '#38bdf8' };
+    if (kind === 'tower') return { icon: '🏹', title: 'ARCHER', color: '#38bdf8' };
+    if (kind === 'ballista') return { icon: '🎯', title: 'BALLISTA', color: '#f97316' };
+    if (kind === 'mage') return { icon: '🔮', title: 'MAGE', color: '#c084fc' };
+    if (kind === 'cannon') return { icon: '💣', title: 'CANNON', color: '#f87171' };
+    if (kind === 'frost') return { icon: '❄️', title: 'FROST', color: '#67e8f9' };
+    if (kind === 'watch') return { icon: '⚡', title: 'WATCH', color: '#fde047' };
     if (kind === 'barracks') return { icon: '⚔️', title: 'KNIGHTS', color: '#f59e0b' };
     if (kind === 'wall') return { icon: '🧱', title: 'WALL', color: '#a855f7' };
     return { icon: '💰', title: 'GOLD MILL', color: '#34d399' };
   }
 
-  private createBuildPad(cfg: { id: string; kind: PadKind; x: number; z: number; costs: number[] }): void {
+  private createBuildPad(cfg: { id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[] }): void {
     const group = new THREE.Group();
     group.position.set(cfg.x, 0.04, cfg.z);
 
@@ -668,37 +904,30 @@ export class CrownfallEngine {
     labelMesh.rotation.x = -Math.PI / 2;
     group.add(labelMesh);
 
-    const ringFill = new THREE.Mesh(
-      new THREE.RingGeometry(1.22, 1.48, 28),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-    );
-    ringFill.rotation.x = -Math.PI / 2;
-    ringFill.position.y = 0.02;
-    ringFill.scale.set(0.01, 0.01, 1);
-    group.add(ringFill);
-
     const structureGroup = new THREE.Group();
     group.add(structureGroup);
     this.combatGroup.add(group);
 
     this.pads.push({
       id: cfg.id,
+      slotEn: cfg.slotEn,
+      slotAr: cfg.slotAr,
       kind: cfg.kind,
       x: cfg.x,
       z: cfg.z,
       level: 0,
       maxLevel: cfg.costs.length,
       costs: cfg.costs,
-      progress: 0,
       group,
       labelMesh,
-      ringFill,
       structureGroup,
       fireCd: 0.2,
       spawnCd: 1.0,
       millCd: 4.5,
       wallHp: 0,
       wallMaxHp: 0,
+      targetMode: 'first',
+      upgradePath: 'power',
     });
   }
 
@@ -711,6 +940,7 @@ export class CrownfallEngine {
     mat.map = makePadLabelTexture(vis.icon, nextTitle, nextCost, pad.level >= pad.maxLevel ? '#34d399' : vis.color);
     mat.needsUpdate = true;
 
+    this.disposeCombatTree(pad.structureGroup);
     while (pad.structureGroup.children.length > 0) {
       pad.structureGroup.remove(pad.structureGroup.children[0]);
     }
@@ -725,7 +955,7 @@ export class CrownfallEngine {
       roughness: 0.4,
     });
 
-    if (pad.kind === 'tower') {
+    if (isRangedTowerKind(pad.kind)) {
       const h = 2.0 + pad.level * 0.65;
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, h, 1.35), stoneMat);
       body.position.y = h / 2;
@@ -738,6 +968,35 @@ export class CrownfallEngine {
       roof.position.y = h + 0.85;
       roof.rotation.y = Math.PI / 4;
       pad.structureGroup.add(roof);
+      if (pad.kind === 'ballista') {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 0.22), new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.35 }));
+        beam.position.y = h + 0.65;
+        pad.structureGroup.add(beam);
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.25, 6), accentMat);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(0, h + 0.65, -0.28);
+        pad.structureGroup.add(bolt);
+      } else if (pad.kind === 'mage') {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 12), new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 1.25, roughness: 0.18, metalness: 0.35 }));
+        orb.position.y = h + 0.95;
+        pad.structureGroup.add(orb);
+      } else if (pad.kind === 'cannon') {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.65, 10), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.25 }));
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(0, h + 0.55, -0.42);
+        pad.structureGroup.add(barrel);
+      } else if (pad.kind === 'frost') {
+        const frostMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 0.8, transparent: true, opacity: 0.9 });
+        for (let i = 0; i < 3; i++) {
+          const shard = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.85 + i * 0.16, 5), frostMat);
+          shard.position.set((i - 1) * 0.42, h + 0.78, 0);
+          pad.structureGroup.add(shard);
+        }
+      } else if (pad.kind === 'watch') {
+        const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 1.15, 6), new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 1.1 }));
+        beacon.position.y = h + 0.85;
+        pad.structureGroup.add(beacon);
+      }
     } else if (pad.kind === 'barracks') {
       const hall = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.3 + pad.level * 0.25, 1.5), woodMat);
       hall.position.y = (1.3 + pad.level * 0.25) / 2;
@@ -748,11 +1007,12 @@ export class CrownfallEngine {
       roof.rotation.y = Math.PI / 4;
       pad.structureGroup.add(roof);
     } else if (pad.kind === 'wall') {
-      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.15 + pad.level * 0.32, 0.75), stoneMat);
+      // Width 3.6 spans the center road cleanly without intersecting side flanking lanes.
+      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.15 + pad.level * 0.32, 0.75), stoneMat);
       wMesh.position.y = (1.15 + pad.level * 0.32) / 2;
       wMesh.castShadow = true;
       pad.structureGroup.add(wMesh);
-      const crest = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.2, 0.85), accentMat);
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.2, 0.85), accentMat);
       crest.position.y = 1.2 + pad.level * 0.32;
       pad.structureGroup.add(crest);
     } else if (pad.kind === 'mill') {
@@ -809,27 +1069,36 @@ export class CrownfallEngine {
 
   private spawnEnemy(kind: EnemyKind, x: number, z: number): void {
     const stage = this.currentStage!;
-    const scale = stage.enemyHpScale * (1 + (this.wave - 1) * 0.22);
+    const tuning = getWaveTuning(stage.stage, this.wave, this.hardcore);
+    const scale = tuning.hpMultiplier;
+
     const rig = createMedievalEnemyRig(kind);
     rig.root.position.set(x, 0, z);
     this.combatGroup.add(rig.root);
 
-    const baseHp = kind === 'boss' ? 680 : kind === 'ram' ? 190 : kind === 'shield' ? 95 : 44;
+    const baseHp = kind === 'boss' ? 760 : kind === 'tank' ? 310 : kind === 'ram' ? 210 : kind === 'shield' ? 105 : kind === 'healer' ? 92 : kind === 'assassin' ? 72 : kind === 'runner' ? 30 : 44;
     const hp = Math.round(baseHp * scale);
+    const routeLane = getRouteLane(x);
+    const routeIndex = z > -18 ? getNearestForwardWaypointIndex(routeLane, x, z) : 0;
     const enemy: CfEnemy = {
       id: this.nextId++,
       kind,
+      routeLane,
+      routeIndex,
       rig,
+      telegraphTimer: 0,
       hp,
       maxHp: hp,
-      speed: (kind === 'boss' ? 1.85 : kind === 'ram' ? 2.15 : kind === 'shield' ? 2.55 : 3.35) * stage.enemySpeedScale,
-      dmg: kind === 'boss' ? 24 : kind === 'ram' ? 18 : 8,
-      rewardCoins: kind === 'boss' ? 45 : kind === 'ram' ? 14 : kind === 'shield' ? 8 : 5,
+      speed: (kind === 'boss' ? 1.55 : kind === 'tank' ? 1.35 : kind === 'ram' ? 1.75 : kind === 'shield' ? 2.05 : kind === 'assassin' ? 3.65 : kind === 'runner' ? 4.25 : kind === 'healer' ? 2.0 : 2.8) * tuning.speedMultiplier * stage.enemySpeedScale,
+      dmg: Math.round((kind === 'boss' ? 27 : kind === 'tank' ? 20 : kind === 'ram' ? 20 : kind === 'assassin' ? 12 : kind === 'runner' ? 6 : kind === 'healer' ? 5 : 8) * tuning.damageMultiplier),
+      rewardCoins: kind === 'boss' ? 55 : kind === 'tank' ? 18 : kind === 'ram' ? 16 : kind === 'healer' ? 13 : kind === 'assassin' ? 12 : kind === 'shield' ? 8 : 5,
       attackCd: 0,
       hitFlash: 0,
       dying: false,
       deathTimer: 0,
-      phase: Math.random() * 6,
+      slowTimer: 0,
+      healCd: 1.2,
+      phase: Math.random() * Math.PI * 2,
     };
     this.enemies.push(enemy);
     if (kind === 'boss') this.bossEntity = enemy;
@@ -849,26 +1118,74 @@ export class CrownfallEngine {
       attackCd: 0,
       homeX: x,
       homeZ: Math.min(z - 2.4, 2.5),
-      phase: Math.random() * 6,
+      phase: Math.random() * Math.PI * 2,
     });
   }
 
-  private fireArrow(originX: number, originZ: number, targetX: number, targetZ: number, dmg: number, crit: boolean, pierce: number, isFire: boolean, spreadOffset = 0): void {
+  private getTowerStats(
+    kind: PadKind,
+    level: number,
+    stage: number,
+    upgradePath: CfTowerUpgradePath
+  ): { range: number; cooldown: number; damage: number; pierce: number; color: number } {
+    const lv = Math.max(1, level);
+    const stageNum = Math.max(1, stage);
+    const profiles: Record<string, { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number }> = {
+      tower: { range: 15, cooldown: 0.9 - lv * 0.12, damage: 17 + lv * 10, stageBonus: 2.4, pierce: 1, color: 0x38bdf8 },
+      ballista: { range: 22, cooldown: 2.05 - lv * 0.18, damage: 58 + lv * 24, stageBonus: 5.5, pierce: 3, color: 0xf97316 },
+      mage: { range: 16, cooldown: 1.55 - lv * 0.13, damage: 25 + lv * 12, stageBonus: 3.2, pierce: 1, color: 0xc084fc },
+      cannon: { range: 13, cooldown: 2.2 - lv * 0.18, damage: 52 + lv * 19, stageBonus: 4.8, pierce: 1, color: 0xf87171 },
+      frost: { range: 14, cooldown: 1.25 - lv * 0.1, damage: 12 + lv * 7, stageBonus: 1.8, pierce: 1, color: 0x67e8f9 },
+      watch: { range: 12, cooldown: 0.42 - lv * 0.035, damage: 8 + lv * 4, stageBonus: 1.2, pierce: 1, color: 0xfde047 },
+    };
+    const p = { ...(profiles[kind] || profiles.tower) };
+    let damage = p.damage + stageNum * p.stageBonus;
+    if (upgradePath === 'power') {
+      damage *= 1.32;
+      p.cooldown *= 1.12;
+    } else if (upgradePath === 'range') {
+      p.range *= 1.28;
+      damage *= 0.94;
+    } else if (upgradePath === 'rapid') {
+      p.cooldown *= 0.72;
+      damage *= 0.84;
+    }
+    return {
+      range: p.range,
+      cooldown: Math.max(0.22, p.cooldown),
+      damage: Math.round(damage),
+      pierce: p.pierce,
+      color: p.color,
+    };
+  }
+
+  private fireArrow(
+    originX: number,
+    originZ: number,
+    targetX: number,
+    targetZ: number,
+    dmg: number,
+    crit: boolean,
+    pierce: number,
+    isFire: boolean,
+    spreadOffset = 0,
+    effect: { slowDuration?: number; splashRadius?: number; color?: number } = {}
+  ): void {
     const angle = Math.atan2(targetX - originX, targetZ - originZ) + spreadOffset;
     const speed = 26;
-    const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6),
-      new THREE.MeshBasicMaterial({ color: isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8 })
-    );
-    mesh.rotation.x = Math.PI / 2;
-    const wrap = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
-    wrap.add(mesh);
-    wrap.position.set(originX, 1.35, originZ);
-    wrap.rotation.y = angle;
-    this.combatGroup.add(wrap);
+    const arrowColor = effect.color ?? (isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8);
+    let arrowMaterial = this.arrowMaterials.get(arrowColor);
+    if (!arrowMaterial) {
+      arrowMaterial = new THREE.MeshBasicMaterial({ color: arrowColor });
+      this.arrowMaterials.set(arrowColor, arrowMaterial);
+    }
+    const mesh = new THREE.Mesh(this.arrowGeometry, arrowMaterial);
+    mesh.position.set(originX, 1.35, originZ);
+    mesh.rotation.y = angle;
+    this.combatGroup.add(mesh);
 
     this.arrows.push({
-      mesh: wrap,
+      mesh,
       vx: Math.sin(angle) * speed,
       vz: Math.cos(angle) * speed,
       dmg,
@@ -876,54 +1193,123 @@ export class CrownfallEngine {
       pierce,
       hitIds: new Set(),
       life: 1.2,
+      slowDuration: effect?.slowDuration || 0,
+      splashRadius: effect?.splashRadius || 0,
+      trailTimer: 0,
     });
   }
 
   private spawnCoins(x: number, z: number, totalValue: number): void {
-    const mult = this.activePerks.has('ricochet') ? 1.45 : 1;
+    const mult = this.activePerks.has('ricochet') ? 1.45 : 1.0;
     const adjusted = Math.max(1, Math.round(totalValue * mult));
     const count = Math.min(5, Math.max(1, Math.ceil(adjusted / 6)));
     const each = Math.max(1, Math.round(adjusted / count));
-    const coinMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.55,
-      metalness: 0.85,
-      roughness: 0.2,
-    });
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10), coinMat);
+      const m = new THREE.Mesh(this.coinGeometry, this.coinMaterial);
       m.rotation.x = Math.PI / 2;
       m.position.set(x, 0.65, z);
       this.combatGroup.add(m);
-      const a = Math.random() * Math.PI * 2;
       this.coins.push({
         mesh: m,
         value: each,
-        vx: Math.cos(a) * (1.8 + Math.random() * 1.8),
-        vy: 4.5 + Math.random() * 2.0,
-        vz: Math.sin(a) * (1.8 + Math.random() * 1.8),
-        life: 14,
+        vx: (Math.random() - 0.5) * 4.5,
+        vy: 3.5 + Math.random() * 2.5,
+        vz: (Math.random() - 0.5) * 4.5,
+        life: 11.0,
         magnet: false,
       });
     }
   }
 
+  private getVfxMaterial(color: number): THREE.MeshBasicMaterial {
+    let material = this.vfxMaterials.get(color);
+    if (!material) {
+      material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+      this.vfxMaterials.set(color, material);
+    }
+    return material;
+  }
+
   private spawnBurst(x: number, y: number, z: number, color: number, count = 6): void {
-    const mat = new THREE.MeshBasicMaterial({ color });
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), mat);
+    const mat = this.getVfxMaterial(color);
+    const available = Math.max(0, 120 - this.particles.length);
+    const particleCount = Math.min(count, available);
+    for (let i = 0; i < particleCount; i++) {
+      const m = new THREE.Mesh(this.particleGeometry, mat);
       m.position.set(x, y, z);
       this.combatGroup.add(m);
       this.particles.push({
         mesh: m,
         vx: (Math.random() - 0.5) * 6,
-        vy: 2.5 + Math.random() * 3.5,
+        vy: 2 + Math.random() * 4,
         vz: (Math.random() - 0.5) * 6,
         life: 0.45,
         maxLife: 0.45,
       });
     }
+  }
+
+  public buildAtPad(padId: string, requestedKind: CfBuildKind = 'tower'): boolean {
+    if (this.mode !== 'combat' || this.paused || this.runEnded) return false;
+    const pad = this.pads.find((p) => p.id === padId);
+    if (!pad || pad.level >= pad.maxLevel) return false;
+    const cost = pad.costs[pad.level];
+    if (this.battleCoins < cost) return false;
+    if (pad.level === 0 && pad.kind === 'tower') pad.kind = requestedKind;
+    this.battleCoins -= cost;
+    pad.level += 1;
+    if (pad.kind === 'wall') {
+      pad.wallMaxHp = 160 * pad.level;
+      pad.wallHp = pad.wallMaxHp;
+    }
+    if (pad.kind === 'barracks') this.spawnAllyKnight(pad.x * 0.6, pad.z - 1.5, pad.level);
+    this.refreshPadVisuals(pad);
+    this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
+    this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
+    sound.playGateBuff(true);
+    sound.haptic([20, 20, 25]);
+    this.emitHud();
+    return true;
+  }
+
+  public triggerRally(): void {
+    if (this.mode !== 'combat' || this.paused || this.runEnded || this.rallyCooldown > 0) return;
+    this.rallyCooldown = 22;
+    this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, 5.5);
+    this.spawnAllyKnight(this.kingX - 1.1, this.kingZ + 0.8, 2);
+    this.spawnAllyKnight(this.kingX + 1.1, this.kingZ + 0.8, 2);
+    this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '⚔️ ROYAL RALLY!', '#fbbf24', true);
+    sound.playGateBuff(true);
+    sound.haptic([25, 20, 45]);
+    this.emitHud();
+  }
+
+  public triggerRepair(): void {
+    if (this.mode !== 'combat' || this.paused || this.runEnded || this.repairCooldown > 0) return;
+    this.repairCooldown = 30;
+    const heal = Math.round(this.keepMaxHp * 0.18);
+    this.keepHp = Math.min(this.keepMaxHp, this.keepHp + heal);
+    for (const p of this.pads) {
+      if (p.kind === 'wall' && p.level > 0) p.wallHp = Math.min(p.wallMaxHp, p.wallHp + Math.round(p.wallMaxHp * 0.35));
+    }
+    this.emitFloating(new THREE.Vector3(0, 3.0, 8.5), `🛠️ +${heal} KEEP HP`, '#34d399', true);
+    sound.playGateBuff(true);
+    sound.haptic([20, 20, 30]);
+    this.emitHud();
+  }
+
+  public setTowerUpgradePath(padId: string, path: CfTowerUpgradePath): void {
+    const pad = this.pads.find((p) => p.id === padId);
+    if (!pad || pad.level === 0 || !isRangedTowerKind(pad.kind)) return;
+    pad.upgradePath = path;
+    this.emitHud();
+  }
+
+  public setTowerTargetMode(padId: string, mode: CfTowerTargetMode): void {
+    const pad = this.pads.find((p) => p.id === padId);
+    if (!pad || pad.level === 0 || !isRangedTowerKind(pad.kind)) return;
+    pad.targetMode = mode;
+    this.emitHud();
   }
 
   public triggerUltimate(): void {
@@ -935,23 +1321,30 @@ export class CrownfallEngine {
     sound.haptic([35, 25, 55]);
 
     const h = this.currentHero;
-    const baseDmg = getCfEffectiveWeaponDmg(this.currentWeapon!, this.currentWeaponLevel) * 5.2;
+    const baseDmg = getCfEffectiveWeaponDmg(this.currentWeapon!, this.currentWeaponLevel) * 4.4;
 
     if (h.id === 'arthur') {
       this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '🏹 GOLDEN ARROW STORM!', '#fbbf24', true);
-      for (const e of this.enemies) if (!e.dying) this.damageEnemy(e, baseDmg, true);
+      for (const e of this.enemies) {
+        if (!e.dying) this.damageEnemy(e, baseDmg, true);
+      }
       this.spawnBurst(0, 1.5, -6, 0xfbbf24, 16);
     } else if (h.id === 'lyra') {
       this.frostTimer = 6.0;
       this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '❄️ FROSTBITE VOLLEY!', '#38bdf8', true);
     } else if (h.id === 'magnus') {
       this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '⚔️ ROYAL VANGUARD!', '#ef4444', true);
-      for (let i = 0; i < 4; i++) this.spawnAllyKnight(-3 + i * 2, 4.0, 2);
-      this.keepHp = Math.min(this.keepMaxHp, this.keepHp + Math.round(this.keepMaxHp * 0.3));
+      for (let i = 0; i < 4; i++) {
+        this.spawnAllyKnight(-3 + i * 2, 4.0, 2);
+      }
+      const heal = Math.round(this.keepMaxHp * 0.3);
+      this.keepHp = Math.min(this.keepMaxHp, this.keepHp + heal);
     } else {
       this.towerOverdriveTimer = 7.0;
       this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '✨ SOLAR NOVA!', '#34d399', true);
-      for (const e of this.enemies) if (!e.dying) this.damageEnemy(e, baseDmg * 1.15, true);
+      for (const e of this.enemies) {
+        if (!e.dying) this.damageEnemy(e, baseDmg * 1.15, true);
+      }
     }
     this.emitHud();
   }
@@ -964,7 +1357,9 @@ export class CrownfallEngine {
     if (id === 'vampiric') {
       const heal = Math.round(this.keepMaxHp * 0.3);
       this.keepHp = Math.min(this.keepMaxHp, this.keepHp + heal);
-      for (const p of this.pads) if (p.kind === 'wall' && p.level > 0) p.wallHp = p.wallMaxHp;
+      for (const p of this.pads) {
+        if (p.kind === 'wall' && p.level > 0) p.wallHp = p.wallMaxHp;
+      }
       this.emitFloating(new THREE.Vector3(0, 3.2, 6), `🏰 +${heal} KEEP HP`, '#34d399', true);
     } else if (id === 'drone') {
       for (let i = 0; i < 3; i++) this.spawnAllyKnight(-2.2 + i * 2.2, 3.2, 2);
@@ -980,14 +1375,15 @@ export class CrownfallEngine {
     if (!this.onPerkChoices || this.runEnded) return;
     const pool = CF_PERKS.filter((pk) => !this.activePerks.has(pk.id));
     if (pool.length === 0) return;
+    const picks = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
     this.paused = true;
-    this.onJoystickUpdate?.(null);
-    this.onPerkChoices([...pool].sort(() => Math.random() - 0.5).slice(0, 3));
+    this.endDrag();
+    this.onPerkChoices(picks);
   }
 
   public setPaused(p: boolean): void {
     this.paused = p;
-    if (p) this.onJoystickUpdate?.(null);
+    if (p) this.endDrag();
   }
 
   private damageEnemy(e: CfEnemy, dmg: number, crit: boolean): void {
@@ -996,10 +1392,13 @@ export class CrownfallEngine {
     const finalDmg = Math.max(1, Math.round(dmg * fireBonus));
     e.hp -= finalDmg;
     e.hitFlash = 0.08;
+    const ex = e.rig.root.position.x;
+    const ez = e.rig.root.position.z;
+    this.spawnBurst(ex, e.kind === 'boss' ? 1.8 : 1.0, ez, crit ? 0xfde047 : 0xf8fafc, crit ? 7 : 3);
     if (e.rig.hpBar) e.rig.hpBar.scale.x = Math.max(0.01, e.hp / e.maxHp);
     if (crit || e.kind === 'boss') {
       this.emitFloating(
-        new THREE.Vector3(e.rig.root.position.x, e.kind === 'boss' ? 3.5 : 1.8, e.rig.root.position.z),
+        new THREE.Vector3(ex, e.kind === 'boss' ? 3.5 : 1.8, ez),
         crit ? `${finalDmg}!` : `${finalDmg}`,
         crit ? '#fde047' : '#ffffff',
         crit
@@ -1013,8 +1412,8 @@ export class CrownfallEngine {
       e.deathTimer = 0.35;
       this.kills += 1;
       this.ultimateCharge = Math.min(100, this.ultimateCharge + (e.kind === 'boss' ? 40 : 5));
-      this.spawnCoins(e.rig.root.position.x, e.rig.root.position.z, e.rewardCoins);
-      this.spawnBurst(e.rig.root.position.x, 1.0, e.rig.root.position.z, e.kind === 'boss' ? 0xfbbf24 : 0xef4444, e.kind === 'boss' ? 14 : 5);
+      this.spawnCoins(ex, ez, e.rewardCoins);
+      this.spawnBurst(ex, 1.0, ez, e.kind === 'boss' ? 0xfbbf24 : 0xef4444, e.kind === 'boss' ? 14 : 5);
       if (e.kind === 'boss') {
         this.bossKilledThisRun = true;
         this.bossEntity = null;
@@ -1027,7 +1426,7 @@ export class CrownfallEngine {
   private finishRun(victory: boolean): void {
     if (this.runEnded) return;
     this.runEnded = true;
-    this.onJoystickUpdate?.(null);
+    this.endDrag();
     const stage = this.currentStage!;
     let starsEarned = 0;
     if (victory) {
@@ -1080,10 +1479,9 @@ export class CrownfallEngine {
   }
 
   private emitHud(): void {
-    const affordablePad = this.pads.find((p) => p.level < p.maxLevel && this.battleCoins >= p.costs[p.level]);
-    const padHint = affordablePad
-      ? `${this.getPadVisuals(affordablePad.kind).icon} Stand on pad (${affordablePad.costs[affordablePad.level]}🪙)`
-      : null;
+    const affordableBuildsCount = this.pads.filter(
+      (p) => p.level < p.maxLevel && this.battleCoins >= p.costs[p.level]
+    ).length;
     this.onHudUpdate({
       keepHp: Math.max(0, Math.round(this.keepHp)),
       keepMaxHp: this.keepMaxHp,
@@ -1099,7 +1497,22 @@ export class CrownfallEngine {
       bossHp: this.bossEntity ? Math.max(0, Math.round(this.bossEntity.hp)) : 0,
       bossMaxHp: this.bossEntity ? this.bossEntity.maxHp : 0,
       hardcore: this.hardcore,
-      padHint,
+      affordableBuildsCount,
+      buildPads: this.pads.map((p) => ({
+        id: p.id,
+        slotEn: p.slotEn,
+        slotAr: p.slotAr,
+        kind: p.level === 0 && p.kind === 'tower' ? 'empty' : p.kind,
+        level: p.level,
+        maxLevel: p.maxLevel,
+        nextCost: p.level < p.maxLevel ? p.costs[p.level] : null,
+        wallHp: p.wallHp,
+        wallMaxHp: p.wallMaxHp,
+        targetMode: p.targetMode,
+        upgradePath: p.upgradePath,
+      })),
+      rallyCooldown: Number(this.rallyCooldown.toFixed(1)),
+      repairCooldown: Number(this.repairCooldown.toFixed(1)),
     });
   }
 
@@ -1109,6 +1522,8 @@ export class CrownfallEngine {
     if (this.ultimateActiveSec > 0) this.ultimateActiveSec = Math.max(0, this.ultimateActiveSec - dt);
     if (this.frostTimer > 0) this.frostTimer = Math.max(0, this.frostTimer - dt);
     if (this.towerOverdriveTimer > 0) this.towerOverdriveTimer = Math.max(0, this.towerOverdriveTimer - dt);
+    this.rallyCooldown = Math.max(0, this.rallyCooldown - dt);
+    this.repairCooldown = Math.max(0, this.repairCooldown - dt);
 
     // 1. King 360° Movement (silky virtual thumbstick OR WASD/Arrow keys)
     let mx = this.kingMoveDir.x;
@@ -1148,7 +1563,10 @@ export class CrownfallEngine {
       if (nearest) {
         this.kingFireCd = 1 / (this.currentWeapon.fireRate * speedBonus);
         this.kingRig.drawTimer = 0.22;
-        const dmgBase = getCfEffectiveWeaponDmg(this.currentWeapon, this.currentWeaponLevel) * getCfEffectiveHeroDmgMult(this.currentHero, this.currentHeroLevel);
+        const dmgBase =
+          getCfEffectiveWeaponDmg(this.currentWeapon, this.currentWeaponLevel) *
+          getCfEffectiveHeroDmgMult(this.currentHero, this.currentHeroLevel) *
+          0.78;
         const critChance = this.frostTimer > 0 ? 1.0 : this.currentWeapon.critChance + this.currentHero.critBonus;
         const isCrit = Math.random() < critChance;
         const finalDmg = isCrit ? dmgBase * 1.75 : dmgBase;
@@ -1174,56 +1592,57 @@ export class CrownfallEngine {
       }
     }
 
-    // 3. Walk-on Build Pads + Tower Firing + Barracks Spawning + Gold Mill
+    // 3. Explicit build/upgrade commands + Tower Firing + Barracks Spawning + Gold Mill
     for (const pad of this.pads) {
-      const dist = Math.hypot(this.kingX - pad.x, this.kingZ - pad.z);
-      const canUpgrade = pad.level < pad.maxLevel && this.battleCoins >= pad.costs[pad.level];
-      if (dist < 1.9 && canUpgrade) {
-        pad.progress += dt / 0.48;
-        const s = Math.min(1, pad.progress);
-        pad.ringFill.scale.set(s, s, 1);
-        if (pad.progress >= 1) {
-          pad.progress = 0;
-          pad.ringFill.scale.set(0.01, 0.01, 1);
-          this.battleCoins -= pad.costs[pad.level];
-          pad.level += 1;
-          if (pad.kind === 'wall') {
-            pad.wallMaxHp = 160 * pad.level;
-            pad.wallHp = pad.wallMaxHp;
-          }
-          if (pad.kind === 'barracks') this.spawnAllyKnight(pad.x * 0.6, pad.z - 1.5, pad.level);
-          this.refreshPadVisuals(pad);
-          this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
-          this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
-          sound.playGateBuff(true);
-          sound.haptic([20, 20, 25]);
-        }
-      } else {
-        pad.progress = Math.max(0, pad.progress - dt * 2.5);
-        pad.ringFill.scale.set(Math.max(0.01, pad.progress), Math.max(0.01, pad.progress), 1);
-      }
-
       if (pad.level === 0) continue;
 
-      if (pad.kind === 'tower') {
+      if (isRangedTowerKind(pad.kind)) {
         pad.fireCd -= dt * (this.towerOverdriveTimer > 0 ? 2.0 : 1.0) * speedBonus;
         if (pad.fireCd <= 0) {
+          const stats = this.getTowerStats(pad.kind, pad.level, this.currentStage?.stage || 1, pad.upgradePath);
+          const maxR2 = stats.range * stats.range;
           let target: CfEnemy | null = null;
-          let bestD2 = 15 * 15;
+          let bestMetric = pad.targetMode === 'closest' ? Infinity : -1;
           for (const e of this.enemies) {
             if (e.dying) continue;
             const d2 = (e.rig.root.position.x - pad.x) ** 2 + (e.rig.root.position.z - pad.z) ** 2;
-            if (d2 < bestD2) {
-              bestD2 = d2;
-              target = e;
+            if (d2 >= maxR2) continue;
+            if (pad.targetMode === 'strongest') {
+              if (!target || e.hp > bestMetric) {
+                bestMetric = e.hp;
+                target = e;
+              }
+            } else if (pad.targetMode === 'closest') {
+              if (!target || d2 < bestMetric) {
+                bestMetric = d2;
+                target = e;
+              }
+            } else {
+              const progress = getRouteProgress(e.routeLane, e.routeIndex, e.rig.root.position.x, e.rig.root.position.z);
+              if (!target || progress > bestMetric) {
+                bestMetric = progress;
+                target = e;
+              }
             }
           }
           if (target) {
-            pad.fireCd = Math.max(0.32, 0.92 - pad.level * 0.16);
-            const tDmg = 18 + pad.level * 14 + (this.currentStage?.stage || 1) * 3;
-            for (let shot = 0; shot < Math.min(2, pad.level); shot++) {
-              this.fireArrow(pad.x, pad.z, target.rig.root.position.x, target.rig.root.position.z, tDmg, pad.level >= 3, 1, pad.level >= 3, (shot - 0.5) * 0.08);
-            }
+            pad.fireCd = stats.cooldown;
+            this.fireArrow(
+              pad.x,
+              pad.z,
+              target.rig.root.position.x,
+              target.rig.root.position.z,
+              stats.damage,
+              pad.level >= 3,
+              stats.pierce,
+              pad.kind === 'cannon',
+              0,
+              {
+                slowDuration: pad.kind === 'frost' ? 2.4 : 0,
+                splashRadius: pad.kind === 'mage' ? 2.2 : pad.kind === 'cannon' ? 2.8 : 0,
+                color: stats.color,
+              }
+            );
           }
         }
       }
@@ -1252,14 +1671,12 @@ export class CrownfallEngine {
     if (this.waveEnemiesLeftToSpawn > 0) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.spawnTimer = Math.max(0.45, 1.25 - this.wave * 0.07);
+        this.spawnTimer = getWaveTuning(this.currentStage?.stage || 1, this.wave, this.hardcore).spawnInterval;
         this.waveEnemiesLeftToSpawn -= 1;
         const lanePick = Math.random();
         const sx = lanePick < 0.33 ? -5.0 + (Math.random() - 0.5) * 1.5 : lanePick < 0.66 ? 5.0 + (Math.random() - 0.5) * 1.5 : (Math.random() - 0.5) * 3.0;
-        const r = Math.random();
-        let kind: EnemyKind = 'raider';
-        if (r > 0.85 && (this.wave >= 2 || (this.currentStage?.stage || 1) >= 2)) kind = 'ram';
-        else if (r > 0.64) kind = 'shield';
+        const stageNum = this.currentStage?.stage || 1;
+        const kind = getEnemyKindForWave(stageNum, this.wave, Math.random(), this.runMode === 'endless');
         this.spawnEnemy(kind, sx, -20 - Math.random() * 2);
       }
     } else if (this.enemies.length === 0 && !this.runEnded) {
@@ -1282,6 +1699,13 @@ export class CrownfallEngine {
       a.mesh.position.x += a.vx * dt;
       a.mesh.position.z += a.vz * dt;
       let remove = a.life <= 0;
+      a.trailTimer -= dt;
+      // Reserve headroom below the 120-particle cap so impact/crit bursts remain visible.
+      if (a.trailTimer <= 0 && a.life > 0.08 && this.particles.length < 72) {
+        const trailColor = (a.mesh.material as THREE.MeshBasicMaterial).color.getHex();
+        this.spawnBurst(a.mesh.position.x, 1.25, a.mesh.position.z, trailColor, 1);
+        a.trailTimer = 0.065;
+      }
       if (!remove) {
         for (const e of this.enemies) {
           if (e.dying || a.hitIds.has(e.id)) continue;
@@ -1291,6 +1715,18 @@ export class CrownfallEngine {
           if (dx * dx + dz * dz < hitR * hitR) {
             a.hitIds.add(e.id);
             this.damageEnemy(e, a.dmg, a.crit);
+            if (a.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, a.slowDuration);
+            if (a.splashRadius > 0) {
+              for (const nearby of this.enemies) {
+                if (nearby.dying || nearby.id === e.id || a.hitIds.has(nearby.id)) continue;
+                const sx = nearby.rig.root.position.x - e.rig.root.position.x;
+                const sz = nearby.rig.root.position.z - e.rig.root.position.z;
+                if (sx * sx + sz * sz <= a.splashRadius * a.splashRadius) {
+                  a.hitIds.add(nearby.id);
+                  this.damageEnemy(nearby, Math.round(a.dmg * 0.62), a.crit);
+                }
+              }
+            }
             a.pierce -= 1;
             if (a.pierce <= 0) {
               remove = true;
@@ -1349,12 +1785,13 @@ export class CrownfallEngine {
       ally.rig.rightLeg.rotation.x = -stride;
 
       if (ally.hp <= 0) {
+        this.disposeCombatTree(ally.rig.root);
         this.combatGroup.remove(ally.rig.root);
         this.allies.splice(i, 1);
       }
     }
 
-    // 7. Update Enemies with stride & weapon swing
+    // 7. Update Enemies with stride, weapon swing, and tactical counter roles
     const wallPad = this.pads.find((p) => p.kind === 'wall');
     const frostMult = this.frostTimer > 0 ? 0.3 : 1.0;
 
@@ -1364,6 +1801,7 @@ export class CrownfallEngine {
         e.deathTimer -= dt;
         e.rig.root.scale.multiplyScalar(0.9);
         if (e.deathTimer <= 0) {
+          this.disposeCombatTree(e.rig.root);
           this.combatGroup.remove(e.rig.root);
           this.enemies.splice(i, 1);
         }
@@ -1371,12 +1809,135 @@ export class CrownfallEngine {
       }
 
       e.attackCd = Math.max(0, e.attackCd - dt);
+      e.hitFlash = Math.max(0, e.hitFlash - dt);
+      e.slowTimer = Math.max(0, e.slowTimer - dt);
+      const enemyFrostMult = e.slowTimer > 0 ? 0.48 : 1;
+      const hitPulse = e.hitFlash > 0 ? Math.sin((e.hitFlash / 0.08) * Math.PI) : 0;
+      e.rig.root.scale.setScalar(1 + hitPulse * 0.085);
       const ex = e.rig.root.position.x;
       const ez = e.rig.root.position.z;
+      const bossEnraged = e.kind === 'boss' && e.hp / e.maxHp < 0.5;
+      if (e.rig.aura) {
+        e.rig.aura.rotation.z += dt * (bossEnraged ? 2.8 : 0.9);
+        const pulse = 1 + Math.sin(nowSec * 4.5) * (bossEnraged ? 0.16 : 0.07);
+        e.rig.aura.scale.setScalar(pulse);
+        if (e.kind === 'boss') {
+          const auraMat = e.rig.aura.material as THREE.MeshBasicMaterial;
+          auraMat.color.setHex(bossEnraged ? 0xff3b30 : 0xef4444);
+          auraMat.opacity = bossEnraged ? 0.95 : 0.58;
+        }
+      }
+      const currentEnemyDamage = bossEnraged ? Math.round(e.dmg * 1.35) : e.dmg;
+      if (bossEnraged) {
+        if (e.telegraphTimer > 0) {
+          e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+          if (e.rig.telegraph) {
+            const progress = 1 - e.telegraphTimer / 1.2;
+            e.rig.telegraph.scale.setScalar(0.65 + progress * 0.75);
+            (e.rig.telegraph.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(progress * Math.PI * 5) * 0.22;
+          }
+          if (e.telegraphTimer <= 0) {
+            e.healCd = 5.5;
+            if (e.rig.telegraph) {
+              e.rig.telegraph.visible = false;
+              e.rig.telegraph.scale.setScalar(1);
+              (e.rig.telegraph.material as THREE.MeshBasicMaterial).opacity = 0;
+            }
+            this.spawnEnemy('runner', ex - 0.9, ez - 0.8);
+            this.spawnEnemy('shield', ex + 0.9, ez - 0.8);
+            this.spawnBurst(ex, 2.2, ez, 0xef4444, 8);
+            this.emitFloating(new THREE.Vector3(ex, 3.5, ez), '☠️ WARLORD ENRAGED', '#f87171', true);
+          }
+        } else {
+          e.healCd -= dt;
+          if (e.healCd <= 0) {
+            e.telegraphTimer = 1.2;
+            if (e.rig.telegraph) {
+              e.rig.telegraph.visible = true;
+              e.rig.telegraph.scale.setScalar(0.65);
+            }
+          }
+        }
+      } else if (e.kind === 'boss' && (e.telegraphTimer > 0 || e.rig.telegraph?.visible)) {
+        e.telegraphTimer = 0;
+        if (e.rig.telegraph) {
+          e.rig.telegraph.visible = false;
+          e.rig.telegraph.scale.setScalar(1);
+          (e.rig.telegraph.material as THREE.MeshBasicMaterial).opacity = 0;
+        }
+      }
 
+      // Healers sustain nearby raiders; reduced rate on bosses prevents unkillable stalls.
+      if (e.kind === 'healer') {
+        e.healCd -= dt;
+        if (e.healCd <= 0) {
+          e.healCd = 1.35;
+          let healed = false;
+          for (const allyEnemy of this.enemies) {
+            if (allyEnemy.dying || allyEnemy.id === e.id || allyEnemy.hp >= allyEnemy.maxHp) continue;
+            const hd = Math.hypot(allyEnemy.rig.root.position.x - ex, allyEnemy.rig.root.position.z - ez);
+            if (hd <= 4.2) {
+              const healPct = allyEnemy.kind === 'boss' ? 0.025 : 0.075;
+              allyEnemy.hp = Math.min(allyEnemy.maxHp, allyEnemy.hp + Math.max(1, Math.round(allyEnemy.maxHp * healPct)));
+              if (allyEnemy.rig.hpBar) allyEnemy.rig.hpBar.scale.x = Math.max(0.01, allyEnemy.hp / allyEnemy.maxHp);
+              healed = true;
+            }
+          }
+          if (healed) this.spawnBurst(ex, 1.7, ez, 0x4ade80, 3);
+        }
+      }
+
+      // Assassins deliberately hunt the nearest built ranged defense instead of the keep.
+      if (e.kind === 'assassin') {
+        let targetPad: BuildPad | null = null;
+        let bestPadD2 = Infinity;
+        for (const p of this.pads) {
+          if (p.level <= 0 || !isRangedTowerKind(p.kind)) continue;
+          const pd2 = (p.x - ex) ** 2 + (p.z - ez) ** 2;
+          if (pd2 < bestPadD2) {
+            bestPadD2 = pd2;
+            targetPad = p;
+          }
+        }
+        if (targetPad) {
+          const tx = targetPad.x - ex;
+          const tz = targetPad.z - ez;
+          const td = Math.hypot(tx, tz);
+          if (td > 1.35) {
+            const step = e.speed * frostMult * enemyFrostMult * dt;
+            e.rig.root.position.x += (tx / td) * step;
+            e.rig.root.position.z += (tz / td) * step;
+            e.rig.root.rotation.y = Math.atan2(tx, tz);
+            const sSwing = Math.sin(nowSec * 12 + e.phase) * 0.6;
+            if (e.rig.leftLeg) e.rig.leftLeg.rotation.x = sSwing;
+            if (e.rig.rightLeg) e.rig.rightLeg.rotation.x = -sSwing;
+          } else {
+            if (e.rig.weaponArm) e.rig.weaponArm.rotation.x = Math.sin(nowSec * 11 + e.phase) * 0.7;
+            if (e.attackCd <= 0) {
+              e.attackCd = 1.55;
+              targetPad.level = Math.max(0, targetPad.level - 1);
+              if (targetPad.level === 0) {
+                targetPad.kind = 'tower';
+                targetPad.targetMode = 'first';
+                targetPad.upgradePath = 'power';
+              }
+              this.refreshPadVisuals(targetPad);
+              this.emitFloating(new THREE.Vector3(targetPad.x, 2.2, targetPad.z), '⚔️ DEFENSE SABOTAGED!', '#c4b5fd', true);
+              this.emitHud();
+            }
+          }
+          continue;
+        } else if (e.routeIndex === 0 && ez > -18) {
+          // Snap onto the nearest forward lane waypoint once no ranged towers remain.
+          e.routeLane = getRouteLane(ex);
+          e.routeIndex = getNearestForwardWaypointIndex(e.routeLane, ex, ez);
+        }
+      }
+
+      // Check close allied knight first; assassins bypass the front line.
       let blockedByAlly: CfAlly | null = null;
       for (const ally of this.allies) {
-        if (Math.hypot(ally.rig.root.position.x - ex, ally.rig.root.position.z - ez) < 1.35) {
+        if (e.kind !== 'assassin' && Math.hypot(ally.rig.root.position.x - ex, ally.rig.root.position.z - ez) < 1.35) {
           blockedByAlly = ally;
           break;
         }
@@ -1386,47 +1947,92 @@ export class CrownfallEngine {
         if (e.rig.weaponArm) e.rig.weaponArm.rotation.x = Math.sin(nowSec * 10 + e.phase) * 0.7;
         if (e.attackCd <= 0) {
           e.attackCd = 0.9;
-          blockedByAlly.hp -= e.dmg;
+          blockedByAlly.hp -= currentEnemyDamage;
         }
         continue;
       }
 
-      if (wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex) < 3.1 && ez > 0.3 && ez < 1.9) {
+      // Check central Barricade Wall (collision span matches 3.6-wide wall mesh).
+      if (e.routeLane === 'center' && wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex) < 1.85 && ez > 0.3 && ez < 1.9) {
         if (e.rig.ramLog) e.rig.ramLog.position.z = 0.2 + Math.sin(nowSec * 9) * 0.32;
+        if (e.rig.weaponArm) e.rig.weaponArm.rotation.x = Math.sin(nowSec * 10 + e.phase) * 0.7;
         if (e.attackCd <= 0) {
           e.attackCd = 0.85;
-          wallPad.wallHp -= e.dmg;
+          wallPad.wallHp -= currentEnemyDamage;
           this.spawnBurst(ex, 0.9, wallPad.z, 0xcbd5e1, 3);
           if (wallPad.wallHp <= 0) {
             wallPad.level = Math.max(0, wallPad.level - 1);
             wallPad.wallHp = wallPad.level > 0 ? 160 * wallPad.level : 0;
             this.refreshPadVisuals(wallPad);
             this.emitFloating(new THREE.Vector3(0, 2.2, wallPad.z), '🧱 WALL BREACHED!', '#f87171', true);
+            this.emitHud();
           }
         }
         continue;
       }
 
-      const dx = 0 - ex;
-      const dz = 9.4 - ez;
+      // Follow an explicit lane route. Side lanes flank the central wall instead of
+      // being funnelled into the same collision zone.
+      const [tx, tz] = getRouteWaypoint(e.routeLane, e.routeIndex);
+      const dx = tx - ex;
+      const dz = tz - ez;
       const dist = Math.hypot(dx, dz);
-      if (dist > 1.2) {
-        const step = e.speed * frostMult * dt;
+      const routeEnd = e.routeIndex >= getRouteEndIndex(e.routeLane);
+      if (!routeEnd && dist < 0.72) {
+        e.routeIndex += 1;
+        continue;
+      }
+      if (routeEnd && dist > 1.2) {
+        const bossPhase = bossEnraged ? 1.22 : 1;
+        const step = e.speed * frostMult * enemyFrostMult * bossPhase * dt;
         e.rig.root.position.x += (dx / dist) * step;
         e.rig.root.position.z += (dz / dist) * step;
         e.rig.root.rotation.y = Math.atan2(dx, dz);
         const sSwing = Math.sin(nowSec * 10 + e.phase) * 0.55;
         if (e.rig.leftLeg) e.rig.leftLeg.rotation.x = sSwing;
         if (e.rig.rightLeg) e.rig.rightLeg.rotation.x = -sSwing;
-      } else if (e.attackCd <= 0) {
+      } else if (routeEnd && e.attackCd <= 0) {
+        if (e.rig.weaponArm) e.rig.weaponArm.rotation.x = Math.sin(nowSec * 10 + e.phase) * 0.7;
         e.attackCd = 0.95;
-        this.keepHp -= e.dmg;
+        this.keepHp -= currentEnemyDamage;
         sound.haptic(18);
-        this.emitFloating(new THREE.Vector3(0, 3.2, 9.4), `-${e.dmg} 🏰`, '#f87171', false);
+        this.emitFloating(new THREE.Vector3(0, 3.2, 9.4), `-${currentEnemyDamage} 🏰`, '#f87171', false);
         if (this.keepHp <= 0) {
           this.keepHp = 0;
           this.finishRun(false);
           return;
+        }
+      } else if (!routeEnd && dist > 0.001) {
+        const bossPhase = bossEnraged ? 1.22 : 1;
+        const step = Math.min(dist, e.speed * frostMult * enemyFrostMult * bossPhase * dt);
+        e.rig.root.position.x += (dx / dist) * step;
+        e.rig.root.position.z += (dz / dist) * step;
+        e.rig.root.rotation.y = Math.atan2(dx, dz);
+        const sSwing = Math.sin(nowSec * 10 + e.phase) * 0.55;
+        if (e.rig.leftLeg) e.rig.leftLeg.rotation.x = sSwing;
+        if (e.rig.rightLeg) e.rig.rightLeg.rotation.x = -sSwing;
+      }
+    }
+
+    // Keep enemy silhouettes readable with frame-rate-independent separation.
+    const sepStrength = Math.min(1, dt * 14);
+    for (let i = 0; i < this.enemies.length; i++) {
+      const a = this.enemies[i];
+      if (a.dying) continue;
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        const b = this.enemies[j];
+        if (b.dying) continue;
+        const dx = b.rig.root.position.x - a.rig.root.position.x;
+        const dz = b.rig.root.position.z - a.rig.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.001 && dist < 0.78) {
+          const push = (0.78 - dist) * sepStrength;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          a.rig.root.position.x -= nx * push;
+          a.rig.root.position.z -= nz * push;
+          b.rig.root.position.x += nx * push;
+          b.rig.root.position.z += nz * push;
         }
       }
     }
@@ -1480,6 +2086,7 @@ export class CrownfallEngine {
       }
     }
 
+    // Dynamic camera tracking centered on the King & battlefield lanes
     const targetCamX = this.kingX * 0.88;
     const targetCamZ = 18.4 + this.kingZ * 0.32;
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, Math.min(1, dt * 7));
@@ -1497,7 +2104,8 @@ export class CrownfallEngine {
   private loop = (now: number): void => {
     if (this.destroyed) return;
     this.rafId = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    const rawFrameMs = this.lastTime === 0 ? 16.7 : now - this.lastTime;
+    const dt = Math.min(0.05, rawFrameMs / 1000);
     this.lastTime = now;
     const nowSec = now / 1000;
 
@@ -1508,6 +2116,25 @@ export class CrownfallEngine {
         animateMedievalHero(this.lobbyHeroRig, nowSec, false, dt);
       }
     } else if (!this.paused && !this.runEnded) {
+      // Smooth short spikes and adjust resolution gradually during active combat.
+      this.averageFrameMs += (Math.min(50, Math.max(5, rawFrameMs)) - this.averageFrameMs) * 0.06;
+      this.qualityCheckTimer += dt;
+      if (this.qualityCheckTimer >= 2.5) {
+        this.qualityCheckTimer = 0;
+        const currentRatio = this.renderer.getPixelRatio();
+        let nextRatio = currentRatio;
+        if (this.averageFrameMs > 22 && currentRatio > this.minPixelRatio) {
+          nextRatio = Math.max(this.minPixelRatio, currentRatio - 0.1);
+        } else if (this.averageFrameMs < 15 && currentRatio < this.maxPixelRatio) {
+          nextRatio = Math.min(this.maxPixelRatio, currentRatio + 0.05);
+        }
+        if (Math.abs(nextRatio - currentRatio) >= 0.01) {
+          const w = Math.max(this.container.clientWidth, 320);
+          const h = Math.max(this.container.clientHeight, 480);
+          this.renderer.setPixelRatio(nextRatio);
+          this.renderer.setSize(w, h);
+        }
+      }
       this.stepCombat(dt, nowSec);
     }
 
@@ -1571,7 +2198,11 @@ export class CrownfallEngine {
   private handlePointerDown(e: PointerEvent): void {
     if (e.pointerType === 'touch') return; // handled by non-passive touch listeners for rock-solid mobile drag
     this.activePointerId = e.pointerId;
-    try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
     this.beginDrag(e.clientX, e.clientY);
   }
 
@@ -1629,7 +2260,19 @@ export class CrownfallEngine {
     el.removeEventListener('touchend', this.boundTouchEnd);
     el.removeEventListener('touchcancel', this.boundTouchEnd);
     sound.setMusicMode('none');
+    this.disposeCombatTree(this.combatGroup);
+    this.disposeCombatTree(this.lobbyGroup);
     this.renderer.dispose();
-    if (el.parentNode === this.container) this.container.removeChild(el);
+    this.particleGeometry.dispose();
+    this.arrowGeometry.dispose();
+    this.coinGeometry.dispose();
+    this.coinMaterial.dispose();
+    for (const material of this.vfxMaterials.values()) material.dispose();
+    for (const material of this.arrowMaterials.values()) material.dispose();
+    this.vfxMaterials.clear();
+    this.arrowMaterials.clear();
+    if (el.parentNode === this.container) {
+      this.container.removeChild(el);
+    }
   }
 }

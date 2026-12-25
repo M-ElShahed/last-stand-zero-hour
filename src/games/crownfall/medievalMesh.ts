@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CfHeroDef, CfWeaponDef } from './data';
+import type { CfEnemyKind } from './CrownfallTactics';
 
 export interface MedievalHeroRig {
   root: THREE.Group;
@@ -21,6 +22,8 @@ export interface MedievalEnemyRig {
   weaponArm?: THREE.Group;
   ramLog?: THREE.Mesh;
   hpBar?: THREE.Mesh;
+  aura?: THREE.Mesh;
+  telegraph?: THREE.Mesh;
   hitMeshes: THREE.Mesh[];
 }
 
@@ -329,7 +332,7 @@ export function animateMedievalHero(rig: MedievalHeroRig, time: number, isMoving
   rig.arrowMesh.position.z = 0.38 - pull;
 }
 
-export function createMedievalEnemyRig(kind: 'raider' | 'shield' | 'ram' | 'boss'): MedievalEnemyRig {
+export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
   const root = new THREE.Group();
   const hitMeshes: THREE.Mesh[] = [];
   const reg = <T extends THREE.Mesh>(m: T): T => {
@@ -368,13 +371,45 @@ export function createMedievalEnemyRig(kind: 'raider' | 'shield' | 'ram' | 'boss
     return { root, ramLog, hpBar, hitMeshes };
   }
 
-  const s = kind === 'boss' ? 1.85 : kind === 'shield' ? 1.15 : 0.92;
-  const skinMat = new THREE.MeshStandardMaterial({ color: kind === 'boss' ? 0x7f1d1d : 0x65a30d, roughness: 0.7 });
+  const s =
+    kind === 'boss'
+      ? 1.85
+      : kind === 'tank'
+        ? 1.4
+        : kind === 'shield'
+          ? 1.15
+          : kind === 'assassin'
+            ? 0.9
+            : kind === 'runner'
+              ? 0.82
+              : kind === 'healer'
+                ? 0.98
+                : 0.92;
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: kind === 'boss' ? 0x7f1d1d : kind === 'assassin' ? 0x4338ca : 0x65a30d,
+    roughness: 0.7,
+  });
+  const armorColor =
+    kind === 'boss'
+      ? 0x1e293b
+      : kind === 'tank'
+        ? 0x475569
+        : kind === 'shield'
+          ? 0x334155
+          : kind === 'assassin'
+            ? 0x312e81
+            : kind === 'healer'
+              ? 0x166534
+              : kind === 'runner'
+                ? 0xea580c
+                : 0xb91c1c;
   const armorMat = new THREE.MeshStandardMaterial({
-    color: kind === 'boss' ? 0x1e293b : kind === 'shield' ? 0x334155 : 0xb91c1c,
-    metalness: kind === 'raider' ? 0.25 : 0.75,
+    color: armorColor,
+    metalness: kind === 'raider' || kind === 'runner' || kind === 'healer' ? 0.25 : 0.75,
     roughness: 0.38,
   });
+  let aura: THREE.Mesh | undefined;
+  let telegraph: THREE.Mesh | undefined;
 
   const makeLeg = (x: number): THREE.Group => {
     const g = new THREE.Group();
@@ -401,6 +436,37 @@ export function createMedievalEnemyRig(kind: 'raider' | 'shield' | 'ram' | 'boss
   helm.position.y = 1.54 * s;
   root.add(helm);
 
+  if (kind === 'tank') {
+    const plate = reg(
+      new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 1.0, 0.2),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 })
+      )
+    );
+    plate.position.set(0, 0.92 * s, 0.28 * s);
+    root.add(plate);
+  }
+
+  if (kind === 'assassin') {
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4338ca, emissiveIntensity: 0.65, metalness: 0.8 });
+    for (const side of [-1, 1]) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 0.1), bladeMat);
+      blade.position.set(side * 0.42, 0.86, 0.14);
+      blade.rotation.z = side * -0.25;
+      root.add(blade);
+    }
+  }
+
+  if (kind === 'healer') {
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46, 0.065, 8, 18),
+      new THREE.MeshStandardMaterial({ color: 0x86efac, emissive: 0x22c55e, emissiveIntensity: 1.4 })
+    );
+    halo.position.y = 2.08;
+    aura = halo;
+    root.add(halo);
+  }
+
   if (kind === 'boss') {
     const hornMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 2.0 });
     [-0.24, 0.24].forEach((hx) => {
@@ -409,13 +475,24 @@ export function createMedievalEnemyRig(kind: 'raider' | 'shield' | 'ram' | 'boss
       horn.rotation.z = hx < 0 ? 0.4 : -0.4;
       root.add(horn);
     });
-    const aura = new THREE.Mesh(
-      new THREE.RingGeometry(1.3, 1.65, 24),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    const bossAura = new THREE.Mesh(
+      new THREE.RingGeometry(1.35, 1.7, 24),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
     );
-    aura.rotation.x = -Math.PI / 2;
-    aura.position.y = 0.05;
-    root.add(aura);
+    bossAura.rotation.x = -Math.PI / 2;
+    bossAura.position.y = 0.05;
+    aura = bossAura;
+    root.add(bossAura);
+
+    const bossTelegraph = new THREE.Mesh(
+      new THREE.RingGeometry(2.0, 2.18, 32),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0, side: THREE.DoubleSide })
+    );
+    bossTelegraph.rotation.x = -Math.PI / 2;
+    bossTelegraph.position.y = 0.07;
+    bossTelegraph.visible = false;
+    telegraph = bossTelegraph;
+    root.add(bossTelegraph);
   }
 
   // Weapon Arm with Battle Axe
@@ -451,7 +528,7 @@ export function createMedievalEnemyRig(kind: 'raider' | 'shield' | 'ram' | 'boss
     root.add(hpBar);
   }
 
-  return { root, leftLeg, rightLeg, weaponArm, hpBar, hitMeshes };
+  return { root, leftLeg, rightLeg, weaponArm, hpBar, aura, telegraph, hitMeshes };
 }
 
 export function createMedievalAllyRig(): MedievalAllyRig {

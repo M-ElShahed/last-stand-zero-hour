@@ -67,10 +67,47 @@ import {
   type CrownfallHudSnapshot,
   type CrownfallJoystickState,
   type CrownfallRunResult,
+  type CfBuildKind,
+  type CfTowerTargetMode,
+  type CfTowerUpgradePath,
 } from './CrownfallEngine';
+import { isRangedTowerKind } from './CrownfallTactics';
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 const CF_GUEST_KEY = 'adgames_crownfall_guest_v1';
+
+const CF_BUILD_CHOICES: Array<{ id: CfBuildKind; icon: string; en: string; ar: string }> = [
+  { id: 'tower', icon: '🏹', en: 'Archer', ar: 'رامي' },
+  { id: 'ballista', icon: '🎯', en: 'Ballista', ar: 'منجنيق' },
+  { id: 'mage', icon: '🔮', en: 'Mage', ar: 'ساحر' },
+  { id: 'cannon', icon: '💣', en: 'Cannon', ar: 'مدفع' },
+  { id: 'frost', icon: '❄️', en: 'Frost', ar: 'جليد' },
+  { id: 'watch', icon: '⚡', en: 'Watch', ar: 'برق' },
+];
+
+const CF_PAD_LABELS: Record<string, { icon: string; en: string; ar: string }> = {
+  tower: { icon: '🏹', en: 'ARCHER', ar: 'رامي' },
+  ballista: { icon: '🎯', en: 'BALLISTA', ar: 'منجنيق' },
+  mage: { icon: '🔮', en: 'MAGE', ar: 'ساحر' },
+  cannon: { icon: '💣', en: 'CANNON', ar: 'مدفع' },
+  frost: { icon: '❄️', en: 'FROST', ar: 'جليد' },
+  watch: { icon: '⚡', en: 'WATCH', ar: 'برق' },
+  barracks: { icon: '⚔️', en: 'KNIGHTS', ar: 'فرسان' },
+  wall: { icon: '🧱', en: 'WALL', ar: 'سور' },
+  mill: { icon: '💰', en: 'MILL', ar: 'طاحونة' },
+};
+
+const CF_TARGET_LABELS: Record<CfTowerTargetMode, { en: string; ar: string }> = {
+  first: { en: 'FIRST', ar: 'الأول' },
+  strongest: { en: 'STRONG', ar: 'الأقوى' },
+  closest: { en: 'CLOSE', ar: 'الأقرب' },
+};
+
+const CF_PATH_LABELS: Record<CfTowerUpgradePath, { en: string; ar: string }> = {
+  power: { en: 'POWER', ar: 'قوة' },
+  range: { en: 'RANGE', ar: 'مدى' },
+  rapid: { en: 'RAPID', ar: 'سرعة' },
+};
 
 export function createInitialCrownfallProfile(uid = '', displayName = 'King'): CrownfallProfileDoc {
   return {
@@ -135,6 +172,8 @@ export default function CrownfallGame({
   const [floats, setFloats] = useState<CrownfallFloatEvent[]>([]);
   const [lastResult, setLastResult] = useState<CrownfallRunResult | null>(null);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
+  const [selectedBuildKind, setSelectedBuildKind] = useState<CfBuildKind>('tower');
+  const [showBuildPanel, setShowBuildPanel] = useState(false);
   const [joystick, setJoystick] = useState<CrownfallJoystickState | null>(null);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -314,6 +353,7 @@ export default function CrownfallGame({
     setLastResult(null);
     setPaused(false);
     setPerkChoices(null);
+    setShowBuildPanel(false);
     runMetaRef.current = { mode, stage: stageNum };
     setInCombat(true);
     engineRef.current?.startRun({
@@ -333,6 +373,7 @@ export default function CrownfallGame({
     setPaused(false);
     setLastResult(null);
     setPerkChoices(null);
+    setShowBuildPanel(false);
     engineRef.current?.showLobbyHero(currentHero, currentWeapon);
   };
 
@@ -1014,23 +1055,200 @@ export default function CrownfallGame({
               </div>
             )}
 
-            {hud.padHint && (
-              <div style={{ textAlign: 'center', marginTop: 6 }}>
-                <span className="stat-badge" style={{ background: 'rgba(16,185,129,0.28)', borderColor: '#34d399', color: '#ecfdf5', fontSize: 11 }}>
-                  {hud.padHint}
-                </span>
+            <button
+              type="button"
+              className="interactive"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setShowBuildPanel((v) => !v)}
+              style={{
+                marginTop: 7,
+                padding: '6px 10px',
+                borderRadius: 8,
+                border: hud.affordableBuildsCount > 0 && !showBuildPanel
+                  ? '1px solid rgba(52,211,153,0.85)'
+                  : '1px solid rgba(251,191,36,0.55)',
+                background: hud.affordableBuildsCount > 0 && !showBuildPanel
+                  ? 'rgba(6,78,59,0.92)'
+                  : 'rgba(30,41,59,0.9)',
+                color: '#fef3c7',
+                fontSize: 10,
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              {showBuildPanel
+                ? (isAr ? 'إخفاء البناء ▲' : 'HIDE BUILDER ▲')
+                : (isAr
+                    ? `🏗️ بناء الدفاعات ▼${hud.affordableBuildsCount > 0 ? ` (${hud.affordableBuildsCount})` : ''}`
+                    : `🏗️ BUILD DEFENSES ▼${hud.affordableBuildsCount > 0 ? ` (${hud.affordableBuildsCount})` : ''}`)}
+            </button>
+            {showBuildPanel && (
+              <div
+                className="interactive"
+                onPointerDown={(e) => e.stopPropagation()}
+                style={{
+                  marginTop: 6,
+                  padding: 8,
+                  borderRadius: 12,
+                  background: 'rgba(7,18,34,0.92)',
+                  border: '1px solid rgba(148,163,184,0.28)',
+                  maxHeight: 168,
+                  overflowY: 'auto',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                  <strong style={{ fontSize: 11, color: '#f8fafc' }}>{isAr ? 'بناء الدفاعات' : 'DEFENSE BUILDER'}</strong>
+                  <span style={{ fontSize: 10, color: '#fbbf24' }}>{isAr ? 'اختر برجاً ثم موقعاً' : 'Choose tower, then slot'}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 5, overflowX: 'auto', paddingBottom: 5 }}>
+                  {CF_BUILD_CHOICES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedBuildKind(item.id)}
+                      style={{
+                        flex: '0 0 auto',
+                        padding: '5px 8px',
+                        borderRadius: 8,
+                        border: selectedBuildKind === item.id ? '1px solid #fbbf24' : '1px solid rgba(148,163,184,0.3)',
+                        background: selectedBuildKind === item.id ? 'rgba(180,83,9,0.45)' : 'rgba(30,41,59,0.9)',
+                        color: '#f8fafc',
+                        fontSize: 10,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {item.icon} {isAr ? item.ar : item.en}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 5, overflowX: 'auto' }}>
+                  {hud.buildPads.map((pad) => {
+                    const isEmpty = pad.kind === 'empty';
+                    const displayKind = isEmpty ? selectedBuildKind : pad.kind;
+                    const meta = CF_PAD_LABELS[displayKind] || CF_PAD_LABELS.tower;
+                    const label = isAr ? meta.ar : meta.en;
+                    const cost = pad.nextCost;
+                    const canBuild = cost !== null && hud.battleCoins >= cost;
+                    const slot = isAr ? pad.slotAr : pad.slotEn;
+                    const costLabel = cost === null ? (isAr ? 'أقصى' : 'MAX') : `${cost}🪙`;
+                    const targetLabel = CF_TARGET_LABELS[pad.targetMode];
+                    const pathLabel = CF_PATH_LABELS[pad.upgradePath];
+                    return (
+                      <div key={pad.id} style={{ flex: '0 0 auto', minWidth: 82, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        <span style={{ color: '#94a3b8', fontSize: 8, textAlign: 'center', fontWeight: 800 }}>{slot}</span>
+                        <button
+                          type="button"
+                          disabled={!canBuild}
+                          onClick={() => engineRef.current?.buildAtPad(pad.id, selectedBuildKind)}
+                          style={{
+                            padding: '6px 6px',
+                            borderRadius: 8,
+                            border: canBuild ? '1px solid rgba(52,211,153,0.7)' : '1px solid rgba(148,163,184,0.35)',
+                            background: canBuild ? 'rgba(15,118,110,0.9)' : 'rgba(30,41,59,0.85)',
+                            color: '#fff',
+                            fontSize: 10,
+                            fontWeight: 900,
+                            opacity: canBuild ? 1 : 0.58,
+                            cursor: canBuild ? 'pointer' : 'not-allowed',
+                          }}
+                        >
+                          {isEmpty ? '＋ ' : '⬆ '}{meta.icon} {label}
+                          <br />
+                          {pad.level}/{pad.maxLevel} · {costLabel}
+                        </button>
+                        {pad.kind === 'wall' && pad.level > 0 && (
+                          <div style={{ textAlign: 'center', fontSize: 8.5, fontWeight: 800, color: '#c4b5fd', background: 'rgba(88,28,135,0.45)', borderRadius: 5, padding: '2px 4px' }}>
+                            🧱 {Math.max(0, Math.round(pad.wallHp))}/{pad.wallMaxHp}
+                          </div>
+                        )}
+                        {!isEmpty && isRangedTowerKind(pad.kind) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                engineRef.current?.setTowerTargetMode(
+                                  pad.id,
+                                  pad.targetMode === 'first' ? 'strongest' : pad.targetMode === 'strongest' ? 'closest' : 'first'
+                                )
+                              }
+                              style={{ padding: '3px 4px', borderRadius: 6, border: '1px solid rgba(148,163,184,0.25)', background: 'rgba(15,23,42,0.85)', color: '#cbd5e1', fontSize: 9, cursor: 'pointer' }}
+                            >
+                              🎯 {isAr ? targetLabel.ar : targetLabel.en}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                engineRef.current?.setTowerUpgradePath(
+                                  pad.id,
+                                  pad.upgradePath === 'power' ? 'range' : pad.upgradePath === 'range' ? 'rapid' : 'power'
+                                )
+                              }
+                              style={{ padding: '3px 4px', borderRadius: 6, border: '1px solid rgba(251,191,36,0.25)', background: 'rgba(69,26,3,0.8)', color: '#fde68a', fontSize: 9, cursor: 'pointer' }}
+                            >
+                              ⚡ {isAr ? pathLabel.ar : pathLabel.en}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
 
-          <div className="combat-bottom">
-            <div className="drag-hint" style={{ fontSize: 11 }}>
-              {isAr ? '🕹️ اسحب للتحرك والوقوف على المربعات للبناء' : '🕹️ Drag to move • Stand on pads to build'}
+          <div className="combat-bottom" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div className="drag-hint" style={{ fontSize: 10, flex: 1 }}>
+              {isAr ? '🕹️ اسحب للتحرك • ابنِ دفاعاتك من القائمة' : '🕹️ Move • Build from panel'}
             </div>
+            <button
+              type="button"
+              className="interactive"
+              disabled={hud.rallyCooldown > 0}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => engineRef.current?.triggerRally()}
+              style={{
+                minWidth: 56,
+                padding: '8px 7px',
+                borderRadius: 10,
+                border: '1px solid rgba(251,191,36,0.65)',
+                background: hud.rallyCooldown > 0 ? 'rgba(30,41,59,0.82)' : 'rgba(146,64,14,0.92)',
+                color: '#fff',
+                fontSize: 9.5,
+                fontWeight: 900,
+                opacity: hud.rallyCooldown > 0 ? 0.65 : 1,
+                cursor: hud.rallyCooldown > 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              ⚔️ {hud.rallyCooldown > 0 ? `${Math.ceil(hud.rallyCooldown)}s` : isAr ? 'نداء' : 'RALLY'}
+            </button>
+            <button
+              type="button"
+              className="interactive"
+              disabled={hud.repairCooldown > 0}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => engineRef.current?.triggerRepair()}
+              style={{
+                minWidth: 56,
+                padding: '8px 7px',
+                borderRadius: 10,
+                border: '1px solid rgba(52,211,153,0.65)',
+                background: hud.repairCooldown > 0 ? 'rgba(30,41,59,0.82)' : 'rgba(6,95,70,0.92)',
+                color: '#fff',
+                fontSize: 9.5,
+                fontWeight: 900,
+                opacity: hud.repairCooldown > 0 ? 0.65 : 1,
+                cursor: hud.repairCooldown > 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              🛠️ {hud.repairCooldown > 0 ? `${Math.ceil(hud.repairCooldown)}s` : isAr ? 'إصلاح' : 'REPAIR'}
+            </button>
             <button
               type="button"
               className={`skill-btn interactive ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
               disabled={hud.ultimateCharge < 100}
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => engineRef.current?.triggerUltimate()}
             >
               <Zap size={20} />
