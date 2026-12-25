@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+export interface SceneCallbacks { onGate: (side: number) => void; onFinish: () => void; onEnemy: () => void; }
+export class HeroTowerScene {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(48, 1, 0.1, 120);
+  private hero = new THREE.Group();
+  private gates: THREE.Group[] = [];
+  private raf = 0;
+  private clock = new THREE.Clock();
+  private pointerDown = false;
+  private pointerX = 0;
+  private heroX = 0;
+  private distance = 0;
+  private done = false;
+  private callbacks: SceneCallbacks;
+  private resizeObserver: ResizeObserver;
+  private loaded: THREE.Object3D[] = [];
+  constructor(private host: HTMLElement, private themeColor: number, callbacks: SceneCallbacks) {
+    this.callbacks = callbacks;
+    this.scene.background = new THREE.Color(0x09172b);
+    this.scene.fog = new THREE.Fog(0x09172b, 18, 68);
+    this.camera.position.set(0, 6.8, 11.5);
+    this.camera.lookAt(0, 1, -3);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    host.appendChild(this.renderer.domElement);
+    this.scene.add(new THREE.HemisphereLight(0xbfe8ff, 0x26351d, 2.1));
+    const sun = new THREE.DirectionalLight(0xffe6b0, 3.2); sun.position.set(-5, 12, 7); sun.castShadow = true; this.scene.add(sun);
+    this.buildWorld(); this.buildHero(); this.buildGates();
+    this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
+    this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
+    this.renderer.domElement.addEventListener('pointermove', this.onPointerMove);
+    this.renderer.domElement.addEventListener('pointerup', this.onPointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', this.onPointerUp);
+    this.tryLoadSharedModels();
+    this.animate();
+  }
+  private mat(color: number, roughness = 0.8, metalness = 0) { return new THREE.MeshStandardMaterial({ color, roughness, metalness }); }
+  private buildWorld() {
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 90), this.mat(0x455b50)); floor.position.set(0, -0.35, -32); floor.receiveShadow = true; this.scene.add(floor);
+    const path = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.12, 90), this.mat(0x9a8060)); path.position.set(0, -0.03, -32); this.scene.add(path);
+    for (const x of [-3.35, 3.35]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.8, 90), this.mat(0x64748b)); wall.position.set(x, 1.1, -32); wall.castShadow = true; this.scene.add(wall);
+      for (let z = 4; z > -75; z -= 5) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 3.7, 0.72), this.mat(0x94a3b8)); pillar.position.set(x, 1.35, z); pillar.castShadow = true; this.scene.add(pillar);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.85, 4), this.mat(this.themeColor)); cap.position.set(x, 3.6, z); cap.rotation.y = Math.PI / 4; this.scene.add(cap);
+      }
+    }
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.5, 0.8), this.mat(this.themeColor, 0.45, 0.15)); arch.position.set(0, 4.1, -8); this.scene.add(arch);
+    for (let i = 0; i < 24; i++) {
+      const torch = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), this.mat(0xffb454, 0.4, 0.2));
+      torch.position.set(i % 2 ? 3.1 : -3.1, 1.8, -i * 3); this.scene.add(torch);
+    }
+  }
+  private buildHero() {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.75, 5, 10), this.mat(0x2563eb)); body.position.y = 1.05; body.castShadow = true; this.hero.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 12), this.mat(0xffd7a8)); head.position.y = 1.8; head.castShadow = true; this.hero.add(head);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.42, 5), this.mat(0xfbbf24, 0.35, 0.5)); crown.position.y = 2.14; crown.rotation.y = 0.3; this.hero.add(crown);
+    const sword = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.16), this.mat(0xe2e8f0, 0.25, 0.8)); sword.position.set(0.48, 1.12, -0.05); sword.rotation.z = -0.25; this.hero.add(sword);
+    this.hero.position.set(0, 0, 3); this.scene.add(this.hero);
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.72, 24), new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.4 })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; this.hero.add(shadow);
+  }
+  private makeGate(x: number, z: number, label: string, color: number, side: number) {
+    const group = new THREE.Group(); group.position.set(x, 0, z);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 3.5, 0.32), this.mat(color, 0.28, 0.35)); frame.position.y = 1.75; frame.castShadow = true; group.add(frame);
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(1.75, 3.05, 0.12), new THREE.MeshStandardMaterial({ color: 0x0b1728, emissive: color, emissiveIntensity: 0.42, transparent: true, opacity: 0.88 })); inner.position.set(0, 1.75, -0.2); group.add(inner);
+    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
+    const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#071426'; ctx.fillRect(0, 0, 512, 256); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 110px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 256, 130);
+    const texture = new THREE.CanvasTexture(canvas); const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: texture, transparent: true })); sign.position.set(0, 2.1, -0.29); group.add(sign);
+    group.userData.side = side; this.scene.add(group); this.gates.push(group);
+  }
+  private buildGates() {
+    this.makeGate(-1.35, -7, '+12', 0x16a34a, 0); this.makeGate(1.35, -7, '×2', 0x7c3aed, 1);
+    this.makeGate(-1.35, -20, '+25%', 0x0891b2, 0); this.makeGate(1.35, -20, '÷2', 0xea580c, 1);
+    this.makeGate(-1.35, -33, '+30', 0x16a34a, 0); this.makeGate(1.35, -33, '×2', 0x7c3aed, 1);
+  }
+  private tryLoadSharedModels() {
+    const loader = new GLTFLoader();
+    loader.load('/assets/3d/crownfall/kenney/mini-dungeon/character-human.glb', (gltf) => {
+      if (this.done) return; const model = gltf.scene; model.scale.setScalar(0.85); model.position.set(0, 0, 3); model.traverse(o => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).castShadow = true; } });
+      this.hero.visible = false; this.scene.add(model); this.loaded.push(model);
+    }, undefined, () => { /* Procedural hero is the offline-safe fallback. */ });
+  }
+  private onPointerDown = (event: PointerEvent) => { this.pointerDown = true; this.pointerX = event.clientX; this.renderer.domElement.setPointerCapture(event.pointerId); };
+  private onPointerMove = (event: PointerEvent) => { if (!this.pointerDown) return; const dx = event.clientX - this.pointerX; this.pointerX = event.clientX; this.heroX = THREE.MathUtils.clamp(this.heroX + dx / Math.max(120, this.host.clientWidth) * 7, -2.1, 2.1); };
+  private onPointerUp = () => { this.pointerDown = false; };
+  private resize() { const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  private animate = () => {
+    if (this.done) return; this.raf = requestAnimationFrame(this.animate); const dt = Math.min(this.clock.getDelta(), 0.04);
+    this.distance += dt * 4.2; this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt);
+    this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
+    for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 5) { gate.position.z -= 39; this.callbacks.onGate(-1); } }
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
+    this.renderer.render(this.scene, this.camera);
+    if (this.distance > 38) { this.done = true; this.callbacks.onFinish(); }
+  };
+  destroy() {
+    this.done = true; cancelAnimationFrame(this.raf); this.resizeObserver.disconnect();
+    const canvas = this.renderer.domElement; canvas.removeEventListener('pointerdown', this.onPointerDown); canvas.removeEventListener('pointermove', this.onPointerMove); canvas.removeEventListener('pointerup', this.onPointerUp); canvas.removeEventListener('pointercancel', this.onPointerUp);
+    this.scene.traverse(o => { const mesh = o as THREE.Mesh; if (mesh.geometry) mesh.geometry.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose()); });
+    this.renderer.dispose(); this.host.removeChild(canvas);
+  }
+}
