@@ -26,7 +26,7 @@ export const TOWER_STAGES: TowerStage[] = Array.from({ length: 30 }, (_, index) 
     enemy: { id: `enemy-${id}`, name: enemyNames[(index + tower) % enemyNames.length], power: enemyPower, hp: enemyPower, kind: enemyKind },
     bonusEnemy: { id: `elite-${id}`, name: 'Elite Guardian', power: Math.round(enemyPower * 1.3), hp: Math.round(enemyPower * 1.3), kind: 'orc' },
     boss: { id: `boss-${id}`, name: ['Stone Warden', 'Cinder Golem', 'Frostfang', 'Stormcaller', 'The Dragon King'][tower], power: Math.round(startPower * (boss ? 2.25 : 1.7)), hp: Math.round(startPower * (boss ? 2.25 : 1.7)), kind: 'guardian', boss: true },
-    challenge: ['Collect the royal chest', 'Defeat the elite guard', 'Finish with 60% power', 'Claim both side rewards'][index % 4],
+    challenge: ['Claim the royal chest', 'Finish with 60% power', 'Choose 6 positive gates', 'Beat the elite guard'][index % 4],
     recommendedPower: Math.round(startPower * (boss ? 1.35 : 0.9)),
   };
 });
