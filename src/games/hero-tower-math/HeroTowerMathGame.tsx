@@ -158,6 +158,20 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     setGates(nextPair); gatesRef.current = nextPair;
   }, [choiceCount, screen, stageId, todayKey]);
 
+  const resolveHazard = useCallback(() => {
+    if (screen !== 'run' || resolvedRef.current) return;
+    if (shield > 0) {
+      setShield(value => Math.max(0, value - 1));
+      setNotice(ar ? 'الدرع صدّ الفخ!' : 'SHIELD BLOCKED THE TRAP!');
+    } else {
+      const damage = Math.max(2, Math.ceil(powerRef.current * 0.12));
+      const next = Math.max(1, powerRef.current - damage);
+      setPower(next); powerRef.current = next;
+      setNotice(ar ? `فخ! -${damage} قوة` : `TRAP HIT! -${damage} POWER`);
+    }
+    sound.playGateBuff(false); sound.haptic([18, 30, 18]);
+  }, [ar, screen, shield]);
+  const resolveHazardRef = useRef(resolveHazard); resolveHazardRef.current = resolveHazard;
   const resolveGateRef = useRef(resolveGate); resolveGateRef.current = resolveGate;
   const finishRunRef = useRef(finishRun); finishRunRef.current = finishRun;
   const startRun = useCallback(() => {
@@ -174,6 +188,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     const scene = new HeroTowerScene(hostRef.current, stage.themeColor, {
       onGate: side => resolveGateRef.current(side),
       onEnemy: () => { setNotice(ar ? 'هجوم الحارس قادم!' : 'GUARDIAN ATTACK INCOMING!'); sound.haptic([25, 35, 25]); },
+      onHazard: () => resolveHazardRef.current(),
       onFinish: () => {
         const enemy = isBoss ? stage.boss : stage.enemy;
         let combat = resolveCombat(powerRef.current, enemy);
