@@ -32,6 +32,8 @@ export interface CrownfallHudSnapshot {
   hardcore: boolean;
   padHint: string | null;
   buildPads: Array<{ id: string; kind: PadKind | 'empty'; level: number; maxLevel: number; nextCost: number | null; wallHp: number; wallMaxHp: number; targetMode: CfTowerTargetMode }>;
+  rallyCooldown: number;
+  repairCooldown: number;
 }
 
 export interface CrownfallFloatEvent {
@@ -263,6 +265,8 @@ export class CrownfallEngine {
   private ultimateActiveSec = 0;
   private frostTimer = 0;
   private towerOverdriveTimer = 0;
+  private rallyCooldown = 0;
+  private repairCooldown = 0;
   private bossKilledThisRun = false;
   private bossEntity: CfEnemy | null = null;
   private activePerks = new Set<PerkId>();
@@ -521,6 +525,8 @@ export class CrownfallEngine {
     this.ultimateActiveSec = 0;
     this.frostTimer = 0;
     this.towerOverdriveTimer = 0;
+    this.rallyCooldown = 0;
+    this.repairCooldown = 0;
     this.bossKilledThisRun = false;
     this.bossEntity = null;
     this.activePerks.clear();
@@ -1081,6 +1087,32 @@ export class CrownfallEngine {
     return true;
   }
 
+  public triggerRally(): void {
+    if (this.mode !== 'combat' || this.paused || this.runEnded || this.rallyCooldown > 0) return;
+    this.rallyCooldown = 22;
+    this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, 5.5);
+    this.spawnAllyKnight(this.kingX - 1.1, this.kingZ + 0.8, 2);
+    this.spawnAllyKnight(this.kingX + 1.1, this.kingZ + 0.8, 2);
+    this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '⚔️ ROYAL RALLY!', '#fbbf24', true);
+    sound.playGateBuff(true);
+    sound.haptic([25, 20, 45]);
+    this.emitHud();
+  }
+
+  public triggerRepair(): void {
+    if (this.mode !== 'combat' || this.paused || this.runEnded || this.repairCooldown > 0) return;
+    this.repairCooldown = 30;
+    const heal = Math.round(this.keepMaxHp * 0.18);
+    this.keepHp = Math.min(this.keepMaxHp, this.keepHp + heal);
+    for (const p of this.pads) {
+      if (p.kind === 'wall' && p.level > 0) p.wallHp = Math.min(p.wallMaxHp, p.wallHp + Math.round(p.wallMaxHp * 0.35));
+    }
+    this.emitFloating(new THREE.Vector3(0, 3.0, 8.5), `🛠️ +${heal} KEEP HP`, '#34d399', true);
+    sound.playGateBuff(true);
+    sound.haptic([20, 20, 30]);
+    this.emitHud();
+  }
+
   public setTowerTargetMode(padId: string, mode: CfTowerTargetMode): void {
     const pad = this.pads.find((p) => p.id === padId);
     if (!pad || !['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch'].includes(pad.kind)) return;
@@ -1270,6 +1302,8 @@ export class CrownfallEngine {
       hardcore: this.hardcore,
       padHint,
       buildPads: this.pads.map((p) => ({ id: p.id, kind: p.level === 0 && p.kind === 'tower' ? 'empty' : p.kind, level: p.level, maxLevel: p.maxLevel, nextCost: p.level < p.maxLevel ? p.costs[p.level] : null, wallHp: p.wallHp, wallMaxHp: p.wallMaxHp, targetMode: p.targetMode })),
+      rallyCooldown: Number(this.rallyCooldown.toFixed(1)),
+      repairCooldown: Number(this.repairCooldown.toFixed(1)), 
     });
   }
 
@@ -1279,6 +1313,8 @@ export class CrownfallEngine {
     if (this.ultimateActiveSec > 0) this.ultimateActiveSec = Math.max(0, this.ultimateActiveSec - dt);
     if (this.frostTimer > 0) this.frostTimer = Math.max(0, this.frostTimer - dt);
     if (this.towerOverdriveTimer > 0) this.towerOverdriveTimer = Math.max(0, this.towerOverdriveTimer - dt);
+    this.rallyCooldown = Math.max(0, this.rallyCooldown - dt);
+    this.repairCooldown = Math.max(0, this.repairCooldown - dt);
 
     // 1. King 360° Movement (one-thumb drag OR WASD/Arrow keys)
     let mx = this.kingMoveDir.x;
