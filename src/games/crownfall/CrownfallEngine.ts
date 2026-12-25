@@ -60,7 +60,7 @@ export interface CrownfallRunResult {
 export type CfBuildKind = 'tower' | 'ballista' | 'mage' | 'cannon' | 'frost' | 'watch';
 type PadKind = CfBuildKind | 'barracks' | 'wall' | 'mill';
 export type CfTowerTargetMode = 'first' | 'strongest' | 'closest';
-type EnemyKind = 'raider' | 'shield' | 'ram' | 'boss';
+type EnemyKind = 'raider' | 'shield' | 'ram' | 'boss' | 'runner' | 'tank' | 'assassin' | 'healer';
 
 interface BuildPad {
   id: string;
@@ -100,6 +100,7 @@ interface CfEnemy {
   dying: boolean;
   deathTimer: number;
   slowTimer: number;
+  healCd: number;
 }
 
 interface CfAlly {
@@ -829,8 +830,8 @@ export class CrownfallEngine {
     const scale = tuning.hpMultiplier;
     const group = new THREE.Group();
 
-    const s = kind === 'boss' ? 1.85 : kind === 'ram' ? 1.45 : kind === 'shield' ? 1.12 : 0.96;
-    const bodyColor = kind === 'boss' ? 0x991b1b : kind === 'ram' ? 0x78350f : kind === 'shield' ? 0x334155 : 0xdc2626;
+    const s = kind === 'boss' ? 1.85 : kind === 'tank' ? 1.42 : kind === 'ram' ? 1.45 : kind === 'shield' ? 1.12 : kind === 'assassin' ? 0.92 : kind === 'runner' ? 0.82 : kind === 'healer' ? 1.0 : 0.96;
+    const bodyColor = kind === 'boss' ? 0x991b1b : kind === 'ram' ? 0x78350f : kind === 'tank' ? 0x475569 : kind === 'assassin' ? 0x312e81 : kind === 'healer' ? 0x166534 : kind === 'runner' ? 0xea580c : kind === 'shield' ? 0x334155 : 0xdc2626;
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.55 });
 
     if (kind === 'ram') {
@@ -855,6 +856,25 @@ export class CrownfallEngine {
       head.position.y = 1.52 * s;
       group.add(head);
 
+      if (kind === 'tank') {
+        const armor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.05, 0.18), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.28 }));
+        armor.position.set(0, 0.92, 0.32);
+        group.add(armor);
+      }
+      if (kind === 'assassin') {
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4338ca, emissiveIntensity: 0.6, metalness: 0.8 });
+        for (const side of [-1, 1]) {
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 0.12), bladeMat);
+          blade.position.set(side * 0.42, 0.85, 0.08);
+          blade.rotation.z = side * -0.22;
+          group.add(blade);
+        }
+      }
+      if (kind === 'healer') {
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.07, 8, 18), new THREE.MeshStandardMaterial({ color: 0x86efac, emissive: 0x22c55e, emissiveIntensity: 1.4 }));
+        halo.position.y = 2.15;
+        group.add(halo);
+      }
       if (kind === 'shield') {
         const sh = new THREE.Mesh(
           new THREE.BoxGeometry(0.72, 0.95, 0.12),
@@ -894,7 +914,7 @@ export class CrownfallEngine {
     group.position.set(x, 0, z);
     this.combatGroup.add(group);
 
-    const baseHp = kind === 'boss' ? 680 : kind === 'ram' ? 190 : kind === 'shield' ? 95 : 44;
+    const baseHp = kind === 'boss' ? 760 : kind === 'tank' ? 310 : kind === 'ram' ? 210 : kind === 'shield' ? 105 : kind === 'healer' ? 92 : kind === 'assassin' ? 72 : kind === 'runner' ? 30 : 44;
     const hp = Math.round(baseHp * scale);
     const enemy: CfEnemy = {
       id: this.nextId++,
@@ -905,14 +925,15 @@ export class CrownfallEngine {
       hpBar,
       hp,
       maxHp: hp,
-      speed: (kind === 'boss' ? 1.65 : kind === 'ram' ? 1.9 : kind === 'shield' ? 2.25 : 2.8) * tuning.speedMultiplier * stage.enemySpeedScale,
-      dmg: Math.round((kind === 'boss' ? 24 : kind === 'ram' ? 18 : 8) * tuning.damageMultiplier),
-      rewardCoins: kind === 'boss' ? 45 : kind === 'ram' ? 14 : kind === 'shield' ? 8 : 5,
+      speed: (kind === 'boss' ? 1.55 : kind === 'tank' ? 1.35 : kind === 'ram' ? 1.75 : kind === 'shield' ? 2.05 : kind === 'assassin' ? 3.65 : kind === 'runner' ? 4.25 : kind === 'healer' ? 2.0 : 2.8) * tuning.speedMultiplier * stage.enemySpeedScale,
+      dmg: Math.round((kind === 'boss' ? 27 : kind === 'tank' ? 20 : kind === 'ram' ? 20 : kind === 'assassin' ? 12 : kind === 'runner' ? 6 : kind === 'healer' ? 5 : 8) * tuning.damageMultiplier),
+      rewardCoins: kind === 'boss' ? 55 : kind === 'tank' ? 18 : kind === 'ram' ? 16 : kind === 'healer' ? 13 : kind === 'assassin' ? 12 : kind === 'shield' ? 8 : 5,
       attackCd: 0,
       hitFlash: 0,
       dying: false,
       deathTimer: 0,
       slowTimer: 0,
+      healCd: 1.2,
     };
     this.enemies.push(enemy);
     if (kind === 'boss') this.bossEntity = enemy;
@@ -1383,9 +1404,14 @@ export class CrownfallEngine {
         const lanePick = Math.random();
         const sx = lanePick < 0.33 ? -5.0 + (Math.random() - 0.5) * 1.5 : lanePick < 0.66 ? 5.0 + (Math.random() - 0.5) * 1.5 : (Math.random() - 0.5) * 3.0;
         const r = Math.random();
+        const stageNum = this.currentStage?.stage || 1;
         let kind: EnemyKind = 'raider';
-        if (r > 0.85 && (this.wave >= 2 || (this.currentStage?.stage || 1) >= 2)) kind = 'ram';
-        else if (r > 0.64) kind = 'shield';
+        if (stageNum >= 3 && this.wave >= 2 && r > 0.94) kind = 'healer';
+        else if (stageNum >= 2 && this.wave >= 2 && r > 0.86) kind = 'assassin';
+        else if (stageNum >= 2 && r > 0.76) kind = 'tank';
+        else if (r > 0.62) kind = 'runner';
+        else if (r > 0.46) kind = 'shield';
+        else if (stageNum >= 2 && r > 0.38) kind = 'ram';
         this.spawnEnemy(kind, sx, -20 - Math.random() * 2);
       }
     } else if (this.enemies.length === 0 && !this.runEnded) {
@@ -1506,11 +1532,52 @@ export class CrownfallEngine {
       const ex = e.mesh.position.x;
       const ez = e.mesh.position.z;
 
-      // Check close allied knight first
+      // Healers sustain nearby raiders; remove them early or the lane will recover.
+      if (e.kind === 'healer') {
+        e.healCd -= dt;
+        if (e.healCd <= 0) {
+          e.healCd = 1.35;
+          let healed = false;
+          for (const allyEnemy of this.enemies) {
+            if (allyEnemy.dying || allyEnemy.id === e.id || allyEnemy.hp >= allyEnemy.maxHp) continue;
+            const hd = Math.hypot(allyEnemy.mesh.position.x - ex, allyEnemy.mesh.position.z - ez);
+            if (hd <= 4.2) {
+              allyEnemy.hp = Math.min(allyEnemy.maxHp, allyEnemy.hp + Math.round(allyEnemy.maxHp * 0.075));
+              if (allyEnemy.hpBar) allyEnemy.hpBar.scale.x = Math.max(0.01, allyEnemy.hp / allyEnemy.maxHp);
+              healed = true;
+            }
+          }
+          if (healed) this.spawnBurst(ex, 1.7, ez, 0x4ade80, 3);
+        }
+      }
+
+      // Assassins deliberately hunt built ranged defenses instead of the keep.
+      if (e.kind === 'assassin') {
+        const targetPad = this.pads.find((p) => p.level > 0 && ['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch'].includes(p.kind));
+        if (targetPad) {
+          const tx = targetPad.x - ex;
+          const tz = targetPad.z - ez;
+          const td = Math.hypot(tx, tz);
+          if (td > 1.35) {
+            e.mesh.position.x += (tx / td) * e.speed * frostMult * dt;
+            e.mesh.position.z += (tz / td) * e.speed * frostMult * dt;
+            e.mesh.rotation.y = Math.atan2(tx, tz);
+          } else if (e.attackCd <= 0) {
+            e.attackCd = 1.55;
+            targetPad.level = Math.max(0, targetPad.level - 1);
+            if (targetPad.level === 0) targetPad.kind = 'tower';
+            this.refreshPadVisuals(targetPad);
+            this.emitFloating(new THREE.Vector3(targetPad.x, 2.2, targetPad.z), '⚔️ DEFENSE SABOTAGED!', '#c4b5fd', true);
+          }
+          continue;
+        }
+      }
+
+      // Check close allied knight first; assassins bypass the front line.
       let blockedByAlly: CfAlly | null = null;
       for (const ally of this.allies) {
         const d = Math.hypot(ally.mesh.position.x - ex, ally.mesh.position.z - ez);
-        if (d < 1.35) {
+        if (e.kind !== 'assassin' && d < 1.35) {
           blockedByAlly = ally;
           break;
         }
@@ -1554,7 +1621,8 @@ export class CrownfallEngine {
         continue;
       }
       if (routeEnd && dist > 1.2) {
-        const step = e.speed * frostMult * enemyFrostMult * dt;
+        const bossPhase = e.kind === 'boss' && e.hp / e.maxHp < 0.5 ? 1.22 : 1;
+        const step = e.speed * frostMult * enemyFrostMult * bossPhase * dt;
         e.mesh.position.x += (dx / dist) * step;
         e.mesh.position.z += (dz / dist) * step;
         e.mesh.rotation.y = Math.atan2(dx, dz);
@@ -1569,7 +1637,8 @@ export class CrownfallEngine {
           return;
         }
       } else if (!routeEnd && dist > 0.001) {
-        const step = Math.min(dist, e.speed * frostMult * enemyFrostMult * dt);
+        const bossPhase = e.kind === 'boss' && e.hp / e.maxHp < 0.5 ? 1.22 : 1;
+        const step = Math.min(dist, e.speed * frostMult * enemyFrostMult * bossPhase * dt);
         e.mesh.position.x += (dx / dist) * step;
         e.mesh.position.z += (dz / dist) * step;
         e.mesh.rotation.y = Math.atan2(dx, dz);
