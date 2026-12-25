@@ -1648,6 +1648,7 @@ export class GameEngine {
       bestSquad: this.bestSquad,
       elapsedSec: this.runTime,
       bossKilled: this.bossKilledThisRun,
+      maxCombo: this.maxCombo,
     }).complete;
     const objectiveBonus = victory && objectiveComplete ? 40 : 0;
     const goldEarned = Math.round((baseGold + comboBonus + objectiveBonus) * hcMult);
@@ -1698,6 +1699,7 @@ export class GameEngine {
       bestSquad: this.bestSquad,
       elapsedSec: this.runTime,
       bossKilled: this.bossKilledThisRun,
+      maxCombo: this.maxCombo,
     });
 
     const bossAge = this.bossEntity?.bossAge || 0;

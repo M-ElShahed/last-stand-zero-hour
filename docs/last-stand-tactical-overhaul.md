@@ -59,3 +59,9 @@ Passing automated tests and a production build do not replace real gameplay test
 - Added objective completion to the run-result payload so the post-run screen confirms whether the side objective was achieved.
 - Clarified that the +40 Gold reward is paid only when the player also clears the stage.
 - Expanded regression coverage to require unique bilingual titles and valid targets across all 15 campaign stages.
+
+
+## Phase 8 — Skill-based campaign objective
+- Replaced Stage 6's passive elapsed-time objective with an 8-kill streak challenge.
+- Objective progress now consumes the run's best combo, rewarding accurate target prioritization and sustained firing instead of waiting for a timer.
+- Added regression coverage for combo progress thresholds.

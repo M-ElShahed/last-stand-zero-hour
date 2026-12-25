@@ -56,33 +56,41 @@ test('all 15 campaign stages have a unique, valid objective definition', () => {
   assert.equal(objectiveMod.getStageObjective(3).kind, 'boss');
   assert.equal(objectiveMod.getStageObjective(9).kind, 'squad');
   assert.equal(objectiveMod.getStageObjective(12).kind, 'survive');
+  assert.equal(objectiveMod.getStageObjective(6).kind, 'combo');
 });
 
 test('kill, squad, and survival objectives report bounded progress and completion', () => {
   const kill = objectiveMod.getStageObjective(1);
   assert.deepEqual(objectiveMod.calculateObjectiveProgress(kill, {
-    kills: 5, bestSquad: 1, elapsedSec: 2, bossKilled: false,
+    kills: 5, bestSquad: 1, elapsedSec: 2, bossKilled: false, maxCombo: 0,
   }), { value: 5, target: 12, complete: false });
   assert.equal(objectiveMod.calculateObjectiveProgress(kill, {
-    kills: 99, bestSquad: 1, elapsedSec: 2, bossKilled: false,
+    kills: 99, bestSquad: 1, elapsedSec: 2, bossKilled: false, maxCombo: 0,
   }).complete, true);
   const squad = objectiveMod.getStageObjective(2);
   assert.equal(objectiveMod.calculateObjectiveProgress(squad, {
-    kills: 0, bestSquad: 2, elapsedSec: 0, bossKilled: false,
+    kills: 0, bestSquad: 2, elapsedSec: 0, bossKilled: false, maxCombo: 0,
   }).complete, true);
   const survive = objectiveMod.getStageObjective(6);
   assert.equal(objectiveMod.calculateObjectiveProgress(survive, {
-    kills: 0, bestSquad: 1, elapsedSec: 19.9, bossKilled: false,
+    kills: 0, bestSquad: 1, elapsedSec: 19.9, bossKilled: false, maxCombo: 0,
   }).value, 19);
+  const combo = objectiveMod.getStageObjective(6);
+  assert.equal(objectiveMod.calculateObjectiveProgress(combo, {
+    kills: 8, bestSquad: 1, elapsedSec: 10, bossKilled: false, maxCombo: 7,
+  }).complete, false);
+  assert.equal(objectiveMod.calculateObjectiveProgress(combo, {
+    kills: 8, bestSquad: 1, elapsedSec: 10, bossKilled: false, maxCombo: 8,
+  }).complete, true);
 });
 
 test('boss objective only completes after the boss is defeated', () => {
   const boss = objectiveMod.getStageObjective(15);
   assert.equal(objectiveMod.calculateObjectiveProgress(boss, {
-    kills: 40, bestSquad: 3, elapsedSec: 80, bossKilled: false,
+    kills: 40, bestSquad: 3, elapsedSec: 80, bossKilled: false, maxCombo: 0,
   }).complete, false);
   assert.equal(objectiveMod.calculateObjectiveProgress(boss, {
-    kills: 40, bestSquad: 3, elapsedSec: 80, bossKilled: true,
+    kills: 40, bestSquad: 3, elapsedSec: 80, bossKilled: true, maxCombo: 0,
   }).complete, true);
 });
 
