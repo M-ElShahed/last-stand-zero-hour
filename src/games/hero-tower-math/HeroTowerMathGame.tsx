@@ -151,7 +151,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
         const totalPower = Math.max(1, combat.remainingPower + save.upgrades.bonus * 3);
         finishRunRef.current(combat.victory, totalPower);
       },
-    });
+    }, isBoss ? 'guardian' : stage.enemy.kind, isBoss);
     sceneRef.current = scene;
     return () => { scene.destroy(); sceneRef.current = null; };
   }, [screen, stage.themeColor]);
