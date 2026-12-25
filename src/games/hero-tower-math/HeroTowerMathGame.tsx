@@ -112,6 +112,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   const resolveGate = useCallback((side: number) => {
     if (screen !== 'run' || resolvedRef.current || lastResolvedChoiceRef.current === choiceCount) return;
     lastResolvedChoiceRef.current = choiceCount;
+    setChoiceIndex(side === 1 ? 1 : 0);
     const gate = gatesRef.current[side === 1 ? 1 : 0];
     const previousPower = powerRef.current;
     const next = applyGate(previousPower, gate);
