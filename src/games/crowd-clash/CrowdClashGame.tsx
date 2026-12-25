@@ -129,6 +129,8 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
     const friends: THREE.Group[] = [];
     const foes: THREE.Group[] = [];
     const gates: Gate[] = [];
+    let castleRef: THREE.Group | null = null;
+    let bossRef: THREE.Group | null = null;
     let gameStage = stage, gamePhase: Phase = 'ready', lane = 0, targetLane = 0, progress = 0, count = 10;
     let enemyCount = CAMPAIGN[stage - 1].enemy, battleTime = 0, resolved = false, raf = 0, last = 0, disposed = false;
 
@@ -163,7 +165,7 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
       setArmy(count);
     };
     const build = (nextStage: number) => {
-      clearWorld(); gameStage = nextStage; progress = 0; lane = 0; targetLane = 0; resolved = false; battleTime = 0;
+      clearWorld(); castleRef = null; bossRef = null; gameStage = nextStage; progress = 0; lane = 0; targetLane = 0; resolved = false; battleTime = 0;
       const data = CAMPAIGN[nextStage - 1];
       scene.background = new THREE.Color(data.sky);
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: data.grass, roughness: 1 }));
@@ -191,8 +193,8 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
         group.position.set(gateLane * 1.65, 0, z); world.add(group);
         gates.push({ group, z, lane: gateLane, op, value, used: false });
       });
-      const castle = castleModel(); castle.position.z = -80; world.add(castle);
-      const boss = warrior(0x5b2945, true); boss.scale.setScalar(2.15); boss.position.set(0, 0, -72); world.add(boss);
+      const castle = castleModel(); castle.position.z = -80; world.add(castle); castleRef = castle;
+      const boss = warrior(0x5b2945, true); boss.scale.setScalar(2.15); boss.position.set(0, 0, -72); world.add(boss); bossRef = boss;
       for (let i = 0; i < Math.min(enemyCount, 28); i++) addFighter(random(-1.4, 1.4), -70 - random(0, 2), true);
       syncArmy(10); camera.position.set(0, 9, 15); camera.lookAt(0, 1, -5);
     };
@@ -243,8 +245,11 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
         camera.lookAt(lane * 0.25, 1, -5);
         if (progress > 73) {
           gamePhase = 'won'; setPhase('running'); setMessage('FINAL CLASH!');
-          friends.forEach((u, i) => { u.position.set((i % 9 - 4) * 0.38, 0, -57 + Math.floor(i / 9) * 0.48); });
-          foes.forEach((u, i) => { u.position.set((i % 8 - 3.5) * 0.4, 0, -66 - Math.floor(i / 8) * 0.45); });
+          friends.forEach((u, i) => { u.position.set((i % 9 - 4) * 0.38, 0, -5 + Math.floor(i / 9) * 0.48); });
+          foes.forEach((u, i) => { u.position.set((i % 8 - 3.5) * 0.4, 0, -13 - Math.floor(i / 8) * 0.45); });
+          if (castleRef) castleRef.position.z = -25;
+          if (bossRef) bossRef.position.set(0, 0, -18);
+          camera.position.set(0, 11, 10); camera.lookAt(0, 1, -10);
           battleTime = 0;
         }
       } else if (gamePhase === 'won' && !resolved && progress > 73) {
@@ -252,7 +257,9 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
         friends.forEach((u, i) => {
           const target = foes[i % Math.max(1, foes.length)];
           if (target) { u.position.x += (target.position.x - u.position.x) * dt * 1.3; u.position.z += (target.position.z + 1 - u.position.z) * dt * 1.3; }
+          (u.userData.legs as THREE.Mesh[]).forEach((leg, j) => { leg.rotation.x = Math.sin(battleTime * 13 + i + j * Math.PI) * 0.65; });
         });
+        if (bossRef) bossRef.rotation.y = Math.sin(battleTime * 2) * 0.12;
         if (battleTime > 3.3) battle();
       }
       renderer.render(scene, camera);
