@@ -30,6 +30,7 @@ import {
 } from './environment';
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
+import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
 
 export interface FloatingTextEvent {
   id: number;
@@ -959,9 +960,11 @@ export class GameEngine {
     const height = 2.55;
 
     const postMat = new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      metalness: 0.85,
-      roughness: 0.25,
+      color: 0x64748b,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.28,
+      metalness: 0.7,
+      roughness: 0.3,
     });
     const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), postMat);
     leftPost.position.set(-width * 0.5, height * 0.5, 0);
@@ -971,10 +974,13 @@ export class GameEngine {
     topBar.position.set(0, height, 0);
 
     // Sleek neon top status strip matching positive/negative gate polarity
-    const topGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
-    const topGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.09, 0.28), topGlowMat);
+    const topGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, toneMapped: false });
+    const topGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.13, 0.3), topGlowMat);
     topGlow.position.set(0, height + 0.11, 0);
-    group.add(leftPost, rightPost, topBar, topGlow);
+    const baseGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, toneMapped: false });
+    const baseGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.07, 0.2), baseGlowMat);
+    baseGlow.position.set(0, 0.1, 0);
+    group.add(leftPost, rightPost, topBar, topGlow, baseGlow);
 
     const canvas = document.createElement('canvas');
     canvas.width = 256;
@@ -986,9 +992,10 @@ export class GameEngine {
     const panelMat = new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.64,
       depthWrite: false,
       side: THREE.DoubleSide,
+      toneMapped: false,
     });
     const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.16, height - 0.22), panelMat);
     panelMesh.position.set(0, height * 0.5, 0);
@@ -1032,6 +1039,10 @@ export class GameEngine {
     const { ctx, canvas, kind, value } = gate;
     const positive = value >= 0;
     gate.topGlowMat.color.setHex(positive ? 0x34d399 : 0xf87171);
+    const baseGlow = gate.group.children.find((child) => child instanceof THREE.Mesh && child.position.y < 0.2) as THREE.Mesh | undefined;
+    if (baseGlow?.material instanceof THREE.MeshBasicMaterial) {
+      baseGlow.material.color.setHex(positive ? 0x34d399 : 0xf87171);
+    }
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -1779,24 +1790,27 @@ export class GameEngine {
       if (this.nextSpawnTimer <= 0) {
         const shouldSpawnMore =
           this.runMode === 'endless' || this.runTime < stage.durationSec - 3;
-        if (shouldSpawnMore && this.zombies.length < 28) {
-          const cluster = 2 + Math.floor(Math.random() * 2) + Math.floor(stage.stage / 4);
+        const tactical = calculateTacticalProfile({
+          stage: stage.stage,
+          wave: this.wave,
+          elapsedSec: this.runTime,
+          durationSec: stage.durationSec,
+          hpRatio: this.hp / Math.max(1, this.maxHp),
+          squadCount: 1 + this.squadRigs.length,
+          weaponDps: getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) *
+            this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult,
+          killsPerMinute: this.runTime > 0 ? (this.kills / this.runTime) * 60 : 0,
+          activeEnemies: this.zombies.filter((z) => !z.dying).length,
+          hardcore: this.hardcore,
+        });
+        if (shouldSpawnMore && this.zombies.length < tactical.maxAlive) {
+          const cluster = Math.min(tactical.clusterSize, tactical.maxAlive - this.zombies.length);
           for (let i = 0; i < cluster; i++) {
-            const r = Math.random();
-            let type: ZombieArchetype = 'walker';
-            if (r > 0.9 && (stage.stage >= 3 || this.wave >= 3)) type = 'brute';
-            else if (r > 0.82 && (stage.stage >= 3 || this.wave >= 2)) type = 'shielder';
-            else if (r > 0.74 && (stage.stage >= 4 || this.wave >= 3)) type = 'bloater';
-            else if (r > 0.64 && (stage.stage >= 2 || this.wave >= 2)) type = 'charger';
-            else if (r > 0.54 && (stage.stage >= 2 || this.wave >= 2)) type = 'spitter';
-            else if (r > 0.38) type = 'runner';
-            this.spawnZombie(
-              type,
-              (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
-              -39 - Math.random() * 6
-            );
+            const type = chooseTacticalEnemy(stage.stage, this.wave, Math.random()) as ZombieArchetype;
+            const lane = (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.55);
+            this.spawnZombie(type, lane, -39 - Math.random() * 6);
           }
-          this.nextSpawnTimer = Math.max(0.95, 1.68 - stage.stage * 0.035 - (this.wave - 1) * 0.04);
+          this.nextSpawnTimer = tactical.spawnInterval;
         }
       }
 
@@ -2332,6 +2346,19 @@ export class GameEngine {
         }
       }
 
+      // Keep bodies readable and prevent crowd stacks from hiding threats or clipping through gates.
+      if (z.type !== 'boss' && z.type !== 'charger') {
+        const neighbors = this.zombies
+          .filter((other) => other !== z && !other.dying && Math.abs(other.rig.root.position.z - z.rig.root.position.z) < 1.15)
+          .map((other) => ({ x: other.rig.root.position.x, z: other.rig.root.position.z }));
+        z.rig.root.position.x = separateCrowd(
+          z.rig.root.position.x,
+          z.rig.root.position.z,
+          neighbors,
+          1.05,
+          LANE_HALF_WIDTH - 0.35
+        );
+      }
       animateZombieRig(z.rig, this.elapsed, z.seed, z.speed * enemyTimeScale, z.type, z.flinch, moveDt);
     }
 
