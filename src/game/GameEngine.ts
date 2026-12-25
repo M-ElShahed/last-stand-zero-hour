@@ -884,7 +884,7 @@ export class GameEngine {
 
     const stage = this.currentStage;
     const stageScale = stage ? stage.zombieHpScale : 1;
-    const waveScale = this.runMode === 'endless' ? Math.pow(1.15, this.wave - 1) : 1;
+    const waveScale = this.runMode === 'endless' ? Math.pow(1.12, this.wave - 1) : 1;
     const totalHpScale = stageScale * waveScale;
     const speedScale = stage ? stage.zombieSpeedScale : 1;
 
