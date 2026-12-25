@@ -217,7 +217,7 @@ The first playable implementation slice is now included on this PR branch:
 This is a playable foundation, not a release-complete implementation of every item in the design. The following still require dedicated implementation and QA:
 - Distinct animated rigs and attack/telegraph/hit/death animation sets for the full enemy roster and bosses.
 - Real multi-phase boss combat, elite side encounters, hazard interactions and meaningful optional challenge conditions.
-- Full five-tower environment art differentiation, VFX/audio polish, animation blending and final licensed model integration.
+- High-fidelity licensed environment/character model sets, full VFX and animation blending; the current five towers already have distinct procedural dressing and color palettes.
 - Daily streak rewards are supplied by the existing platform-wide daily reward system; game-specific streak bonuses are still unimplemented.
 - Difficulty tuning from playtests, accessibility review, low-end Android profiling and cross-device QA.
 - Merge/verify the shared Kenney GLB asset PR (#3); the scene uses its character paths when available and falls back to the existing soldier model / procedural meshes if the shared assets are not yet on the deployed branch.
