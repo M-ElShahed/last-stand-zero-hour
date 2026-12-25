@@ -65,18 +65,31 @@ export class HeroTowerScene {
     const pathColor = isFrost ? 0x9bbacb : isEmber ? 0x8c5b3f : isStorm ? 0x777a98 : isDragon ? 0x8a5b61 : 0x9a8060;
     const floor = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 190), this.mat(groundColor)); floor.position.set(0, -0.35, -82); floor.receiveShadow = true; this.scene.add(floor);
     const path = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.12, 190), this.mat(pathColor)); path.position.set(0, -0.03, -82); this.scene.add(path);
+    const pillarCount = 74;
+    const pillarGeometry = new THREE.BoxGeometry(0.72, 3.7, 0.72);
+    const pillarInstances = new THREE.InstancedMesh(pillarGeometry, this.mat(0x94a3b8), pillarCount);
+    const capInstances = new THREE.InstancedMesh(new THREE.ConeGeometry(0.62, 0.85, 4), this.mat(this.themeColor), pillarCount);
+    const dummy = new THREE.Object3D();
+    let instance = 0;
     for (const x of [-3.35, 3.35]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.8, 190), this.mat(0x64748b)); wall.position.set(x, 1.1, -82); wall.castShadow = true; this.scene.add(wall);
       for (let z = 4; z > -180; z -= 5) {
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 3.7, 0.72), this.mat(0x94a3b8)); pillar.position.set(x, 1.35, z); pillar.castShadow = true; this.scene.add(pillar);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.85, 4), this.mat(this.themeColor)); cap.position.set(x, 3.6, z); cap.rotation.y = Math.PI / 4; this.scene.add(cap);
+        dummy.position.set(x, 1.35, z); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); pillarInstances.setMatrixAt(instance, dummy.matrix);
+        dummy.position.set(x, 3.6, z); dummy.rotation.set(0, Math.PI / 4, 0); dummy.updateMatrix(); capInstances.setMatrixAt(instance, dummy.matrix);
+        instance++;
       }
     }
+    pillarInstances.count = instance; capInstances.count = instance;
+    pillarInstances.castShadow = true; pillarInstances.receiveShadow = true; capInstances.castShadow = true;
+    pillarInstances.instanceMatrix.needsUpdate = true; capInstances.instanceMatrix.needsUpdate = true;
+    this.scene.add(pillarInstances, capInstances);
     const arch = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.5, 0.8), this.mat(this.themeColor, 0.45, 0.15)); arch.position.set(0, 4.1, -8); this.scene.add(arch);
+    const torchGeometry = new THREE.ConeGeometry(0.16, 0.6, 6);
+    const torchInstances = new THREE.InstancedMesh(torchGeometry, this.mat(isFrost ? 0x67e8f9 : isEmber ? 0xff7b32 : 0xffb454, 0.4, 0.2), 58);
     for (let i = 0; i < 58; i++) {
-      const torch = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), this.mat(isFrost ? 0x67e8f9 : isEmber ? 0xff7b32 : 0xffb454, 0.4, 0.2));
-      torch.position.set(i % 2 ? 3.1 : -3.1, 1.8, -i * 3); this.scene.add(torch);
+      dummy.position.set(i % 2 ? 3.1 : -3.1, 1.8, -i * 3); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); torchInstances.setMatrixAt(i, dummy.matrix);
     }
+    torchInstances.instanceMatrix.needsUpdate = true; this.scene.add(torchInstances);
     this.buildThemeDressing(isFrost, isEmber, isStorm, isDragon);
   }
   private buildThemeDressing(isFrost: boolean, isEmber: boolean, isStorm: boolean, isDragon: boolean) {
