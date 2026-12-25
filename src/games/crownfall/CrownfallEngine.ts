@@ -319,13 +319,25 @@ export class CrownfallEngine {
     this.scene.fog = new THREE.FogExp2(0x7cc8f0, 0.011);
 
     this.camera = new THREE.PerspectiveCamera(48, w / h, 0.2, 140);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+
+    // Keep the battlefield responsive on phones without flattening desktop visuals.
+    const isLowPowerDevice =
+      window.matchMedia('(max-width: 768px)').matches ||
+      (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
+    const pixelRatioCap = isLowPowerDevice ? 1.25 : 1.75;
+    const shadowMapSize = isLowPowerDevice ? 512 : 1024;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !isLowPowerDevice,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = isLowPowerDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
+    this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
     const hemi = new THREE.HemisphereLight(0xdff4ff, 0x3f6212, 1.05);
@@ -333,7 +345,7 @@ export class CrownfallEngine {
     const sun = new THREE.DirectionalLight(0xfff3d1, 2.2);
     sun.position.set(14, 24, 14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
     sun.shadow.camera.left = -20;
     sun.shadow.camera.right = 20;
     sun.shadow.camera.top = 24;
