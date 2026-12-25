@@ -987,7 +987,7 @@ export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promis
       shield: clampInt(profile.upgrades?.shield, 0, 5, 0),
       bonus: clampInt(profile.upgrades?.bonus, 0, 5, 0),
     },
-    dailyDate: /^\\d{4}-\\d{2}-\\d{2}$/.test(profile.dailyDate || '') ? profile.dailyDate : nowIso.slice(0, 10),
+    dailyDate: /^\d{4}-\d{2}-\d{2}$/.test(profile.dailyDate || '') ? profile.dailyDate : nowIso.slice(0, 10),
     dailyFloorsCleared: clampInt(profile.dailyFloorsCleared, 0, 1000, 0),
     dailyPositiveGates: clampInt(profile.dailyPositiveGates, 0, 10000, 0),
     dailyBosses: clampInt(profile.dailyBosses, 0, 1000, 0),
