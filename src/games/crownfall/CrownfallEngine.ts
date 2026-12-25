@@ -13,7 +13,7 @@ import type { PerkDef, PerkId } from '../../game/data';
 import { animateHeroRig, createHeroRig, type HumanoidRig } from '../../game/characterMesh';
 import { modelStore } from '../../game/modelLoader';
 import { sound } from '../../game/sound';
-import { CF_ENEMY_ROUTES, getRouteEndIndex, getRouteLane, getRouteWaypoint, getWaveTuning, type CfRouteLane } from './CrownfallTactics';
+import { CF_ENEMY_ROUTES, getEnemyKindForWave, getRouteEndIndex, getRouteLane, getRouteWaypoint, getWaveTuning, type CfEnemyKind, type CfRouteLane } from './CrownfallTactics';
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -63,7 +63,7 @@ export type CfBuildKind = 'tower' | 'ballista' | 'mage' | 'cannon' | 'frost' | '
 type PadKind = CfBuildKind | 'barracks' | 'wall' | 'mill';
 export type CfTowerTargetMode = 'first' | 'strongest' | 'closest';
 export type CfTowerUpgradePath = 'power' | 'range' | 'rapid';
-type EnemyKind = 'raider' | 'shield' | 'ram' | 'boss' | 'runner' | 'tank' | 'assassin' | 'healer';
+type EnemyKind = CfEnemyKind;
 
 interface BuildPad {
   id: string;
@@ -289,6 +289,8 @@ export class CrownfallEngine {
   private particles: CfParticle[] = [];
   private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
   private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
+  private readonly coinGeometry = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10);
+  private readonly coinMaterial = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.5, metalness: 0.85, roughness: 0.2 });
   private readonly vfxMaterials = new Map<number, THREE.MeshBasicMaterial>();
   private readonly arrowMaterials = new Map<number, THREE.MeshBasicMaterial>();
   private keepMesh: THREE.Group | null = null;
@@ -567,7 +569,34 @@ export class CrownfallEngine {
     this.emitHud();
   }
 
+  private disposeCombatTree(root: THREE.Object3D): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.geometry && mesh.geometry !== this.particleGeometry && mesh.geometry !== this.arrowGeometry && mesh.geometry !== this.coinGeometry) {
+        geometries.add(mesh.geometry);
+      }
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of list) {
+        if (this.vfxMaterials.has((material as THREE.MeshBasicMaterial).color?.getHex?.() ?? -1) ||
+            [...this.arrowMaterials.values()].includes(material as THREE.MeshBasicMaterial) ||
+            material === this.coinMaterial) continue;
+        materials.add(material);
+        for (const value of Object.values(material)) {
+          if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) textures.add(value as THREE.Texture);
+        }
+      }
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    textures.forEach((texture) => texture.dispose());
+  }
+
   private clearCombat(): void {
+    this.disposeCombatTree(this.combatGroup);
     while (this.combatGroup.children.length > 0) {
       this.combatGroup.remove(this.combatGroup.children[0]);
     }
@@ -1178,15 +1207,8 @@ export class CrownfallEngine {
     const adjusted = Math.max(1, Math.round(totalValue * mult));
     const count = Math.min(5, Math.max(1, Math.ceil(adjusted / 6)));
     const each = Math.max(1, Math.round(adjusted / count));
-    const coinMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.5,
-      metalness: 0.85,
-      roughness: 0.2,
-    });
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10), coinMat);
+      const m = new THREE.Mesh(this.coinGeometry, this.coinMaterial);
       m.rotation.x = Math.PI / 2;
       m.position.set(x, 0.65, z);
       this.combatGroup.add(m);
@@ -1614,15 +1636,8 @@ export class CrownfallEngine {
         this.waveEnemiesLeftToSpawn -= 1;
         const lanePick = Math.random();
         const sx = lanePick < 0.33 ? -5.0 + (Math.random() - 0.5) * 1.5 : lanePick < 0.66 ? 5.0 + (Math.random() - 0.5) * 1.5 : (Math.random() - 0.5) * 3.0;
-        const r = Math.random();
         const stageNum = this.currentStage?.stage || 1;
-        let kind: EnemyKind = 'raider';
-        if (stageNum >= 3 && this.wave >= 2 && r > 0.94) kind = 'healer';
-        else if (stageNum >= 2 && this.wave >= 2 && r > 0.86) kind = 'assassin';
-        else if (stageNum >= 2 && r > 0.76) kind = 'tank';
-        else if (r > 0.62) kind = 'runner';
-        else if (r > 0.46) kind = 'shield';
-        else if (stageNum >= 2 && r > 0.38) kind = 'ram';
+        const kind = getEnemyKindForWave(stageNum, this.wave, Math.random());
         this.spawnEnemy(kind, sx, -20 - Math.random() * 2);
       }
     } else if (this.enemies.length === 0 && !this.runEnded) {
@@ -2073,6 +2088,8 @@ export class CrownfallEngine {
     this.renderer.dispose();
     this.particleGeometry.dispose();
     this.arrowGeometry.dispose();
+    this.coinGeometry.dispose();
+    this.coinMaterial.dispose();
     for (const material of this.vfxMaterials.values()) material.dispose();
     for (const material of this.arrowMaterials.values()) material.dispose();
     this.vfxMaterials.clear();
