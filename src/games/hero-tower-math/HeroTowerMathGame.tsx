@@ -100,6 +100,7 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     return () => { scene.destroy(); sceneRef.current = null; };
   }, [screen, stage.themeColor]);
   useEffect(() => { sceneRef.current?.updateGateLabels([formatGate(gates[0]), formatGate(gates[1])]); }, [gates]);
+  useEffect(() => { sceneRef.current?.setPower(power); }, [power]);
   useEffect(() => { sceneRef.current?.setPaused(paused); }, [paused]);
 
   const buyUpgrade = (key: keyof Save['upgrades']) => {
