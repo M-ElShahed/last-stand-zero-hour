@@ -53,6 +53,8 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - Added readable impact sparks on regular and critical hits, plus short colored trails behind projectiles.
 - Reused shared particle/projectile geometries and cached materials to avoid allocating a new geometry/material for every projectile or particle.
 - Capped active particles at 120 to bound transient GPU work on mobile; cached VFX resources are disposed with the engine.
+- Activated enemy hit-reaction feedback with a short impact squash/pulse, fixing the previously unused hit-flash timer.
+- Boss and Healer aura rings now animate; the boss aura intensifies and accelerates below 50% HP to make the enrage phase visible.
 
 ## Remaining production work
 
