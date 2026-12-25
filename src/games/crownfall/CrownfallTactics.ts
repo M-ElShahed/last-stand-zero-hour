@@ -45,6 +45,10 @@ export function getRouteLane(spawnX: number): CfRouteLane {
   return 'center';
 }
 
+export function getRouteEndIndex(lane: CfRouteLane): number {
+  return CF_ENEMY_ROUTES[lane].length - 1;
+}
+
 export function getRouteWaypoint(lane: CfRouteLane, index: number): CfWaypoint {
   const route = CF_ENEMY_ROUTES[lane];
   return route[Math.min(Math.max(0, index), route.length - 1)];
