@@ -2485,7 +2485,7 @@ export class GameEngine {
       }
 
       // Keep bodies readable and prevent crowd stacks from hiding threats or clipping through gates.
-      if (z.type !== 'boss' && z.type !== 'charger') {
+      if (z.type !== 'boss') {
         const neighbors = this.zombies
           .filter((other) => other !== z && !other.dying && Math.abs(other.rig.root.position.z - z.rig.root.position.z) < 1.15)
           .map((other) => ({ x: other.rig.root.position.x, z: other.rig.root.position.z }));
