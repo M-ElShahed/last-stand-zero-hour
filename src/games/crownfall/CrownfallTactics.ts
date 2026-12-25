@@ -1,0 +1,61 @@
+/**
+ * Crownfall hybrid strategy layer.
+ *
+ * Shared, deterministic rules for lane navigation and wave pressure.
+ * Kept separate from rendering so the combat rules can be tested independently.
+ */
+
+export type CfRouteLane = 'left' | 'center' | 'right';
+export type CfWaypoint = readonly [x: number, z: number];
+
+export const CF_ENEMY_ROUTES: Record<CfRouteLane, readonly CfWaypoint[]> = {
+  left: [
+    [-5.0, -21.0],
+    [-5.0, -13.0],
+    [-4.6, -7.0],
+    [-3.8, -2.0],
+    [-2.0, 3.2],
+    [-0.8, 7.8],
+    [0, 8.6],
+  ],
+  center: [
+    [0, -21.0],
+    [0, -13.0],
+    [0, -7.0],
+    [0, -2.0],
+    [0, 3.2],
+    [0, 7.8],
+    [0, 8.6],
+  ],
+  right: [
+    [5.0, -21.0],
+    [5.0, -13.0],
+    [4.6, -7.0],
+    [3.8, -2.0],
+    [2.0, 3.2],
+    [0.8, 7.8],
+    [0, 8.6],
+  ],
+};
+
+export function getRouteLane(spawnX: number): CfRouteLane {
+  if (spawnX < -2) return 'left';
+  if (spawnX > 2) return 'right';
+  return 'center';
+}
+
+export function getRouteWaypoint(lane: CfRouteLane, index: number): CfWaypoint {
+  const route = CF_ENEMY_ROUTES[lane];
+  return route[Math.min(Math.max(0, index), route.length - 1)];
+}
+
+export function getWaveTuning(stage: number, wave: number, hardcore: boolean) {
+  const stagePressure = Math.max(0, stage - 1);
+  const wavePressure = Math.max(0, wave - 1);
+  return {
+    hpMultiplier: 1 + stagePressure * 0.055 + wavePressure * 0.105,
+    speedMultiplier: 1 + Math.min(0.24, stagePressure * 0.009 + wavePressure * 0.018),
+    damageMultiplier: (1 + stagePressure * 0.035 + wavePressure * 0.055) * (hardcore ? 1.2 : 1),
+    spawnInterval: Math.max(0.52, 1.28 - wavePressure * 0.055 - stagePressure * 0.012),
+  };
+}
