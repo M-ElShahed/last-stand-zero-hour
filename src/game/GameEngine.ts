@@ -204,6 +204,40 @@ const LANE_HALF_WIDTH = 3.45;
 const PLAYER_Z = 5.2;
 const ROAD_SPEED = 4.2;
 
+function disposeTransientTree(
+  root: THREE.Object3D,
+  protectedGeometries: Set<THREE.BufferGeometry>,
+  protectedMaterials: Set<THREE.Material>,
+  disposedGeometries: Set<THREE.BufferGeometry>,
+  disposedMaterials: Set<THREE.Material>,
+  disposedTextures: Set<THREE.Texture>
+): void {
+  root.traverse((object) => {
+    const drawable = object as THREE.Mesh;
+    if (!drawable.isMesh) return;
+    if (drawable.geometry && !protectedGeometries.has(drawable.geometry) && !disposedGeometries.has(drawable.geometry)) {
+      drawable.geometry.dispose();
+      disposedGeometries.add(drawable.geometry);
+    }
+    const materials = Array.isArray(drawable.material) ? drawable.material : [drawable.material];
+    for (const material of materials) {
+      if (protectedMaterials.has(material) || disposedMaterials.has(material)) continue;
+      for (const value of Object.values(material)) {
+        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
+          const texture = value as THREE.Texture;
+          if (!disposedTextures.has(texture)) {
+            texture.dispose();
+            disposedTextures.add(texture);
+          }
+        }
+      }
+      material.dispose();
+      disposedMaterials.add(material);
+    }
+  });
+}
+
+
 export class GameEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -220,6 +254,9 @@ export class GameEngine {
   private rafId = 0;
   private lastTs = 0;
   private elapsed = 0;
+  private pixelRatioCeiling = 1.5;
+  private qualitySampleTimer = 0;
+  private averageFrameMs = 16.7;
 
   private lobbyGroup = new THREE.Group();
   private lobbyHeroRig: HumanoidRig | null = null;
@@ -345,11 +382,13 @@ export class GameEngine {
       powerPreference: 'high-performance',
       alpha: false,
     });
-    // Cap pixelRatio at 1.5 for crisp mobile visuals at locked 60 FPS
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    // Start with a device-aware pixel ratio; the render loop adapts it to sustained frame time.
+    const lowPowerDevice = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) || w < 600;
+    this.pixelRatioCeiling = lowPowerDevice ? 1.2 : 1.65;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = lowPowerDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.24;
     container.innerHTML = '';
@@ -367,7 +406,7 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffbe7b, 2.2);
     this.sunLight.position.set(10, 22, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(lowPowerDevice ? 512 : 1024, lowPowerDevice ? 512 : 1024);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 65;
     const d = 18;
@@ -736,6 +775,32 @@ export class GameEngine {
   }
 
   private clearCombatWorld(): void {
+    const protectedGeometries = new Set([this.bulletGeo, this.particleGeo, this.shockwaveGeo]);
+    const protectedMaterials = new Set<THREE.Material>([
+      this.bulletMatNormal, this.bulletMatCrit, this.bulletMatExplosive,
+    ]);
+    const disposedGeometries = new Set<THREE.BufferGeometry>();
+    const disposedMaterials = new Set<THREE.Material>();
+    const disposedTextures = new Set<THREE.Texture>();
+    const transientRoots: THREE.Object3D[] = [
+      ...this.roadSegments,
+      ...(this.skyBackdrop ? [this.skyBackdrop] : []),
+      ...this.gates.map((gate) => gate.group),
+      ...this.barrels.map((barrel) => barrel.mesh),
+      ...this.crates.map((crate) => crate.group),
+      ...this.bullets.map((bullet) => bullet.mesh),
+      ...this.particles.map((particle) => particle.mesh),
+      ...this.hazards.map((hazard) => hazard.mesh),
+      ...this.acidPools.map((pool) => pool.mesh),
+      ...this.grenadesInFlight.map((grenade) => grenade.mesh),
+      ...this.zombies.flatMap((zombie) => zombie.chargeBeam ? [zombie.chargeBeam] : []),
+    ];
+    for (const root of transientRoots) {
+      disposeTransientTree(root, protectedGeometries, protectedMaterials, disposedGeometries, disposedMaterials, disposedTextures);
+    }
+    for (const gate of this.gates) {
+      if (!disposedTextures.has(gate.texture)) gate.texture.dispose();
+    }
     while (this.combatGroup.children.length > 0) {
       this.combatGroup.remove(this.combatGroup.children[0]);
     }
@@ -1626,6 +1691,24 @@ export class GameEngine {
 
     const rawDt = Math.min(0.05, (now - this.lastTs) / 1000);
     this.lastTs = now;
+    const frameMs = rawDt * 1000;
+    this.averageFrameMs += (frameMs - this.averageFrameMs) * 0.08;
+    this.qualitySampleTimer += rawDt;
+    if (this.qualitySampleTimer >= 2.5) {
+      this.qualitySampleTimer = 0;
+      const currentRatio = this.renderer.getPixelRatio();
+      let nextRatio = currentRatio;
+      if (this.averageFrameMs > 22) nextRatio = Math.max(0.85, currentRatio - 0.1);
+      else if (this.averageFrameMs < 15) nextRatio = Math.min(
+        this.pixelRatioCeiling,
+        window.devicePixelRatio || 1,
+        currentRatio + 0.05
+      );
+      if (Math.abs(nextRatio - currentRatio) >= 0.04) {
+        this.renderer.setPixelRatio(nextRatio);
+        this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
+      }
+    }
 
     if (this.paused) {
       this.renderer.render(this.scene, this.camera);
@@ -2599,6 +2682,12 @@ export class GameEngine {
     this.destroyed = true;
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
+    this.clearCombatWorld();
+    this.lobbyGroup.traverse((object) => {
+      const drawable = object as THREE.Mesh;
+      if (drawable.isMesh && drawable.geometry) drawable.geometry.dispose();
+    });
+    this.scene.environment?.dispose();
     this.renderer.dispose();
   }
 }
