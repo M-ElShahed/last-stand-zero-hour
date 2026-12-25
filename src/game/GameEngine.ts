@@ -1004,7 +1004,10 @@ export class GameEngine {
       return;
     }
 
-    const profile = getStageEncounterProfile(this.currentStage?.stage || 1);
+    const encounterStage = this.runMode === 'endless'
+      ? Math.min(15, this.wave)
+      : this.currentStage?.stage || 1;
+    const profile = getStageEncounterProfile(encounterStage);
     const eventKind = chooseStageEncounter(profile, Math.random());
     if (eventKind === 'gate') {
       this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 1.0);
@@ -1904,7 +1907,8 @@ export class GameEngine {
 
       this.nextEventTimer -= dt;
       if (this.nextEventTimer <= 0 && (this.runMode === 'endless' || this.runTime < stage.durationSec - 6)) {
-        const encounterProfile = getStageEncounterProfile(stage.stage);
+        const encounterStage = this.runMode === 'endless' ? Math.min(15, this.wave) : stage.stage;
+        const encounterProfile = getStageEncounterProfile(encounterStage);
         this.nextEventTimer = encounterProfile.eventIntervalMin +
           Math.random() * (encounterProfile.eventIntervalMax - encounterProfile.eventIntervalMin);
         this.spawnTacticalEvent();
