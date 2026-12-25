@@ -294,6 +294,14 @@ export interface HeroTowerProfileDoc {
   updatedAt: string;
 }
 
+export interface HeroTowerLeaderboardEntryDoc {
+  ownerId: string;
+  displayName: string;
+  highestStage: number;
+  totalStars: number;
+  updatedAt: string;
+}
+
 export interface RunHistoryDoc {
   id?: string;
   ownerId: string;
@@ -999,6 +1007,34 @@ export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promis
     await setDoc(doc(db, 'heroTowerProfiles', user.uid), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `heroTowerProfiles/${user.uid}`);
+  }
+}
+
+export async function fetchHeroTowerLeaderboard(sortBy: 'highestStage' | 'totalStars'): Promise<HeroTowerLeaderboardEntryDoc[]> {
+  try {
+    const q = query(collection(db, 'heroTowerLeaderboard'), orderBy(sortBy, 'desc'), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => d.data() as HeroTowerLeaderboardEntryDoc);
+  } catch (err) {
+    console.warn('Hero Tower leaderboard fetch skipped:', err);
+    return [];
+  }
+}
+
+export async function syncHeroTowerLeaderboard(profile: HeroTowerProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const payload: HeroTowerLeaderboardEntryDoc = {
+    ownerId: user.uid,
+    displayName: (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Player').slice(0, 50),
+    highestStage: clampInt(profile.highestStage, 1, 30, 1),
+    totalStars: clampInt(profile.totalStars, 0, 90, 0),
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'heroTowerLeaderboard', user.uid), payload);
+  } catch (err) {
+    console.warn('Hero Tower leaderboard sync skipped:', err);
   }
 }
 
