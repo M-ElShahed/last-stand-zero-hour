@@ -53,8 +53,14 @@ export class HeroTowerScene {
   }
   private mat(color: number, roughness = 0.8, metalness = 0) { return new THREE.MeshStandardMaterial({ color, roughness, metalness }); }
   private buildWorld() {
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 190), this.mat(0x455b50)); floor.position.set(0, -0.35, -82); floor.receiveShadow = true; this.scene.add(floor);
-    const path = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.12, 190), this.mat(0x9a8060)); path.position.set(0, -0.03, -82); this.scene.add(path);
+    const isFrost = this.themeColor === 0x67e8f9;
+    const isEmber = this.themeColor === 0xfb923c;
+    const isStorm = this.themeColor === 0xa78bfa;
+    const isDragon = this.themeColor === 0xf87171;
+    const groundColor = isFrost ? 0x536d82 : isEmber ? 0x49372f : isStorm ? 0x3d4058 : isDragon ? 0x49323a : 0x455b50;
+    const pathColor = isFrost ? 0x9bbacb : isEmber ? 0x8c5b3f : isStorm ? 0x777a98 : isDragon ? 0x8a5b61 : 0x9a8060;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 190), this.mat(groundColor)); floor.position.set(0, -0.35, -82); floor.receiveShadow = true; this.scene.add(floor);
+    const path = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.12, 190), this.mat(pathColor)); path.position.set(0, -0.03, -82); this.scene.add(path);
     for (const x of [-3.35, 3.35]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.8, 190), this.mat(0x64748b)); wall.position.set(x, 1.1, -82); wall.castShadow = true; this.scene.add(wall);
       for (let z = 4; z > -180; z -= 5) {
@@ -64,8 +70,36 @@ export class HeroTowerScene {
     }
     const arch = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.5, 0.8), this.mat(this.themeColor, 0.45, 0.15)); arch.position.set(0, 4.1, -8); this.scene.add(arch);
     for (let i = 0; i < 58; i++) {
-      const torch = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), this.mat(0xffb454, 0.4, 0.2));
+      const torch = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), this.mat(isFrost ? 0x67e8f9 : isEmber ? 0xff7b32 : 0xffb454, 0.4, 0.2));
       torch.position.set(i % 2 ? 3.1 : -3.1, 1.8, -i * 3); this.scene.add(torch);
+    }
+    this.buildThemeDressing(isFrost, isEmber, isStorm, isDragon);
+  }
+  private buildThemeDressing(isFrost: boolean, isEmber: boolean, isStorm: boolean, isDragon: boolean) {
+    for (let i = 0; i < 16; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = side * 2.72;
+      const z = -7 - Math.floor(i / 2) * 19;
+      const group = new THREE.Group(); group.position.set(x, 0, z);
+      if (isFrost) {
+        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.8 + (i % 3) * 0.16, 0), this.mat(0x9be7ff, 0.22, 0.25));
+        crystal.scale.y = 1.8; crystal.position.y = 1.1; crystal.castShadow = true; group.add(crystal);
+        const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), this.mat(0xe0f2fe, 0.18, 0.3)); shard.position.set(side * 0.45, 0.55, 0.35); group.add(shard);
+      } else if (isEmber) {
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.48, 1.2, 8), this.mat(0x713f32)); base.position.y = 0.6; base.castShadow = true; group.add(base);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.15, 7), new THREE.MeshStandardMaterial({ color: 0xff8a32, emissive: 0xff4d0a, emissiveIntensity: 1.4 })); flame.position.y = 1.75; group.add(flame);
+      } else if (isStorm) {
+        const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.42, 2.5, 6), this.mat(0x5b4b8c, 0.3, 0.6)); pylon.position.y = 1.25; pylon.castShadow = true; group.add(pylon);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.08, 6, 16), new THREE.MeshStandardMaterial({ color: 0xc4b5fd, emissive: 0x8b5cf6, emissiveIntensity: 0.8 })); ring.position.y = 2; ring.rotation.x = Math.PI / 2; group.add(ring);
+      } else if (isDragon) {
+        const skull = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7, 0), this.mat(0x4b3038)); skull.position.y = 1.05; skull.castShadow = true; group.add(skull);
+        for (const hornSide of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.05, 6), this.mat(0xd6a36b)); horn.position.set(hornSide * 0.42, 1.75, -0.05); horn.rotation.z = hornSide * -0.5; group.add(horn); }
+      } else {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.4, 6), this.mat(0x79543a)); trunk.position.y = 0.7; group.add(trunk);
+        const leaves = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.1, 7), this.mat(0x228b53)); leaves.position.y = 2.1; leaves.castShadow = true; group.add(leaves);
+        const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.64, 1.5, 7), this.mat(0x3ba66b)); canopy.position.y = 2.9; group.add(canopy);
+      }
+      this.scene.add(group);
     }
   }
   private buildHero() {
