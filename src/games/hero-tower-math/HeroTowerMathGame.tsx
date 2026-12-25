@@ -1,0 +1,143 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Crown, Flame, Gem, Pause, Play, Shield, Star, Trophy, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { sound } from '../../game/sound';
+import type { Lang } from '../../game/data';
+import { HeroTowerScene } from './HeroTowerScene';
+import { applyGate, formatGate, makeGatePair, resolveCombat, type MathGate } from './math';
+import { getStage, TOWER_STAGES } from './stages';
+import './hero-tower-math.css';
+
+interface Props { initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; }
+interface Save { highestStage: number; stars: number; coins: number; upgrades: { power: number; shield: number; bonus: number }; }
+const SAVE_KEY = 'adgames_hero_tower_math_v1';
+const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, upgrades: { power: 0, shield: 0, bonus: 0 } };
+const cssButton: React.CSSProperties = { border: '1px solid #64748b', borderRadius: 12, padding: '10px 14px', color: '#f8fafc', background: 'linear-gradient(180deg,#263d5c,#14243b)', fontWeight: 900, cursor: 'pointer' };
+
+export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToHub, onPlatformRunComplete }: Props) {
+  const [lang, setLang] = useState<Lang>(initialLang);
+  const ar = lang === 'ar';
+  const [save, setSave] = useState<Save>(() => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? { ...freshSave, ...JSON.parse(raw) } : freshSave; } catch { return freshSave; } });
+  const [stageId, setStageId] = useState(1);
+  const [screen, setScreen] = useState<'map' | 'run' | 'result' | 'upgrade'>('map');
+  const [power, setPower] = useState(20);
+  const [shield, setShield] = useState(0);
+  const [coins, setCoins] = useState(0);
+  const [gates, setGates] = useState<[MathGate, MathGate]>(() => makeGatePair(20, 1, 0));
+  const [choiceIndex, setChoiceIndex] = useState(0);
+  const [choiceCount, setChoiceCount] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(sound.muted);
+  const [result, setResult] = useState<{ victory: boolean; stars: number; reward: number; message: string } | null>(null);
+  const [notice, setNotice] = useState('');
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<HeroTowerScene | null>(null);
+  const powerRef = useRef(power);
+  const gatesRef = useRef(gates);
+  const choiceRef = useRef(choiceIndex);
+  const resolvedRef = useRef(false);
+  powerRef.current = power; gatesRef.current = gates; choiceRef.current = choiceIndex;
+  const stage = getStage(stageId);
+  const isBoss = stage.floor === 6;
+  useEffect(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage may be unavailable */ } }, [save]);
+  useEffect(() => { onLangChange(lang); }, [lang, onLangChange]);
+
+  const finishRun = useCallback((won: boolean, finalPower = powerRef.current) => {
+    if (resolvedRef.current) return;
+    resolvedRef.current = true;
+    const stars = won ? (finalPower >= stage.targetPower ? 3 : finalPower >= stage.recommendedPower ? 2 : 1) : 0;
+    const reward = won ? 55 + stageId * 8 + stars * 20 : 12;
+    setCoins(reward); setResult({ victory: won, stars, reward, message: won ? (ar ? 'تم فتح الطابق!' : 'Floor conquered!') : (ar ? 'قوة جيشك لم تكن كافية' : 'Your squad needs more power') });
+    setScreen('result'); setPaused(false);
+    if (won) {
+      setSave(current => ({ ...current, highestStage: Math.max(current.highestStage, Math.min(30, stageId + 1)), stars: current.stars + Math.max(0, stars - (stageId < current.highestStage ? 0 : 0)), coins: current.coins + reward }));
+      onPlatformRunComplete('hero-tower-math', 35 + stars * 15);
+    } else setSave(current => ({ ...current, coins: current.coins + reward }));
+  }, [ar, onPlatformRunComplete, stageId, stage.recommendedPower, stage.targetPower]);
+
+  const resolveGate = useCallback((side: number) => {
+    if (screen !== 'run' || resolvedRef.current) return;
+    const gate = gatesRef.current[side === 1 ? 1 : 0];
+    const next = applyGate(powerRef.current, gate);
+    setPower(next); powerRef.current = next;
+    if (gate.operation === 'shield') setShield(value => value + 1);
+    setChoiceCount(value => value + 1);
+    setNotice(`${formatGate(gate)}  →  ${next.toLocaleString()}`);
+    sound.unlock();
+    const nextPair = makeGatePair(next, stageId, choiceCount + 1);
+    setGates(nextPair); gatesRef.current = nextPair;
+  }, [choiceCount, screen, stageId]);
+
+  const startRun = useCallback(() => {
+    const start = stage.startPower + save.upgrades.power * 5;
+    setPower(start); powerRef.current = start; setShield(save.upgrades.shield);
+    setChoiceCount(0); setChoiceIndex(0); choiceRef.current = 0; setNotice('');
+    setResult(null); resolvedRef.current = false; setPaused(false);
+    setGates(makeGatePair(start, stageId, 0));
+    setScreen('run');
+  }, [save.upgrades.power, save.upgrades.shield, stage.startPower, stageId]);
+
+  useEffect(() => {
+    if (screen !== 'run' || !hostRef.current) return;
+    const scene = new HeroTowerScene(hostRef.current, stage.themeColor, {
+      onGate: side => resolveGate(side),
+      onEnemy: () => undefined,
+      onFinish: () => {
+        const enemy = isBoss ? stage.boss : stage.enemy;
+        const combat = resolveCombat(powerRef.current, enemy);
+        const totalPower = Math.max(1, combat.remainingPower + save.upgrades.bonus * 3);
+        finishRun(combat.victory, totalPower);
+      },
+    });
+    sceneRef.current = scene;
+    return () => { scene.destroy(); sceneRef.current = null; };
+  }, [finishRun, isBoss, resolveGate, save.upgrades.bonus, screen, stage, stage.themeColor]);
+
+  const buyUpgrade = (key: keyof Save['upgrades']) => {
+    const level = save.upgrades[key], cost = 90 + level * 110;
+    if (save.coins < cost || level >= 5) return;
+    setSave(current => ({ ...current, coins: current.coins - cost, upgrades: { ...current.upgrades, [key]: current.upgrades[key] + 1 } }));
+  };
+  const toggleMute = () => { sound.setMuted(!muted); setMuted(!muted); };
+  const setStage = (id: number) => { if (id <= save.highestStage) setStageId(id); };
+  const towerGroups = useMemo(() => Array.from({ length: 5 }, (_, i) => TOWER_STAGES.filter(s => s.tower === i + 1)), []);
+  const panelStyle: React.CSSProperties = { background: 'linear-gradient(155deg,rgba(15,35,61,.98),rgba(6,16,31,.98))', border: '1px solid rgba(148,163,184,.28)', borderRadius: 18, padding: 16, boxShadow: '0 18px 55px #02061788' };
+
+  return <div className="htm-shell" dir={ar ? 'rtl' : 'ltr'}>
+    <header className="htm-topbar">
+      <button style={cssButton} onClick={screen === 'run' ? () => setPaused(true) : onExitToHub} aria-label="Back"><ArrowLeft size={17}/></button>
+      <div className="htm-brand"><Crown color="#fbbf24" size={22}/><div><b>HERO TOWER</b><small>MATH 3D</small></div></div>
+      <div className="htm-resources"><span>⭐ {save.stars}</span><span>🪙 {save.coins.toLocaleString()}</span></div>
+      <button style={cssButton} onClick={toggleMute}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button>
+    </header>
+
+    {screen === 'map' && <main className="htm-map">
+      <section className="htm-hero-banner" style={{ background: 'radial-gradient(circle at 80% 20%,#a78bfa66,transparent 35%),linear-gradient(130deg,#312e81,#111827 65%,#7c2d12)' }}>
+        <div><span className="htm-kicker">{ar ? 'مغامرة الأبراج' : 'THE ROYAL ASCENT'}</span><h1>{ar ? 'برج الأبطال الحسابي' : 'Hero Tower Math 3D'}</h1><p>{ar ? 'اختر البوابات الصحيحة، اجمع القوة، واهزم حراس القلعة.' : 'Choose smart gates, build your power, and defeat the castle guardians.'}</p></div>
+        <div className="htm-hero-stat"><Crown size={48}/><b>LV. {save.upgrades.power + 1}</b><small>{ar ? 'قوة البداية' : 'STARTING POWER'}</small></div>
+      </section>
+      <div className="htm-map-actions"><button className="htm-primary" onClick={startRun}><Play size={17} fill="currentColor"/> {ar ? 'ابدأ الطابق' : 'PLAY FLOOR'} {stageId}</button><button style={cssButton} onClick={() => setScreen('upgrade')}><Zap size={16}/> {ar ? 'التطوير' : 'UPGRADES'}</button></div>
+      <div className="htm-section-heading"><h2>{ar ? 'اختر برجك' : 'CAMPAIGN TOWERS'}</h2><span>{save.highestStage}/30 {ar ? 'مفتوح' : 'UNLOCKED'}</span></div>
+      <div className="htm-tower-grid">{towerGroups.map((group, index) => <section className="htm-tower-card" key={index} style={{ borderColor: `#${group[0].themeColor.toString(16).padStart(6,'0')}88` }}>
+        <div className="htm-tower-art" style={{ background: `linear-gradient(160deg,#${group[0].themeColor.toString(16).padStart(6,'0')}55,#101d32)` }}><div className="htm-tower-silhouette">♜</div><span>TOWER {index + 1}</span></div>
+        <b>{group[0].name.split(' • ')[0]}</b><small>{group[0].theme}</small>
+        <div className="htm-floor-list">{group.map(floor => <button key={floor.id} disabled={floor.id > save.highestStage} className={stageId === floor.id ? 'selected' : ''} onClick={() => setStage(floor.id)}>{floor.floor > 0 ? floor.floor : '★'}{floor.id > save.highestStage ? ' 🔒' : ''}</button>)}</div>
+      </section>)}</div>
+      <div className="htm-footer-note">30 FLOORS • 5 KINGDOMS • 5 GUARDIANS</div>
+    </main>}
+
+    {screen === 'upgrade' && <main className="htm-upgrades" style={panelStyle}>
+      <button style={cssButton} onClick={() => setScreen('map')}><ArrowLeft size={16}/> {ar ? 'رجوع' : 'BACK'}</button><h1>{ar ? 'قاعة التطوير' : 'ROYAL ARMORY'}</h1>
+      {([{ key: 'power', icon: '⚔️', title: ar ? 'قوة البداية' : 'Starting Power', desc: ar ? '+5 قوة في بداية كل مرحلة' : '+5 starting power per floor' },{ key: 'shield', icon: '🛡️', title: ar ? 'درع الحارس' : 'Guardian Shield', desc: ar ? 'درع إضافي يحميك من الخسارة' : 'Extra protection against defeat' },{ key: 'bonus', icon: '💎', title: ar ? 'قوة المكافآت' : 'Treasure Mastery', desc: ar ? 'مكافآت أفضل بعد الفوز' : 'Improve your post-run rewards' }] as const).map(item => <div className="htm-upgrade-row" key={item.key}><span>{item.icon}</span><div><b>{item.title} • Lv.{save.upgrades[item.key]}</b><small>{item.desc}</small></div><button style={cssButton} disabled={save.upgrades[item.key] >= 5 || save.coins < 90 + save.upgrades[item.key] * 110} onClick={() => buyUpgrade(item.key)}>{save.upgrades[item.key] >= 5 ? 'MAX' : `🪙 ${90 + save.upgrades[item.key] * 110}`}</button></div>)}
+    </main>}
+
+    {screen === 'run' && <main className="htm-run">
+      <div className="htm-run-hud"><div><small>{stage.name}</small><b>{ar ? 'قوة الجيش' : 'SQUAD POWER'}: {power.toLocaleString()}</b></div><div><span>🛡 {shield}</span><span>⚔ {choiceCount}/3</span><button style={cssButton} onClick={() => setPaused(true)}><Pause size={16}/></button></div></div>
+      <div className="htm-canvas-wrap"><div className="htm-canvas" ref={hostRef}/><div className="htm-canvas-vignette"/><div className="htm-gate-hint">{ar ? 'اسحب يميناً أو يساراً لاختيار البوابة' : 'DRAG LEFT OR RIGHT TO CHOOSE A GATE'}</div></div>
+      <div className="htm-choice-panel"><div className="htm-choice-title">{ar ? 'اختر بوابتك القادمة' : 'CHOOSE YOUR NEXT GATE'}</div><div className="htm-gate-buttons">{gates.map((gate, index) => <button key={gate.id} onClick={() => { setChoiceIndex(index); choiceRef.current = index; resolveGate(index); }}><small>{ar ? (index === 0 ? 'المسار الأيسر' : 'المسار الأيمن') : (index === 0 ? 'LEFT LANE' : 'RIGHT LANE')}</small><b>{formatGate(gate)}</b><strong>{gate.result.toLocaleString()}</strong></button>)}</div>{notice && <div className="htm-notice">{notice}</div>}</div>
+    </main>}
+
+    {screen === 'result' && result && <div className="htm-modal-layer"><section className="htm-result-card" style={panelStyle}><div className="htm-result-icon">{result.victory ? '🏆' : '🛡️'}</div><span className="htm-kicker">{result.victory ? 'VICTORY' : 'TRY AGAIN'}</span><h1>{result.message}</h1><div className="htm-result-stars">{[1,2,3].map(n => <Star key={n} fill={n <= result.stars ? '#fbbf24' : 'transparent'} color={n <= result.stars ? '#fbbf24' : '#64748b'} size={32}/>)}</div><p>{ar ? 'قوة الجيش النهائية' : 'FINAL SQUAD POWER'}: <b>{power.toLocaleString()}</b></p><p>🪙 +{result.reward}</p><div className="htm-map-actions"><button className="htm-primary" onClick={() => { setStageId(Math.min(30, stageId + (result.victory ? 1 : 0))); setScreen('map'); }}>{ar ? 'متابعة' : 'CONTINUE'}</button><button style={cssButton} onClick={startRun}>{ar ? 'إعادة' : 'RETRY'}</button></div></section></div>}
+
+    {paused && screen === 'run' && <div className="htm-modal-layer"><section className="htm-pause-card" style={panelStyle}><button className="htm-close" onClick={() => setPaused(false)}><X/></button><h1>{ar ? 'اللعبة متوقفة' : 'PAUSED'}</h1><button className="htm-primary" onClick={() => setPaused(false)}><Play size={16}/> {ar ? 'استكمال' : 'RESUME'}</button><button style={cssButton} onClick={() => { setPaused(false); setScreen('map'); }}><ArrowLeft size={16}/> {ar ? 'الخروج للخريطة' : 'EXIT TO MAP'}</button></section></div>}
+  </div>;
+}
