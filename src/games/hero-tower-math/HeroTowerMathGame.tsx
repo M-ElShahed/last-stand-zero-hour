@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Crown, Pause, Play, Star, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { sound } from '../../game/sound';
-import { saveHeroTowerProfile, subscribeToHeroTowerProfile, type HeroTowerProfileDoc, type User } from '../../firebase';
+import { saveHeroTowerProfile, subscribeToHeroTowerProfile, syncHeroTowerLeaderboard, type HeroTowerProfileDoc, type User } from '../../firebase';
 import type { Lang } from '../../game/data';
 import { HeroTowerScene } from './HeroTowerScene';
 import { applyGate, formatGate, makeGatePair, resolveCombat, type MathGate } from './math';
@@ -114,6 +114,10 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     if (!user || !cloudReady) return;
     void saveHeroTowerProfile(toCloudProfile(save)).catch(error => console.warn('Hero Tower cloud save skipped:', error));
   }, [cloudReady, save, toCloudProfile, user]);
+  useEffect(() => {
+    if (!user || !cloudReady) return;
+    void syncHeroTowerLeaderboard(toCloudProfile(save));
+  }, [cloudReady, save.highestStage, save.stars, toCloudProfile, user]);
   useEffect(() => { onLangChange(lang); }, [lang, onLangChange]);
 
   const finishRun = useCallback((won: boolean, finalPower = powerRef.current) => {
