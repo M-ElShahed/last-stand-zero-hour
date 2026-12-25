@@ -31,7 +31,7 @@ import {
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
-import { calculateObjectiveProgress, getStageObjective } from './stageObjectives';
+import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 
 export interface FloatingTextEvent {
@@ -1655,7 +1655,7 @@ export class GameEngine {
       bossKilled: this.bossKilledThisRun,
       maxCombo: this.maxCombo,
     }).complete;
-    const objectiveBonus = victory && objectiveComplete ? 40 : 0;
+    const objectiveBonus = calculateObjectiveGoldBonus(this.runMode, victory, objectiveComplete);
     const goldEarned = Math.round((baseGold + comboBonus + objectiveBonus) * hcMult);
 
     const bpXpEarned = Math.round(
