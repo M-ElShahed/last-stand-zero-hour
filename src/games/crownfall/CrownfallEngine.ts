@@ -1194,7 +1194,7 @@ export class CrownfallEngine {
     sound.haptic([35, 25, 55]);
 
     const h = this.currentHero;
-    const baseDmg = getCfEffectiveWeaponDmg(this.currentWeapon!, this.currentWeaponLevel) * 5.2;
+    const baseDmg = getCfEffectiveWeaponDmg(this.currentWeapon!, this.currentWeaponLevel) * 4.4;
 
     if (h.id === 'arthur') {
       this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '🏹 GOLDEN ARROW STORM!', '#fbbf24', true);
