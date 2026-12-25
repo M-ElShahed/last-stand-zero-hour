@@ -1,0 +1,30 @@
+name: Crownfall Hybrid Overhaul Validation
+
+on:
+  push:
+    branches:
+      - feature/crownfall-hybrid-overhaul
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/games/crownfall/**'
+      - 'docs/crownfall-hybrid-overhaul.md'
+      - '.github/workflows/crownfall-hybrid-overhaul.yml'
+
+jobs:
+  build:
+    name: TypeScript and production build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build application
+        run: npm run build
