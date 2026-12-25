@@ -155,10 +155,10 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
     };
     const syncArmy = (value: number) => {
       count = clamp(Math.floor(value), 1, 300);
-      while (friends.length < Math.min(count, 56)) addFighter(random(-1, 1), 5 + Math.floor(friends.length / 8) * 0.6);
+      while (friends.length < Math.min(count, 40)) addFighter(random(-1, 1), 5 + Math.floor(friends.length / 8) * 0.6);
       friends.forEach((u, i) => {
         const row = Math.floor(i / 8), col = i % 8;
-        u.visible = i < Math.min(count, 56);
+        u.visible = i < Math.min(count, 40);
         u.position.x = (col - 3.5) * 0.32;
         u.position.z = 5 + row * 0.6;
       });
@@ -197,7 +197,7 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
       });
       const castle = castleModel(); castle.position.z = -80; world.add(castle); castleRef = castle;
       const boss = warrior(0x5b2945, true); boss.scale.setScalar(2.15); boss.position.set(0, 0, -72); world.add(boss); bossRef = boss;
-      for (let i = 0; i < Math.min(enemyCount, 28); i++) addFighter(random(-1.4, 1.4), -70 - random(0, 2), true);
+      for (let i = 0; i < Math.min(enemyCount, 20); i++) addFighter(random(-1.4, 1.4), -70 - random(0, 2), true);
       syncArmy(10); camera.position.set(0, 9, 15); camera.lookAt(0, 1, -5);
     };
     const battle = () => {
