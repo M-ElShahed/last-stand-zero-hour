@@ -138,7 +138,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     const gate = gatesRef.current[side === 1 ? 1 : 0];
     const previousPower = powerRef.current;
     const next = applyGate(previousPower, gate);
-    if (next > previousPower) { positiveGatesRef.current += 1; setSave(current => ({ ...current, dailyDate: todayKey, dailyPositiveGates: current.dailyDate === todayKey ? current.dailyPositiveGates + 1 : 1, dailyClaimed: current.dailyDate === todayKey ? current.dailyClaimed : [] })); }
+    if (next > previousPower) { positiveGatesRef.current += 1; setSave(current => { const sameDay = current.dailyDate === todayKey; return { ...current, dailyDate: todayKey, dailyFloorsCleared: sameDay ? current.dailyFloorsCleared : 0, dailyPositiveGates: sameDay ? current.dailyPositiveGates + 1 : 1, dailyBosses: sameDay ? current.dailyBosses : 0, dailyClaimed: sameDay ? current.dailyClaimed : [] }; }); }
     setPower(next); powerRef.current = next;
     if (gate.operation === 'shield') setShield(value => value + 1);
     setChoiceCount(value => value + 1);
