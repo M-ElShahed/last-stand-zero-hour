@@ -32,10 +32,9 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
   const sceneRef = useRef<HeroTowerScene | null>(null);
   const powerRef = useRef(power);
   const gatesRef = useRef(gates);
-  const choiceRef = useRef(choiceIndex);
   const resolvedRef = useRef(false);
   const lastResolvedChoiceRef = useRef(-1);
-  powerRef.current = power; gatesRef.current = gates; choiceRef.current = choiceIndex;
+  powerRef.current = power; gatesRef.current = gates;
   const stage = getStage(stageId);
   const isBoss = stage.floor === 6;
   useEffect(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage may be unavailable */ } }, [save]);
@@ -59,12 +58,13 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     if (screen !== 'run' || resolvedRef.current || lastResolvedChoiceRef.current === choiceCount) return;
     lastResolvedChoiceRef.current = choiceCount;
     const gate = gatesRef.current[side === 1 ? 1 : 0];
-    const next = applyGate(powerRef.current, gate);
+    const previousPower = powerRef.current;
+    const next = applyGate(previousPower, gate);
     setPower(next); powerRef.current = next;
     if (gate.operation === 'shield') setShield(value => value + 1);
     setChoiceCount(value => value + 1);
     setNotice(`${formatGate(gate)}  →  ${next.toLocaleString()}`);
-    sound.unlock(); sound.playGateBuff(next >= powerRef.current);
+    sound.unlock(); sound.playGateBuff(next >= previousPower);
     const nextPair = makeGatePair(next, stageId, choiceCount + 1);
     setGates(nextPair); gatesRef.current = nextPair;
   }, [choiceCount, screen, stageId]);
@@ -74,7 +74,7 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
   const startRun = useCallback(() => {
     const start = stage.startPower + save.upgrades.power * 5;
     setPower(start); powerRef.current = start; setShield(save.upgrades.shield);
-    setChoiceCount(0); setChoiceIndex(0); choiceRef.current = 0; lastResolvedChoiceRef.current = -1; setNotice('');
+    setChoiceCount(0); setChoiceIndex(0); lastResolvedChoiceRef.current = -1; setNotice('');
     setResult(null); resolvedRef.current = false; setPaused(false);
     setGates(makeGatePair(start, stageId, 0));
     setScreen('run');
@@ -144,7 +144,7 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     {screen === 'run' && <main className="htm-run">
       <div className="htm-run-hud"><div><small>{stage.name}</small><b>{ar ? 'قوة الجيش' : 'SQUAD POWER'}: {power.toLocaleString()}</b></div><div><span>🛡 {shield}</span><span>⚔ {choiceCount}/10</span><button style={cssButton} onClick={() => setPaused(true)}><Pause size={16}/></button></div></div>
       <div className="htm-canvas-wrap"><div className="htm-canvas" ref={hostRef}/><div className="htm-canvas-vignette"/><div className="htm-gate-hint">{ar ? 'اسحب يميناً أو يساراً لاختيار البوابة' : 'DRAG LEFT OR RIGHT TO CHOOSE A GATE'}</div></div>
-      <div className="htm-choice-panel"><div className="htm-choice-title">{ar ? 'اختر بوابتك القادمة' : 'CHOOSE YOUR NEXT GATE'}</div><div className="htm-gate-buttons">{gates.map((gate, index) => <button key={gate.id} onClick={() => { setChoiceIndex(index); choiceRef.current = index; resolveGate(index); }}><small>{ar ? (index === 0 ? 'المسار الأيسر' : 'المسار الأيمن') : (index === 0 ? 'LEFT LANE' : 'RIGHT LANE')}</small><b>{formatGate(gate)}</b><strong>{gate.result.toLocaleString()}</strong></button>)}</div>{notice && <div className="htm-notice">{notice}</div>}</div>
+      <div className="htm-choice-panel"><div className="htm-choice-title">{ar ? 'اختر بوابتك القادمة' : 'CHOOSE YOUR NEXT GATE'}</div><div className="htm-gate-buttons">{gates.map((gate, index) => <button key={gate.id} onClick={() => { setChoiceIndex(index); sceneRef.current?.setLane(index); }}><small>{ar ? (index === 0 ? 'المسار الأيسر' : 'المسار الأيمن') : (index === 0 ? 'LEFT LANE' : 'RIGHT LANE')}</small><b>{formatGate(gate)}</b><strong>{gate.result.toLocaleString()}</strong></button>)}</div>{notice && <div className="htm-notice">{notice}</div>}</div>
     </main>}
 
     {screen === 'result' && result && <div className="htm-modal-layer"><section className="htm-result-card" style={panelStyle}><div className="htm-result-icon">{result.victory ? '🏆' : '🛡️'}</div><span className="htm-kicker">{result.victory ? 'VICTORY' : 'TRY AGAIN'}</span><h1>{result.message}</h1><div className="htm-result-stars">{[1,2,3].map(n => <Star key={n} fill={n <= result.stars ? '#fbbf24' : 'transparent'} color={n <= result.stars ? '#fbbf24' : '#64748b'} size={32}/>)}</div><p>{ar ? 'قوة الجيش النهائية' : 'FINAL SQUAD POWER'}: <b>{power.toLocaleString()}</b></p><p>🪙 +{result.reward}</p><div className="htm-map-actions"><button className="htm-primary" onClick={() => { setStageId(Math.min(30, stageId + (result.victory ? 1 : 0))); setScreen('map'); }}>{ar ? 'متابعة' : 'CONTINUE'}</button><button style={cssButton} onClick={startRun}>{ar ? 'إعادة' : 'RETRY'}</button></div></section></div>}
