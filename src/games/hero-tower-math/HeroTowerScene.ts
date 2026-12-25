@@ -138,11 +138,11 @@ export class HeroTowerScene {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), this.mat(0xb91c1c)); head.position.y = 2.0; head.castShadow = true; this.enemy.add(head);
     for (const side of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.8, 7), this.mat(0xfde68a)); horn.position.set(side * 0.42, 2.52, 0); horn.rotation.z = side * -0.45; this.enemy.add(horn); }
     const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.12), this.mat(this.themeColor, 0.35, 0.35)); chest.position.set(0, 1.45, 0.62); this.enemy.add(chest);
-    this.enemy.position.set(0, 0, -132); this.scene.add(this.enemy);
+    this.enemy.position.set(0, 0, -145); this.scene.add(this.enemy);
     const chestGroup = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.62), this.mat(0x92400e, 0.35, 0.45)); box.position.y = 0.35; chestGroup.add(box);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.68), this.mat(0xfbbf24, 0.3, 0.6)); lid.position.y = 0.72; chestGroup.add(lid);
-    chestGroup.position.set(0, 0, -141); this.scene.add(chestGroup);
+    chestGroup.position.set(0, 0, -151); this.scene.add(chestGroup);
   }
   public setPaused(value: boolean) { this.paused = value; }
   public setLane(side: number) { this.heroX = side === 0 ? -1.35 : 1.35; }
@@ -181,7 +181,7 @@ export class HeroTowerScene {
     loader.load(asset, gltf => {
       if (this.done) return;
       const model = gltf.scene; model.scale.setScalar(this.boss ? 1.45 : this.enemyKind === 'goblin' ? 0.72 : 0.95);
-      model.position.set(0, 0, -132);
+      model.position.set(0, 0, -145);
       model.traverse(object => { if ((object as THREE.Mesh).isMesh) (object as THREE.Mesh).castShadow = true; });
       this.enemy.visible = false; this.enemyModel = model; this.scene.add(model);
     }, undefined, () => { /* Keep the procedural monster if shared GLBs are unavailable. */ });
@@ -198,11 +198,11 @@ export class HeroTowerScene {
     this.squad.forEach((ally, index) => { ally.position.x = this.hero.position.x + ((index % 4) - 1.5) * 0.48; ally.position.z = 3.65 + Math.floor(index / 4) * 0.58; ally.position.y = Math.sin(this.clock.elapsedTime * 5 + index * 0.35) * 0.025; });
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
     for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z = 1000; } }
-    this.enemy.position.z = -132 + this.distance; this.enemy.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemy.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08;
-    if (this.enemyModel) { this.enemyModel.position.z = -132 + this.distance; this.enemyModel.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemyModel.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08; }
+    this.enemy.position.z = -145 + this.distance; this.enemy.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemy.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08;
+    if (this.enemyModel) { this.enemyModel.position.z = -145 + this.distance; this.enemyModel.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemyModel.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08; }
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
     this.renderer.render(this.scene, this.camera);
-    if (this.distance > 137) { this.done = true; this.callbacks.onFinish(); }
+    if (this.distance > 147) { this.done = true; this.callbacks.onFinish(); }
   };
   destroy() {
     this.done = true; cancelAnimationFrame(this.raf); this.resizeObserver.disconnect();
