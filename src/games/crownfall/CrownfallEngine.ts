@@ -577,12 +577,15 @@ export class CrownfallEngine {
     const textures = new Set<THREE.Texture>();
     const sharedMaterials = new Set<THREE.Material>([...this.vfxMaterials.values(), ...this.arrowMaterials.values(), this.coinMaterial]);
     root.traverse((node) => {
-      const mesh = node as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      if (mesh.geometry && mesh.geometry !== this.particleGeometry && mesh.geometry !== this.arrowGeometry && mesh.geometry !== this.coinGeometry) {
-        geometries.add(mesh.geometry);
+      const drawable = node as THREE.Object3D & {
+        geometry?: THREE.BufferGeometry;
+        material?: THREE.Material | THREE.Material[];
+      };
+      if (!drawable.geometry) return;
+      if (drawable.geometry !== this.particleGeometry && drawable.geometry !== this.arrowGeometry && drawable.geometry !== this.coinGeometry) {
+        geometries.add(drawable.geometry);
       }
-      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const list = Array.isArray(drawable.material) ? drawable.material : drawable.material ? [drawable.material] : [];
       for (const material of list) {
         if (sharedMaterials.has(material)) continue;
         materials.add(material);
@@ -2118,6 +2121,7 @@ export class CrownfallEngine {
     window.removeEventListener('pointercancel', this.boundPointerUp);
     this.renderer.domElement.removeEventListener('pointerdown', this.boundPointerDown);
     sound.setMusicMode('none');
+    this.disposeCombatTree(this.combatGroup);
     this.renderer.dispose();
     this.particleGeometry.dispose();
     this.arrowGeometry.dispose();
