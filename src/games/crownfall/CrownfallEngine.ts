@@ -94,6 +94,7 @@ interface CfEnemy {
   routeIndex: number;
   mesh: THREE.Group;
   hpBar?: THREE.Mesh;
+  aura?: THREE.Mesh;
   hp: number;
   maxHp: number;
   speed: number;
@@ -917,6 +918,7 @@ export class CrownfallEngine {
     const s = kind === 'boss' ? 1.85 : kind === 'tank' ? 1.42 : kind === 'ram' ? 1.45 : kind === 'shield' ? 1.12 : kind === 'assassin' ? 0.92 : kind === 'runner' ? 0.82 : kind === 'healer' ? 1.0 : 0.96;
     const bodyColor = kind === 'boss' ? 0x991b1b : kind === 'ram' ? 0x78350f : kind === 'tank' ? 0x475569 : kind === 'assassin' ? 0x312e81 : kind === 'healer' ? 0x166534 : kind === 'runner' ? 0xea580c : kind === 'shield' ? 0x334155 : 0xdc2626;
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.55 });
+    let auraMesh: THREE.Mesh | undefined;
 
     if (kind === 'ram') {
       // Wooden Siege Battering Ram on wheels!
@@ -957,6 +959,7 @@ export class CrownfallEngine {
       if (kind === 'healer') {
         const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.07, 8, 18), new THREE.MeshStandardMaterial({ color: 0x86efac, emissive: 0x22c55e, emissiveIntensity: 1.4 }));
         halo.position.y = 2.15;
+        auraMesh = halo;
         group.add(halo);
       }
       if (kind === 'shield') {
@@ -981,6 +984,7 @@ export class CrownfallEngine {
         );
         aura.rotation.x = -Math.PI / 2;
         aura.position.y = 0.05;
+        auraMesh = aura;
         group.add(aura);
       }
     }
@@ -1007,6 +1011,7 @@ export class CrownfallEngine {
       routeIndex: 0,
       mesh: group,
       hpBar,
+      aura: auraMesh,
       hp,
       maxHp: hp,
       speed: (kind === 'boss' ? 1.55 : kind === 'tank' ? 1.35 : kind === 'ram' ? 1.75 : kind === 'shield' ? 2.05 : kind === 'assassin' ? 3.65 : kind === 'runner' ? 4.25 : kind === 'healer' ? 2.0 : 2.8) * tuning.speedMultiplier * stage.enemySpeedScale,
@@ -1675,9 +1680,22 @@ export class CrownfallEngine {
       }
 
       e.attackCd = Math.max(0, e.attackCd - dt);
+      e.hitFlash = Math.max(0, e.hitFlash - dt);
+      const hitPulse = e.hitFlash > 0 ? Math.sin((e.hitFlash / 0.08) * Math.PI) : 0;
+      e.mesh.scale.setScalar(1 + hitPulse * 0.085);
       const ex = e.mesh.position.x;
       const ez = e.mesh.position.z;
       const bossEnraged = e.kind === 'boss' && e.hp / e.maxHp < 0.5;
+      if (e.aura) {
+        e.aura.rotation.z += dt * (bossEnraged ? 2.8 : 0.9);
+        const pulse = 1 + Math.sin(performance.now() * 0.0045) * (bossEnraged ? 0.16 : 0.07);
+        e.aura.scale.setScalar(pulse);
+        const auraMaterial = e.aura.material as THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+        if (e.kind === 'boss') {
+          (auraMaterial as THREE.MeshBasicMaterial).color.setHex(bossEnraged ? 0xff3b30 : 0xef4444);
+          (auraMaterial as THREE.MeshBasicMaterial).opacity = bossEnraged ? 0.95 : 0.58;
+        }
+      }
       const currentEnemyDamage = bossEnraged ? Math.round(e.dmg * 1.35) : e.dmg;
       if (bossEnraged) {
         e.healCd -= dt;
