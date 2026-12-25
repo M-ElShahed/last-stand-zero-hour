@@ -18,6 +18,9 @@ export class HeroTowerScene {
   private callbacks: SceneCallbacks;
   private resizeObserver: ResizeObserver;
   private loaded: THREE.Object3D[] = [];
+  private resolvedPairs = new Set<number>();
+  private paused = false;
+  private enemy = new THREE.Group();
   constructor(private host: HTMLElement, private themeColor: number, callbacks: SceneCallbacks) {
     this.callbacks = callbacks;
     this.scene.background = new THREE.Color(0x09172b);
@@ -34,7 +37,7 @@ export class HeroTowerScene {
     host.appendChild(this.renderer.domElement);
     this.scene.add(new THREE.HemisphereLight(0xbfe8ff, 0x26351d, 2.1));
     const sun = new THREE.DirectionalLight(0xffe6b0, 3.2); sun.position.set(-5, 12, 7); sun.castShadow = true; this.scene.add(sun);
-    this.buildWorld(); this.buildHero(); this.buildGates();
+    this.buildWorld(); this.buildHero(); this.buildGates(); this.buildEnemy();
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.addEventListener('pointermove', this.onPointerMove);
@@ -75,12 +78,35 @@ export class HeroTowerScene {
     const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
     const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#071426'; ctx.fillRect(0, 0, 512, 256); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 110px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 256, 130);
     const texture = new THREE.CanvasTexture(canvas); const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: texture, transparent: true })); sign.position.set(0, 2.1, -0.29); group.add(sign);
-    group.userData.side = side; this.scene.add(group); this.gates.push(group);
+    group.userData.side = side; group.userData.pair = Math.round((-z - 7) / 13); group.userData.sign = sign; this.scene.add(group); this.gates.push(group);
   }
   private buildGates() {
     this.makeGate(-1.35, -7, '+12', 0x16a34a, 0); this.makeGate(1.35, -7, '×2', 0x7c3aed, 1);
     this.makeGate(-1.35, -20, '+25%', 0x0891b2, 0); this.makeGate(1.35, -20, '÷2', 0xea580c, 1);
     this.makeGate(-1.35, -33, '+30', 0x16a34a, 0); this.makeGate(1.35, -33, '×2', 0x7c3aed, 1);
+  }
+  private buildEnemy() {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.72, 1.15, 5, 10), this.mat(0x7f1d1d)); body.position.y = 1.05; body.castShadow = true; this.enemy.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), this.mat(0xb91c1c)); head.position.y = 2.0; head.castShadow = true; this.enemy.add(head);
+    for (const side of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.8, 7), this.mat(0xfde68a)); horn.position.set(side * 0.42, 2.52, 0); horn.rotation.z = side * -0.45; this.enemy.add(horn); }
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.12), this.mat(this.themeColor, 0.35, 0.35)); chest.position.set(0, 1.45, 0.62); this.enemy.add(chest);
+    this.enemy.position.set(0, 0, -40); this.scene.add(this.enemy);
+    const chestGroup = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.62), this.mat(0x92400e, 0.35, 0.45)); box.position.y = 0.35; chestGroup.add(box);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.68), this.mat(0xfbbf24, 0.3, 0.6)); lid.position.y = 0.72; chestGroup.add(lid);
+    chestGroup.position.set(0, 0, -43); this.scene.add(chestGroup);
+  }
+  public setPaused(value: boolean) { this.paused = value; }
+  public updateGateLabels(labels: [string, string]) {
+    for (const gate of this.gates) {
+      const sign = gate.userData.sign as THREE.Mesh | undefined;
+      if (!sign) continue;
+      const old = sign.material as THREE.MeshBasicMaterial;
+      const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
+      const ctx = canvas.getContext('2d'); if (!ctx) continue;
+      ctx.fillStyle = '#071426'; ctx.fillRect(0, 0, 512, 256); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 110px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(labels[Number(gate.userData.side)] || '?', 256, 130);
+      const texture = new THREE.CanvasTexture(canvas); old.map?.dispose(); old.map = texture; old.needsUpdate = true;
+    }
   }
   private tryLoadSharedModels() {
     const loader = new GLTFLoader();
@@ -95,12 +121,14 @@ export class HeroTowerScene {
   private resize() { const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   private animate = () => {
     if (this.done) return; this.raf = requestAnimationFrame(this.animate); const dt = Math.min(this.clock.getDelta(), 0.04);
+    if (this.paused) return;
     this.distance += dt * 4.2; this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt);
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
-    for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 5) { gate.position.z -= 39; this.callbacks.onGate(-1); } }
+    for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z -= 52; gate.userData.pair = pair + 4; } }
+    this.enemy.position.z = -40 + this.distance;
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
     this.renderer.render(this.scene, this.camera);
-    if (this.distance > 38) { this.done = true; this.callbacks.onFinish(); }
+    if (this.distance > 44) { this.done = true; this.callbacks.onFinish(); }
   };
   destroy() {
     this.done = true; cancelAnimationFrame(this.raf); this.resizeObserver.disconnect();
