@@ -13,7 +13,7 @@ import type { PerkDef, PerkId } from '../../game/data';
 import { animateHeroRig, createHeroRig, type HumanoidRig } from '../../game/characterMesh';
 import { modelStore } from '../../game/modelLoader';
 import { sound } from '../../game/sound';
-import { getRouteEndIndex, getRouteLane, getRouteWaypoint, getWaveTuning, type CfRouteLane } from './CrownfallTactics';
+import { CF_ENEMY_ROUTES, getRouteEndIndex, getRouteLane, getRouteWaypoint, getWaveTuning, type CfRouteLane } from './CrownfallTactics';
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -574,6 +574,22 @@ export class CrownfallEngine {
     centerRoad.receiveShadow = true;
     this.combatGroup.add(centerRoad);
 
+    const laneVisuals: Array<{ lane: CfRouteLane; color: number }> = [
+      { lane: 'left', color: 0x60a5fa },
+      { lane: 'center', color: 0xfbbf24 },
+      { lane: 'right', color: 0xf472b6 },
+    ];
+    for (const item of laneVisuals) {
+      const routePoints = CF_ENEMY_ROUTES[item.lane].map(([x, z]) => new THREE.Vector3(x, 0.055, z));
+      const routeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(routePoints), new THREE.LineBasicMaterial({ color: item.color, transparent: true, opacity: 0.5 }));
+      this.combatGroup.add(routeLine);
+      for (const [mx, mz] of CF_ENEMY_ROUTES[item.lane].slice(1, 4)) {
+        const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.35, 6), new THREE.MeshStandardMaterial({ color: item.color, emissive: item.color, emissiveIntensity: 0.8 }));
+        marker.position.set(mx, 0.68, mz);
+        this.combatGroup.add(marker);
+      }
+    }
+
     [-4.8, 4.8].forEach((lx) => {
       const sideRoad = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 26), roadMat);
       sideRoad.rotation.x = -Math.PI / 2;
@@ -611,12 +627,20 @@ export class CrownfallEngine {
     base.castShadow = true;
     keep.add(base);
 
-    const gateArch = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 2.1, 3.55),
-      new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 })
-    );
-    gateArch.position.y = 1.05;
-    keep.add(gateArch);
+    const gateDoor = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.25, 0.28), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.82 }));
+    gateDoor.position.set(0, 1.12, -1.72);
+    keep.add(gateDoor);
+    const gateFrameMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x92400e, emissiveIntensity: 0.5, metalness: 0.72, roughness: 0.28 });
+    const gatePostL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.55, 0.38), gateFrameMat);
+    gatePostL.position.set(-1.18, 1.28, -1.82);
+    const gatePostR = gatePostL.clone();
+    gatePostR.position.x = 1.18;
+    const gateHeader = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.32, 0.42), gateFrameMat);
+    gateHeader.position.set(0, 2.55, -1.82);
+    keep.add(gatePostL, gatePostR, gateHeader);
+    const gateGlow = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.9, 0.06), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.2 }));
+    gateGlow.position.set(0, 1.12, -2.02);
+    keep.add(gateGlow);
 
     [-3.6, 0, 3.6].forEach((tx, idx) => {
       const h = idx === 1 ? 3.5 : 4.0;
@@ -747,6 +771,34 @@ export class CrownfallEngine {
       roof.position.y = h + 0.85;
       roof.rotation.y = Math.PI / 4;
       pad.structureGroup.add(roof);
+      if (pad.kind === 'ballista') {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.14, 0.22), new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.35 }));
+        beam.position.y = h + 0.65;
+        pad.structureGroup.add(beam);
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.25, 6), accentMat);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(0, h + 0.65, -0.28);
+        pad.structureGroup.add(bolt);
+      } else if (pad.kind === 'mage') {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 12), new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 1.25, roughness: 0.18, metalness: 0.35 }));
+        orb.position.y = h + 0.95;
+        pad.structureGroup.add(orb);
+      } else if (pad.kind === 'cannon') {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.65, 10), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.25 }));
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(0, h + 0.55, -0.42);
+        pad.structureGroup.add(barrel);
+      } else if (pad.kind === 'frost') {
+        for (let i = 0; i < 3; i++) {
+          const shard = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.85 + i * 0.16, 5), new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 0.8, transparent: true, opacity: 0.9 }));
+          shard.position.set((i - 1) * 0.42, h + 0.78, 0);
+          pad.structureGroup.add(shard);
+        }
+      } else if (pad.kind === 'watch') {
+        const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 1.15, 6), new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 1.1 }));
+        beacon.position.y = h + 0.85;
+        pad.structureGroup.add(beacon);
+      }
     } else if (pad.kind === 'barracks') {
       const hall = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.3 + pad.level * 0.25, 1.5), woodMat);
       hall.position.y = (1.3 + pad.level * 0.25) / 2;
