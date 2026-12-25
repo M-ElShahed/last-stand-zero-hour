@@ -1,7 +1,7 @@
 import type { User } from '../firebase';
 import type { Lang } from '../game/data';
 
-export type PlayableGameId = 'last-stand' | 'crownfall';
+export type PlayableGameId = 'last-stand' | 'crownfall' | 'crowd-clash';
 export type CatalogGameId =
   | PlayableGameId
   | 'hero-tower-math'
