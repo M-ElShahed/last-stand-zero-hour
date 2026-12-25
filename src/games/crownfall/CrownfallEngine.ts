@@ -1420,7 +1420,7 @@ export class CrownfallEngine {
       }
       if (nearest) {
         this.kingFireCd = 1 / (this.currentWeapon.fireRate * speedBonus);
-        const dmgBase = getCfEffectiveWeaponDmg(this.currentWeapon, this.currentWeaponLevel) * getCfEffectiveHeroDmgMult(this.currentHero, this.currentHeroLevel);
+        const dmgBase = getCfEffectiveWeaponDmg(this.currentWeapon, this.currentWeaponLevel) * getCfEffectiveHeroDmgMult(this.currentHero, this.currentHeroLevel) * 0.78;
         const critChance = this.frostTimer > 0 ? 1.0 : this.currentWeapon.critChance + this.currentHero.critBonus;
         const isCrit = Math.random() < critChance;
         const finalDmg = isCrit ? dmgBase * 1.75 : dmgBase;
