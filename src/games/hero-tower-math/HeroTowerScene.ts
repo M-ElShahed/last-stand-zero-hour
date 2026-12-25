@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Combatant } from './math';
 
-export interface SceneCallbacks { onGate: (side: number) => void; onFinish: () => void; onEnemy: () => void; }
+export interface SceneCallbacks { onGate: (side: number) => void; onFinish: () => void; onEnemy: () => void; onHazard: () => void; }
 export class HeroTowerScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -24,6 +24,7 @@ export class HeroTowerScene {
   private enemy = new THREE.Group();
   private enemyModel: THREE.Object3D | null = null;
   private squad: THREE.Group[] = [];
+  private hazards: Array<{ z: number; lane: number; triggered: boolean }> = [];
   private finishTriggered = false;
   private finishDelay = 0;
   private warningRing: THREE.Mesh | null = null;
@@ -44,7 +45,7 @@ export class HeroTowerScene {
     host.appendChild(this.renderer.domElement);
     this.scene.add(new THREE.HemisphereLight(0xbfe8ff, 0x26351d, 2.1));
     const sun = new THREE.DirectionalLight(0xffe6b0, 3.2); sun.position.set(-5, 12, 7); sun.castShadow = true; this.scene.add(sun);
-    this.buildWorld(); this.buildHero(); this.buildGates(); this.buildEnemy();
+    this.buildWorld(); this.buildHero(); this.buildGates(); this.buildHazards(); this.buildEnemy();
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
     window.addEventListener('keydown', this.onKeyDown);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
@@ -149,6 +150,21 @@ export class HeroTowerScene {
       this.makeGate(1.35, z, '×', i % 2 ? 0xea580c : 0x7c3aed, 1);
     }
   }
+  private buildHazards() {
+    const zones = [-50, -86, -112];
+    zones.forEach((z, index) => {
+      const lane = index % 2;
+      const x = lane === 0 ? -1.35 : 1.35;
+      const group = new THREE.Group(); group.position.set(x, 0, z);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.06, 1.55), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xdc2626, emissiveIntensity: 0.65, transparent: true, opacity: 0.8 }));
+      plate.position.y = 0.08; group.add(plate);
+      for (let spike = 0; spike < 4; spike++) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.62, 5), this.mat(0xfca5a5, 0.35, 0.2));
+        tooth.position.set(-0.62 + spike * 0.41, 0.38, 0); tooth.castShadow = true; group.add(tooth);
+      }
+      this.scene.add(group); this.hazards.push({ z, lane, triggered: false });
+    });
+  }
   private buildEnemy() {
     const palette: Record<Combatant['kind'], number> = {
       goblin: 0x238b45, orc: 0x7f1d1d, archer: 0x92400e,
@@ -240,6 +256,7 @@ export class HeroTowerScene {
     this.squad.forEach((ally, index) => { ally.position.x = this.hero.position.x + ((index % 4) - 1.5) * 0.48; ally.position.z = 3.65 + Math.floor(index / 4) * 0.58; ally.position.y = Math.sin(this.clock.elapsedTime * 5 + index * 0.35) * 0.025; });
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
     for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z = 1000; } }
+    for (const hazard of this.hazards) { if (!hazard.triggered && hazard.z + this.distance > 3) { hazard.triggered = true; if ((this.heroX < 0 ? 0 : 1) === hazard.lane) this.callbacks.onHazard(); } }
     this.enemy.position.z = -145 + this.distance; this.enemy.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemy.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08;
     if (this.enemyModel) { this.enemyModel.position.z = -145 + this.distance; this.enemyModel.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemyModel.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08; }
     if (!this.finishTriggered && this.distance > 147) { this.finishTriggered = true; if (this.warningRing) this.warningRing.visible = true; this.callbacks.onEnemy(); }
