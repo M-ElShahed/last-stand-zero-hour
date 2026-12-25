@@ -1,10 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -107,6 +111,46 @@ export async function signInWithGoogle(): Promise<User | null> {
 
 export async function signOutUser(): Promise<void> {
   await signOut(auth);
+}
+
+export async function registerWithEmail(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<User> {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const cleanName = (displayName.trim() || 'Commander').slice(0, 40);
+  await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
+  return cred.user;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function resetPassword(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export function formatAuthError(err: unknown, isAr: boolean): string {
+  const code = (err as { code?: string })?.code || '';
+  if (code === 'auth/email-already-in-use') {
+    return isAr ? 'الإيميل ده مسجل قبل كده — جرب تسجيل الدخول.' : 'This email is already registered. Try signing in.';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return isAr ? 'الإيميل أو كلمة السر غير صحيحة.' : 'Incorrect email or password.';
+  }
+  if (code === 'auth/weak-password') {
+    return isAr ? 'كلمة السر ضعيفة — استخدم 6 أحرف على الأقل.' : 'Password is too weak (use at least 6 characters).';
+  }
+  if (code === 'auth/invalid-email') {
+    return isAr ? 'صيغة البريد الإلكتروني غير صحيحة.' : 'Please enter a valid email address.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return isAr ? 'محاولات كتير جداً — استنى شوية وحاول تاني.' : 'Too many attempts. Please wait a moment and try again.';
+  }
+  return err instanceof Error ? err.message : String(err);
 }
 
 export const ADMIN_EMAIL = 'maghool1532@gmail.com';

@@ -1161,3 +1161,61 @@ body,
   color: #7dd3fc;
   margin-top: 1px;
 }
+
+/* ===== Auth Modal (Google + Email/Password) ===== */
+.auth-google-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(125, 211, 252, 0.7);
+  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+  color: #fff;
+  font-weight: 900;
+  font-size: 13.5px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(186, 230, 253, 0.22);
+}
+.auth-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(8, 26, 52, 0.85);
+  border: 1.5px solid rgba(186, 230, 253, 0.28);
+}
+.auth-field:focus-within {
+  border-color: #38bdf8;
+}
+.auth-field input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.auth-field input::placeholder {
+  color: rgba(186, 230, 253, 0.55);
+}

@@ -26,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
+import { AuthModal } from './components/AuthModal';
 import { DailyStreakModal } from './components/DailyStreakModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PerkPickerModal } from './components/PerkPickerModal';
@@ -38,7 +39,6 @@ import {
   recordRunHistory,
   savePlayerProfile,
   sendPresencePing,
-  signInWithGoogle,
   signOutUser,
   subscribeToPlayerProfile,
   subscribeToRunHistory,
@@ -119,7 +119,19 @@ export default function App() {
 
   // Auth & cloud profile state
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<PlayerProfileDoc>(() => createInitialProfile());
+  const GUEST_KEY = 'last_stand_guest_profile_v1';
+  const [profile, setProfile] = useState<PlayerProfileDoc>(() => {
+    try {
+      const raw = localStorage.getItem(GUEST_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PlayerProfileDoc>;
+        return { ...createInitialProfile(), ...parsed, ownerId: '' };
+      }
+    } catch {
+      /* ignore corrupt guest storage */
+    }
+    return createInitialProfile();
+  });
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [authPopupBlocked, setAuthPopupBlocked] = useState<boolean>(false);
@@ -139,6 +151,7 @@ export default function App() {
 
   const isAr = lang === 'ar';
   const [showAdmin, setShowAdmin] = useState<boolean>(false);
+  const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [showDaily, setShowDaily] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
@@ -201,21 +214,27 @@ export default function App() {
           if (remote) {
             setProfile(remote);
             setSelectedStage(Math.min(15, remote.highestStage || 1));
-            // Refresh lastActiveAt/platform once per session (feeds admin analytics)
+            try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
             if (!profileTouchedRef.current) {
               profileTouchedRef.current = true;
               savePlayerProfile(remote).catch(() => undefined);
             }
           } else {
+            // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
             const seed: PlayerProfileDoc = {
               ...profileRef.current,
               ownerId: currentUser.uid,
-              displayName: (currentUser.displayName || 'Commander').slice(0, 50),
+              displayName: (currentUser.displayName || currentUser.email?.split('@')[0] || 'Commander').slice(0, 40),
             };
             setProfile(seed);
-            savePlayerProfile(seed).catch((err) => {
-              setSyncNotice(err instanceof Error ? err.message : String(err));
-            });
+            savePlayerProfile(seed)
+              .then(() => {
+                try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
+                return syncLeaderboardEntry(seed);
+              })
+              .catch((err) => {
+                setSyncNotice(err instanceof Error ? err.message : String(err));
+              });
           }
         },
         (err) => setSyncNotice(err.message)
@@ -235,42 +254,33 @@ export default function App() {
     };
   }, []);
 
-  // Persist helper: prompts Google Sign-In on save if not yet signed in
+  // Persist helper: saves to cloud if signed in, or seamlessly to localStorage for Guest play
   const persistProfile = useCallback(
     async (next: PlayerProfileDoc, runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>) => {
       setProfile(next);
-      setSaving(true);
       setSyncNotice(null);
+      const activeUser = auth.currentUser;
+      if (!activeUser) {
+        try {
+          localStorage.setItem(GUEST_KEY, JSON.stringify(next));
+        } catch {
+          /* ignore storage quota */
+        }
+        return;
+      }
+      setSaving(true);
       try {
-        let activeUser = auth.currentUser;
-        if (!activeUser) {
-          activeUser = await signInWithGoogle();
-        }
-        if (!activeUser) {
-          setSaving(false);
-          return;
-        }
         const owned: PlayerProfileDoc = {
           ...next,
           ownerId: activeUser.uid,
-          displayName: (activeUser.displayName || next.displayName || 'Commander').slice(0, 50),
+          displayName: (activeUser.displayName || next.displayName || 'Commander').slice(0, 40),
         };
         await savePlayerProfile(owned);
         if (runToRecord) {
           await recordRunHistory(runToRecord);
         }
       } catch (err: unknown) {
-        const code = (err as { code?: string })?.code || '';
-        if (
-          code === 'auth/popup-blocked' ||
-          code === 'auth/popup-closed-by-user' ||
-          code === 'auth/cancelled-popup-request' ||
-          code === 'auth/unauthorized-domain'
-        ) {
-          setAuthPopupBlocked(true);
-        } else {
-          setSyncNotice(err instanceof Error ? err.message : String(err));
-        }
+        setSyncNotice(err instanceof Error ? err.message : String(err));
       } finally {
         setSaving(false);
       }
@@ -327,6 +337,13 @@ export default function App() {
           updatedAt: new Date().toISOString(),
         };
         setProfile(updated);
+        if (!auth.currentUser) {
+          try {
+            localStorage.setItem(GUEST_KEY, JSON.stringify(updated));
+          } catch {
+            /* ignore */
+          }
+        }
 
         setPerkChoices(null);
         // Auto-save to cloud immediately if already signed in
@@ -416,24 +433,10 @@ export default function App() {
     engineRef.current?.selectPerk(id);
   };
 
-  const handleSignInClick = async () => {
+  const handleSignInClick = () => {
     setSyncNotice(null);
     setAuthPopupBlocked(false);
-    try {
-      await signInWithGoogle();
-    } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request' ||
-        code === 'auth/unauthorized-domain'
-      ) {
-        setAuthPopupBlocked(true);
-      } else {
-        setSyncNotice(err instanceof Error ? err.message : String(err));
-      }
-    }
+    setShowAuthModal(true);
   };
 
   const handleEquipHero = (id: HeroId) => {
@@ -768,13 +771,13 @@ export default function App() {
                     title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
                   >
                     <Cloud size={13} />
-                    <span>{(user.displayName || 'Saved').split(' ')[0]}</span>
+                    <span>{(user.displayName || user.email?.split('@')[0] || 'Saved').split(' ')[0]}</span>
                     <LogOut size={12} />
                   </button>
                 ) : (
                   <button className="auth-btn" onClick={handleSignInClick}>
                     <Cloud size={13} />
-                    <span>{isAr ? 'حفظ بحساب Google' : 'Sign in with Google'}</span>
+                    <span>{isAr ? 'حفظ الحساب' : 'Save Account'}</span>
                   </button>
                 )}
 
@@ -1894,6 +1897,15 @@ export default function App() {
           currentUid={user?.uid}
           isAr={isAr}
           onClose={() => setShowLeaderboard(false)}
+        />
+      )}
+
+      {showAuthModal && !user && (
+        <AuthModal
+          isAr={isAr}
+          hasGuestProgress={profile.totalKills > 0 || profile.highestStage > 1 || profile.gold !== 100}
+          onClose={() => setShowAuthModal(false)}
+          onPopupBlocked={() => setAuthPopupBlocked(true)}
         />
       )}
 
