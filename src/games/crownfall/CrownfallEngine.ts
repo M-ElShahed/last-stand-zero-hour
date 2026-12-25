@@ -31,6 +31,7 @@ export interface CrownfallHudSnapshot {
   bossMaxHp: number;
   hardcore: boolean;
   padHint: string | null;
+  buildPads: Array<{ id: string; kind: PadKind | 'empty'; level: number; maxLevel: number; nextCost: number | null; wallHp: number; wallMaxHp: number; targetMode: CfTowerTargetMode }>;
 }
 
 export interface CrownfallFloatEvent {
@@ -56,7 +57,9 @@ export interface CrownfallRunResult {
   bossKilled: boolean;
 }
 
-type PadKind = 'tower' | 'barracks' | 'wall' | 'mill';
+export type CfBuildKind = 'tower' | 'ballista' | 'mage' | 'cannon' | 'frost' | 'watch';
+type PadKind = CfBuildKind | 'barracks' | 'wall' | 'mill';
+export type CfTowerTargetMode = 'first' | 'strongest' | 'closest';
 type EnemyKind = 'raider' | 'shield' | 'ram' | 'boss';
 
 interface BuildPad {
@@ -77,6 +80,7 @@ interface BuildPad {
   millCd: number;
   wallHp: number;
   wallMaxHp: number;
+  targetMode: CfTowerTargetMode;
 }
 
 interface CfEnemy {
@@ -95,6 +99,7 @@ interface CfEnemy {
   hitFlash: number;
   dying: boolean;
   deathTimer: number;
+  slowTimer: number;
 }
 
 interface CfAlly {
@@ -118,6 +123,8 @@ interface CfArrow {
   hitIds: Set<number>;
   life: number;
   isFire: boolean;
+  slowDuration: number;
+  splashRadius: number;
 }
 
 interface CfCoin {
@@ -622,6 +629,10 @@ export class CrownfallEngine {
     const padConfigs: Array<{ id: string; kind: PadKind; x: number; z: number; costs: number[] }> = [
       { id: 'tower_l', kind: 'tower', x: -3.5, z: -1.5, costs: [15, 30, 55] },
       { id: 'tower_r', kind: 'tower', x: 3.5, z: -1.5, costs: [15, 30, 55] },
+      { id: 'tower_l2', kind: 'tower', x: -6.0, z: -5.2, costs: [20, 38, 65] },
+      { id: 'tower_r2', kind: 'tower', x: 6.0, z: -5.2, costs: [20, 38, 65] },
+      { id: 'tower_l3', kind: 'tower', x: -6.1, z: -10.5, costs: [24, 44, 72] },
+      { id: 'tower_r3', kind: 'tower', x: 6.1, z: -10.5, costs: [24, 44, 72] },
       { id: 'barracks_l', kind: 'barracks', x: -4.2, z: 4.5, costs: [20, 40, 65] },
       { id: 'barracks_r', kind: 'barracks', x: 4.2, z: 4.5, costs: [20, 40, 65] },
       { id: 'wall_c', kind: 'wall', x: 0, z: 1.5, costs: [18, 35, 60] },
@@ -634,7 +645,12 @@ export class CrownfallEngine {
   }
 
   private getPadVisuals(kind: PadKind): { icon: string; title: string; color: string } {
-    if (kind === 'tower') return { icon: '🏹', title: 'TOWER', color: '#38bdf8' };
+    if (kind === 'tower') return { icon: '🏹', title: 'ARCHER', color: '#38bdf8' };
+    if (kind === 'ballista') return { icon: '🎯', title: 'BALLISTA', color: '#f97316' };
+    if (kind === 'mage') return { icon: '🔮', title: 'MAGE', color: '#c084fc' };
+    if (kind === 'cannon') return { icon: '💣', title: 'CANNON', color: '#f87171' };
+    if (kind === 'frost') return { icon: '❄️', title: 'FROST', color: '#67e8f9' };
+    if (kind === 'watch') return { icon: '⚡', title: 'WATCH', color: '#fde047' };
     if (kind === 'barracks') return { icon: '⚔️', title: 'KNIGHTS', color: '#f59e0b' };
     if (kind === 'wall') return { icon: '🧱', title: 'WALL', color: '#a855f7' };
     return { icon: '💰', title: 'GOLD MILL', color: '#34d399' };
@@ -684,6 +700,7 @@ export class CrownfallEngine {
       millCd: 4.5,
       wallHp: 0,
       wallMaxHp: 0,
+      targetMode: 'first',
     });
   }
 
@@ -710,7 +727,7 @@ export class CrownfallEngine {
       roughness: 0.4,
     });
 
-    if (pad.kind === 'tower') {
+    if (['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch'].includes(pad.kind)) {
       const h = 2.0 + pad.level * 0.65;
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, h, 1.35), stoneMat);
       body.position.y = h / 2;
@@ -895,6 +912,7 @@ export class CrownfallEngine {
       hitFlash: 0,
       dying: false,
       deathTimer: 0,
+      slowTimer: 0,
     };
     this.enemies.push(enemy);
     if (kind === 'boss') this.bossEntity = enemy;
@@ -932,12 +950,26 @@ export class CrownfallEngine {
     });
   }
 
-  private fireArrow(originX: number, originZ: number, targetX: number, targetZ: number, dmg: number, crit: boolean, pierce: number, isFire: boolean, spreadOffset = 0): void {
+  private getTowerStats(kind: PadKind, level: number, stage: number): { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number } {
+    const lv = Math.max(1, level);
+    const profiles: Record<string, { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number }> = {
+      tower: { range: 15, cooldown: 0.9 - lv * 0.12, damage: 17 + lv * 10, stageBonus: 2.4, pierce: 1, color: 0x38bdf8 },
+      ballista: { range: 22, cooldown: 2.05 - lv * 0.18, damage: 58 + lv * 24, stageBonus: 5.5, pierce: 3, color: 0xf97316 },
+      mage: { range: 16, cooldown: 1.55 - lv * 0.13, damage: 25 + lv * 12, stageBonus: 3.2, pierce: 1, color: 0xc084fc },
+      cannon: { range: 13, cooldown: 2.2 - lv * 0.18, damage: 52 + lv * 19, stageBonus: 4.8, pierce: 1, color: 0xf87171 },
+      frost: { range: 14, cooldown: 1.25 - lv * 0.1, damage: 12 + lv * 7, stageBonus: 1.8, pierce: 1, color: 0x67e8f9 },
+      watch: { range: 12, cooldown: 0.42 - lv * 0.035, damage: 8 + lv * 4, stageBonus: 1.2, pierce: 1, color: 0xfde047 },
+    };
+    const p = profiles[kind] || profiles.tower;
+    return { ...p, cooldown: Math.max(0.22, p.cooldown), damage: Math.round(p.damage), stageBonus: Math.round(p.stageBonus) };
+  }
+
+  private fireArrow(originX: number, originZ: number, targetX: number, targetZ: number, dmg: number, crit: boolean, pierce: number, isFire: boolean, spreadOffset = 0, effect: { slowDuration?: number; splashRadius?: number; color?: number } = {}): void {
     const angle = Math.atan2(targetX - originX, targetZ - originZ) + spreadOffset;
     const speed = 26;
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.11, 0.11, 0.95),
-      new THREE.MeshBasicMaterial({ color: isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8 })
+      new THREE.MeshBasicMaterial({ color: effect.color ?? (isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8) })
     );
     mesh.position.set(originX, 1.35, originZ);
     mesh.rotation.y = angle;
@@ -953,6 +985,8 @@ export class CrownfallEngine {
       hitIds: new Set(),
       life: 1.2,
       isFire,
+      slowDuration: effect?.slowDuration || 0,
+      splashRadius: effect?.splashRadius || 0,
     });
   }
 
@@ -1001,6 +1035,39 @@ export class CrownfallEngine {
         maxLife: 0.45,
       });
     }
+  }
+
+  public buildAtPad(padId: string, requestedKind: CfBuildKind = 'tower'): boolean {
+    if (this.mode !== 'combat' || this.paused || this.runEnded) return false;
+    const pad = this.pads.find((p) => p.id === padId);
+    if (!pad || pad.level >= pad.maxLevel) return false;
+    const cost = pad.costs[pad.level];
+    if (this.battleCoins < cost) return false;
+    if (pad.level === 0) {
+      if (pad.kind === 'tower') pad.kind = requestedKind;
+      else if (requestedKind !== 'tower') return false;
+    }
+    this.battleCoins -= cost;
+    pad.level += 1;
+    if (pad.kind === 'wall') {
+      pad.wallMaxHp = 160 * pad.level;
+      pad.wallHp = pad.wallMaxHp;
+    }
+    if (pad.kind === 'barracks') this.spawnAllyKnight(pad.x * 0.6, pad.z - 1.5, pad.level);
+    this.refreshPadVisuals(pad);
+    this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
+    this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
+    sound.playGateBuff(true);
+    sound.haptic([20, 20, 25]);
+    this.emitHud();
+    return true;
+  }
+
+  public setTowerTargetMode(padId: string, mode: CfTowerTargetMode): void {
+    const pad = this.pads.find((p) => p.id === padId);
+    if (!pad || !['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch'].includes(pad.kind)) return;
+    pad.targetMode = mode;
+    this.emitHud();
   }
 
   public triggerUltimate(): void {
@@ -1184,6 +1251,7 @@ export class CrownfallEngine {
       bossMaxHp: this.bossEntity ? this.bossEntity.maxHp : 0,
       hardcore: this.hardcore,
       padHint,
+      buildPads: this.pads.map((p) => ({ id: p.id, kind: p.level === 0 && p.kind === 'tower' ? 'empty' : p.kind, level: p.level, maxLevel: p.maxLevel, nextCost: p.level < p.maxLevel ? p.costs[p.level] : null, wallHp: p.wallHp, wallMaxHp: p.wallMaxHp, targetMode: p.targetMode })),
     });
   }
 
@@ -1259,60 +1327,30 @@ export class CrownfallEngine {
       }
     }
 
-    // 3. Walk-on Build Pads + Tower Firing + Barracks Spawning + Gold Mill
+    // 3. Explicit build/upgrade commands + Tower Firing + Barracks Spawning + Gold Mill
     for (const pad of this.pads) {
-      const dist = Math.hypot(this.kingX - pad.x, this.kingZ - pad.z);
-      const canUpgrade = pad.level < pad.maxLevel && this.battleCoins >= pad.costs[pad.level];
-      if (dist < 1.85 && canUpgrade) {
-        pad.progress += dt / 0.52;
-        const s = Math.min(1, pad.progress);
-        pad.ringFill.scale.set(s, s, 1);
-        if (pad.progress >= 1) {
-          pad.progress = 0;
-          pad.ringFill.scale.set(0.01, 0.01, 1);
-          this.battleCoins -= pad.costs[pad.level];
-          pad.level += 1;
-          if (pad.kind === 'wall') {
-            pad.wallMaxHp = 160 * pad.level;
-            pad.wallHp = pad.wallMaxHp;
-          }
-          if (pad.kind === 'barracks') {
-            this.spawnAllyKnight(pad.x * 0.6, pad.z - 1.5, pad.level);
-          }
-          this.refreshPadVisuals(pad);
-          this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
-          this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
-          sound.playGateBuff(true);
-          sound.haptic([20, 20, 25]);
-        }
-      } else {
-        pad.progress = Math.max(0, pad.progress - dt * 2.5);
-        const s = Math.max(0.01, pad.progress);
-        pad.ringFill.scale.set(s, s, 1);
-      }
-
       if (pad.level === 0) continue;
 
-      // Archer Towers auto-fire
-      if (pad.kind === 'tower') {
+      // Specialized defense towers share targeting but have distinct combat profiles.
+      if (['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch'].includes(pad.kind)) {
         pad.fireCd -= dt * (this.towerOverdriveTimer > 0 ? 2.0 : 1.0) * speedBonus;
         if (pad.fireCd <= 0) {
+          const stats = this.getTowerStats(pad.kind, pad.level, this.currentStage?.stage || 1);
           let target: CfEnemy | null = null;
-          let bestD2 = 15 * 15;
+          let bestD2 = stats.range * stats.range;
           for (const e of this.enemies) {
             if (e.dying) continue;
             const d2 = (e.mesh.position.x - pad.x) ** 2 + (e.mesh.position.z - pad.z) ** 2;
-            if (d2 < bestD2) {
+            const better = pad.targetMode === 'strongest' ? e.hp > (target?.hp || 0) : pad.targetMode === 'closest' ? d2 < bestD2 : e.routeIndex > (target?.routeIndex ?? -1) || (e.routeIndex === (target?.routeIndex ?? -1) && d2 < bestD2);
+            if (d2 < stats.range * stats.range && (!target || better)) {
               bestD2 = d2;
               target = e;
             }
           }
           if (target) {
-            pad.fireCd = Math.max(0.32, 0.92 - pad.level * 0.16);
-            const tDmg = 18 + pad.level * 14 + (this.currentStage?.stage || 1) * 3;
-            for (let shot = 0; shot < Math.min(2, pad.level); shot++) {
-              this.fireArrow(pad.x, pad.z, target.mesh.position.x, target.mesh.position.z, tDmg, pad.level >= 3, 1, pad.level >= 3, (shot - 0.5) * 0.08);
-            }
+            pad.fireCd = stats.cooldown;
+            const tDmg = stats.damage + (this.currentStage?.stage || 1) * stats.stageBonus;
+            this.fireArrow(pad.x, pad.z, target.mesh.position.x, target.mesh.position.z, tDmg, pad.level >= 3, stats.pierce, pad.kind === 'cannon', 0, { slowDuration: pad.kind === 'frost' ? 2.4 : 0, splashRadius: pad.kind === 'mage' ? 2.2 : pad.kind === 'cannon' ? 2.8 : 0, color: stats.color });
           }
         }
       }
@@ -1384,6 +1422,18 @@ export class CrownfallEngine {
           if (dx * dx + dz * dz < hitR * hitR) {
             a.hitIds.add(e.id);
             this.damageEnemy(e, a.dmg, a.crit);
+            if (a.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, a.slowDuration);
+            if (a.splashRadius > 0) {
+              for (const nearby of this.enemies) {
+                if (nearby.dying || nearby.id === e.id || a.hitIds.has(nearby.id)) continue;
+                const sx = nearby.mesh.position.x - e.mesh.position.x;
+                const sz = nearby.mesh.position.z - e.mesh.position.z;
+                if (sx * sx + sz * sz <= a.splashRadius * a.splashRadius) {
+                  a.hitIds.add(nearby.id);
+                  this.damageEnemy(nearby, Math.round(a.dmg * 0.62), a.crit);
+                }
+              }
+            }
             a.pierce -= 1;
             if (a.pierce <= 0) {
               remove = true;
@@ -1495,6 +1545,8 @@ export class CrownfallEngine {
 
       // Follow an explicit lane route. Side lanes flank the central wall instead of
       // being funnelled into the same collision zone.
+      e.slowTimer = Math.max(0, e.slowTimer - dt);
+      const enemyFrostMult = e.slowTimer > 0 ? 0.48 : 1;
       const [tx, tz] = getRouteWaypoint(e.routeLane, e.routeIndex);
       const dx = tx - ex;
       const dz = tz - ez;
@@ -1505,7 +1557,7 @@ export class CrownfallEngine {
         continue;
       }
       if (routeEnd && dist > 1.2) {
-        const step = e.speed * frostMult * dt;
+        const step = e.speed * frostMult * enemyFrostMult * dt;
         e.mesh.position.x += (dx / dist) * step;
         e.mesh.position.z += (dz / dist) * step;
         e.mesh.rotation.y = Math.atan2(dx, dz);
@@ -1520,7 +1572,7 @@ export class CrownfallEngine {
           return;
         }
       } else if (!routeEnd && dist > 0.001) {
-        const step = Math.min(dist, e.speed * frostMult * dt);
+        const step = Math.min(dist, e.speed * frostMult * enemyFrostMult * dt);
         e.mesh.position.x += (dx / dist) * step;
         e.mesh.position.z += (dz / dist) * step;
         e.mesh.rotation.y = Math.atan2(dx, dz);
