@@ -2686,10 +2686,21 @@ export class GameEngine {
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
     this.clearCombatWorld();
-    this.lobbyGroup.traverse((object) => {
-      const drawable = object as THREE.Mesh;
-      if (drawable.isMesh && drawable.geometry) drawable.geometry.dispose();
-    });
+    const lobbyGeometries = new Set<THREE.BufferGeometry>();
+    const lobbyMaterials = new Set<THREE.Material>();
+    const lobbyTextures = new Set<THREE.Texture>();
+    for (const child of this.lobbyGroup.children) {
+      // GLB hero clones share source geometry/materials with the global model cache.
+      if (this.lobbyHeroRig && child === this.lobbyHeroRig.root) continue;
+      disposeTransientTree(
+        child,
+        new Set(),
+        new Set(),
+        lobbyGeometries,
+        lobbyMaterials,
+        lobbyTextures
+      );
+    }
     this.scene.environment?.dispose();
     this.renderer.dispose();
   }
