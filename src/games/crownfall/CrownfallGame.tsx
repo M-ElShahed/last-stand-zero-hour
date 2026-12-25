@@ -66,6 +66,7 @@ import {
   type CrownfallFloatEvent,
   type CrownfallHudSnapshot,
   type CrownfallRunResult,
+  type CfBuildKind,
 } from './CrownfallEngine';
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
@@ -134,6 +135,7 @@ export default function CrownfallGame({
   const [floats, setFloats] = useState<CrownfallFloatEvent[]>([]);
   const [lastResult, setLastResult] = useState<CrownfallRunResult | null>(null);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
+  const [selectedBuildKind, setSelectedBuildKind] = useState<CfBuildKind>('tower');
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<CrownfallEngine | null>(null);
@@ -973,18 +975,40 @@ export default function CrownfallGame({
               </div>
             )}
 
-            {hud.padHint && (
-              <div style={{ textAlign: 'center', marginTop: 6 }}>
-                <span className="stat-badge" style={{ background: 'rgba(16,185,129,0.28)', borderColor: '#34d399', color: '#ecfdf5', fontSize: 11 }}>
-                  {hud.padHint}
-                </span>
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 12, background: 'rgba(7,18,34,0.82)', border: '1px solid rgba(148,163,184,0.28)', pointerEvents: 'auto' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                <strong style={{ fontSize: 11, color: '#f8fafc' }}>{isAr ? 'بناء الدفاعات' : 'DEFENSE BUILDER'}</strong>
+                <span style={{ fontSize: 10, color: '#fbbf24' }}>{isAr ? 'اختر برجاً ثم موقعاً' : 'Choose tower, then slot'}</span>
               </div>
-            )}
+              <div style={{ display: 'flex', gap: 5, overflowX: 'auto', paddingBottom: 5 }}>
+                {([{id:'tower',label:'🏹 Archer'},{id:'ballista',label:'🎯 Ballista'},{id:'mage',label:'🔮 Mage'},{id:'cannon',label:'💣 Cannon'},{id:'frost',label:'❄️ Frost'},{id:'watch',label:'⚡ Watch'}] as Array<{id:CfBuildKind;label:string}>).map((item) => (
+                  <button key={item.id} type="button" onClick={() => setSelectedBuildKind(item.id)} style={{ flex:'0 0 auto', padding:'5px 8px', borderRadius:8, border:selectedBuildKind===item.id?'1px solid #fbbf24':'1px solid rgba(148,163,184,0.3)', background:selectedBuildKind===item.id?'rgba(180,83,9,0.45)':'rgba(30,41,59,0.9)', color:'#f8fafc', fontSize:10, fontWeight:800 }}>{item.label}</button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 5, overflowX: 'auto' }}>
+                {hud.buildPads.map((pad) => {
+                  const isEmpty = pad.kind === 'empty';
+                  const label = isEmpty ? selectedBuildKind.toUpperCase() : pad.kind.toUpperCase();
+                  const cost = pad.nextCost;
+                  const canBuild = cost !== null && hud.battleCoins >= cost;
+                  return (
+                    <div key={pad.id} style={{ flex:'0 0 auto', minWidth:74, display:'flex', flexDirection:'column', gap:3 }}>
+                      <button type="button" disabled={!canBuild} onClick={() => engineRef.current?.buildAtPad(pad.id, selectedBuildKind)} style={{ padding:'7px 6px', borderRadius:8, border:'1px solid rgba(148,163,184,0.35)', background:canBuild?'rgba(15,118,110,0.88)':'rgba(30,41,59,0.85)', color:'#fff', fontSize:10, fontWeight:900, opacity:canBuild?1:0.55 }}>
+                        {isEmpty ? '＋ ' : '⬆ '}{label}<br/>{pad.level}/{pad.maxLevel} {cost===null?'MAX':`· ${cost}🪙`}
+                      </button>
+                      {!isEmpty && ['tower','ballista','mage','cannon','frost','watch'].includes(pad.kind) && (
+                        <button type="button" onClick={() => engineRef.current?.setTowerTargetMode(pad.id, pad.targetMode==='first'?'strongest':pad.targetMode==='strongest'?'closest':'first')} style={{ padding:'3px 4px', borderRadius:6, border:'1px solid rgba(148,163,184,0.25)', background:'rgba(15,23,42,0.85)', color:'#cbd5e1', fontSize:9 }}>{pad.targetMode.toUpperCase()}</button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="combat-bottom">
             <div className="drag-hint" style={{ fontSize: 11 }}>
-              {isAr ? '🕹️ اسحب للتحرك والوقوف على المربعات للبناء' : '🕹️ Drag to move • Stand on pads to build'}
+              {isAr ? '🕹️ اسحب للتحرك • ابنِ دفاعاتك من القائمة' : '🕹️ Drag to move • Build defenses from the panel'}
             </div>
             <button
               type="button"
