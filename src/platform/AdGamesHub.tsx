@@ -16,6 +16,7 @@ import {
 import {
   signOutUser,
   type CrownfallProfileDoc,
+  type HeroTowerProfileDoc,
   type PlatformProfileDoc,
   type PlayerProfileDoc,
   type User,
@@ -31,6 +32,7 @@ interface Props {
   platformProfile: PlatformProfileDoc;
   lastStandSummary: Pick<PlayerProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
   crownfallSummary: Pick<CrownfallProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
+  heroTowerSummary: Pick<HeroTowerProfileDoc, 'highestStage' | 'totalStars' | 'coins'> | null;
   canClaimDaily: boolean;
   isAdmin: boolean;
   onSelectGame: (id: PlayableGameId) => void;
@@ -47,6 +49,7 @@ export const AdGamesHub: React.FC<Props> = ({
   platformProfile,
   lastStandSummary,
   crownfallSummary,
+  heroTowerSummary,
   canClaimDaily,
   isAdmin,
   onSelectGame,
@@ -186,7 +189,8 @@ export const AdGamesHub: React.FC<Props> = ({
 
         <div className="hub-games-list">
           {GAME_CATALOG.filter((g) => g.playable).map((game) => {
-            const stats = game.id === 'last-stand' ? lastStandSummary : game.id === 'crownfall' ? crownfallSummary : null;
+            const stats = game.id === 'last-stand' ? lastStandSummary : game.id === 'crownfall' ? crownfallSummary : heroTowerSummary;
+            const currency = game.id === 'hero-tower-math' ? (heroTowerSummary?.coins ?? 120) : (stats?.gold ?? 100);
             return (
               <div
                 key={game.id}
@@ -220,7 +224,7 @@ export const AdGamesHub: React.FC<Props> = ({
                       {stats?.totalStars || 0}
                     </span>
                     <span className="stat-badge" style={{ color: '#fef08a' }}>
-                      🪙 {(stats?.gold ?? 100).toLocaleString()}
+                      🪙 {currency.toLocaleString()}
                     </span>
                   </div>
                   <button
