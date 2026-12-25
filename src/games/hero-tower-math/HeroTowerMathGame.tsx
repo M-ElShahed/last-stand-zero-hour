@@ -8,15 +8,15 @@ import { getStage, TOWER_STAGES } from './stages';
 import './hero-tower-math.css';
 
 interface Props { initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; }
-interface Save { highestStage: number; stars: number; coins: number; upgrades: { power: number; shield: number; bonus: number }; }
+interface Save { highestStage: number; stars: number; coins: number; stageStars: Record<string, number>; upgrades: { power: number; shield: number; bonus: number }; }
 const SAVE_KEY = 'adgames_hero_tower_math_v1';
-const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, upgrades: { power: 0, shield: 0, bonus: 0 } };
+const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, stageStars: {}, upgrades: { power: 0, shield: 0, bonus: 0 } };
 const cssButton: React.CSSProperties = { border: '1px solid #64748b', borderRadius: 12, padding: '10px 14px', color: '#f8fafc', background: 'linear-gradient(180deg,#263d5c,#14243b)', fontWeight: 900, cursor: 'pointer' };
 
 export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToHub, onPlatformRunComplete }: Props) {
   const [lang, setLang] = useState<Lang>(initialLang);
   const ar = lang === 'ar';
-  const [save, setSave] = useState<Save>(() => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? { ...freshSave, ...JSON.parse(raw) } : freshSave; } catch { return freshSave; } });
+  const [save, setSave] = useState<Save>(() => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? { ...freshSave, ...JSON.parse(raw), stageStars: JSON.parse(raw).stageStars || {}, upgrades: { ...freshSave.upgrades, ...(JSON.parse(raw).upgrades || {}) } } : freshSave; } catch { return freshSave; } });
   const [stageId, setStageId] = useState(1);
   const [screen, setScreen] = useState<'map' | 'run' | 'result' | 'upgrade'>('map');
   const [power, setPower] = useState(20);
@@ -35,6 +35,7 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
   const gatesRef = useRef(gates);
   const choiceRef = useRef(choiceIndex);
   const resolvedRef = useRef(false);
+  const lastResolvedChoiceRef = useRef(-1);
   powerRef.current = power; gatesRef.current = gates; choiceRef.current = choiceIndex;
   const stage = getStage(stageId);
   const isBoss = stage.floor === 6;
@@ -49,13 +50,14 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     setCoins(reward); setResult({ victory: won, stars, reward, message: won ? (ar ? 'تم فتح الطابق!' : 'Floor conquered!') : (ar ? 'قوة جيشك لم تكن كافية' : 'Your squad needs more power') });
     setScreen('result'); setPaused(false);
     if (won) {
-      setSave(current => ({ ...current, highestStage: Math.max(current.highestStage, Math.min(30, stageId + 1)), stars: current.stars + Math.max(0, stars - (stageId < current.highestStage ? 0 : 0)), coins: current.coins + reward }));
+      setSave(current => { const previous = current.stageStars[String(stageId)] || 0; const earned = Math.max(0, stars - previous); return { ...current, highestStage: Math.max(current.highestStage, Math.min(30, stageId + 1)), stars: current.stars + earned, stageStars: { ...current.stageStars, [String(stageId)]: Math.max(previous, stars) }, coins: current.coins + reward }; });
       onPlatformRunComplete('hero-tower-math', 35 + stars * 15);
     } else setSave(current => ({ ...current, coins: current.coins + reward }));
   }, [ar, onPlatformRunComplete, stageId, stage.recommendedPower, stage.targetPower]);
 
   const resolveGate = useCallback((side: number) => {
-    if (screen !== 'run' || resolvedRef.current) return;
+    if (screen !== 'run' || resolvedRef.current || lastResolvedChoiceRef.current === choiceCount) return;
+    lastResolvedChoiceRef.current = choiceCount;
     const gate = gatesRef.current[side === 1 ? 1 : 0];
     const next = applyGate(powerRef.current, gate);
     setPower(next); powerRef.current = next;
@@ -67,10 +69,12 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
     setGates(nextPair); gatesRef.current = nextPair;
   }, [choiceCount, screen, stageId]);
 
+  const resolveGateRef = useRef(resolveGate); resolveGateRef.current = resolveGate;
+  const finishRunRef = useRef(finishRun); finishRunRef.current = finishRun;
   const startRun = useCallback(() => {
     const start = stage.startPower + save.upgrades.power * 5;
     setPower(start); powerRef.current = start; setShield(save.upgrades.shield);
-    setChoiceCount(0); setChoiceIndex(0); choiceRef.current = 0; setNotice('');
+    setChoiceCount(0); setChoiceIndex(0); choiceRef.current = 0; lastResolvedChoiceRef.current = -1; setNotice('');
     setResult(null); resolvedRef.current = false; setPaused(false);
     setGates(makeGatePair(start, stageId, 0));
     setScreen('run');
@@ -79,18 +83,24 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
   useEffect(() => {
     if (screen !== 'run' || !hostRef.current) return;
     const scene = new HeroTowerScene(hostRef.current, stage.themeColor, {
-      onGate: side => resolveGate(side),
+      onGate: side => resolveGateRef.current(side),
       onEnemy: () => undefined,
       onFinish: () => {
         const enemy = isBoss ? stage.boss : stage.enemy;
-        const combat = resolveCombat(powerRef.current, enemy);
+        let combat = resolveCombat(powerRef.current, enemy);
+        if (!combat.victory && shield > 0) {
+          combat = resolveCombat(powerRef.current + Math.ceil(enemy.power * 0.18), enemy);
+          setShield(value => Math.max(0, value - 1));
+        }
         const totalPower = Math.max(1, combat.remainingPower + save.upgrades.bonus * 3);
-        finishRun(combat.victory, totalPower);
+        finishRunRef.current(combat.victory, totalPower);
       },
     });
     sceneRef.current = scene;
     return () => { scene.destroy(); sceneRef.current = null; };
-  }, [finishRun, isBoss, resolveGate, save.upgrades.bonus, screen, stage, stage.themeColor]);
+  }, [screen, stage.themeColor]);
+  useEffect(() => { sceneRef.current?.updateGateLabels([formatGate(gates[0]), formatGate(gates[1])]); }, [gates]);
+  useEffect(() => { sceneRef.current?.setPaused(paused); }, [paused]);
 
   const buyUpgrade = (key: keyof Save['upgrades']) => {
     const level = save.upgrades[key], cost = 90 + level * 110;
