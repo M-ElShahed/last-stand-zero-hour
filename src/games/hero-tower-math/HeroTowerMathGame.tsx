@@ -173,7 +173,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     if (screen !== 'run' || !hostRef.current) return;
     const scene = new HeroTowerScene(hostRef.current, stage.themeColor, {
       onGate: side => resolveGateRef.current(side),
-      onEnemy: () => undefined,
+      onEnemy: () => { setNotice(ar ? 'هجوم الحارس قادم!' : 'GUARDIAN ATTACK INCOMING!'); sound.haptic([25, 35, 25]); },
       onFinish: () => {
         const enemy = isBoss ? stage.boss : stage.enemy;
         let combat = resolveCombat(powerRef.current, enemy);
