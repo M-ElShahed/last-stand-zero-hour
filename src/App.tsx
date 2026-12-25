@@ -323,6 +323,7 @@ export default function App() {
       {activeGame === 'hero-tower-math' && (
         <Suspense fallback={loadingFallback}>
           <HeroTowerMathGame
+            user={user}
             initialLang={lang}
             onLangChange={setLang}
             onExitToHub={handleExitToHub}
