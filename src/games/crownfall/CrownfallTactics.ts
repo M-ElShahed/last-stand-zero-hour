@@ -64,3 +64,21 @@ export function getWaveTuning(stage: number, wave: number, hardcore: boolean) {
     spawnInterval: Math.max(0.52, 1.28 - wavePressure * 0.055 - stagePressure * 0.012),
   };
 }
+
+export type CfEnemyKind = 'raider' | 'shield' | 'ram' | 'boss' | 'runner' | 'tank' | 'assassin' | 'healer';
+
+/**
+ * Deterministic composition selector so wave pressure can be tuned and tested
+ * without coupling enemy selection to Math.random().
+ */
+export function getEnemyKindForWave(stage: number, wave: number, roll: number): CfEnemyKind {
+  const r = Math.min(0.999999, Math.max(0, roll));
+  if (stage >= 3 && wave >= 2 && r > 0.92) return 'healer';
+  if (stage >= 2 && wave >= 2 && r > 0.82) return 'assassin';
+  if (stage >= 2 && r > 0.70) return 'tank';
+  if (r > 0.56) return 'runner';
+  if (r > 0.40) return 'shield';
+  if (stage >= 2 && r > 0.32) return 'ram';
+  return 'raider';
+}
+
