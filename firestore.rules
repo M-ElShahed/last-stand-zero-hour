@@ -248,6 +248,398 @@ service cloud.firestore {
         && data.updatedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$');
     }
 
+    function isValidHeroTowerProfile(data, userId) {
+      return data.keys().hasOnly([
+          'ownerId', 'displayName', 'highestStage', 'totalStars', 'coins',
+          'stageStars', 'upgrades', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 30
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 90
+        && data.coins is int && data.coins >= 0 && data.coins <= 9999999
+        && data.stageStars is map
+        && data.stageStars.keys().hasOnly(['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 's13', 's14', 's15', 's16', 's17', 's18', 's19', 's20', 's21', 's22', 's23', 's24', 's25', 's26', 's27', 's28', 's29', 's30'])
+        && data.stageStars.values().hasOnly([0, 1, 2, 3])
+        && data.upgrades is map
+        && data.upgrades.keys().hasOnly(['power', 'shield', 'bonus'])
+        && data.upgrades.values().hasOnly([0, 1, 2, 3, 4, 5])
+        && data.createdAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z
+      return data.keys().hasOnly([
+          'ownerId', 'gameId', 'stageNumber', 'mode', 'heroId', 'weaponId',
+          'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
+        && data.mode in ['campaign', 'endless']
+        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
+        && data.weaponId in [
+          'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
+          'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'
+        ]
+        && data.kills is int && data.kills >= 0 && data.kills <= 100000
+        && data.starsEarned in [0, 1, 2, 3]
+        && data.goldEarned is int && data.goldEarned >= 0 && data.goldEarned <= 100000
+        && data.victory is bool
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidCrashLog(data) {
+      return data.keys().hasOnly([
+          'ownerId', 'gameId', 'displayName', 'message', 'stack',
+          'context', 'platform', 'stage', 'appVersion', 'breadcrumbs', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.stack is string && data.stack.size() <= 2000
+        && data.context is string && data.context.size() >= 1 && data.context.size() <= 120
+        && data.platform in ['ios', 'android', 'desktop']
+        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidBugReport(data) {
+      return data.keys().hasOnly([
+          'ownerId', 'gameId', 'displayName', 'category', 'severity', 'description',
+          'status', 'platform', 'stage', 'heroId', 'weaponId', 'appVersion',
+          'breadcrumbs', 'viewport', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.category in ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other']
+        && data.severity in ['low', 'medium', 'high']
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 600
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.platform in ['ios', 'android', 'desktop']
+        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
+        && data.weaponId in [
+          'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
+          'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'
+        ]
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
+        && (!('viewport' in data) || (data.viewport is string && data.viewport.size() <= 32))
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && isValidIsoTimestamp(data.createdAt)
+        && (!('updatedAt' in data) || isValidIsoTimestamp(data.updatedAt));
+    }
+
+    function isValidLeaderboardEntry(data, userId, isCf) {
+      return data.keys().hasOnly([
+          'ownerId', 'displayName', 'endlessBestWave', 'totalStars',
+          'totalKills', 'highestStage', 'selectedHeroId', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
+        && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
+        && (isCf
+          ? data.selectedHeroId in ['arthur', 'lyra', 'magnus', 'selene']
+          : data.selectedHeroId in ['marcus', 'elena', 'tarek', 'sara'])
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /platformProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidPlatformProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && isValidPlatformProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /playerProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidPlayerProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && isValidPlayerProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /crownfallProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidCrownfallProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && isValidCrownfallProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /heroTowerProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidHeroTowerProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidHeroTowerProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /runHistory/{runId} {
+      allow get, list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidRunHistory(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /crashLogs/{crashId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCrashLog(request.resource.data);
+      allow update: if false;
+    }
+
+    match /bugReports/{bugId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && !('adminNote' in request.resource.data)
+        && !('updatedAt' in request.resource.data)
+        && isValidBugReport(request.resource.data);
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidBugReport(request.resource.data);
+    }
+
+    match /leaderboard/{userId} {
+      allow read: if true;
+      allow create: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data, userId, false);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data, userId, false);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /crownfallLeaderboard/{userId} {
+      allow read: if true;
+      allow create: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data, userId, true);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data, userId, true);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && data.updatedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z
+      return data.keys().hasOnly([
+          'ownerId', 'gameId', 'stageNumber', 'mode', 'heroId', 'weaponId',
+          'kills', 'starsEarned', 'goldEarned', 'victory', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 9999
+        && data.mode in ['campaign', 'endless']
+        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
+        && data.weaponId in [
+          'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
+          'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'
+        ]
+        && data.kills is int && data.kills >= 0 && data.kills <= 100000
+        && data.starsEarned in [0, 1, 2, 3]
+        && data.goldEarned is int && data.goldEarned >= 0 && data.goldEarned <= 100000
+        && data.victory is bool
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidCrashLog(data) {
+      return data.keys().hasOnly([
+          'ownerId', 'gameId', 'displayName', 'message', 'stack',
+          'context', 'platform', 'stage', 'appVersion', 'breadcrumbs', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.stack is string && data.stack.size() <= 2000
+        && data.context is string && data.context.size() >= 1 && data.context.size() <= 120
+        && data.platform in ['ios', 'android', 'desktop']
+        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
+        && isValidIsoTimestamp(data.createdAt);
+    }
+
+    function isValidBugReport(data) {
+      return data.keys().hasOnly([
+          'ownerId', 'gameId', 'displayName', 'category', 'severity', 'description',
+          'status', 'platform', 'stage', 'heroId', 'weaponId', 'appVersion',
+          'breadcrumbs', 'viewport', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.get('gameId', 'last-stand') in ['platform', 'last-stand', 'crownfall']
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.category in ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other']
+        && data.severity in ['low', 'medium', 'high']
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 600
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.platform in ['ios', 'android', 'desktop']
+        && data.stage is int && data.stage >= 0 && data.stage <= 15
+        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
+        && data.weaponId in [
+          'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
+          'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'
+        ]
+        && data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32
+        && (!('breadcrumbs' in data) || (data.breadcrumbs is string && data.breadcrumbs.size() <= 1200))
+        && (!('viewport' in data) || (data.viewport is string && data.viewport.size() <= 32))
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && isValidIsoTimestamp(data.createdAt)
+        && (!('updatedAt' in data) || isValidIsoTimestamp(data.updatedAt));
+    }
+
+    function isValidLeaderboardEntry(data, userId, isCf) {
+      return data.keys().hasOnly([
+          'ownerId', 'displayName', 'endlessBestWave', 'totalStars',
+          'totalKills', 'highestStage', 'selectedHeroId', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
+        && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
+        && (isCf
+          ? data.selectedHeroId in ['arthur', 'lyra', 'magnus', 'selene']
+          : data.selectedHeroId in ['marcus', 'elena', 'tarek', 'sara'])
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /platformProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidPlatformProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && isValidPlatformProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /playerProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidPlayerProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && isValidPlayerProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /crownfallProfiles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidCrownfallProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && isValidCrownfallProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /runHistory/{runId} {
+      allow get, list: if isAuthenticated() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidRunHistory(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /crashLogs/{crashId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCrashLog(request.resource.data);
+      allow update: if false;
+    }
+
+    match /bugReports/{bugId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && !('adminNote' in request.resource.data)
+        && !('updatedAt' in request.resource.data)
+        && isValidBugReport(request.resource.data);
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidBugReport(request.resource.data);
+    }
+
+    match /leaderboard/{userId} {
+      allow read: if true;
+      allow create: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data, userId, false);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data, userId, false);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /crownfallLeaderboard/{userId} {
+      allow read: if true;
+      allow create: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data, userId, true);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data, userId, true);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+);
+    }
+
     function isValidRunHistory(data) {
       return data.keys().hasOnly([
           'ownerId', 'gameId', 'stageNumber', 'mode', 'heroId', 'weaponId',
