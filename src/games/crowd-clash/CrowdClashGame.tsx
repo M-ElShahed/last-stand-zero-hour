@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Lang } from '../../game/data';
+import { modelStore } from '../../game/modelLoader';
 
 type Phase = 'ready' | 'running' | 'won' | 'lost';
 type Gate = { group: THREE.Group; z: number; lane: number; op: 'add' | 'multiply' | 'subtract'; value: number; used: boolean };
@@ -129,15 +130,41 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
     const friends: THREE.Group[] = [];
     const foes: THREE.Group[] = [];
     const gates: Gate[] = [];
+    const mixers: THREE.AnimationMixer[] = [];
+    let soldierAssetReady = false;
     let castleRef: THREE.Group | null = null;
     let bossRef: THREE.Group | null = null;
     let gameStage = stage, gamePhase: Phase = 'ready', lane = 0, targetLane = 0, progress = 0, count = 10;
     let enemyCount = CAMPAIGN[stage - 1].enemy, battleTime = 0, resolved = false, raf = 0, last = 0, disposed = false;
 
+    const attachSoldierModel = (root: THREE.Group) => {
+      if (!soldierAssetReady || root.userData.glbAttached) return;
+      const cloned = modelStore.cloneHero('marcus');
+      if (!cloned) return;
+      root.children.forEach((child) => { child.visible = false; });
+      cloned.model.scale.setScalar(0.72);
+      cloned.model.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.userData.sharedGeometry = true;
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map((material) => material.clone())
+          : mesh.material.clone();
+      });
+      root.add(cloned.model);
+      root.userData.glbAttached = true;
+      const runClip = cloned.animations.find((clip) => /run|walk/i.test(clip.name)) || cloned.animations[0];
+      if (runClip) {
+        const mixer = new THREE.AnimationMixer(cloned.animTarget);
+        mixer.clipAction(runClip).play();
+        mixers.push(mixer);
+      }
+    };
     const addFighter = (x: number, z: number, hostile = false) => {
       const model = warrior(hostile ? 0x943e4d : 0x2563c7, hostile);
       model.position.set(x, 0, z); model.scale.setScalar(0.82); world.add(model);
       (hostile ? foes : friends).push(model);
+      attachSoldierModel(model);
     };
     const clearWorld = () => {
       while (world.children.length) {
@@ -145,12 +172,13 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
         obj.traverse((node) => {
           const mesh = node as THREE.Mesh;
           if (mesh.isMesh) {
-            mesh.geometry.dispose();
+            if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
             const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
             mats.forEach((mat) => { if ((mat as THREE.MeshStandardMaterial).map) (mat as THREE.MeshStandardMaterial).map?.dispose(); mat.dispose(); });
           }
         });
       }
+      mixers.forEach((mixer) => mixer.stopAllAction()); mixers.length = 0;
       friends.length = 0; foes.length = 0; gates.length = 0;
     };
     const syncArmy = (value: number) => {
@@ -196,7 +224,7 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
         gates.push({ group, z, lane: gateLane, op, value, used: false });
       });
       const castle = castleModel(); castle.position.z = -80; world.add(castle); castleRef = castle;
-      const boss = warrior(0x5b2945, true); boss.scale.setScalar(2.15); boss.position.set(0, 0, -72); world.add(boss); bossRef = boss;
+      const boss = warrior(0x5b2945, true); boss.scale.setScalar(2.15); boss.position.set(0, 0, -72); world.add(boss); bossRef = boss; attachSoldierModel(boss);
       for (let i = 0; i < Math.min(enemyCount, 20); i++) addFighter(random(-1.4, 1.4), -70 - random(0, 2), true);
       syncArmy(10); camera.position.set(0, 9, 15); camera.lookAt(0, 1, -5);
     };
@@ -264,6 +292,7 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
         if (bossRef) bossRef.rotation.y = Math.sin(battleTime * 2) * 0.12;
         if (battleTime > 3.3) battle();
       }
+      mixers.forEach((mixer) => mixer.update(dt));
       renderer.render(scene, camera);
     };
     const resize = () => {
@@ -273,6 +302,13 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
     };
     const observer = new ResizeObserver(resize); observer.observe(host);
     build(stage);
+    void modelStore.ensureHeroLoaded('marcus').then(() => {
+      soldierAssetReady = !!modelStore.heroes.marcus;
+      if (soldierAssetReady) {
+        [...friends, ...foes].forEach(attachSoldierModel);
+        if (bossRef) attachSoldierModel(bossRef);
+      }
+    });
     engineRef.current = { phase: (p) => { gamePhase = p; }, reset: (s) => { gamePhase = 'ready'; build(s); setArmy(10); setEnemy(CAMPAIGN[s - 1].enemy); } };
     raf = requestAnimationFrame(tick);
     return () => {
