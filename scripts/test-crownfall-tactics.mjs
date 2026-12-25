@@ -25,13 +25,55 @@ test('spawn positions map consistently to the three lanes', () => {
   assert.equal(tactics.getRouteLane(5), 'right');
 });
 
-test('enemy composition introduces counters as stages progress', () => {
-  assert.equal(tactics.getEnemyKindForWave(1, 1, 0.99), 'runner');
-  assert.equal(tactics.getEnemyKindForWave(2, 1, 0.75), 'tank');
-  assert.equal(tactics.getEnemyKindForWave(2, 2, 0.85), 'assassin');
-  assert.equal(tactics.getEnemyKindForWave(3, 2, 0.93), 'healer');
-  assert.equal(tactics.getEnemyKindForWave(2, 2, 0.35), 'ram');
-  assert.equal(tactics.getEnemyKindForWave(1, 1, 0.1), 'raider');
+test('mid-field spawns pick a forward waypoint instead of routing back to spawn', () => {
+  for (const lane of ['left', 'center', 'right']) {
+    const idx = tactics.getNearestForwardWaypointIndex(lane, 0, 5.0);
+    assert.ok(idx >= 4, `${lane} forward index should be near keep, got ${idx}`);
+    const [, wpZ] = tactics.getRouteWaypoint(lane, idx);
+    assert.ok(wpZ >= 4.5, `${lane} chosen waypoint Z (${wpZ}) should not backtrack behind 5.0`);
+  }
+});
+
+test('route progress increases monotonically along every lane regardless of waypoint count', () => {
+  for (const lane of ['left', 'center', 'right']) {
+    const end = tactics.getRouteEndIndex(lane);
+    let prev = -1;
+    for (let i = 0; i <= end; i++) {
+      const [x, z] = tactics.getRouteWaypoint(lane, i);
+      const progress = tactics.getRouteProgress(lane, i, x, z);
+      assert.ok(progress >= prev, `${lane} progress decreased at index ${i}`);
+      assert.ok(progress >= 0 && progress <= 1);
+      prev = progress;
+    }
+    const [endX, endZ] = tactics.getRouteWaypoint(lane, end);
+    assert.equal(tactics.getRouteProgress(lane, end, endX, endZ), 1);
+  }
+});
+
+test('enemy composition balances stage 1 opening wave and introduces counters across stages and endless waves', () => {
+  // Stage 1 Wave 1: raiders dominate (~64%), runners & shields are bounded (~18% each).
+  assert.equal(tactics.getEnemyKindForWave(1, 1, 0.95), 'runner');
+  assert.equal(tactics.getEnemyKindForWave(1, 1, 0.70), 'shield');
+  assert.equal(tactics.getEnemyKindForWave(1, 1, 0.50), 'raider');
+
+  // Stage 2 & 3 unlock tank, ram, assassin, and healer counters.
+  assert.equal(tactics.getEnemyKindForWave(2, 1, 0.95), 'tank');
+  assert.equal(tactics.getEnemyKindForWave(2, 2, 0.95), 'assassin');
+  assert.equal(tactics.getEnemyKindForWave(2, 2, 0.72), 'ram');
+  assert.equal(tactics.getEnemyKindForWave(3, 2, 0.95), 'healer');
+
+  // Endless mode starting from Stage 1 must still unlock late-game enemy roles by Wave 5+.
+  assert.equal(tactics.getEnemyKindForWave(1, 5, 0.96, true), 'healer');
+  assert.equal(tactics.getEnemyKindForWave(1, 5, 0.85, true), 'assassin');
+});
+
+test('ranged tower kind classifier distinguishes ranged towers from utility pads', () => {
+  for (const kind of ['tower', 'ballista', 'mage', 'cannon', 'frost', 'watch']) {
+    assert.equal(tactics.isRangedTowerKind(kind), true);
+  }
+  for (const kind of ['barracks', 'wall', 'mill', 'empty']) {
+    assert.equal(tactics.isRangedTowerKind(kind), false);
+  }
 });
 
 test('wave tuning increases pressure without invalid values', () => {

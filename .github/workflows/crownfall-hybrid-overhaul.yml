@@ -1,14 +1,23 @@
-name: Crownfall Hybrid Overhaul Validation
+name: Crownfall Validation
 
 on:
   push:
     branches:
+      - main
       - feature/crownfall-hybrid-overhaul
+    paths:
+      - 'src/games/crownfall/**'
+      - 'scripts/test-crownfall-tactics.mjs'
+      - 'package.json'
+      - 'docs/crownfall-hybrid-overhaul.md'
+      - '.github/workflows/crownfall-hybrid-overhaul.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'src/games/crownfall/**'
+      - 'scripts/test-crownfall-tactics.mjs'
+      - 'package.json'
       - 'docs/crownfall-hybrid-overhaul.md'
       - '.github/workflows/crownfall-hybrid-overhaul.yml'
 

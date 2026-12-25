@@ -69,19 +69,19 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - Added automated regression coverage for lane bounds, lane selection, enemy composition thresholds, and monotonic wave pressure.
 - Added a visible expanding warning ring before an enraged Boss calls reinforcements, giving players time to react rather than receiving a surprise spawn.
 
-### Runtime resource lifecycle
-- Battlefield scene resources are now disposed when a run is cleared; transient enemy and ally meshes release their owned GPU resources when removed.
+### Runtime resource lifecycle & review hardening
+- Battlefield scene resources are disposed when a run is cleared while protecting shared `modelStore` GLB geometries/textures and character shadow discs via `skipDispose` flags; replaced tower/structure meshes in `refreshPadVisuals` and `lobbyGroup` on engine teardown are also disposed cleanly.
 - Coin geometry/material are shared across drops and disposed with the engine, reducing repeated allocations during long endless runs.
+- Fixed `RALLY` and `REPAIR` commander HUD buttons (`interactive` pointer-events) and localized all defense builder labels, targeting modes, upgrade paths, slot positions, and wall upgrade costs alongside HP in Arabic and English.
+- Fixed Boss reinforcement spawns and post-sabotage Assassins to resume from the nearest forward waypoint instead of backtracking to spawn; fixed Boss enraged telegraph state transitions and enraged Keep damage display.
+- Updated Assassins to target the nearest built ranged tower and respect Frost slow; capped Healer healing on Bosses (`2.5%` max HP) and enabled Endless wave progression for Stage 1 runs.
+- Adjusted build pad coordinates and center wall width (`3.6`) to eliminate lane clipping, normalized `"first"` tower targeting with continuous route progress across lanes, reserved particle headroom for combat impacts, and made enemy crowd separation frame-rate independent.
 
 ## Remaining production work
 
-1. Complete the current GitHub Actions run, which now executes `npm run test:crownfall` before the production build.
-2. Play-test all six tower types and their three levels, all targeting modes, and mixed compositions.
-3. Test Assassin behavior when every ranged tower is destroyed, Healer healing at full/partial health, and the Boss reinforcement warning/attack cycle.
-4. Test side and center lanes with the wall built, damaged, and destroyed.
-5. Tune tower costs and wave composition using actual early, mid, late, endless, and hardcore play sessions.
-6. Profile actual mobile GPU/CPU frame times on representative devices and adjust quality thresholds from measurements.
-7. Replace or augment procedural environment details with authored kingdom assets and review character animation quality.
+1. Profile actual mobile GPU/CPU frame times on representative devices and adjust quality thresholds from measurements.
+2. Continue tuning tower costs and wave composition from live playtesting sessions across campaign, endless, and hardcore modes.
+3. Replace or augment procedural environment details with authored kingdom assets and review character animation quality.
 
 ## Balance guardrails
 
