@@ -995,10 +995,13 @@ export default function CrownfallGame({
                   const label = isEmpty ? selectedBuildKind.toUpperCase() : pad.kind.toUpperCase();
                   const cost = pad.nextCost;
                   const canBuild = cost !== null && hud.battleCoins >= cost;
+                  const slot = pad.id.includes('_l') ? 'LEFT' : pad.id.includes('_r') ? 'RIGHT' : 'CENTER';
+                  const status = pad.kind === 'wall' && pad.level > 0 ? 'HP ' + pad.wallHp + '/' + pad.wallMaxHp : cost === null ? 'MAX' : cost + '🪙';
                   return (
-                    <div key={pad.id} style={{ flex:'0 0 auto', minWidth:74, display:'flex', flexDirection:'column', gap:3 }}>
+                    <div key={pad.id} style={{ flex:'0 0 auto', minWidth:78, display:'flex', flexDirection:'column', gap:3 }}>
+                      <span style={{ color:'#94a3b8', fontSize:8, textAlign:'center', fontWeight:800 }}>{slot}</span>
                       <button type="button" disabled={!canBuild} onClick={() => engineRef.current?.buildAtPad(pad.id, selectedBuildKind)} style={{ padding:'7px 6px', borderRadius:8, border:'1px solid rgba(148,163,184,0.35)', background:canBuild?'rgba(15,118,110,0.88)':'rgba(30,41,59,0.85)', color:'#fff', fontSize:10, fontWeight:900, opacity:canBuild?1:0.55 }}>
-                        {isEmpty ? '＋ ' : '⬆ '}{label}<br/>{pad.level}/{pad.maxLevel} {cost===null?'MAX':`· ${cost}🪙`}
+                        {isEmpty ? '＋ ' : '⬆ '}{label}<br/>{pad.level}/{pad.maxLevel} · {status}
                       </button>
                       {!isEmpty && ['tower','ballista','mage','cannon','frost','watch'].includes(pad.kind) && (
                         <>
