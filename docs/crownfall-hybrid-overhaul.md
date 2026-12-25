@@ -63,15 +63,25 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - Reused shared rock/shrub geometries and materials across repeated props to keep the added scene cost bounded.
 - These are procedural environment details, not a replacement for a professionally authored 3D environment/asset pack.
 
+### Wave balance and boss readability
+- Extracted deterministic enemy composition selection into `CrownfallTactics.ts` so wave counters can be tuned independently of rendering and random-number generation.
+- Introduced Healers and Assassins earlier in the progression and increased their late-wave presence; Tanks, Runners, Shields, and Rams now enter at more deliberate roll thresholds.
+- Added automated regression coverage for lane bounds, lane selection, enemy composition thresholds, and monotonic wave pressure.
+- Added a visible expanding warning ring before an enraged Boss calls reinforcements, giving players time to react rather than receiving a surprise spawn.
+
+### Runtime resource lifecycle
+- Battlefield scene resources are now disposed when a run is cleared; transient enemy and ally meshes release their owned GPU resources when removed.
+- Coin geometry/material are shared across drops and disposed with the engine, reducing repeated allocations during long endless runs.
+
 ## Remaining production work
 
-1. Run `npm ci` and `npm run build`; resolve any TypeScript or bundler errors.
+1. Complete the current GitHub Actions run, which now executes `npm run test:crownfall` before the production build.
 2. Play-test all six tower types and their three levels, all targeting modes, and mixed compositions.
-3. Test Assassin behavior when every ranged tower is destroyed, Healer healing at full/partial health, and Boss enrage reinforcements.
+3. Test Assassin behavior when every ranged tower is destroyed, Healer healing at full/partial health, and the Boss reinforcement warning/attack cycle.
 4. Test side and center lanes with the wall built, damaged, and destroyed.
-5. Tune tower costs and enemy wave compositions against early, mid, late, endless, and hardcore runs.
-6. Profile actual mobile GPU/CPU frame times and adjust quality thresholds from device measurements.
-7. Add richer kingdom-specific environment assets, animations, projectile trails, impact effects, and multi-phase boss telegraphs.
+5. Tune tower costs and wave composition using actual early, mid, late, endless, and hardcore play sessions.
+6. Profile actual mobile GPU/CPU frame times on representative devices and adjust quality thresholds from measurements.
+7. Replace or augment procedural environment details with authored kingdom assets and review character animation quality.
 
 ## Balance guardrails
 
