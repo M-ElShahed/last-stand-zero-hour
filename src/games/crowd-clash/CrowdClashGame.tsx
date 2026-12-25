@@ -167,6 +167,8 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
     const build = (nextStage: number) => {
       clearWorld(); castleRef = null; bossRef = null; gameStage = nextStage; progress = 0; lane = 0; targetLane = 0; resolved = false; battleTime = 0;
       const data = CAMPAIGN[nextStage - 1];
+      enemyCount = data.enemy;
+      setEnemy(data.enemy);
       scene.background = new THREE.Color(data.sky);
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: data.grass, roughness: 1 }));
       ground.rotation.x = -Math.PI / 2; ground.position.z = -18; ground.receiveShadow = true; world.add(ground);
