@@ -1,22 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Crown, Pause, Play, Star, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { sound } from '../../game/sound';
+import { saveHeroTowerProfile, subscribeToHeroTowerProfile, type HeroTowerProfileDoc, type User } from '../../firebase';
 import type { Lang } from '../../game/data';
 import { HeroTowerScene } from './HeroTowerScene';
 import { applyGate, formatGate, makeGatePair, resolveCombat, type MathGate } from './math';
 import { getStage, TOWER_STAGES } from './stages';
 import './hero-tower-math.css';
 
-interface Props { initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; }
-interface Save { highestStage: number; stars: number; coins: number; stageStars: Record<string, number>; upgrades: { power: number; shield: number; bonus: number }; }
+interface Props { user: User | null; initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; }
+interface Save { highestStage: number; stars: number; coins: number; stageStars: Record<string, number>; upgrades: { power: number; shield: number; bonus: number }; createdAt: string; }
 const SAVE_KEY = 'adgames_hero_tower_math_v1';
-const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, stageStars: {}, upgrades: { power: 0, shield: 0, bonus: 0 } };
+const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, stageStars: {}, upgrades: { power: 0, shield: 0, bonus: 0 }, createdAt: new Date().toISOString() };
 const cssButton: React.CSSProperties = { border: '1px solid #64748b', borderRadius: 12, padding: '10px 14px', color: '#f8fafc', background: 'linear-gradient(180deg,#263d5c,#14243b)', fontWeight: 900, cursor: 'pointer' };
 
-export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToHub, onPlatformRunComplete }: Props) {
+export default function HeroTowerMathGame({ user, initialLang, onLangChange, onExitToHub, onPlatformRunComplete }: Props) {
   const [lang, setLang] = useState<Lang>(initialLang);
   const ar = lang === 'ar';
   const [save, setSave] = useState<Save>(() => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? { ...freshSave, ...JSON.parse(raw), stageStars: JSON.parse(raw).stageStars || {}, upgrades: { ...freshSave.upgrades, ...(JSON.parse(raw).upgrades || {}) } } : freshSave; } catch { return freshSave; } });
+  const [cloudReady, setCloudReady] = useState(!user);
+  const saveRef = useRef(save); saveRef.current = save;
   const [stageId, setStageId] = useState(1);
   const [screen, setScreen] = useState<'map' | 'run' | 'result' | 'upgrade'>('map');
   const [power, setPower] = useState(20);
@@ -38,6 +41,57 @@ export default function HeroTowerMathGame({ initialLang, onLangChange, onExitToH
   const stage = getStage(stageId);
   const isBoss = stage.floor === 6;
   useEffect(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage may be unavailable */ } }, [save]);
+  const toCloudProfile = useCallback((value: Save): HeroTowerProfileDoc => ({
+    ownerId: user?.uid || '',
+    displayName: (user?.displayName || user?.email?.split('@')[0] || 'Player').slice(0, 50),
+    highestStage: value.highestStage,
+    totalStars: value.stars,
+    coins: value.coins,
+    stageStars: Object.fromEntries(Object.entries(value.stageStars).map(([id, stars]) => [`s${id}`, stars])),
+    upgrades: value.upgrades,
+    createdAt: value.createdAt,
+    updatedAt: new Date().toISOString(),
+  }), [user]);
+  useEffect(() => {
+    if (!user) { setCloudReady(true); return; }
+    setCloudReady(false);
+    let firstSnapshot = true;
+    const unsubscribe = subscribeToHeroTowerProfile(user.uid, remote => {
+      if (remote) {
+        const cloudSave: Save = {
+          highestStage: remote.highestStage,
+          stars: remote.totalStars,
+          coins: remote.coins,
+          stageStars: Object.fromEntries(Object.entries(remote.stageStars || {}).map(([key, value]) => [key.replace(/^s/, ''), value])),
+          upgrades: { ...freshSave.upgrades, ...remote.upgrades },
+          createdAt: remote.createdAt,
+        };
+        if (firstSnapshot) {
+          const local = saveRef.current;
+          const mergedStages = { ...cloudSave.stageStars };
+          for (const [id, stars] of Object.entries(local.stageStars)) mergedStages[id] = Math.max(mergedStages[id] || 0, stars);
+          const merged: Save = {
+            highestStage: Math.max(local.highestStage, cloudSave.highestStage),
+            stars: Object.values(mergedStages).reduce((sum, value) => sum + value, 0),
+            coins: Math.max(local.coins, cloudSave.coins),
+            stageStars: mergedStages,
+            upgrades: { power: Math.max(local.upgrades.power, cloudSave.upgrades.power), shield: Math.max(local.upgrades.shield, cloudSave.upgrades.shield), bonus: Math.max(local.upgrades.bonus, cloudSave.upgrades.bonus) },
+            createdAt: cloudSave.createdAt || local.createdAt,
+          };
+          setSave(merged);
+        } else {
+          setSave(current => JSON.stringify(current) === JSON.stringify(cloudSave) ? current : cloudSave);
+        }
+      }
+      firstSnapshot = false;
+      setCloudReady(true);
+    }, () => setCloudReady(true));
+    return unsubscribe;
+  }, [user]);
+  useEffect(() => {
+    if (!user || !cloudReady) return;
+    void saveHeroTowerProfile(toCloudProfile(save)).catch(error => console.warn('Hero Tower cloud save skipped:', error));
+  }, [cloudReady, save, toCloudProfile, user]);
   useEffect(() => { onLangChange(lang); }, [lang, onLangChange]);
 
   const finishRun = useCallback((won: boolean, finalPower = powerRef.current) => {
