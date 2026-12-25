@@ -644,6 +644,72 @@ export class CrownfallEngine {
       this.combatGroup.add(tree);
     }
 
+    // Environmental dressing: shared low-poly props keep the battlefield readable
+    // while adding depth beyond the road/tree silhouettes.
+    const rockMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x475569 : 0x78716c, roughness: 0.96 });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 2 ? 0x9a3412 : 0x3f7d3b, roughness: 1 });
+    const stoneGeo = new THREE.DodecahedronGeometry(0.42, 0);
+    const shrubGeo = new THREE.IcosahedronGeometry(0.58, 1);
+    const borderStonePositions: Array<[number, number, number, number]> = [
+      [-8.0, -17, 0.45, 0.8], [8.0, -16, 0.55, 1.1], [-8.7, -10, 0.35, 0.7],
+      [8.6, -8.5, 0.5, 0.9], [-9.0, -2.5, 0.42, 1.2], [9.0, -1.5, 0.38, 0.75],
+      [-8.2, 5.5, 0.5, 1.0], [8.1, 6.0, 0.48, 0.85], [-6.8, 9.0, 0.32, 0.7],
+      [6.9, 9.2, 0.36, 0.9],
+    ];
+    for (const [x, z, scale, yaw] of borderStonePositions) {
+      const stone = new THREE.Mesh(stoneGeo, rockMat);
+      stone.position.set(x, scale * 0.48, z);
+      stone.scale.set(scale * 1.25, scale, scale * 0.82);
+      stone.rotation.set(yaw * 0.18, yaw, yaw * 0.12);
+      stone.castShadow = true;
+      stone.receiveShadow = true;
+      this.combatGroup.add(stone);
+    }
+
+    const shrubPositions: Array<[number, number, number]> = [
+      [-10.2, -14, 0.85], [10.1, -12.5, 0.95], [-10.5, -5.5, 0.72],
+      [10.4, -4.2, 0.8], [-9.8, 3.2, 0.92], [9.9, 3.8, 0.78],
+      [-7.8, 8.6, 0.65], [7.7, 8.8, 0.72],
+    ];
+    for (const [x, z, scale] of shrubPositions) {
+      const shrub = new THREE.Mesh(shrubGeo, shrubMat);
+      shrub.position.set(x, scale * 0.48, z);
+      shrub.scale.set(scale * 1.25, scale * 0.8, scale);
+      shrub.rotation.y = (x * z) % Math.PI;
+      shrub.castShadow = true;
+      this.combatGroup.add(shrub);
+    }
+
+    // Small kingdom pennants make the keep approach feel inhabited.
+    const bannerPoleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.35 });
+    const bannerMat = new THREE.MeshStandardMaterial({
+      color: kingdom.id === 2 ? 0xf59e0b : kingdom.id === 3 ? 0x64748b : 0x2563eb,
+      roughness: 0.72,
+      side: THREE.DoubleSide,
+    });
+    for (const x of [-8.7, 8.7]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 3.2, 6), bannerPoleMat);
+      pole.position.set(x, 1.6, 7.2);
+      pole.castShadow = true;
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.25), bannerMat);
+      flag.position.set(x + (x < 0 ? 0.42 : -0.42), 2.55, 7.2);
+      flag.rotation.y = x < 0 ? -0.12 : Math.PI + 0.12;
+      this.combatGroup.add(pole, flag);
+    }
+
+    // Subtle broken-stone edging separates the playable roads from grass.
+    const edgingMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
+    const edgingGeo = new THREE.BoxGeometry(0.22, 0.16, 1.35);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const edge = new THREE.Mesh(edgingGeo, edgingMat);
+        edge.position.set(side * (2.35 + i * 0.025), 0.09, -19 + i * 2.45);
+        edge.rotation.y = (i % 3 - 1) * 0.045;
+        edge.castShadow = true;
+        this.combatGroup.add(edge);
+      }
+    }
+
     // 3D Castle Keep at South end (z = 10.2)
     const keep = new THREE.Group();
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.7 });
