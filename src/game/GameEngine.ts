@@ -1894,6 +1894,9 @@ export class GameEngine {
             this.spawnZombie(type, lane, -39 - Math.random() * 6);
           }
           this.nextSpawnTimer = tactical.spawnInterval;
+        } else if (shouldSpawnMore) {
+          // Do not bank a negative timer while the alive-enemy ceiling is reached.
+          this.nextSpawnTimer = tactical.spawnInterval;
         }
       }
 
