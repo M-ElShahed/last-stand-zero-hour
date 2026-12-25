@@ -59,6 +59,13 @@ rules_version = '2';
 //   Fields: same core progression as playerProfiles with Crownfall hero/weapon/mission IDs,
 //   bestTowersBuilt (optional, int 0..20), and dailyDate/dailyKills/dailyRuns/dailyBossKills/dailyClaimedIds.
 //
+// Collection: heroTowerProfiles/{userId}
+//   Game #3 (Hero Tower Math 3D) cloud save, including 30-floor stars,
+//   upgrade levels and daily mission counters (owner read/write, admin read/list).
+//
+// Collection: heroTowerLeaderboard/{userId}
+//   Public, privacy-limited campaign ranking (owner write, public read).
+//
 // Collection: runHistory/{runId}
 //   Immutable per-run combat logs (owner/admin read, owner create/delete, no updates).
 //
