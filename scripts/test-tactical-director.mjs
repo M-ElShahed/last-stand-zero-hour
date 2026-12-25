@@ -165,3 +165,13 @@ test('campaign stages progressively unlock every tactical enemy counter', () => 
     assert.ok(profile.maxAlive >= 18 && profile.maxAlive <= 32);
   }
 });
+
+
+test('objective gold bonus is campaign-only, victory-only, and requires completion', () => {
+  const calculate = objectiveMod.calculateObjectiveGoldBonus;
+  assert.equal(calculate('campaign', true, true), 40);
+  assert.equal(calculate('campaign', true, false), 0);
+  assert.equal(calculate('campaign', false, true), 0);
+  assert.equal(calculate('endless', true, true), 0);
+  assert.equal(calculate('endless', false, false), 0);
+});
