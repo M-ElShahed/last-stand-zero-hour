@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Crown, Pause, Play, Star, Trophy, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowLeft, Bug, Crown, Pause, Play, Star, Trophy, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { sound } from '../../game/sound';
 import { saveHeroTowerProfile, subscribeToHeroTowerProfile, syncHeroTowerLeaderboard, type HeroTowerProfileDoc, type User } from '../../firebase';
@@ -9,14 +9,14 @@ import { applyGate, formatGate, makeGatePair, resolveCombat, type MathGate } fro
 import { getStage, TOWER_STAGES } from './stages';
 import './hero-tower-math.css';
 
-interface Props { user: User | null; initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; }
+interface Props { user: User | null; initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; onOpenBugReport: (stage: number) => void; }
 interface Save { highestStage: number; stars: number; coins: number; stageStars: Record<string, number>; upgrades: { power: number; shield: number; bonus: number }; dailyDate: string; dailyFloorsCleared: number; dailyPositiveGates: number; dailyBosses: number; dailyClaimed: string[]; createdAt: string; }
 const SAVE_KEY = 'adgames_hero_tower_math_v1';
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
 const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, stageStars: {}, upgrades: { power: 0, shield: 0, bonus: 0 }, dailyDate: getTodayKey(), dailyFloorsCleared: 0, dailyPositiveGates: 0, dailyBosses: 0, dailyClaimed: [], createdAt: new Date().toISOString() };
 const cssButton: React.CSSProperties = { border: '1px solid #64748b', borderRadius: 12, padding: '10px 14px', color: '#f8fafc', background: 'linear-gradient(180deg,#263d5c,#14243b)', fontWeight: 900, cursor: 'pointer' };
 
-export default function HeroTowerMathGame({ user, initialLang, onLangChange, onExitToHub, onPlatformRunComplete }: Props) {
+export default function HeroTowerMathGame({ user, initialLang, onLangChange, onExitToHub, onPlatformRunComplete, onOpenBugReport }: Props) {
   const [lang, setLang] = useState<Lang>(initialLang);
   const ar = lang === 'ar';
   const [save, setSave] = useState<Save>(() => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? { ...freshSave, ...JSON.parse(raw), stageStars: JSON.parse(raw).stageStars || {}, upgrades: { ...freshSave.upgrades, ...(JSON.parse(raw).upgrades || {}) } } : freshSave; } catch { return freshSave; } });
@@ -235,6 +235,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
       <button style={cssButton} onClick={screen === 'run' ? () => setPaused(true) : onExitToHub} aria-label="Back"><ArrowLeft size={17}/></button>
       <div className="htm-brand"><Crown color="#fbbf24" size={22}/><div><b>HERO TOWER</b><small>MATH 3D</small></div></div>
       <div className="htm-resources"><span>⭐ {save.stars}</span><span>🪙 {save.coins.toLocaleString()}</span></div>
+      <button style={cssButton} onClick={() => onOpenBugReport(stageId)} aria-label="Report a bug"><Bug size={17}/></button>
       <button style={cssButton} onClick={() => setShowLeaderboard(true)} aria-label="Leaderboard"><Trophy size={17}/></button>
       <button style={cssButton} onClick={toggleMute}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button>
     </header>
