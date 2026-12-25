@@ -1006,10 +1006,16 @@ export default function CrownfallGame({
             </div>
           </div>
 
-          <div className="combat-bottom">
-            <div className="drag-hint" style={{ fontSize: 11 }}>
-              {isAr ? '🕹️ اسحب للتحرك • ابنِ دفاعاتك من القائمة' : '🕹️ Drag to move • Build defenses from the panel'}
+          <div className="combat-bottom" style={{ display:'flex', alignItems:'center', gap:6 }}>
+            <div className="drag-hint" style={{ fontSize: 10, flex:1 }}>
+              {isAr ? '🕹️ اسحب للتحرك • ابنِ دفاعاتك من القائمة' : '🕹️ Move • Build from panel'}
             </div>
+            <button type="button" disabled={hud.rallyCooldown > 0} onClick={() => engineRef.current?.triggerRally()} style={{ minWidth:54, padding:'7px 6px', borderRadius:10, border:'1px solid rgba(251,191,36,0.55)', background:hud.rallyCooldown>0?'rgba(30,41,59,0.8)':'rgba(146,64,14,0.9)', color:'#fff', fontSize:9, fontWeight:900 }}>
+              ⚔️ {hud.rallyCooldown>0?hud.rallyCooldown+'s':isAr?'نداء':'RALLY'}
+            </button>
+            <button type="button" disabled={hud.repairCooldown > 0} onClick={() => engineRef.current?.triggerRepair()} style={{ minWidth:54, padding:'7px 6px', borderRadius:10, border:'1px solid rgba(52,211,153,0.55)', background:hud.repairCooldown>0?'rgba(30,41,59,0.8)':'rgba(6,95,70,0.9)', color:'#fff', fontSize:9, fontWeight:900 }}>
+              🛠️ {hud.repairCooldown>0?hud.repairCooldown+'s':isAr?'إصلاح':'REPAIR'}
+            </button>
             <button
               type="button"
               className={`skill-btn interactive ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
