@@ -187,6 +187,11 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   useEffect(() => { sceneRef.current?.updateGateLabels([formatGate(gates[0]), formatGate(gates[1])]); }, [gates]);
   useEffect(() => { sceneRef.current?.setPower(power); }, [power]);
   useEffect(() => { sceneRef.current?.setPaused(paused); }, [paused]);
+  useEffect(() => {
+    const syncVisibility = () => sceneRef.current?.setPaused(paused || document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => document.removeEventListener('visibilitychange', syncVisibility);
+  }, [paused]);
 
   const claimDaily = (id: string, reward: number) => {
     if (save.dailyClaimed.includes(id)) return;
