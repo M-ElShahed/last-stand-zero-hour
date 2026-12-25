@@ -53,3 +53,9 @@ Passing automated tests and a production build do not replace real gameplay test
 ## Phase 6 — Objective mode isolation and regression hardening
 - The campaign side-objective HUD is now explicitly disabled in Endless mode, where campaign stage objectives and their gold bonus do not apply.
 - Added boundary and saturation tests for all 15 objective definitions.
+
+
+## Phase 7 — Objective completion feedback
+- Added objective completion to the run-result payload so the post-run screen confirms whether the side objective was achieved.
+- Clarified that the +40 Gold reward is paid only when the player also clears the stage.
+- Expanded regression coverage to require unique bilingual titles and valid targets across all 15 campaign stages.

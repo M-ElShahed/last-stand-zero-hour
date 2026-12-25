@@ -99,3 +99,16 @@ test('objective lookup clamps invalid stage numbers and keeps every campaign obj
     assert.equal(progress.complete, true);
   }
 });
+
+
+test('every campaign objective has a user-facing bilingual title and a positive target', () => {
+  const titles = new Set();
+  for (let stage = 1; stage <= 15; stage++) {
+    const objective = objectiveMod.getStageObjective(stage);
+    assert.ok(objective.titleAr.trim().length > 0);
+    assert.ok(objective.titleEn.trim().length > 0);
+    assert.ok(objective.target >= 1);
+    titles.add(objective.titleEn);
+  }
+  assert.equal(titles.size, 15);
+});

@@ -83,6 +83,7 @@ export interface RunResult {
   bpXpEarned: number;
   waveReached: number;
   bossKilled: boolean;
+  objectiveCompleted: boolean;
 }
 
 interface ZombieEntity {
@@ -1673,6 +1674,7 @@ export class GameEngine {
       bpXpEarned,
       waveReached: this.wave,
       bossKilled: this.bossKilledThisRun,
+      objectiveCompleted: objectiveComplete,
     });
     sound.setMusicMode('lobby');
   }

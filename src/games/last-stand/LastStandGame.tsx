@@ -1603,7 +1603,7 @@ export default function LastStandGame(props: {
                 </span>
                 <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#fbbf24', whiteSpace: 'nowrap' }}>
                   {hud.objectiveComplete
-                    ? (isAr ? '✓ مكتمل +40 ذهب' : '✓ COMPLETE +40 GOLD')
+                    ? (isAr ? '✓ مكتمل · +40 عند الفوز' : '✓ COMPLETE · +40 ON CLEAR')
                     : `${Math.floor(hud.objectiveProgress)}/${hud.objectiveTarget}`}
                 </span>
               </div>
@@ -1796,6 +1796,21 @@ export default function LastStandGame(props: {
                       color={lastResult.starsEarned >= n ? '#fbbf24' : '#64748b'}
                     />
                   ))}
+                </div>
+              )}
+
+              {lastResult.objectiveCompleted && (
+                <div
+                  className="stat-badge"
+                  style={{
+                    color: lastResult.victory ? '#6ee7b7' : '#fbbf24',
+                    border: '1px solid rgba(52, 211, 153, 0.45)',
+                    marginBottom: 10,
+                  }}
+                >
+                  {isAr
+                    ? (lastResult.victory ? '🎯 أنجزت الهدف الجانبي · +40 ذهب' : '🎯 أنجزت الهدف · أكمل المرحلة لتحصل على المكافأة')
+                    : (lastResult.victory ? '🎯 SIDE OBJECTIVE COMPLETE · +40 GOLD' : '🎯 OBJECTIVE COMPLETE · CLEAR THE STAGE FOR BONUS')}
                 </div>
               )}
 
