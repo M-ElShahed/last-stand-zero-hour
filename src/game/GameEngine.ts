@@ -2164,6 +2164,7 @@ export class GameEngine {
     for (let i = this.barrels.length - 1; i >= 0; i--) {
       const br = this.barrels[i];
       if (br.exploded) {
+        disposeTransientRoot(br.mesh);
         this.barrels.splice(i, 1);
         continue;
       }
@@ -2179,6 +2180,7 @@ export class GameEngine {
     for (let i = this.crates.length - 1; i >= 0; i--) {
       const cr = this.crates[i];
       if (cr.broken) {
+        disposeTransientRoot(cr.group);
         this.crates.splice(i, 1);
         continue;
       }
