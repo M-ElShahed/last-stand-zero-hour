@@ -141,7 +141,7 @@ export class HeroTowerScene {
     const chestGroup = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.62), this.mat(0x92400e, 0.35, 0.45)); box.position.y = 0.35; chestGroup.add(box);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.68), this.mat(0xfbbf24, 0.3, 0.6)); lid.position.y = 0.72; chestGroup.add(lid);
-    chestGroup.position.set(0, 0, -136); this.scene.add(chestGroup);
+    chestGroup.position.set(0, 0, -141); this.scene.add(chestGroup);
   }
   public setPaused(value: boolean) { this.paused = value; }
   public setLane(side: number) { this.heroX = side === 0 ? -1.35 : 1.35; }
@@ -197,8 +197,8 @@ export class HeroTowerScene {
     this.squad.forEach((ally, index) => { ally.position.x = this.hero.position.x + ((index % 4) - 1.5) * 0.48; ally.position.z = 3.65 + Math.floor(index / 4) * 0.58; ally.position.y = Math.sin(this.clock.elapsedTime * 5 + index * 0.35) * 0.025; });
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
     for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z = 1000; } }
-    this.enemy.position.z = -132 + this.distance;
-    if (this.enemyModel) this.enemyModel.position.z = -132 + this.distance;
+    this.enemy.position.z = -132 + this.distance; this.enemy.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemy.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08;
+    if (this.enemyModel) { this.enemyModel.position.z = -132 + this.distance; this.enemyModel.position.y = Math.sin(this.clock.elapsedTime * 2.2) * 0.04; this.enemyModel.rotation.y = Math.sin(this.clock.elapsedTime * 1.3) * 0.08; }
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
     this.renderer.render(this.scene, this.camera);
     if (this.distance > 137) { this.done = true; this.callbacks.onFinish(); }
