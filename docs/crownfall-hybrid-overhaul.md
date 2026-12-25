@@ -17,7 +17,8 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - Replaced walk-over-only construction with a direct combat build panel.
 - Added six ranged defense choices: Archer, Ballista, Mage, Cannon, Frost, and Watch.
 - Added six ranged build slots plus the existing Barracks, Wall, and Gold Mill utility slots.
-- Added three upgrade levels, per-tower range/damage/fire-rate profiles, splash damage, frost slow, and piercing shots.
+- Added three upgrade levels, per-tower range/damage/fire-rate profiles, and Power / Range / Rapid specialization paths.
+- Added splash damage, frost slow, and piercing shots.
 - Added First / Strongest / Closest targeting modes.
 - Added distinct procedural silhouettes for Ballista, Mage, Cannon, Frost, and Watch towers.
 - The build panel is collapsible to preserve mobile battlefield visibility.
@@ -31,6 +32,7 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - Added Royal Rally: summons two veteran knights and temporarily overdrives towers.
 - Added Keep Repair: restores a portion of keep health and repairs part of the central wall.
 - Both commands have independent cooldowns and visible combat HUD controls.
+- Reduced hero auto-fire and ultimate scaling so tower coverage and commander decisions matter more.
 
 ### Battlefield readability
 - Added colored route guides and lane markers.
