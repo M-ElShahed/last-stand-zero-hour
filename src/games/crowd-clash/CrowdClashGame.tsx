@@ -192,11 +192,12 @@ export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub,
         gates.push({ group, z, lane: gateLane, op, value, used: false });
       });
       const castle = castleModel(); castle.position.z = -80; world.add(castle);
+      const boss = warrior(0x5b2945, true); boss.scale.setScalar(2.15); boss.position.set(0, 0, -72); world.add(boss);
       for (let i = 0; i < Math.min(enemyCount, 28); i++) addFighter(random(-1.4, 1.4), -70 - random(0, 2), true);
       syncArmy(10); camera.position.set(0, 9, 15); camera.lookAt(0, 1, -5);
     };
     const battle = () => {
-      if (gamePhase !== 'running') return;
+      if (resolved) return;
       gamePhase = 'won'; setPhase('won');
       const victory = count > enemyCount;
       gamePhase = victory ? 'won' : 'lost'; setPhase(gamePhase);
