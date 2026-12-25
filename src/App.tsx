@@ -31,6 +31,7 @@ import { computePlatformLevel, type PlayableGameId } from './platform/types';
 
 const LastStandGame = lazy(() => import('./games/last-stand/LastStandGame'));
 const CrownfallGame = lazy(() => import('./games/crownfall/CrownfallGame'));
+const CrowdClashGame = lazy(() => import('./games/crowd-clash/CrowdClashGame'));
 
 const PLATFORM_GUEST_KEY = 'adgames_platform_guest_v1';
 
@@ -311,6 +312,17 @@ export default function App() {
       {activeGame === 'last-stand' && (
         <Suspense fallback={loadingFallback}>
           <LastStandGame
+            initialLang={lang}
+            onLangChange={setLang}
+            onExitToHub={handleExitToHub}
+            onPlatformRunComplete={handlePlatformRunComplete}
+          />
+        </Suspense>
+      )}
+
+      {activeGame === 'crowd-clash' && (
+        <Suspense fallback={loadingFallback}>
+          <CrowdClashGame
             initialLang={lang}
             onLangChange={setLang}
             onExitToHub={handleExitToHub}
