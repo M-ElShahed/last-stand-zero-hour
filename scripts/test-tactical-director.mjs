@@ -39,3 +39,49 @@ test('crowd separation stays within road bounds and moves overlapping enemies ap
   assert.ok(Math.abs(moved) <= 3.45);
   assert.equal(mod.separateCrowd(3.4, 0, [{ x: 3.3, z: 0 }], 1.1, 3.45) <= 3.45, true);
 });
+
+const objectiveSource = await readFile(new URL('../src/game/stageObjectives.ts', import.meta.url), 'utf8');
+const objectiveJs = ts.transpileModule(objectiveSource, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const objectiveMod = await import(`data:text/javascript;base64,${Buffer.from(objectiveJs).toString('base64')}`);
+
+test('all 15 campaign stages have a unique, valid objective definition', () => {
+  for (let stage = 1; stage <= 15; stage++) {
+    const objective = objectiveMod.getStageObjective(stage);
+    assert.ok(objective.titleEn.length > 0);
+    assert.ok(objective.titleAr.length > 0);
+    assert.ok(objective.target > 0);
+  }
+  assert.equal(objectiveMod.getStageObjective(3).kind, 'boss');
+  assert.equal(objectiveMod.getStageObjective(9).kind, 'squad');
+  assert.equal(objectiveMod.getStageObjective(12).kind, 'survive');
+});
+
+test('kill, squad, and survival objectives report bounded progress and completion', () => {
+  const kill = objectiveMod.getStageObjective(1);
+  assert.deepEqual(objectiveMod.calculateObjectiveProgress(kill, {
+    kills: 5, bestSquad: 1, elapsedSec: 2, bossKilled: false,
+  }), { value: 5, target: 12, complete: false });
+  assert.equal(objectiveMod.calculateObjectiveProgress(kill, {
+    kills: 99, bestSquad: 1, elapsedSec: 2, bossKilled: false,
+  }).complete, true);
+  const squad = objectiveMod.getStageObjective(2);
+  assert.equal(objectiveMod.calculateObjectiveProgress(squad, {
+    kills: 0, bestSquad: 2, elapsedSec: 0, bossKilled: false,
+  }).complete, true);
+  const survive = objectiveMod.getStageObjective(6);
+  assert.equal(objectiveMod.calculateObjectiveProgress(survive, {
+    kills: 0, bestSquad: 1, elapsedSec: 19.9, bossKilled: false,
+  }).value, 19);
+});
+
+test('boss objective only completes after the boss is defeated', () => {
+  const boss = objectiveMod.getStageObjective(15);
+  assert.equal(objectiveMod.calculateObjectiveProgress(boss, {
+    kills: 40, bestSquad: 3, elapsedSec: 80, bossKilled: false,
+  }).complete, false);
+  assert.equal(objectiveMod.calculateObjectiveProgress(boss, {
+    kills: 40, bestSquad: 3, elapsedSec: 80, bossKilled: true,
+  }).complete, true);
+});

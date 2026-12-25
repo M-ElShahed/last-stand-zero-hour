@@ -1581,6 +1581,44 @@ export default function LastStandGame(props: {
               />
             </div>
 
+            {/* Stage-specific optional objective */}
+            <div
+              className="boss-bar"
+              style={{
+                marginTop: 7,
+                marginBottom: 7,
+                padding: '8px 10px',
+                border: hud.objectiveComplete
+                  ? '1px solid rgba(52, 211, 153, 0.7)'
+                  : '1px solid rgba(125, 211, 252, 0.28)',
+                background: hud.objectiveComplete
+                  ? 'rgba(6, 78, 59, 0.32)'
+                  : 'rgba(8, 26, 52, 0.62)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 10.5, fontWeight: 900 }}>
+                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#bae6fd' }}>
+                  {isAr ? '🎯 الهدف الجانبي: ' + hud.objectiveTitleAr : '🎯 SIDE OBJECTIVE: ' + hud.objectiveTitleEn}
+                </span>
+                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#fbbf24', whiteSpace: 'nowrap' }}>
+                  {hud.objectiveComplete
+                    ? (isAr ? '✓ مكتمل +40 ذهب' : '✓ COMPLETE +40 GOLD')
+                    : `${Math.floor(hud.objectiveProgress)}/${hud.objectiveTarget}`}
+                </span>
+              </div>
+              <div className="bar-wrap" style={{ height: 5, marginTop: 6 }}>
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: `${Math.min(100, (hud.objectiveProgress / Math.max(1, hud.objectiveTarget)) * 100)}%`,
+                    background: hud.objectiveComplete
+                      ? 'linear-gradient(90deg, #059669, #6ee7b7)'
+                      : 'linear-gradient(90deg, #0284c7, #7dd3fc)',
+                  }}
+                />
+              </div>
+            </div>
+
             {/* Boss HP Bar + Enrage Timer */}
             {hud.bossName && hud.bossMaxHp > 0 && (
               <div className="boss-bar">

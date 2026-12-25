@@ -40,3 +40,11 @@ Move the combat loop toward a tactical survival shooter: players must read lanes
 ## Validation policy
 
 Passing automated tests and a production build do not replace real gameplay testing. Do not mark this pull request ready to merge until campaign stages, boss encounters, mobile controls, and repeated-run resource cleanup have been exercised in the game.
+
+
+## Phase 5 — Campaign objectives (implemented)
+- Added a distinct optional side objective to each of the 15 campaign stages: kill quotas, squad-building milestones, survival challenges, or chapter/final boss takedowns.
+- Objectives are shown in the in-run HUD with live progress and a completion state.
+- Completing the optional objective grants +40 campaign gold on a successful stage clear; it does not block the main stage victory condition.
+- Added automated coverage for all 15 objective definitions, progress bounds, and boss completion.
+- These are deterministic gameplay objectives, not a substitute for hands-on campaign balancing and device playtesting.

@@ -31,6 +31,7 @@ import {
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
+import { calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 
 export interface FloatingTextEvent {
   id: number;
@@ -61,6 +62,11 @@ export interface CombatHudSnapshot {
   weaponJammedSec: number;
   hardcore: boolean;
   combo: number;
+  objectiveTitleEn: string;
+  objectiveTitleAr: string;
+  objectiveProgress: number;
+  objectiveTarget: number;
+  objectiveComplete: boolean;
 }
 
 export interface RunResult {
@@ -1634,7 +1640,15 @@ export class GameEngine {
         : victory
           ? Math.round((stage.rewardGold + starsEarned * 15) * replayMult)
           : Math.round(stage.rewardGold * 0.2 + this.kills * 0.8);
-    const goldEarned = Math.round((baseGold + comboBonus) * hcMult);
+    const objective = getStageObjective(stage.stage);
+    const objectiveComplete = this.runMode === 'campaign' && calculateObjectiveProgress(objective, {
+      kills: this.kills,
+      bestSquad: this.bestSquad,
+      elapsedSec: this.runTime,
+      bossKilled: this.bossKilledThisRun,
+    }).complete;
+    const objectiveBonus = victory && objectiveComplete ? 40 : 0;
+    const goldEarned = Math.round((baseGold + comboBonus + objectiveBonus) * hcMult);
 
     const bpXpEarned = Math.round(
       (this.runMode === 'endless'
@@ -1675,6 +1689,14 @@ export class GameEngine {
         ? (this.runTime % 20) / 20
         : Math.min(1, this.runTime / (this.currentStage?.durationSec || 45));
 
+    const objective = getStageObjective(this.currentStage?.stage || 1);
+    const objectiveProgress = calculateObjectiveProgress(objective, {
+      kills: this.kills,
+      bestSquad: this.bestSquad,
+      elapsedSec: this.runTime,
+      bossKilled: this.bossKilledThisRun,
+    });
+
     const bossAge = this.bossEntity?.bossAge || 0;
     const bossEnrageLeft = this.bossEntity ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
 
@@ -1698,6 +1720,11 @@ export class GameEngine {
       weaponJammedSec: Number(this.weaponJammedSec.toFixed(1)),
       hardcore: this.hardcore,
       combo: this.combo,
+      objectiveTitleEn: objective.titleEn,
+      objectiveTitleAr: objective.titleAr,
+      objectiveProgress: objectiveProgress.value,
+      objectiveTarget: objectiveProgress.target,
+      objectiveComplete: objectiveProgress.complete,
     });
   }
 
