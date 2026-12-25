@@ -47,6 +47,7 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 
 - Added device-aware Three.js quality settings: lower antialiasing cost, a capped pixel ratio, and a smaller/faster shadow map on narrow or low-core devices. Desktop retains the higher-quality shadow path.
 - Disabled browser touch gestures on the game canvas so drag-to-move input does not compete with page scrolling.
+- Added gradual adaptive resolution scaling: sustained slow frames lower render pixel ratio in small steps, while sustained headroom restores quality up to the device-specific cap. This avoids abrupt quality changes and keeps the mobile GPU workload bounded.
 
 ## Remaining production work
 
