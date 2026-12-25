@@ -21,6 +21,7 @@ export class HeroTowerScene {
   private resolvedPairs = new Set<number>();
   private paused = false;
   private enemy = new THREE.Group();
+  private squad: THREE.Group[] = [];
   constructor(private host: HTMLElement, private themeColor: number, callbacks: SceneCallbacks) {
     this.callbacks = callbacks;
     this.scene.background = new THREE.Color(0x09172b);
@@ -48,17 +49,17 @@ export class HeroTowerScene {
   }
   private mat(color: number, roughness = 0.8, metalness = 0) { return new THREE.MeshStandardMaterial({ color, roughness, metalness }); }
   private buildWorld() {
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 90), this.mat(0x455b50)); floor.position.set(0, -0.35, -32); floor.receiveShadow = true; this.scene.add(floor);
-    const path = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.12, 90), this.mat(0x9a8060)); path.position.set(0, -0.03, -32); this.scene.add(path);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 190), this.mat(0x455b50)); floor.position.set(0, -0.35, -82); floor.receiveShadow = true; this.scene.add(floor);
+    const path = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.12, 190), this.mat(0x9a8060)); path.position.set(0, -0.03, -82); this.scene.add(path);
     for (const x of [-3.35, 3.35]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.8, 90), this.mat(0x64748b)); wall.position.set(x, 1.1, -32); wall.castShadow = true; this.scene.add(wall);
-      for (let z = 4; z > -75; z -= 5) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.8, 190), this.mat(0x64748b)); wall.position.set(x, 1.1, -82); wall.castShadow = true; this.scene.add(wall);
+      for (let z = 4; z > -180; z -= 5) {
         const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 3.7, 0.72), this.mat(0x94a3b8)); pillar.position.set(x, 1.35, z); pillar.castShadow = true; this.scene.add(pillar);
         const cap = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.85, 4), this.mat(this.themeColor)); cap.position.set(x, 3.6, z); cap.rotation.y = Math.PI / 4; this.scene.add(cap);
       }
     }
     const arch = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.5, 0.8), this.mat(this.themeColor, 0.45, 0.15)); arch.position.set(0, 4.1, -8); this.scene.add(arch);
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 58; i++) {
       const torch = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), this.mat(0xffb454, 0.4, 0.2));
       torch.position.set(i % 2 ? 3.1 : -3.1, 1.8, -i * 3); this.scene.add(torch);
     }
@@ -69,6 +70,12 @@ export class HeroTowerScene {
     const crown = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.42, 5), this.mat(0xfbbf24, 0.35, 0.5)); crown.position.y = 2.14; crown.rotation.y = 0.3; this.hero.add(crown);
     const sword = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.16), this.mat(0xe2e8f0, 0.25, 0.8)); sword.position.set(0.48, 1.12, -0.05); sword.rotation.z = -0.25; this.hero.add(sword);
     this.hero.position.set(0, 0, 3); this.scene.add(this.hero);
+    for (let i = 0; i < 12; i++) {
+      const ally = new THREE.Group();
+      const allyBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.38, 4, 7), this.mat(i % 3 === 0 ? 0x0f766e : 0x1d4ed8)); allyBody.position.y = 0.48; allyBody.castShadow = true; ally.add(allyBody);
+      const allyHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 7), this.mat(0xffd7a8)); allyHead.position.y = 0.88; ally.add(allyHead);
+      ally.position.set(((i % 4) - 1.5) * 0.48, 0, 3.65 + Math.floor(i / 4) * 0.58); this.scene.add(ally); this.squad.push(ally);
+    }
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.72, 24), new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.4 })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; this.hero.add(shadow);
   }
   private makeGate(x: number, z: number, label: string, color: number, side: number) {
@@ -81,22 +88,25 @@ export class HeroTowerScene {
     group.userData.side = side; group.userData.pair = Math.round((-z - 7) / 13); group.userData.sign = sign; this.scene.add(group); this.gates.push(group);
   }
   private buildGates() {
-    this.makeGate(-1.35, -7, '+12', 0x16a34a, 0); this.makeGate(1.35, -7, '×2', 0x7c3aed, 1);
-    this.makeGate(-1.35, -20, '+25%', 0x0891b2, 0); this.makeGate(1.35, -20, '÷2', 0xea580c, 1);
-    this.makeGate(-1.35, -33, '+30', 0x16a34a, 0); this.makeGate(1.35, -33, '×2', 0x7c3aed, 1);
+    for (let i = 0; i < 10; i++) {
+      const z = -7 - i * 13;
+      this.makeGate(-1.35, z, '+', i % 2 ? 0x0891b2 : 0x16a34a, 0);
+      this.makeGate(1.35, z, '×', i % 2 ? 0xea580c : 0x7c3aed, 1);
+    }
   }
   private buildEnemy() {
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.72, 1.15, 5, 10), this.mat(0x7f1d1d)); body.position.y = 1.05; body.castShadow = true; this.enemy.add(body);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), this.mat(0xb91c1c)); head.position.y = 2.0; head.castShadow = true; this.enemy.add(head);
     for (const side of [-1, 1]) { const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.8, 7), this.mat(0xfde68a)); horn.position.set(side * 0.42, 2.52, 0); horn.rotation.z = side * -0.45; this.enemy.add(horn); }
     const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.12), this.mat(this.themeColor, 0.35, 0.35)); chest.position.set(0, 1.45, 0.62); this.enemy.add(chest);
-    this.enemy.position.set(0, 0, -40); this.scene.add(this.enemy);
+    this.enemy.position.set(0, 0, -132); this.scene.add(this.enemy);
     const chestGroup = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.62), this.mat(0x92400e, 0.35, 0.45)); box.position.y = 0.35; chestGroup.add(box);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.68), this.mat(0xfbbf24, 0.3, 0.6)); lid.position.y = 0.72; chestGroup.add(lid);
-    chestGroup.position.set(0, 0, -43); this.scene.add(chestGroup);
+    chestGroup.position.set(0, 0, -136); this.scene.add(chestGroup);
   }
   public setPaused(value: boolean) { this.paused = value; }
+  public setPower(value: number) { const count = Math.min(this.squad.length, Math.max(1, Math.floor(Math.log2(Math.max(1, value))) + 1)); this.squad.forEach((ally, index) => { ally.visible = index < count; }); }
   public updateGateLabels(labels: [string, string]) {
     for (const gate of this.gates) {
       const sign = gate.userData.sign as THREE.Mesh | undefined;
@@ -122,13 +132,13 @@ export class HeroTowerScene {
   private animate = () => {
     if (this.done) return; this.raf = requestAnimationFrame(this.animate); const dt = Math.min(this.clock.getDelta(), 0.04);
     if (this.paused) return;
-    this.distance += dt * 4.2; this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt);
+    this.distance += dt * 0.95; this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt);
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
-    for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z -= 52; gate.userData.pair = pair + 4; } }
-    this.enemy.position.z = -40 + this.distance;
+    for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z = 1000; } }
+    this.enemy.position.z = -132 + this.distance;
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
     this.renderer.render(this.scene, this.camera);
-    if (this.distance > 44) { this.done = true; this.callbacks.onFinish(); }
+    if (this.distance > 142) { this.done = true; this.callbacks.onFinish(); }
   };
   destroy() {
     this.done = true; cancelAnimationFrame(this.raf); this.resizeObserver.disconnect();
