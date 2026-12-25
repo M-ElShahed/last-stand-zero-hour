@@ -237,6 +237,21 @@ function disposeTransientTree(
   });
 }
 
+function disposeTransientRoot(
+  root: THREE.Object3D,
+  protectedGeometries: THREE.BufferGeometry[] = [],
+  protectedMaterials: THREE.Material[] = []
+): void {
+  disposeTransientTree(
+    root,
+    new Set(protectedGeometries),
+    new Set(protectedMaterials),
+    new Set(),
+    new Set(),
+    new Set()
+  );
+}
+
 
 export class GameEngine {
   private container: HTMLElement;
@@ -866,6 +881,7 @@ export class GameEngine {
   private releaseZombie(z: ZombieEntity): void {
     if (z.chargeBeam) {
       this.combatGroup.remove(z.chargeBeam);
+      disposeTransientRoot(z.chargeBeam);
       z.chargeBeam = undefined;
     }
     resetZombieRig(z.rig);
@@ -2067,6 +2083,7 @@ export class GameEngine {
 
       if (remove) {
         this.combatGroup.remove(b.mesh);
+        disposeTransientRoot(b.mesh, [this.bulletGeo], [this.bulletMatNormal, this.bulletMatCrit, this.bulletMatExplosive]);
         this.bullets.splice(i, 1);
       }
     }
@@ -2132,12 +2149,14 @@ export class GameEngine {
         }
 
         this.combatGroup.remove(g.group);
+        disposeTransientRoot(g.group);
         this.gates.splice(i, 1);
         continue;
       }
 
       if (g.z > PLAYER_Z + 5) {
         this.combatGroup.remove(g.group);
+        disposeTransientRoot(g.group);
         this.gates.splice(i, 1);
       }
     }
@@ -2152,6 +2171,7 @@ export class GameEngine {
       br.mesh.position.z = br.z;
       if (br.z > PLAYER_Z + 4) {
         this.combatGroup.remove(br.mesh);
+        disposeTransientRoot(br.mesh);
         this.barrels.splice(i, 1);
       }
     }
@@ -2166,6 +2186,7 @@ export class GameEngine {
       cr.group.position.z = cr.z;
       if (cr.z > PLAYER_Z + 4) {
         this.combatGroup.remove(cr.group);
+        disposeTransientRoot(cr.group);
         this.crates.splice(i, 1);
       }
     }
@@ -2180,6 +2201,7 @@ export class GameEngine {
       gr.mesh.rotation.x += dt * 12;
       if (p >= 1) {
         this.combatGroup.remove(gr.mesh);
+        disposeTransientRoot(gr.mesh);
         const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 8.0;
         this.spawnExplosion(gr.targetPos, 5.5, dmg, 0xf97316, true);
         this.grenadesInFlight.splice(i, 1);
@@ -2218,6 +2240,7 @@ export class GameEngine {
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
         }
         this.combatGroup.remove(hz.mesh);
+        disposeTransientRoot(hz.mesh);
         this.hazards.splice(i, 1);
       }
     }
@@ -2237,6 +2260,7 @@ export class GameEngine {
       }
       if (pool.life <= 0) {
         this.combatGroup.remove(pool.mesh);
+        disposeTransientRoot(pool.mesh);
         this.acidPools.splice(i, 1);
       }
     }
@@ -2327,6 +2351,7 @@ export class GameEngine {
             z.chargeState = 'charging';
             if (z.chargeBeam) {
               this.combatGroup.remove(z.chargeBeam);
+              disposeTransientRoot(z.chargeBeam);
               z.chargeBeam = undefined;
             }
           }
@@ -2485,6 +2510,7 @@ export class GameEngine {
       }
       if (p.life <= 0) {
         this.combatGroup.remove(p.mesh);
+        disposeTransientRoot(p.mesh, [this.particleGeo]);
         this.particles.splice(i, 1);
       }
     }
