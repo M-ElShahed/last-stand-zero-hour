@@ -1,44 +1,39 @@
 # Shared 3D Asset Library
 
-This directory contains runtime-ready GLB assets grouped by game. All newly bundled Kenney assets below are CC0 1.0; the original license notices are kept in `licenses/`.
+This directory contains reusable 3D assets grouped by game. Newly bundled Kenney and Quaternius assets are CC0 1.0; license/source notes are preserved in `licenses/`.
 
 ## Crownfall
-
 New GLBs under `public/assets/3d/crownfall/kenney/`:
-- Castle kit: bridges, doors, banners, gates, rocks, siege weapons (ballista, catapult, ram, siege tower, trebuchet), stone stairs, tower pieces, trees, and modular walls.
-- Mini Dungeon: human and orc characters, chest, potion, shield, sword.
+- Castle Kit: bridges, doors, banners, gates, rocks, siege weapons, stairs, tower pieces, trees, and modular walls.
+- Mini Dungeon: human/orc characters, chest, potion, shield, sword.
 - Mini Forest: archer character and bow.
 
 ## Last Stand: Zero Hour
-
-New GLBs under `public/assets/3d/last-stand/kenney/mini-forest/`:
-- Fence, rocks, tent, trees, bridge, and plant props for outdoor/overgrown survival scenes.
-
-The game's existing character assets remain in `public/models/` (including zombie, soldier, Sara, Tarek, Elena, and animation files). They are not duplicated here.
-
-### Additional zombie character pack candidate
-
-Quaternius Zombie Apocalypse Kit is a separate CC0 pack with 60 models, including 4 playable characters, 4 enemy types, 2 dogs, vehicles, environment props, and 20 animations per playable character. Official pack page: https://quaternius.com/packs/zombieapocalypsekit.html . The pack's public download is hosted externally (Google Drive); it is listed as a candidate, not represented as bundled files in this commit. Download/import it only from the creator's official page and preserve its license notice.
+- Kenney Mini Forest: 8 GLB outdoor props under `last-stand/kenney/mini-forest/`.
+- Quaternius Zombie Apocalypse Kit: 64 glTF model files under `last-stand/quaternius-zombie-apocalypse/` (the creator advertises a 60-model pack; this mirror includes alternate/single-weapon exports as separate files).
+  - Characters: four survivor variants, zombie types, and two dogs.
+  - Environment: street tiles, barriers, traffic props, containers, debris, blood effects, loot props, and more.
+  - Vehicles: pickup, sports car, and truck, each with armored variants.
+  - Weapons/props: axe, knife, pistol, rifle, SMG, shotgun, spear, bats, and guitar.
+- Existing game-specific models remain in `public/models/` and are not duplicated.
 
 ## Runtime use
-
-These files are served by Vite from the `public/` directory. Load them by URL, for example:
+The Kenney assets are GLB. Quaternius assets are glTF 2.0 JSON with their binary geometry embedded as data URIs, so each model is self-contained. Load them using Three.js `GLTFLoader`, for example:
 
 ```ts
 const gltf = await new GLTFLoader().loadAsync(
-  '/assets/3d/crownfall/kenney/castle-kit/siege-ballista.glb'
+  '/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Basic.gltf'
 );
 scene.add(gltf.scene);
 ```
 
-GLBs are source assets, not all automatically spawned into gameplay. Select and instance them deliberately, reuse loaded scenes/geometries/materials, and dispose cloned resources correctly. Check authored scale/orientation before placement. Avoid loading the full library into a mobile scene at once.
+These files are a source library, not automatically spawned into gameplay. Select assets deliberately, validate scale/orientation and animation clips in the target scene, reuse loaded geometries/materials, and avoid loading the entire pack into a mobile scene at once.
 
-## Sources
-
-- Kenney Castle Kit: https://kenney.nl/assets/castle-kit (CC0 1.0)
-- Kenney Mini Dungeon: https://kenney.nl/assets/mini-dungeon (CC0 1.0)
-- Kenney Mini Forest: https://kenney.nl/assets/mini-forest (CC0 1.0)
-- Asset archive mirror used for the GLB exports: https://github.com/GeorgeQLe/assets-3d-medieval
-- Quaternius Zombie Apocalypse Kit: https://quaternius.com/packs/zombieapocalypsekit.html (CC0)
-
-The Kenney license texts are preserved in `public/assets/3d/licenses/`.
+## Sources and licenses
+- Quaternius Zombie Apocalypse Kit: https://quaternius.com/packs/zombieapocalypsekit.html (creator page states CC0 and includes the official download).
+- Public glTF archive mirror used for import: https://github.com/agentkaerf/FreeModels/tree/main/Zombie%20Apocalypse%20Kit%20-%20March%202024
+- Kenney Castle Kit: https://kenney.nl/assets/castle-kit (CC0 1.0).
+- Kenney Mini Dungeon: https://kenney.nl/assets/mini-dungeon (CC0 1.0).
+- Kenney Mini Forest: https://kenney.nl/assets/mini-forest (CC0 1.0).
+- Kenney license texts are preserved in `public/assets/3d/licenses/`.
+- Quaternius license basis is documented in `public/assets/3d/licenses/QUATERNIUS-ZOMBIE-APOCALYPSE.txt`.

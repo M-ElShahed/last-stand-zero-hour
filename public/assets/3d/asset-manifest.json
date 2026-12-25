@@ -323,6 +323,518 @@
         "category": "environment-prop",
         "license": "CC0-1.0",
         "source": "Kenney Mini Forest"
+      },
+      {
+        "id": "quaternius-zombie-characters-germanshepherd",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_GermanShepherd.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-lis",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-lis-singleweapon",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis_SingleWeapon.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-matt",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Matt.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-matt-singleweapon",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Matt_SingleWeapon.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-pug",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Pug.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-sam",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Sam.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-sam-singleweapon",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Sam_SingleWeapon.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-shaun",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Shaun.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-characters-shaun-singleweapon",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Shaun_SingleWeapon.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-zombie-arm",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Arm.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-zombie-basic",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Basic.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-zombie-chubby",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Chubby.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-zombie-ribcage",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Ribcage.gltf",
+        "type": "gltf",
+        "category": "characters",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-barrel",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Barrel.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-blood-1",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_1.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-blood-2",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_2.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-blood-3",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_3.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-chest",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Chest.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-chest-special",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Chest_Special.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-cinderblock",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/CinderBlock.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-container-green",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Container_Green.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-container-red",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Container_Red.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-couch",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Couch.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-firehydrant",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/FireHydrant.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-pallet",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pallet.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-pallet-broken",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pallet_Broken.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-pipes",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pipes.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-plasticbarrier",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/PlasticBarrier.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-streetlights",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/StreetLights.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-street-4way",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_4Way.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-street-straight",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-street-straight-crack1",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight_Crack1.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-street-straight-crack2",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight_Crack2.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-street-t",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_T.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-street-turn",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Turn.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-townsign",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TownSign.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trafficbarrier-1",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficBarrier_1.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trafficbarrier-2",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficBarrier_2.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trafficcone-1",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficCone_1.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trafficcone-2",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficCone_2.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trafficlight-1",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficLight_1.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trafficlight-2",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficLight_2.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trashbag-1",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrashBag_1.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-trashbag-2",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrashBag_2.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-watertower",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/WaterTower.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-wheel",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Wheel.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-wheels-stack",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Wheels_Stack.gltf",
+        "type": "gltf",
+        "category": "environment",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-vehicle-pickup",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Pickup.gltf",
+        "type": "gltf",
+        "category": "vehicles",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-vehicle-pickup-armored",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Pickup_Armored.gltf",
+        "type": "gltf",
+        "category": "vehicles",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-vehicle-sports",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Sports.gltf",
+        "type": "gltf",
+        "category": "vehicles",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-vehicle-sports-armored",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Sports_Armored.gltf",
+        "type": "gltf",
+        "category": "vehicles",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-vehicle-truck",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Truck.gltf",
+        "type": "gltf",
+        "category": "vehicles",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-vehicle-truck-armored",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Truck_Armored.gltf",
+        "type": "gltf",
+        "category": "vehicles",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-axe",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Axe.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-guitar",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Guitar.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-knife",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Knife.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-pistol",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Pistol.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-rifle",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Rifle.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-smg",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/SMG.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-shotgun",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Shotgun.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-spear",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Spear.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-woodenbat-barbed",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/WoodenBat_Barbed.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
+      },
+      {
+        "id": "quaternius-zombie-woodenbat-saw",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/WoodenBat_Saw.gltf",
+        "type": "gltf",
+        "category": "weapons",
+        "license": "CC0-1.0",
+        "source": "Quaternius Zombie Apocalypse Kit"
       }
     ]
   },
@@ -341,8 +853,9 @@
       "name": "Quaternius Zombie Apocalypse Kit",
       "url": "https://quaternius.com/packs/zombieapocalypsekit.html",
       "license": "CC0-1.0",
-      "models": 60,
-      "status": "external-download-not-bundled"
+      "advertisedModels": 60,
+      "bundledModelFiles": 64,
+      "status": "bundled"
     }
   ]
 }
