@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Combatant } from './math';
 
 export interface SceneCallbacks { onGate: (side: number) => void; onFinish: () => void; onEnemy: () => void; }
 export class HeroTowerScene {
@@ -21,8 +22,9 @@ export class HeroTowerScene {
   private resolvedPairs = new Set<number>();
   private paused = false;
   private enemy = new THREE.Group();
+  private enemyModel: THREE.Object3D | null = null;
   private squad: THREE.Group[] = [];
-  constructor(private host: HTMLElement, private themeColor: number, callbacks: SceneCallbacks) {
+  constructor(private host: HTMLElement, private themeColor: number, callbacks: SceneCallbacks, private enemyKind: Combatant['kind'], private boss: boolean) {
     this.callbacks = callbacks;
     this.scene.background = new THREE.Color(0x09172b);
     this.scene.fog = new THREE.Fog(0x09172b, 18, 68);
@@ -46,6 +48,7 @@ export class HeroTowerScene {
     this.renderer.domElement.addEventListener('pointerup', this.onPointerUp);
     this.renderer.domElement.addEventListener('pointercancel', this.onPointerUp);
     this.tryLoadSharedModels();
+    this.tryLoadEnemyModel();
     this.animate();
   }
   private mat(color: number, roughness = 0.8, metalness = 0) { return new THREE.MeshStandardMaterial({ color, roughness, metalness }); }
@@ -135,6 +138,19 @@ export class HeroTowerScene {
       () => loader.load('/models/soldier.glb', attachHero, undefined, () => { /* Procedural hero remains visible. */ })
     );
   }
+  private tryLoadEnemyModel() {
+    const loader = new GLTFLoader();
+    const asset = this.enemyKind === 'archer'
+      ? '/assets/3d/crownfall/kenney/mini-forest/character-archer.glb'
+      : '/assets/3d/crownfall/kenney/mini-dungeon/character-orc.glb';
+    loader.load(asset, gltf => {
+      if (this.done) return;
+      const model = gltf.scene; model.scale.setScalar(this.boss ? 1.45 : this.enemyKind === 'goblin' ? 0.72 : 0.95);
+      model.position.set(0, 0, -132);
+      model.traverse(object => { if ((object as THREE.Mesh).isMesh) (object as THREE.Mesh).castShadow = true; });
+      this.enemy.visible = false; this.enemyModel = model; this.scene.add(model);
+    }, undefined, () => { /* Keep the procedural monster if shared GLBs are unavailable. */ });
+  }
   private onKeyDown = (event: KeyboardEvent) => { if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.heroX = THREE.MathUtils.clamp(this.heroX - 0.7, -2.1, 2.1); if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.heroX = THREE.MathUtils.clamp(this.heroX + 0.7, -2.1, 2.1); };
   private onPointerDown = (event: PointerEvent) => { this.pointerDown = true; this.pointerX = event.clientX; this.renderer.domElement.setPointerCapture(event.pointerId); };
   private onPointerMove = (event: PointerEvent) => { if (!this.pointerDown) return; const dx = event.clientX - this.pointerX; this.pointerX = event.clientX; this.heroX = THREE.MathUtils.clamp(this.heroX + dx / Math.max(120, this.host.clientWidth) * 7, -2.1, 2.1); };
@@ -148,6 +164,7 @@ export class HeroTowerScene {
     this.hero.rotation.z = THREE.MathUtils.damp(this.hero.rotation.z, -this.heroX * 0.08, 5, dt);
     for (const gate of this.gates) { const z = gate.position.z + this.distance; if (z > 4) { const pair = Number(gate.userData.pair); if (!this.resolvedPairs.has(pair)) { this.resolvedPairs.add(pair); this.callbacks.onGate(this.heroX < 0 ? 0 : 1); } gate.position.z = 1000; } }
     this.enemy.position.z = -132 + this.distance;
+    if (this.enemyModel) this.enemyModel.position.z = -132 + this.distance;
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
     this.renderer.render(this.scene, this.camera);
     if (this.distance > 137) { this.done = true; this.callbacks.onFinish(); }
