@@ -43,6 +43,11 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 - No new player profile fields or Firestore migration is required.
 - Existing hero, weapon, reward, mission, battle pass, leaderboard, and guest-save contracts remain unchanged.
 
+## Production progress
+
+- Added device-aware Three.js quality settings: lower antialiasing cost, a capped pixel ratio, and a smaller/faster shadow map on narrow or low-core devices. Desktop retains the higher-quality shadow path.
+- Disabled browser touch gestures on the game canvas so drag-to-move input does not compete with page scrolling.
+
 ## Remaining production work
 
 1. Run `npm ci` and `npm run build`; resolve any TypeScript or bundler errors.
@@ -50,7 +55,7 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 3. Test Assassin behavior when every ranged tower is destroyed, Healer healing at full/partial health, and Boss enrage reinforcements.
 4. Test side and center lanes with the wall built, damaged, and destroyed.
 5. Tune tower costs and enemy wave compositions against early, mid, late, endless, and hardcore runs.
-6. Profile mobile GPU/CPU cost and tune shadow resolution, line/particle counts, and render pixel ratio.
+6. Profile actual mobile GPU/CPU frame times and adjust quality thresholds from device measurements.
 7. Add richer kingdom-specific environment assets, animations, projectile trails, impact effects, and multi-phase boss telegraphs.
 
 ## Balance guardrails
