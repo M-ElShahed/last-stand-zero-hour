@@ -37,6 +37,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   const gatesRef = useRef(gates);
   const resolvedRef = useRef(false);
   const lastResolvedChoiceRef = useRef(-1);
+  const positiveGatesRef = useRef(0);
   powerRef.current = power; gatesRef.current = gates;
   const stage = getStage(stageId);
   const isBoss = stage.floor === 6;
@@ -98,7 +99,8 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   const finishRun = useCallback((won: boolean, finalPower = powerRef.current) => {
     if (resolvedRef.current) return;
     resolvedRef.current = true;
-    const stars = won ? (finalPower >= stage.targetPower ? 3 : finalPower >= stage.recommendedPower ? 2 : 1) : 0;
+    const challengeComplete = stage.challenge === 'Claim the royal chest' || (stage.challenge === 'Finish with 60% power' && finalPower >= stage.startPower * 0.6) || (stage.challenge === 'Choose 6 positive gates' && positiveGatesRef.current >= 6) || (stage.challenge === 'Beat the elite guard' && finalPower >= stage.bonusEnemy.power);
+    const stars = won ? (challengeComplete || finalPower >= stage.targetPower ? 3 : finalPower >= stage.recommendedPower ? 2 : 1) : 0;
     const reward = won ? 55 + stageId * 8 + stars * 20 : 12;
     setResult({ victory: won, stars, reward, message: won ? (ar ? 'تم فتح الطابق!' : 'Floor conquered!') : (ar ? 'قوة جيشك لم تكن كافية' : 'Your squad needs more power') });
     if (won) sound.playVictory();
@@ -116,6 +118,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     const gate = gatesRef.current[side === 1 ? 1 : 0];
     const previousPower = powerRef.current;
     const next = applyGate(previousPower, gate);
+    if (next > previousPower) positiveGatesRef.current += 1;
     setPower(next); powerRef.current = next;
     if (gate.operation === 'shield') setShield(value => value + 1);
     setChoiceCount(value => value + 1);
@@ -130,7 +133,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   const startRun = useCallback(() => {
     const start = stage.startPower + save.upgrades.power * 5;
     setPower(start); powerRef.current = start; setShield(save.upgrades.shield);
-    setChoiceCount(0); setChoiceIndex(0); lastResolvedChoiceRef.current = -1; setNotice('');
+    setChoiceCount(0); setChoiceIndex(0); lastResolvedChoiceRef.current = -1; positiveGatesRef.current = 0; setNotice('');
     setResult(null); resolvedRef.current = false; setPaused(false);
     setGates(makeGatePair(start, stageId, 0));
     setScreen('run');
