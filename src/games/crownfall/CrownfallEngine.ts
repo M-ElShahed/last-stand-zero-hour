@@ -95,6 +95,8 @@ interface CfEnemy {
   mesh: THREE.Group;
   hpBar?: THREE.Mesh;
   aura?: THREE.Mesh;
+  telegraph?: THREE.Mesh;
+  telegraphTimer: number;
   hp: number;
   maxHp: number;
   speed: number;
@@ -1013,6 +1015,7 @@ export class CrownfallEngine {
     const bodyColor = kind === 'boss' ? 0x991b1b : kind === 'ram' ? 0x78350f : kind === 'tank' ? 0x475569 : kind === 'assassin' ? 0x312e81 : kind === 'healer' ? 0x166534 : kind === 'runner' ? 0xea580c : kind === 'shield' ? 0x334155 : 0xdc2626;
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.55 });
     let auraMesh: THREE.Mesh | undefined;
+    let telegraphMesh: THREE.Mesh | undefined;
 
     if (kind === 'ram') {
       // Wooden Siege Battering Ram on wheels!
@@ -1080,6 +1083,15 @@ export class CrownfallEngine {
         aura.position.y = 0.05;
         auraMesh = aura;
         group.add(aura);
+        const telegraph = new THREE.Mesh(
+          new THREE.RingGeometry(2.0, 2.16, 32),
+          new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0, side: THREE.DoubleSide })
+        );
+        telegraph.rotation.x = -Math.PI / 2;
+        telegraph.position.y = 0.07;
+        telegraph.visible = false;
+        telegraphMesh = telegraph;
+        group.add(telegraph);
       }
     }
 
@@ -1106,6 +1118,8 @@ export class CrownfallEngine {
       mesh: group,
       hpBar,
       aura: auraMesh,
+      telegraph: telegraphMesh,
+      telegraphTimer: 0,
       hp,
       maxHp: hp,
       speed: (kind === 'boss' ? 1.55 : kind === 'tank' ? 1.35 : kind === 'ram' ? 1.75 : kind === 'shield' ? 2.05 : kind === 'assassin' ? 3.65 : kind === 'runner' ? 4.25 : kind === 'healer' ? 2.0 : 2.8) * tuning.speedMultiplier * stage.enemySpeedScale,
@@ -1782,8 +1796,25 @@ export class CrownfallEngine {
       const currentEnemyDamage = bossEnraged ? Math.round(e.dmg * 1.35) : e.dmg;
       if (bossEnraged) {
         e.healCd -= dt;
-        if (e.healCd <= 0) {
+        if (e.healCd <= 1.2 && e.telegraphTimer <= 0) {
+          e.telegraphTimer = 1.2;
+          if (e.telegraph) e.telegraph.visible = true;
+        }
+        if (e.telegraphTimer > 0) {
+          e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+          if (e.telegraph) {
+            const progress = 1 - e.telegraphTimer / 1.2;
+            e.telegraph.scale.setScalar(0.65 + progress * 0.75);
+            (e.telegraph.material as THREE.MeshBasicMaterial).opacity = 0.18 + Math.sin(progress * Math.PI * 5) * 0.22;
+          }
+        }
+        if (e.healCd <= 0 && e.telegraphTimer <= 0) {
           e.healCd = 5.5;
+          if (e.telegraph) {
+            e.telegraph.visible = false;
+            e.telegraph.scale.setScalar(1);
+            (e.telegraph.material as THREE.MeshBasicMaterial).opacity = 0;
+          }
           this.spawnEnemy('runner', ex - 0.9, ez - 0.8);
           this.spawnEnemy('shield', ex + 0.9, ez - 0.8);
           this.spawnBurst(ex, 2.2, ez, 0xef4444, 8);
