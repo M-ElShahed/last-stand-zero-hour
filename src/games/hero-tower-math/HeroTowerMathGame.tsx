@@ -9,9 +9,10 @@ import { getStage, TOWER_STAGES } from './stages';
 import './hero-tower-math.css';
 
 interface Props { user: User | null; initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; }
-interface Save { highestStage: number; stars: number; coins: number; stageStars: Record<string, number>; upgrades: { power: number; shield: number; bonus: number }; createdAt: string; }
+interface Save { highestStage: number; stars: number; coins: number; stageStars: Record<string, number>; upgrades: { power: number; shield: number; bonus: number }; dailyDate: string; dailyFloorsCleared: number; dailyPositiveGates: number; dailyBosses: number; dailyClaimed: string[]; createdAt: string; }
 const SAVE_KEY = 'adgames_hero_tower_math_v1';
-const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, stageStars: {}, upgrades: { power: 0, shield: 0, bonus: 0 }, createdAt: new Date().toISOString() };
+const getTodayKey = () => new Date().toISOString().slice(0, 10);
+const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, stageStars: {}, upgrades: { power: 0, shield: 0, bonus: 0 }, dailyDate: getTodayKey(), dailyFloorsCleared: 0, dailyPositiveGates: 0, dailyBosses: 0, dailyClaimed: [], createdAt: new Date().toISOString() };
 const cssButton: React.CSSProperties = { border: '1px solid #64748b', borderRadius: 12, padding: '10px 14px', color: '#f8fafc', background: 'linear-gradient(180deg,#263d5c,#14243b)', fontWeight: 900, cursor: 'pointer' };
 
 export default function HeroTowerMathGame({ user, initialLang, onLangChange, onExitToHub, onPlatformRunComplete }: Props) {
@@ -19,6 +20,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   const ar = lang === 'ar';
   const [save, setSave] = useState<Save>(() => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? { ...freshSave, ...JSON.parse(raw), stageStars: JSON.parse(raw).stageStars || {}, upgrades: { ...freshSave.upgrades, ...(JSON.parse(raw).upgrades || {}) } } : freshSave; } catch { return freshSave; } });
   const [cloudReady, setCloudReady] = useState(!user);
+  const todayKey = getTodayKey();
   const saveRef = useRef(save); saveRef.current = save;
   const [stageId, setStageId] = useState(1);
   const [screen, setScreen] = useState<'map' | 'run' | 'result' | 'upgrade'>('map');
@@ -51,6 +53,11 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     coins: value.coins,
     stageStars: Object.fromEntries(Object.entries(value.stageStars).map(([id, stars]) => [`s${id}`, stars])),
     upgrades: value.upgrades,
+    dailyDate: value.dailyDate,
+    dailyFloorsCleared: value.dailyFloorsCleared,
+    dailyPositiveGates: value.dailyPositiveGates,
+    dailyBosses: value.dailyBosses,
+    dailyClaimed: value.dailyClaimed,
     createdAt: value.createdAt,
     updatedAt: new Date().toISOString(),
   }), [user]);
@@ -66,6 +73,11 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
           coins: remote.coins,
           stageStars: Object.fromEntries(Object.entries(remote.stageStars || {}).map(([key, value]) => [key.replace(/^s/, ''), value])),
           upgrades: { ...freshSave.upgrades, ...remote.upgrades },
+          dailyDate: remote.dailyDate || todayKey,
+          dailyFloorsCleared: remote.dailyFloorsCleared || 0,
+          dailyPositiveGates: remote.dailyPositiveGates || 0,
+          dailyBosses: remote.dailyBosses || 0,
+          dailyClaimed: remote.dailyClaimed || [],
           createdAt: remote.createdAt,
         };
         if (firstSnapshot) {
@@ -78,6 +90,11 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
             coins: Math.max(local.coins, cloudSave.coins),
             stageStars: mergedStages,
             upgrades: { power: Math.max(local.upgrades.power, cloudSave.upgrades.power), shield: Math.max(local.upgrades.shield, cloudSave.upgrades.shield), bonus: Math.max(local.upgrades.bonus, cloudSave.upgrades.bonus) },
+            dailyDate: local.dailyDate === todayKey && cloudSave.dailyDate === todayKey ? todayKey : cloudSave.dailyDate,
+            dailyFloorsCleared: local.dailyDate === todayKey && cloudSave.dailyDate === todayKey ? Math.max(local.dailyFloorsCleared, cloudSave.dailyFloorsCleared) : cloudSave.dailyFloorsCleared,
+            dailyPositiveGates: local.dailyDate === todayKey && cloudSave.dailyDate === todayKey ? Math.max(local.dailyPositiveGates, cloudSave.dailyPositiveGates) : cloudSave.dailyPositiveGates,
+            dailyBosses: local.dailyDate === todayKey && cloudSave.dailyDate === todayKey ? Math.max(local.dailyBosses, cloudSave.dailyBosses) : cloudSave.dailyBosses,
+            dailyClaimed: local.dailyDate === todayKey && cloudSave.dailyDate === todayKey ? Array.from(new Set([...local.dailyClaimed, ...cloudSave.dailyClaimed])) : cloudSave.dailyClaimed,
             createdAt: cloudSave.createdAt || local.createdAt,
           };
           setSave(merged);
@@ -90,6 +107,9 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     }, () => setCloudReady(true));
     return unsubscribe;
   }, [user]);
+  useEffect(() => {
+    if (save.dailyDate !== todayKey) setSave(current => ({ ...current, dailyDate: todayKey, dailyFloorsCleared: 0, dailyPositiveGates: 0, dailyBosses: 0, dailyClaimed: [] }));
+  }, [save.dailyDate, todayKey]);
   useEffect(() => {
     if (!user || !cloudReady) return;
     void saveHeroTowerProfile(toCloudProfile(save)).catch(error => console.warn('Hero Tower cloud save skipped:', error));
@@ -106,10 +126,10 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     if (won) sound.playVictory();
     setScreen('result'); setPaused(false);
     if (won) {
-      setSave(current => { const previous = current.stageStars[String(stageId)] || 0; const earned = Math.max(0, stars - previous); return { ...current, highestStage: Math.max(current.highestStage, Math.min(30, stageId + 1)), stars: current.stars + earned, stageStars: { ...current.stageStars, [String(stageId)]: Math.max(previous, stars) }, coins: current.coins + reward }; });
+      setSave(current => { const previous = current.stageStars[String(stageId)] || 0; const earned = Math.max(0, stars - previous); const sameDay = current.dailyDate === todayKey; return { ...current, highestStage: Math.max(current.highestStage, Math.min(30, stageId + 1)), stars: current.stars + earned, stageStars: { ...current.stageStars, [String(stageId)]: Math.max(previous, stars) }, coins: current.coins + reward, dailyDate: todayKey, dailyFloorsCleared: sameDay ? current.dailyFloorsCleared + 1 : 1, dailyBosses: sameDay ? current.dailyBosses + (isBoss ? 1 : 0) : (isBoss ? 1 : 0), dailyPositiveGates: sameDay ? current.dailyPositiveGates : 0, dailyClaimed: sameDay ? current.dailyClaimed : [] }; });
       onPlatformRunComplete('hero-tower-math', 35 + stars * 15);
     } else setSave(current => ({ ...current, coins: current.coins + reward }));
-  }, [ar, onPlatformRunComplete, stageId, stage.recommendedPower, stage.targetPower]);
+  }, [ar, isBoss, onPlatformRunComplete, stageId, stage.recommendedPower, stage.startPower, stage.targetPower, stage.challenge, stage.bonusEnemy.power, todayKey]);
 
   const resolveGate = useCallback((side: number) => {
     if (screen !== 'run' || resolvedRef.current || lastResolvedChoiceRef.current === choiceCount) return;
@@ -118,7 +138,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     const gate = gatesRef.current[side === 1 ? 1 : 0];
     const previousPower = powerRef.current;
     const next = applyGate(previousPower, gate);
-    if (next > previousPower) positiveGatesRef.current += 1;
+    if (next > previousPower) { positiveGatesRef.current += 1; setSave(current => ({ ...current, dailyDate: todayKey, dailyPositiveGates: current.dailyDate === todayKey ? current.dailyPositiveGates + 1 : 1, dailyClaimed: current.dailyDate === todayKey ? current.dailyClaimed : [] })); }
     setPower(next); powerRef.current = next;
     if (gate.operation === 'shield') setShield(value => value + 1);
     setChoiceCount(value => value + 1);
@@ -126,7 +146,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     sound.unlock(); sound.playGateBuff(next >= previousPower);
     const nextPair = makeGatePair(next, stageId, choiceCount + 1);
     setGates(nextPair); gatesRef.current = nextPair;
-  }, [choiceCount, screen, stageId]);
+  }, [choiceCount, screen, stageId, todayKey]);
 
   const resolveGateRef = useRef(resolveGate); resolveGateRef.current = resolveGate;
   const finishRunRef = useRef(finishRun); finishRunRef.current = finishRun;
@@ -162,6 +182,14 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   useEffect(() => { sceneRef.current?.setPower(power); }, [power]);
   useEffect(() => { sceneRef.current?.setPaused(paused); }, [paused]);
 
+  const claimDaily = (id: string, reward: number) => {
+    if (save.dailyClaimed.includes(id)) return;
+    const progress = id === 'floor_1' ? save.dailyFloorsCleared : id === 'gates_5' ? save.dailyPositiveGates : save.dailyBosses;
+    const target = id === 'gates_5' ? 5 : 1;
+    if (progress < target) return;
+    setSave(current => ({ ...current, coins: current.coins + reward, dailyClaimed: [...current.dailyClaimed, id] }));
+    sound.playVictory();
+  };
   const buyUpgrade = (key: keyof Save['upgrades']) => {
     const level = save.upgrades[key], cost = 90 + level * 110;
     if (save.coins < cost || level >= 5) return;
