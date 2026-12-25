@@ -13,10 +13,12 @@ Move the combat loop toward a tactical survival shooter: players must read lanes
 - Spawn cadence, cluster size, and alive-enemy ceiling now come from the director.
 - Added deterministic enemy composition thresholds so later stages reliably introduce Chargers, Spitters, Bloaters, Shielders, and Brutes.
 - Added horizontal crowd separation to reduce zombie overlap and improve target readability.
+- Smoothed campaign HP scaling from 1.135x to 1.105x per stage and endless scaling from 1.15x to 1.12x per wave; pressure now comes more from pacing and enemy counters than extreme HP inflation.
 
 ### Visual readability
 - Gate panels are less opaque, use tone-mapped-off emissive status strips, and have clearer positive/negative color coding.
 - Gate posts have a subtle emissive edge to separate them from the road and enemy silhouettes.
+- Chapter bosses now have distinct attack identities: Brute Ravager lane slams, Acid Matriarch persistent toxic zones, and Armored Juggernaut two-lane barrages.
 
 ### Performance and resource lifecycle
 - Added device-aware initial pixel ratio and shadow-map sizing.
@@ -30,7 +32,7 @@ Move the combat loop toward a tactical survival shooter: players must read lanes
 ## Planned polish still requiring playtests
 
 - Tune stage-by-stage weapon, perk, and hero balance against real play data.
-- Add stage-specific encounter objectives and more distinct boss phases.
+- Add stage-specific encounter objectives and validate the new boss phases through campaign playtests.
 - Validate gate visibility, enemy occlusion, and readability on actual phone screens.
 - Profile GPU/heap behavior over repeated runs on low-, mid-, and high-tier devices.
 - Confirm the new difficulty curve feels challenging without unfair rubber-banding.
