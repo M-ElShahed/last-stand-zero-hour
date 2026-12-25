@@ -40,6 +40,7 @@ export class HeroTowerScene {
     const sun = new THREE.DirectionalLight(0xffe6b0, 3.2); sun.position.set(-5, 12, 7); sun.castShadow = true; this.scene.add(sun);
     this.buildWorld(); this.buildHero(); this.buildGates(); this.buildEnemy();
     this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
+    window.addEventListener('keydown', this.onKeyDown);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     this.renderer.domElement.addEventListener('pointerup', this.onPointerUp);
@@ -125,6 +126,7 @@ export class HeroTowerScene {
       this.hero.visible = false; this.scene.add(model); this.loaded.push(model);
     }, undefined, () => { /* Procedural hero is the offline-safe fallback. */ });
   }
+  private onKeyDown = (event: KeyboardEvent) => { if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.heroX = THREE.MathUtils.clamp(this.heroX - 0.7, -2.1, 2.1); if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.heroX = THREE.MathUtils.clamp(this.heroX + 0.7, -2.1, 2.1); };
   private onPointerDown = (event: PointerEvent) => { this.pointerDown = true; this.pointerX = event.clientX; this.renderer.domElement.setPointerCapture(event.pointerId); };
   private onPointerMove = (event: PointerEvent) => { if (!this.pointerDown) return; const dx = event.clientX - this.pointerX; this.pointerX = event.clientX; this.heroX = THREE.MathUtils.clamp(this.heroX + dx / Math.max(120, this.host.clientWidth) * 7, -2.1, 2.1); };
   private onPointerUp = () => { this.pointerDown = false; };
@@ -138,10 +140,11 @@ export class HeroTowerScene {
     this.enemy.position.z = -132 + this.distance;
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.heroX * 0.18, 2, dt); this.camera.lookAt(this.hero.position.x * 0.25, 1.1, -3);
     this.renderer.render(this.scene, this.camera);
-    if (this.distance > 142) { this.done = true; this.callbacks.onFinish(); }
+    if (this.distance > 137) { this.done = true; this.callbacks.onFinish(); }
   };
   destroy() {
     this.done = true; cancelAnimationFrame(this.raf); this.resizeObserver.disconnect();
+    window.removeEventListener('keydown', this.onKeyDown);
     const canvas = this.renderer.domElement; canvas.removeEventListener('pointerdown', this.onPointerDown); canvas.removeEventListener('pointermove', this.onPointerMove); canvas.removeEventListener('pointerup', this.onPointerUp); canvas.removeEventListener('pointercancel', this.onPointerUp);
     this.scene.traverse(o => { const mesh = o as THREE.Mesh; if (mesh.geometry) mesh.geometry.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(m => m.dispose()); });
     this.renderer.dispose(); this.host.removeChild(canvas);
