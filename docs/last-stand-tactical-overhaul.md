@@ -32,7 +32,7 @@ Move the combat loop toward a tactical survival shooter: players must read lanes
 ## Planned polish still requiring playtests
 
 - Tune stage-by-stage weapon, perk, and hero balance against real play data.
-- Add stage-specific encounter objectives and validate the new boss phases through campaign playtests.
+- Validate the implemented stage objectives and boss phases through campaign playtests.
 - Validate gate visibility, enemy occlusion, and readability on actual phone screens.
 - Profile GPU/heap behavior over repeated runs on low-, mid-, and high-tier devices.
 - Confirm the new difficulty curve feels challenging without unfair rubber-banding.
@@ -48,3 +48,8 @@ Passing automated tests and a production build do not replace real gameplay test
 - Completing the optional objective grants +40 campaign gold on a successful stage clear; it does not block the main stage victory condition.
 - Added automated coverage for all 15 objective definitions, progress bounds, and boss completion.
 - These are deterministic gameplay objectives, not a substitute for hands-on campaign balancing and device playtesting.
+
+
+## Phase 6 — Objective mode isolation and regression hardening
+- The campaign side-objective HUD is now explicitly disabled in Endless mode, where campaign stage objectives and their gold bonus do not apply.
+- Added boundary and saturation tests for all 15 objective definitions.

@@ -67,6 +67,7 @@ export interface CombatHudSnapshot {
   objectiveProgress: number;
   objectiveTarget: number;
   objectiveComplete: boolean;
+  objectiveEnabled: boolean;
 }
 
 export interface RunResult {
@@ -1725,6 +1726,7 @@ export class GameEngine {
       objectiveProgress: objectiveProgress.value,
       objectiveTarget: objectiveProgress.target,
       objectiveComplete: objectiveProgress.complete,
+      objectiveEnabled: this.runMode === 'campaign',
     });
   }
 

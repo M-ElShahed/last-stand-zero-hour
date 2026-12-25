@@ -1581,7 +1581,8 @@ export default function LastStandGame(props: {
               />
             </div>
 
-            {/* Stage-specific optional objective */}
+            {/* Campaign-only optional objective */}
+            {hud.objectiveEnabled && (
             <div
               className="boss-bar"
               style={{
@@ -1618,6 +1619,7 @@ export default function LastStandGame(props: {
                 />
               </div>
             </div>
+            )}
 
             {/* Boss HP Bar + Enrage Timer */}
             {hud.bossName && hud.bossMaxHp > 0 && (

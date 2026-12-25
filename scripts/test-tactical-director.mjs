@@ -85,3 +85,17 @@ test('boss objective only completes after the boss is defeated', () => {
     kills: 40, bestSquad: 3, elapsedSec: 80, bossKilled: true,
   }).complete, true);
 });
+
+
+test('objective lookup clamps invalid stage numbers and keeps every campaign objective bounded', () => {
+  assert.deepEqual(objectiveMod.getStageObjective(0), objectiveMod.getStageObjective(1));
+  assert.deepEqual(objectiveMod.getStageObjective(99), objectiveMod.getStageObjective(15));
+  for (let stage = 1; stage <= 15; stage++) {
+    const objective = objectiveMod.getStageObjective(stage);
+    const progress = objectiveMod.calculateObjectiveProgress(objective, {
+      kills: 1000, bestSquad: 99, elapsedSec: 9999, bossKilled: true,
+    });
+    assert.equal(progress.value, progress.target);
+    assert.equal(progress.complete, true);
+  }
+});
