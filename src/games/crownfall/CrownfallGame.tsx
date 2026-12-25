@@ -65,6 +65,7 @@ import {
   CrownfallEngine,
   type CrownfallFloatEvent,
   type CrownfallHudSnapshot,
+  type CrownfallJoystickState,
   type CrownfallRunResult,
 } from './CrownfallEngine';
 
@@ -134,6 +135,7 @@ export default function CrownfallGame({
   const [floats, setFloats] = useState<CrownfallFloatEvent[]>([]);
   const [lastResult, setLastResult] = useState<CrownfallRunResult | null>(null);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
+  const [joystick, setJoystick] = useState<CrownfallJoystickState | null>(null);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<CrownfallEngine | null>(null);
@@ -209,6 +211,7 @@ export default function CrownfallGame({
     if (!canvasHostRef.current) return;
     const engine = new CrownfallEngine(canvasHostRef.current, {
       onHudUpdate: (snap) => setHud(snap),
+      onJoystickUpdate: (joy) => setJoystick(joy),
       onPerkChoices: (choices) => setPerkChoices(choices),
       onFloatingText: (evt) => {
         setFloats((prev) => [...prev.slice(-14), evt]);
@@ -494,6 +497,44 @@ export default function CrownfallGame({
   return (
     <div className="app-shell">
       <div ref={canvasHostRef} className="canvas-layer" />
+
+      {inCombat && joystick && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 6,
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              left: joystick.originX - 48,
+              top: joystick.originY - 48,
+              width: 96,
+              height: 96,
+              borderRadius: '50%',
+              border: '2px solid rgba(251, 191, 36, 0.72)',
+              background: 'rgba(11, 31, 60, 0.35)',
+              boxShadow: '0 0 18px rgba(251, 191, 36, 0.3)',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              left: joystick.knobX - 22,
+              top: joystick.knobY - 22,
+              width: 44,
+              height: 44,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle, #fef08a 0%, #f59e0b 100%)',
+              border: '2px solid #ffffff',
+              boxShadow: '0 4px 14px rgba(245, 158, 11, 0.65)',
+            }}
+          />
+        </div>
+      )}
 
       {inCombat && (
         <div className="float-layer">
