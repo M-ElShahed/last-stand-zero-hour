@@ -214,6 +214,27 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
         <div className="htm-hero-stat"><Crown size={48}/><b>LV. {save.upgrades.power + 1}</b><small>{ar ? 'قوة البداية' : 'STARTING POWER'}</small></div>
       </section>
       <div className="htm-map-actions"><button className="htm-primary" onClick={startRun}><Play size={17} fill="currentColor"/> {ar ? 'ابدأ الطابق' : 'PLAY FLOOR'} {stageId}</button><button style={cssButton} onClick={() => setScreen('upgrade')}><Zap size={16}/> {ar ? 'التطوير' : 'UPGRADES'}</button></div>
+
+      <section className="htm-daily-card">
+        <div className="htm-section-heading"><h2>{ar ? '🎯 مهام اليوم' : '🎯 DAILY MISSIONS'}</h2><span>{save.dailyClaimed.length}/3 {ar ? 'مكتملة' : 'CLAIMED'}</span></div>
+        {[
+          { id: 'floor_1', title: ar ? 'أكمل طابقاً واحداً' : 'Clear one floor', progress: save.dailyFloorsCleared, target: 1, reward: 50 },
+          { id: 'gates_5', title: ar ? 'اختر 5 بوابات مفيدة' : 'Choose 5 positive gates', progress: save.dailyPositiveGates, target: 5, reward: 70 },
+          { id: 'boss_1', title: ar ? 'اهزم حارس برج' : 'Defeat a tower guardian', progress: save.dailyBosses, target: 1, reward: 120 },
+        ].map(mission => (
+          <div className="htm-daily-row" key={mission.id}>
+            <div>
+              <b>{mission.title}</b>
+              <small>{Math.min(mission.progress, mission.target)}/{mission.target} • 🪙 {mission.reward}</small>
+              <div className="htm-daily-track"><i style={{ width: (Math.min(100, mission.progress / mission.target * 100)) + '%' }} /></div>
+            </div>
+            <button style={cssButton} disabled={save.dailyClaimed.includes(mission.id) || mission.progress < mission.target} onClick={() => claimDaily(mission.id, mission.reward)}>
+              {save.dailyClaimed.includes(mission.id) ? '✓' : ar ? 'استلام' : 'CLAIM'}
+            </button>
+          </div>
+        ))}
+      </section>
+
       <div className="htm-section-heading"><h2>{ar ? 'اختر برجك' : 'CAMPAIGN TOWERS'}</h2><span>{save.highestStage}/30 {ar ? 'مفتوح' : 'UNLOCKED'}</span></div>
       <div className="htm-tower-grid">{towerGroups.map((group, index) => <section className="htm-tower-card" key={index} style={{ borderColor: `#${group[0].themeColor.toString(16).padStart(6,'0')}88` }}>
         <div className="htm-tower-art" style={{ background: `linear-gradient(160deg,#${group[0].themeColor.toString(16).padStart(6,'0')}55,#101d32)` }}><div className="htm-tower-silhouette">♜</div><span>TOWER {index + 1}</span></div>
