@@ -59,7 +59,7 @@ test('all 15 campaign stages have a unique, valid objective definition', () => {
   assert.equal(objectiveMod.getStageObjective(6).kind, 'combo');
 });
 
-test('kill, squad, and survival objectives report bounded progress and completion', () => {
+test('kill, squad, survival, and combo objectives report bounded progress and completion', () => {
   const kill = objectiveMod.getStageObjective(1);
   assert.deepEqual(objectiveMod.calculateObjectiveProgress(kill, {
     kills: 5, bestSquad: 1, elapsedSec: 2, bossKilled: false, maxCombo: 0,
@@ -71,7 +71,7 @@ test('kill, squad, and survival objectives report bounded progress and completio
   assert.equal(objectiveMod.calculateObjectiveProgress(squad, {
     kills: 0, bestSquad: 2, elapsedSec: 0, bossKilled: false, maxCombo: 0,
   }).complete, true);
-  const survive = objectiveMod.getStageObjective(6);
+  const survive = objectiveMod.getStageObjective(12);
   assert.equal(objectiveMod.calculateObjectiveProgress(survive, {
     kills: 0, bestSquad: 1, elapsedSec: 19.9, bossKilled: false, maxCombo: 0,
   }).value, 19);
@@ -101,7 +101,7 @@ test('objective lookup clamps invalid stage numbers and keeps every campaign obj
   for (let stage = 1; stage <= 15; stage++) {
     const objective = objectiveMod.getStageObjective(stage);
     const progress = objectiveMod.calculateObjectiveProgress(objective, {
-      kills: 1000, bestSquad: 99, elapsedSec: 9999, bossKilled: true,
+      kills: 1000, bestSquad: 99, elapsedSec: 9999, bossKilled: true, maxCombo: 99,
     });
     assert.equal(progress.value, progress.target);
     assert.equal(progress.complete, true);
