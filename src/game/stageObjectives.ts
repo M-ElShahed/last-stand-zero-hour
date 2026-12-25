@@ -72,3 +72,12 @@ export function calculateObjectiveProgress(
     complete: bounded >= objective.target,
   };
 }
+
+/** Objective gold is a side reward: it never changes the primary victory condition. */
+export function calculateObjectiveGoldBonus(
+  mode: 'campaign' | 'endless',
+  victory: boolean,
+  objectiveComplete: boolean
+): number {
+  return mode === 'campaign' && victory && objectiveComplete ? 40 : 0;
+}
