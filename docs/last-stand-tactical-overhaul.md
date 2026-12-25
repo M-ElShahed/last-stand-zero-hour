@@ -71,3 +71,8 @@ Passing automated tests and a production build do not replace real gameplay test
 - Added chapter-specific tactical-event pacing: Chapter 1 emphasizes readable gate choices, Chapter 2 mixes gates with explosive hazards and supply crates, and Chapter 3 increases event cadence and crate/obstacle pressure.
 - Event intervals tighten by chapter while event probabilities remain normalized and deterministic selection is covered by tests.
 - Existing first split-gate tutorial remains guaranteed in every run.
+
+
+## Phase 11 — Objective reward contract
+
+The optional objective reward is now isolated in `calculateObjectiveGoldBonus`. The +40 Gold reward is granted only when all three conditions hold: Campaign mode, a successful stage clear, and objective completion. Endless runs and failed campaign runs receive no side-objective bonus. Automated regression coverage exercises each branch of this rule.
