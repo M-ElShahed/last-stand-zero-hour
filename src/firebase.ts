@@ -280,7 +280,7 @@ export interface CrownfallProfileDoc {
 export interface RunHistoryDoc {
   id?: string;
   ownerId: string;
-  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math';
   stageNumber: number;
   mode: 'campaign' | 'endless';
   heroId: string;
@@ -321,7 +321,7 @@ export interface BugReportDoc {
   status: BugStatus;
   platform: PlatformType;
   stage: number;
-  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math';
   heroId: string;
   weaponId: string;
   appVersion: string;
@@ -772,7 +772,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
 }
 
 export async function submitBugReport(input: {
-  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math';
   category: BugCategory;
   severity: BugSeverity;
   description: string;
