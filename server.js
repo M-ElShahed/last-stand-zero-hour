@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +24,84 @@ const activeSessions = new Map();
 const guestCrashes = [];
 /** @type {Array<{ id: string; category: string; severity: string; description: string; status: string; platform: string; stage: number; heroId: string; weaponId: string; appVersion: string; breadcrumbs: string; viewport: string; createdAt: string }>} */
 const guestBugs = [];
+
+// ---------------------------------------------------------------------------
+// Admin gate for the guest crash/bug detail
+//
+// The guest rings hold stack traces, breadcrumbs and viewport strings, so the
+// full entries are only returned to the verified admin. Everyone else gets the
+// aggregate counts. Fails closed: no token, no web API key, or a failed lookup
+// all mean counts only.
+// ---------------------------------------------------------------------------
+
+const firebaseWebConfig = (() => {
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8');
+    const cfg = JSON.parse(raw);
+    return { apiKey: String(cfg.apiKey || '') };
+  } catch {
+    return { apiKey: '' };
+  }
+})();
+
+const FIREBASE_API_KEY = String(process.env.FIREBASE_WEB_API_KEY || firebaseWebConfig.apiKey || '').trim();
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || 'maghool1532@gmail.com').trim().toLowerCase();
+const ADMIN_CHECK_TTL_MS = 5 * 60_000;
+const ADMIN_CHECK_MAX_ENTRIES = 64;
+
+/** @type {Map<string, { isAdmin: boolean; expiresAt: number }>} */
+const adminCheckCache = new Map();
+
+function bearerToken(req) {
+  const header = String(req.get('authorization') || '').trim();
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * True only for a signed-in Firebase account that matches ADMIN_EMAIL and has a
+ * verified email. Google's own accounts:lookup validates the ID token, so no JWT
+ * parsing happens here, and results are cached briefly to keep the lookup off
+ * the hot path.
+ * @param {import('express').Request} req
+ * @returns {Promise<boolean>}
+ */
+async function isVerifiedAdmin(req) {
+  const token = bearerToken(req);
+  if (!token || !FIREBASE_API_KEY) return false;
+
+  const cacheKey = crypto.createHash('sha256').update(token).digest('hex');
+  const now = Date.now();
+  const cached = adminCheckCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) return cached.isAdmin;
+
+  let isAdmin = false;
+  try {
+    const lookup = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: token }),
+      }
+    );
+    if (lookup.ok) {
+      const data = await lookup.json();
+      const account = Array.isArray(data?.users) ? data.users[0] : null;
+      const email = String(account?.email || '').trim().toLowerCase();
+      isAdmin = Boolean(email) && email === ADMIN_EMAIL && account?.emailVerified === true;
+    }
+  } catch {
+    isAdmin = false;
+  }
+
+  if (adminCheckCache.size >= ADMIN_CHECK_MAX_ENTRIES) {
+    const oldestKey = adminCheckCache.keys().next().value;
+    if (oldestKey) adminCheckCache.delete(oldestKey);
+  }
+  adminCheckCache.set(cacheKey, { isAdmin, expiresAt: now + ADMIN_CHECK_TTL_MS });
+  return isAdmin;
+}
 
 function pruneSessions(now = Date.now()) {
   for (const [id, entry] of activeSessions.entries()) {
@@ -144,7 +224,7 @@ app.post('/api/telemetry/bug', (req, res) => {
   res.status(200).json({ ok: true });
 });
 
-app.get('/api/telemetry/summary', (_req, res) => {
+app.get('/api/telemetry/summary', async (req, res) => {
   pruneSessions();
   const platforms = { ios: 0, android: 0, desktop: 0 };
   /** @type {Record<string, number>} */
@@ -162,16 +242,27 @@ app.get('/api/telemetry/summary', (_req, res) => {
     else liveGuests++;
   }
 
-  res.status(200).json({
+  const includeGuestDetails = await isVerifiedAdmin(req);
+
+  /** @type {Record<string, unknown>} */
+  const summary = {
     liveNow: activeSessions.size,
     liveInCombat,
     liveSignedIn,
     liveGuests,
     platforms,
     liveByGame,
-    guestCrashes,
-    guestBugs,
-  });
+    guestCrashCount: guestCrashes.length,
+    guestBugCount: guestBugs.length,
+  };
+
+  if (includeGuestDetails) {
+    summary.guestCrashes = guestCrashes;
+    summary.guestBugs = guestBugs;
+  }
+
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json(summary);
 });
 
 app.use(

@@ -363,7 +363,10 @@ export interface LiveTelemetrySummary {
   liveGuests: number;
   platforms: { ios: number; android: number; desktop: number };
   liveByGame?: Record<string, number>;
-  guestCrashes: Array<{
+  /** Guest crash/bug entries come back only for the verified admin. */
+  guestCrashCount?: number;
+  guestBugCount?: number;
+  guestCrashes?: Array<{
     id: string;
     message: string;
     stack: string;
@@ -740,6 +743,22 @@ export async function reportCrash(input: {
   }
 }
 
+/**
+ * The summary endpoint returns guest crash/bug detail only to the verified admin,
+ * so the dashboard proves who it is with the Firebase ID token. A signed-out or
+ * non-admin caller gets the aggregate counts and no detail.
+ */
+async function telemetryAuthHeaders(): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user) return {};
+  try {
+    const idToken = await user.getIdToken();
+    return idToken ? { Authorization: `Bearer ${idToken}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
   const emptyLive: LiveTelemetrySummary = {
     liveNow: 0,
@@ -769,7 +788,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     getDocs(query(collection(db, 'crowdClashProfiles'), limit(500))).catch(() => null),
     getDocs(query(collection(db, 'pullThePinProfiles'), limit(500))).catch(() => null),
     getDocs(query(collection(db, 'bridgeSniperProfiles'), limit(500))).catch(() => null),
-    fetch('/api/telemetry/summary', { cache: 'no-store' })
+    fetch('/api/telemetry/summary', { cache: 'no-store', headers: await telemetryAuthHeaders() })
       .then((r) => (r.ok ? (r.json() as Promise<LiveTelemetrySummary>) : emptyLive))
       .catch(() => emptyLive),
   ]);
