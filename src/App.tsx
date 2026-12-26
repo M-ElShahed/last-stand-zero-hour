@@ -14,6 +14,7 @@ import {
   subscribeToPlatformProfile,
   subscribeToPlayerProfile,
   type CrownfallProfileDoc,
+  type HeroTowerProfileDoc,
   type PlatformProfileDoc,
   type PlayerProfileDoc,
   type User,
@@ -32,6 +33,7 @@ import { computePlatformLevel, type PlayableGameId } from './platform/types';
 const LastStandGame = lazy(() => import('./games/last-stand/LastStandGame'));
 const CrownfallGame = lazy(() => import('./games/crownfall/CrownfallGame'));
 const CrowdClashGame = lazy(() => import('./games/crowd-clash/CrowdClashGame'));
+const HeroTowerMathGame = lazy(() => import('./games/hero-tower-math/HeroTowerMathGame'));
 
 const PLATFORM_GUEST_KEY = 'adgames_platform_guest_v1';
 
@@ -72,6 +74,11 @@ export default function App() {
         return { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, gold: p.gold ?? 100 };
       }
     } catch { /* ignore */ }
+    return null;
+  });
+
+  const [heroTowerSummary, setHeroTowerSummary] = useState<Pick<HeroTowerProfileDoc, 'highestStage' | 'totalStars' | 'coins'> | null>(() => {
+    try { const raw = localStorage.getItem('adgames_hero_tower_math_v1'); if (raw) { const p = JSON.parse(raw); return { highestStage: p.highestStage || 1, totalStars: p.stars || 0, coins: p.coins ?? 120 }; } } catch { /* ignore */ }
     return null;
   });
 
@@ -246,8 +253,10 @@ export default function App() {
   };
 
   const refreshGuestSummaries = () => {
-    if (auth.currentUser) return;
     try {
+      const rawHero = localStorage.getItem('adgames_hero_tower_math_v1');
+      if (rawHero) { const p = JSON.parse(rawHero); setHeroTowerSummary({ highestStage: p.highestStage || 1, totalStars: p.stars || 0, coins: p.coins ?? 120 }); }
+      if (auth.currentUser) return;
       const rawLs = localStorage.getItem('last_stand_guest_profile_v1');
       if (rawLs) {
         const p = JSON.parse(rawLs);
@@ -306,6 +315,7 @@ export default function App() {
           platformProfile={platformProfile}
           lastStandSummary={lastStandSummary}
           crownfallSummary={crownfallSummary}
+          heroTowerSummary={heroTowerSummary}
           canClaimDaily={canClaimDaily}
           isAdmin={isAdmin}
           onSelectGame={handleSelectGame}
@@ -331,12 +341,27 @@ export default function App() {
       )}
 
       {activeGame === 'crowd-clash' && (
-        <Suspense fallback={loadingFallback}>
+        <Suspense key="game-crowd-clash" fallback={loadingFallback}>
           <CrowdClashGame
+            key="cc-instance"
             initialLang={lang}
             onLangChange={setLang}
             onExitToHub={handleExitToHub}
             onPlatformRunComplete={handlePlatformRunComplete}
+          />
+        </Suspense>
+      )}
+
+      {activeGame === 'hero-tower-math' && (
+        <Suspense key="game-hero-tower-math" fallback={loadingFallback}>
+          <HeroTowerMathGame
+            key="htm-instance"
+            user={user}
+            initialLang={lang}
+            onLangChange={setLang}
+            onExitToHub={handleExitToHub}
+            onPlatformRunComplete={handlePlatformRunComplete}
+            onOpenBugReport={(stage) => setBugCtx({ gameId: 'hero-tower-math', stage, heroId: 'arthur', weaponId: 'bow_royal' })}
           />
         </Suspense>
       )}
