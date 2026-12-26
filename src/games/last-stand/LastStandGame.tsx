@@ -777,7 +777,7 @@ export default function LastStandGame(props: {
   const standaloneHref = typeof window !== 'undefined' ? window.location.href : '/';
 
   return (
-    <div className="app-shell">
+    <div className="app-shell ls-shell">
       {/* 3D WebGL Canvas */}
       <div ref={canvasHostRef} className="canvas-layer" />
 
