@@ -97,7 +97,7 @@ export default function App() {
   const [showDaily, setShowDaily] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [bugCtx, setBugCtx] = useState<{
-    gameId: 'platform' | 'last-stand' | 'crownfall';
+    gameId: 'platform' | PlayableGameId;
     stage: number;
     heroId: string;
     weaponId: string;

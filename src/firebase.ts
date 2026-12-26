@@ -305,7 +305,7 @@ export interface HeroTowerLeaderboardEntryDoc {
 export interface RunHistoryDoc {
   id?: string;
   ownerId: string;
-  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
   stageNumber: number;
   mode: 'campaign' | 'endless';
   heroId: string;
@@ -346,7 +346,7 @@ export interface BugReportDoc {
   status: BugStatus;
   platform: PlatformType;
   stage: number;
-  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
   heroId: string;
   weaponId: string;
   appVersion: string;
@@ -797,7 +797,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
 }
 
 export async function submitBugReport(input: {
-  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
   category: BugCategory;
   severity: BugSeverity;
   description: string;
