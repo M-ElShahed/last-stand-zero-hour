@@ -282,7 +282,13 @@ export interface HeroTowerProfileDoc {
   totalStars: number;
   coins: number;
   stageStars: Record<string, number>;
-  upgrades: { power: number; shield: number; bonus: number };
+  upgrades: {
+    power: number;
+    shield: number;
+    bonus: number;
+    critChance?: number;
+    attackSpeed?: number;
+  };
   dailyDate: string;
   dailyFloorsCleared: number;
   dailyPositiveGates: number;
@@ -592,7 +598,7 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
 }
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^20[23]\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const VALID_DAILY_IDS = new Set(['d_runs_2', 'd_kills_40', 'd_boss_1']);
 function isIsoString(v: unknown): v is string {
   return typeof v === 'string' && v.length >= 10 && v.length <= 64 && ISO_RE.test(v);
@@ -624,16 +630,17 @@ export async function recordRunHistory(
   }
   const validHeroSet = new Set<string>([...VALID_HERO_IDS, 'arthur', 'lyra', 'magnus', 'selene']);
   const validWeaponSet = new Set<string>([...VALID_WEAPON_IDS, 'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon']);
+  const mode = run.mode === 'endless' ? 'endless' : 'campaign';
   const payload: Omit<RunHistoryDoc, 'id'> = {
     ownerId: user.uid,
     ...(run.gameId ? { gameId: run.gameId } : {}),
-    stageNumber: clampInt(run.stageNumber, 1, 9999, 1),
-    mode: run.mode === 'endless' ? 'endless' : 'campaign',
+    stageNumber: clampInt(run.stageNumber, 1, mode === 'campaign' ? 30 : 9999, 1),
+    mode,
     heroId: validHeroSet.has(run.heroId) ? run.heroId : 'marcus',
     weaponId: validWeaponSet.has(run.weaponId) ? run.weaponId : 'ar_m4',
-    kills: clampInt(run.kills, 0, 100000, 0),
+    kills: clampInt(run.kills, 0, 50000, 0),
     starsEarned: clampInt(run.starsEarned, 0, 3, 0),
-    goldEarned: clampInt(run.goldEarned, 0, 100000, 0),
+    goldEarned: clampInt(run.goldEarned, 0, 50000, 0),
     victory: Boolean(run.victory),
     createdAt: new Date().toISOString(),
   };
@@ -692,6 +699,7 @@ export async function reportCrash(input: {
   message: string;
   stack?: string;
   context: string;
+  gameId?: string;
   stage?: number;
   force?: boolean;
 }): Promise<void> {
@@ -707,14 +715,17 @@ export async function reportCrash(input: {
     lastCrashAt = now;
 
     const user = auth.currentUser;
+    const validGames = ['platform', 'last-stand', 'crownfall', 'hero-tower-math', 'crowd-clash', 'pull-the-pin', 'bridge-sniper'];
+    const gameId = input.gameId && validGames.includes(input.gameId) ? input.gameId : undefined;
     const payload = {
       message,
       stack: String(input.stack || '').slice(0, 2000),
       context: (String(input.context || 'unknown').slice(0, 120) || 'unknown'),
       platform: detectPlatform(),
-      stage: clampInt(input.stage ?? 0, 0, 15, 0),
+      stage: clampInt(input.stage ?? 0, 0, 30, 0),
       appVersion: APP_VERSION,
       breadcrumbs: getBreadcrumbsText(),
+      ...(gameId ? { gameId } : {}),
       signedIn: !!user,
     };
 
@@ -1048,8 +1059,14 @@ export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promis
       power: clampInt(profile.upgrades?.power, 0, 5, 0),
       shield: clampInt(profile.upgrades?.shield, 0, 5, 0),
       bonus: clampInt(profile.upgrades?.bonus, 0, 5, 0),
+      ...(profile.upgrades?.critChance !== undefined
+        ? { critChance: clampInt(profile.upgrades.critChance, 0, 5, 0) }
+        : {}),
+      ...(profile.upgrades?.attackSpeed !== undefined
+        ? { attackSpeed: clampInt(profile.upgrades.attackSpeed, 0, 5, 0) }
+        : {}),
     },
-    dailyDate: /^\d{4}-\d{2}-\d{2}$/.test(profile.dailyDate || '') ? profile.dailyDate : nowIso.slice(0, 10),
+    dailyDate: /^20[23]\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(profile.dailyDate || '') ? profile.dailyDate : nowIso.slice(0, 10),
     dailyFloorsCleared: clampInt(profile.dailyFloorsCleared, 0, 1000, 0),
     dailyPositiveGates: clampInt(profile.dailyPositiveGates, 0, 10000, 0),
     dailyBosses: clampInt(profile.dailyBosses, 0, 1000, 0),
@@ -1360,10 +1377,10 @@ export const subscribeToPullThePinProfile = (
 ) => subscribeToCasualProfile<CasualGameProfileDoc>('pullThePinProfiles', uid, onData, onError);
 
 export const savePullThePinProfile = (profile: CasualGameProfileDoc) =>
-  saveCasualProfileBase('pullThePinProfiles', 15, profile);
+  saveCasualProfileBase('pullThePinProfiles', 30, profile);
 
 export const syncPullThePinLeaderboard = (profile: CasualGameProfileDoc) =>
-  syncCasualLeaderboardBase('pullThePinLeaderboard', 15, profile);
+  syncCasualLeaderboardBase('pullThePinLeaderboard', 30, profile);
 
 export const fetchPullThePinLeaderboard = (sortBy: 'highestStage' | 'totalStars' = 'highestStage') =>
   fetchCasualLeaderboard('pullThePinLeaderboard', sortBy);

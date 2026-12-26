@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import test from 'node:test';
+import { createAntiCheatEngine, VALID_GAME_IDS } from '../server/antiCheat.js';
+
+function createTestKeyPair() {
+  return crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+}
+
+function signJwt(payload, privateKeyPem, kid = 'kid-test-1') {
+  const header = { alg: 'RS256', typ: 'JWT', kid };
+  const h = Buffer.from(JSON.stringify(header)).toString('base64url');
+  const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(`${h}.${p}`);
+  signer.end();
+  const sig = signer.sign(privateKeyPem).toString('base64url');
+  return `${h}.${p}.${sig}`;
+}
+
+test('valid run sessions pass plausibility checks for all 6 games and issue verifiable receipts', () => {
+  let clock = 1_700_000_000_000;
+  const ac = createAntiCheatEngine({ secret: 'unit-test-secret', nowFn: () => clock });
+
+  for (const gameId of VALID_GAME_IDS) {
+    const start = ac.startRunSession({ gameId, mode: 'campaign', stage: 1, uid: 'u1', ip: '1.1.1.1' });
+    assert.equal(start.ok, true, `start failed for ${gameId}`);
+    clock += 30_000;
+
+    const verify = ac.verifyRunResult({
+      runId: start.runId,
+      gameId,
+      mode: 'campaign',
+      stage: 1,
+      stats: { kills: 5, starsEarned: 3, rewardEarned: 120, xpGain: 90, wave: 1, victory: true },
+      uid: 'u1',
+      ip: '1.1.1.1',
+    });
+    assert.equal(verify.accepted, true, `verify rejected valid run for ${gameId}: ${verify.flags}`);
+    assert.ok(verify.receipt);
+    const decoded = ac.verifyReceipt(verify.receipt);
+    assert.equal(decoded.uid, 'u1');
+    assert.equal(decoded.gameId, gameId);
+  }
+});
+
+test('replay attempts, owner mismatches, and missing sessions are blocked', () => {
+  let clock = 1_700_000_000_000;
+  const ac = createAntiCheatEngine({ secret: 'unit-test-secret', nowFn: () => clock });
+
+  const missing = ac.verifyRunResult({ runId: 'fake', gameId: 'last-stand', stage: 1, uid: 'u1' });
+  assert.equal(missing.accepted, false);
+  assert.ok(missing.flags.includes('missing_session'));
+
+  const s1 = ac.startRunSession({ gameId: 'last-stand', mode: 'campaign', stage: 1, uid: 'u1' });
+  clock += 10_000;
+
+  const wrongOwner = ac.verifyRunResult({
+    runId: s1.runId,
+    gameId: 'last-stand',
+    stage: 1,
+    stats: { victory: true, starsEarned: 1 },
+    uid: 'attacker',
+  });
+  assert.equal(wrongOwner.accepted, false);
+  assert.ok(wrongOwner.flags.includes('owner_mismatch'));
+
+  const first = ac.verifyRunResult({
+    runId: s1.runId,
+    gameId: 'last-stand',
+    stage: 1,
+    stats: { victory: true, starsEarned: 2, kills: 10, rewardEarned: 80, xpGain: 50 },
+    uid: 'u1',
+  });
+  assert.equal(first.accepted, true);
+
+  const replay = ac.verifyRunResult({
+    runId: s1.runId,
+    gameId: 'last-stand',
+    stage: 1,
+    stats: { victory: true, starsEarned: 2, kills: 10, rewardEarned: 80, xpGain: 50 },
+    uid: 'u1',
+  });
+  assert.equal(replay.accepted, false);
+  assert.ok(replay.flags.includes('replay_attempt'));
+});
+
+test('speedhacks, impossible rewards, stars without victory, and implausible kill rates are rejected', () => {
+  let clock = 1_700_000_000_000;
+  const ac = createAntiCheatEngine({ secret: 'unit-test-secret', nowFn: () => clock });
+
+  const s = ac.startRunSession({ gameId: 'last-stand', mode: 'campaign', stage: 2, uid: 'u1' });
+  clock += 500; // 0.5s instant win cheat
+
+  const res = ac.verifyRunResult({
+    runId: s.runId,
+    gameId: 'last-stand',
+    stage: 2,
+    stats: { victory: true, starsEarned: 5, kills: 9999, rewardEarned: 999999, xpGain: 99999, wave: 999 },
+    uid: 'u1',
+  });
+  assert.equal(res.accepted, false);
+  assert.equal(res.status, 422);
+  assert.ok(res.flags.includes('duration_too_short'));
+  assert.ok(res.flags.includes('invalid_stars'));
+  assert.ok(res.flags.includes('reward_out_of_bounds'));
+  assert.ok(res.flags.includes('xp_out_of_bounds'));
+  assert.ok(res.flags.includes('kills_over_cap'));
+  assert.ok(res.flags.includes('wave_out_of_bounds'));
+
+  const s2 = ac.startRunSession({ gameId: 'pull-the-pin', mode: 'campaign', stage: 30, uid: 'u1' });
+  assert.equal(s2.ok, true, 'Pull The Pin stage 30 should be allowed');
+  clock += 5000;
+  const starsFail = ac.verifyRunResult({
+    runId: s2.runId,
+    gameId: 'pull-the-pin',
+    stage: 30,
+    stats: { victory: false, starsEarned: 3 },
+    uid: 'u1',
+  });
+  assert.equal(starsFail.accepted, false);
+  assert.ok(starsFail.flags.includes('stars_without_victory'));
+});
+
+test('tampered receipts are rejected', () => {
+  const ac = createAntiCheatEngine({ secret: 'unit-test-secret' });
+  const s = ac.startRunSession({ gameId: 'bridge-sniper', mode: 'campaign', stage: 1, uid: 'u1' });
+  assert.equal(s.ok, true);
+  assert.equal(ac.verifyReceipt('not-a-receipt'), null);
+  assert.equal(ac.verifyReceipt('eyJ2IjoxfQ.deadbeef'), null);
+});
+
+test('Firebase RS256 ID token verification validates signature, issuer, audience, and expiry', async () => {
+  const { publicKey, privateKey } = createTestKeyPair();
+  const projectId = 'macro-ruler-3lhpf';
+  const nowSec = Math.floor(Date.now() / 1000);
+  const ac = createAntiCheatEngine({
+    projectId,
+    fetchFn: async () => ({
+      ok: true,
+      headers: { get: () => 'max-age=3600' },
+      json: async () => ({ 'kid-test-1': publicKey }),
+    }),
+  });
+
+  const validJwt = signJwt(
+    {
+      iss: `https://securetoken.google.com/${projectId}`,
+      aud: projectId,
+      sub: 'user_abc_123',
+      name: 'Commander',
+      iat: nowSec - 10,
+      exp: nowSec + 3600,
+    },
+    privateKey
+  );
+  const decoded = await ac.verifyFirebaseIdToken(validJwt);
+  assert.equal(decoded.uid, 'user_abc_123');
+  assert.equal(decoded.name, 'Commander');
+
+  const expiredJwt = signJwt(
+    {
+      iss: `https://securetoken.google.com/${projectId}`,
+      aud: projectId,
+      sub: 'user_abc_123',
+      iat: nowSec - 7200,
+      exp: nowSec - 3600,
+    },
+    privateKey
+  );
+  await assert.rejects(() => ac.verifyFirebaseIdToken(expiredJwt), /expired/i);
+
+  const wrongAudJwt = signJwt(
+    {
+      iss: `https://securetoken.google.com/${projectId}`,
+      aud: 'other-project',
+      sub: 'user_abc_123',
+      iat: nowSec - 10,
+      exp: nowSec + 3600,
+    },
+    privateKey
+  );
+  await assert.rejects(() => ac.verifyFirebaseIdToken(wrongAudJwt), /audience/i);
+});
+
+test('rate limiter blocks excessive run session creation bursts', () => {
+  const ac = createAntiCheatEngine({ nowFn: () => 1_700_000_000_000 });
+  let blocked = false;
+  for (let i = 0; i < 40; i++) {
+    const r = ac.startRunSession({ gameId: 'crowd-clash', mode: 'campaign', stage: 1, ip: '9.9.9.9' });
+    if (!r.ok && r.status === 429) {
+      blocked = true;
+      break;
+    }
+  }
+  assert.equal(blocked, true);
+});
