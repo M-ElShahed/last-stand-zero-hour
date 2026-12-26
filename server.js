@@ -1,7 +1,6 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAntiCheatEngine } from './server/antiCheat.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -9,82 +8,7 @@ const distDir = path.join(__dirname, 'dist');
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
 app.use(express.json({ limit: '16kb' }));
-app.use((_req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  next();
-});
-
-const antiCheat = createAntiCheatEngine();
-
-async function resolveOptionalUid(req) {
-  const authHeader = String(req.headers.authorization || '');
-  if (!authHeader.startsWith('Bearer ')) {
-    return { uid: null, authError: null };
-  }
-  const token = authHeader.slice(7).trim();
-  if (!token) return { uid: null, authError: 'Missing bearer token' };
-  try {
-    const decoded = await antiCheat.verifyFirebaseIdToken(token);
-    return { uid: decoded.uid, authError: null };
-  } catch (err) {
-    return { uid: null, authError: err instanceof Error ? err.message : 'Invalid token' };
-  }
-}
-
-function clientIp(req) {
-  return String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 64);
-}
-
-// Anti-cheat endpoints: run session nonce issuance + plausibility verification
-app.post('/api/anticheat/session', async (req, res) => {
-  const { uid, authError } = await resolveOptionalUid(req);
-  if (authError) {
-    res.status(401).json({ ok: false, error: 'Invalid auth token' });
-    return;
-  }
-  const body = req.body || {};
-  const result = antiCheat.startRunSession({
-    gameId: cleanStr(body.gameId, 32),
-    mode: cleanStr(body.mode, 24),
-    stage: body.stage,
-    uid,
-    ip: clientIp(req),
-  });
-  res.status(result.status).json(result);
-});
-
-app.post('/api/anticheat/verify-run', async (req, res) => {
-  const { uid, authError } = await resolveOptionalUid(req);
-  if (authError) {
-    res.status(401).json({ ok: false, accepted: false, error: 'Invalid auth token' });
-    return;
-  }
-  const body = req.body || {};
-  const result = antiCheat.verifyRunResult({
-    runId: cleanStr(body.runId, 64),
-    gameId: cleanStr(body.gameId, 32),
-    mode: cleanStr(body.mode, 24),
-    stage: body.stage,
-    stats: body.stats && typeof body.stats === 'object' ? body.stats : {},
-    uid,
-    ip: clientIp(req),
-  });
-  res.status(result.status).json(result);
-});
-
-app.get('/api/anticheat/status', (_req, res) => {
-  const stats = antiCheat.getStats();
-  res.status(200).json({
-    ok: true,
-    activeRuns: stats.activeRuns,
-    flaggedCount: stats.flaggedCount,
-    strictMode: stats.strictMode,
-  });
-});
 
 // Lightweight in-memory live presence (95s TTL) & guest crash ring buffer (zero PII)
 const SESSION_TTL_MS = 95_000;
@@ -92,11 +16,11 @@ const MAX_SESSIONS = 500;
 const MAX_GUEST_CRASHES = 50;
 const MAX_GUEST_BUGS = 50;
 
-/** @type {Map<string, { platform: string; gameId?: string; mode: string; stage: number; signedIn: boolean; lastSeen: number }>} */
+/** @type {Map<string, { platform: string; mode: string; stage: number; signedIn: boolean; lastSeen: number }>} */
 const activeSessions = new Map();
 /** @type {Array<{ id: string; message: string; stack: string; context: string; platform: string; stage: number; appVersion: string; breadcrumbs: string; createdAt: string }>} */
 const guestCrashes = [];
-/** @type {Array<{ id: string; gameId?: string; category: string; severity: string; description: string; status: string; platform: string; stage: number; heroId: string; weaponId: string; appVersion: string; breadcrumbs: string; viewport: string; createdAt: string }>} */
+/** @type {Array<{ id: string; category: string; severity: string; description: string; status: string; platform: string; stage: number; heroId: string; weaponId: string; appVersion: string; breadcrumbs: string; viewport: string; createdAt: string }>} */
 const guestBugs = [];
 
 function pruneSessions(now = Date.now()) {

@@ -6,13 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc --noEmit",
     "start": "node server.js",
-    "test:anticheat": "node --test scripts/test-anticheat.mjs",
     "test:tactical": "node --test scripts/test-tactical-director.mjs",
     "test:crownfall": "node --test scripts/test-crownfall-tactics.mjs",
-    "test:hero-tower-math": "node --test scripts/test-hero-tower-math.mjs",
-    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:crownfall && npm run test:hero-tower-math"
+    "test:hero-tower-math": "node --test scripts/test-hero-tower-math.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"
