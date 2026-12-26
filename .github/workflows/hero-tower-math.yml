@@ -1,0 +1,49 @@
+name: Hero Tower Math Validation
+
+on:
+  push:
+    branches:
+      - main
+      - feature/hero-tower-math-3d-plan
+    paths:
+      - 'src/games/hero-tower-math/**'
+      - 'src/platform/**'
+      - 'src/App.tsx'
+      - 'src/firebase.ts'
+      - 'src/components/BugReportModal.tsx'
+      - 'src/components/LeaderboardModal.tsx'
+      - 'firestore.rules'
+      - 'scripts/test-hero-tower-math.mjs'
+      - 'package.json'
+      - '.github/workflows/hero-tower-math.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/games/hero-tower-math/**'
+      - 'src/platform/**'
+      - 'src/App.tsx'
+      - 'src/firebase.ts'
+      - 'src/components/BugReportModal.tsx'
+      - 'scripts/test-hero-tower-math.mjs'
+      - 'package.json'
+      - '.github/workflows/hero-tower-math.yml'
+
+jobs:
+  build:
+    name: Math, regression and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Test Hero Tower Math rules and campaign
+        run: npm run test:hero-tower-math
+      - name: Test Crownfall regression suite
+        run: npm run test:crownfall
+      - name: Build production application
+        run: npm run build

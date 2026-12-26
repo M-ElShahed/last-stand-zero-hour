@@ -16,6 +16,7 @@ import {
 import {
   signOutUser,
   type CrownfallProfileDoc,
+  type HeroTowerProfileDoc,
   type PlatformProfileDoc,
   type PlayerProfileDoc,
   type User,
@@ -31,6 +32,7 @@ interface Props {
   platformProfile: PlatformProfileDoc;
   lastStandSummary: Pick<PlayerProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
   crownfallSummary: Pick<CrownfallProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
+  heroTowerSummary: Pick<HeroTowerProfileDoc, 'highestStage' | 'totalStars' | 'coins'> | null;
   canClaimDaily: boolean;
   isAdmin: boolean;
   onSelectGame: (id: PlayableGameId) => void;
@@ -47,6 +49,7 @@ export const AdGamesHub: React.FC<Props> = ({
   platformProfile,
   lastStandSummary,
   crownfallSummary,
+  heroTowerSummary,
   canClaimDaily,
   isAdmin,
   onSelectGame,
@@ -181,12 +184,13 @@ export const AdGamesHub: React.FC<Props> = ({
         {/* Playable Games Section */}
         <div className="hub-section-title">
           <span>{isAr ? '🔥 ألعاب جاهزة للعب الآن' : '🔥 Playable Now (3D)'}</span>
-          <span className="stat-badge" style={{ color: '#34d399' }}>2 LIVE</span>
+          <span className="stat-badge" style={{ color: '#34d399' }}>3 LIVE</span>
         </div>
 
         <div className="hub-games-list">
           {GAME_CATALOG.filter((g) => g.playable).map((game) => {
-            const stats = game.id === 'last-stand' ? lastStandSummary : crownfallSummary;
+            const stats = game.id === 'last-stand' ? lastStandSummary : game.id === 'crownfall' ? crownfallSummary : heroTowerSummary;
+            const currency = game.id === 'hero-tower-math' ? (heroTowerSummary?.coins ?? 120) : game.id === 'last-stand' ? (lastStandSummary?.gold ?? 100) : (crownfallSummary?.gold ?? 100);
             return (
               <div
                 key={game.id}
@@ -213,14 +217,14 @@ export const AdGamesHub: React.FC<Props> = ({
                 <div className="hub-game-footer">
                   <div className="stat-row" style={{ marginTop: 0 }}>
                     <span className="stat-badge">
-                      {isAr ? `مرحلة ${stats?.highestStage || 1}/15` : `Stage ${stats?.highestStage || 1}/15`}
+                      {isAr ? `مرحلة ${stats?.highestStage || 1}/${game.id === 'hero-tower-math' ? 30 : 15}` : `Stage ${stats?.highestStage || 1}/${game.id === 'hero-tower-math' ? 30 : 15}`}
                     </span>
                     <span className="stat-badge" style={{ color: '#fde047' }}>
                       <Star size={10} style={{ verticalAlign: 'middle', marginInlineEnd: 2 }} />
                       {stats?.totalStars || 0}
                     </span>
                     <span className="stat-badge" style={{ color: '#fef08a' }}>
-                      🪙 {(stats?.gold ?? 100).toLocaleString()}
+                      🪙 {currency.toLocaleString()}
                     </span>
                   </div>
                   <button
@@ -243,7 +247,7 @@ export const AdGamesHub: React.FC<Props> = ({
         {/* Upcoming Ad-Games Roadmap Section */}
         <div className="hub-section-title" style={{ marginTop: 16 }}>
           <span>{isAr ? '🚀 قريباً على منصة AdGames' : '🚀 Coming Soon on AdGames'}</span>
-          <span className="stat-badge">4 NEXT</span>
+          <span className="stat-badge">3 NEXT</span>
         </div>
 
         <div className="hub-upcoming-grid">

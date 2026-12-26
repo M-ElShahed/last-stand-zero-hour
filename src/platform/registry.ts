@@ -43,9 +43,9 @@ export const GAME_CATALOG: GameCatalogEntry[] = [
   },
   {
     id: 'hero-tower-math',
-    playable: false,
-    badgeEn: 'COMING NEXT',
-    badgeAr: 'اللعبة القادمة',
+    playable: true,
+    badgeEn: 'NEW • PLAY NOW',
+    badgeAr: 'جديد • العب الآن',
     titleEn: 'Hero Tower Math 3D',
     titleAr: 'برج الأبطال الحسابي 3D',
     subtitleEn: 'Power Number Castle Duel',

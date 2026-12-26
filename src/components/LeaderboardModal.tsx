@@ -3,11 +3,13 @@ import { Crown, Flame, RefreshCw, Star, Trophy, X } from 'lucide-react';
 import {
   fetchCrownfallLeaderboard,
   fetchLeaderboard,
+  fetchHeroTowerLeaderboard,
+  type HeroTowerLeaderboardEntryDoc,
   type LeaderboardEntryDoc,
 } from '../firebase';
 
 interface Props {
-  gameId?: 'last-stand' | 'crownfall';
+  gameId?: 'last-stand' | 'crownfall' | 'hero-tower-math';
   currentUid?: string | null;
   isAr: boolean;
   onClose: () => void;
@@ -19,16 +21,17 @@ export const LeaderboardModal: React.FC<Props> = ({
   isAr,
   onClose,
 }) => {
-  const [sortBy, setSortBy] = useState<'endlessBestWave' | 'totalStars'>('endlessBestWave');
-  const [rows, setRows] = useState<LeaderboardEntryDoc[]>([]);
+  const [sortBy, setSortBy] = useState<'endlessBestWave' | 'highestStage' | 'totalStars'>(gameId === 'hero-tower-math' ? 'highestStage' : 'endlessBestWave');
+  const [rows, setRows] = useState<Array<LeaderboardEntryDoc | HeroTowerLeaderboardEntryDoc>>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = async (mode: 'endlessBestWave' | 'totalStars') => {
+  const load = async (mode: 'endlessBestWave' | 'highestStage' | 'totalStars') => {
     setLoading(true);
-    const data =
-      gameId === 'crownfall'
-        ? await fetchCrownfallLeaderboard(mode)
-        : await fetchLeaderboard(mode);
+    const data = gameId === 'hero-tower-math'
+      ? await fetchHeroTowerLeaderboard(mode === 'totalStars' ? 'totalStars' : 'highestStage')
+      : gameId === 'crownfall'
+        ? await fetchCrownfallLeaderboard(mode === 'highestStage' ? 'endlessBestWave' : mode)
+        : await fetchLeaderboard(mode === 'highestStage' ? 'endlessBestWave' : mode);
     setRows(data);
     setLoading(false);
   };
@@ -73,12 +76,12 @@ export const LeaderboardModal: React.FC<Props> = ({
         <div style={{ padding: '10px 14px 4px', display: 'flex', gap: 6 }}>
           <button
             type="button"
-            className={`chip ${sortBy === 'endlessBestWave' ? 'active' : ''}`}
-            onClick={() => setSortBy('endlessBestWave')}
+            className={`chip ${sortBy === (gameId === 'hero-tower-math' ? 'highestStage' : 'endlessBestWave') ? 'active' : ''}`}
+            onClick={() => setSortBy(gameId === 'hero-tower-math' ? 'highestStage' : 'endlessBestWave')}
             style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
-            <Flame size={13} />
-            <span>{isAr ? 'موجات Endless' : 'Endless Wave'}</span>
+            {gameId === 'hero-tower-math' ? <Crown size={13} /> : <Flame size={13} />}
+            <span>{gameId === 'hero-tower-math' ? (isAr ? 'أعلى طابق' : 'Highest Floor') : (isAr ? 'موجات Endless' : 'Endless Wave')}</span>
           </button>
           <button
             type="button"
@@ -130,14 +133,14 @@ export const LeaderboardModal: React.FC<Props> = ({
                           )}
                         </div>
                         <div style={{ fontSize: 11, color: '#bae6fd' }}>
-                          {isAr
-                            ? `مرحلة ${r.highestStage} • 💀 ${r.totalKills.toLocaleString()}`
-                            : `Stage ${r.highestStage} • 💀 ${r.totalKills.toLocaleString()}`}
+                          {gameId === 'hero-tower-math'
+                            ? (isAr ? `أعلى طابق ${r.highestStage}` : `Highest floor ${r.highestStage}`)
+                            : ('totalKills' in r ? (isAr ? `مرحلة ${r.highestStage} • 💀 ${r.totalKills.toLocaleString()}` : `Stage ${r.highestStage} • 💀 ${r.totalKills.toLocaleString()}`) : `Stage ${r.highestStage}`)}
                         </div>
                       </div>
                     </div>
                     <div style={{ textAlign: 'end', fontWeight: 900, color: '#fde047', fontSize: 14 }}>
-                      {sortBy === 'endlessBestWave' ? `W${r.endlessBestWave}` : `⭐ ${r.totalStars}`}
+                      {sortBy === 'totalStars' ? `⭐ ${r.totalStars}` : gameId === 'hero-tower-math' ? `F${r.highestStage}` : ('endlessBestWave' in r ? `W${r.endlessBestWave}` : `F${r.highestStage}`)}
                     </div>
                   </div>
                 );

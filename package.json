@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "start": "node server.js",
-    "test:crownfall": "node --test scripts/test-crownfall-tactics.mjs"
+    "test:crownfall": "node --test scripts/test-crownfall-tactics.mjs",
+    "test:hero-tower-math": "node --test scripts/test-hero-tower-math.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"
