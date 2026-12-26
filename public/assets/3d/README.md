@@ -10,7 +10,7 @@ New GLBs under `public/assets/3d/crownfall/kenney/`:
 
 ## Last Stand: Zero Hour
 - Kenney Mini Forest: 8 GLB outdoor props under `last-stand/kenney/mini-forest/`.
-- Quaternius Zombie Apocalypse Kit: 64 glTF model files under `last-stand/quaternius-zombie-apocalypse/` (the creator advertises a 60-model pack; this mirror includes alternate/single-weapon exports as separate files).
+- Quaternius Zombie Apocalypse Kit: 60 optimized binary GLB model files under `last-stand/quaternius-zombie-apocalypse/` (the creator advertises a 60-model pack; this mirror includes alternate/single-weapon exports as separate files).
   - Characters: four survivor variants, zombie types, and two dogs.
   - Environment: street tiles, barriers, traffic props, containers, debris, blood effects, loot props, and more.
   - Vehicles: pickup, sports car, and truck, each with armored variants.
@@ -18,11 +18,11 @@ New GLBs under `public/assets/3d/crownfall/kenney/`:
 - Existing game-specific models remain in `public/models/` and are not duplicated.
 
 ## Runtime use
-The Kenney assets are GLB. Quaternius assets are glTF 2.0 JSON with their binary geometry embedded as data URIs, so each model is self-contained. Load them using Three.js `GLTFLoader`, for example:
+All Kenney and Quaternius assets are packed as binary GLB 2.0 files (converted from embedded glTF, ~40% smaller and faster to parse). Load them using Three.js `GLTFLoader`, for example:
 
 ```ts
 const gltf = await new GLTFLoader().loadAsync(
-  '/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Basic.gltf'
+  '/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Basic.glb'
 );
 scene.add(gltf.scene);
 ```

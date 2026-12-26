@@ -326,7 +326,7 @@
       },
       {
         "id": "quaternius-zombie-characters-germanshepherd",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_GermanShepherd.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_GermanShepherd.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -334,7 +334,7 @@
       },
       {
         "id": "quaternius-zombie-characters-lis",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -342,7 +342,7 @@
       },
       {
         "id": "quaternius-zombie-characters-lis-singleweapon",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis_SingleWeapon.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis_SingleWeapon.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -350,7 +350,7 @@
       },
       {
         "id": "quaternius-zombie-characters-matt",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Matt.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Matt.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -358,7 +358,7 @@
       },
       {
         "id": "quaternius-zombie-characters-matt-singleweapon",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Matt_SingleWeapon.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Matt_SingleWeapon.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -366,7 +366,7 @@
       },
       {
         "id": "quaternius-zombie-characters-pug",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Pug.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Pug.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -374,7 +374,7 @@
       },
       {
         "id": "quaternius-zombie-characters-sam",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Sam.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Sam.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -382,7 +382,7 @@
       },
       {
         "id": "quaternius-zombie-characters-sam-singleweapon",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Sam_SingleWeapon.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Sam_SingleWeapon.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -390,7 +390,7 @@
       },
       {
         "id": "quaternius-zombie-characters-shaun",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Shaun.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Shaun.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -398,7 +398,7 @@
       },
       {
         "id": "quaternius-zombie-characters-shaun-singleweapon",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Shaun_SingleWeapon.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Shaun_SingleWeapon.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -406,7 +406,7 @@
       },
       {
         "id": "quaternius-zombie-zombie-arm",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Arm.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Arm.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -414,7 +414,7 @@
       },
       {
         "id": "quaternius-zombie-zombie-basic",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Basic.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Basic.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -422,7 +422,7 @@
       },
       {
         "id": "quaternius-zombie-zombie-chubby",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Chubby.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Chubby.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -430,7 +430,7 @@
       },
       {
         "id": "quaternius-zombie-zombie-ribcage",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Ribcage.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Ribcage.glb",
         "type": "gltf",
         "category": "characters",
         "license": "CC0-1.0",
@@ -438,7 +438,7 @@
       },
       {
         "id": "quaternius-zombie-barrel",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Barrel.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Barrel.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -446,7 +446,7 @@
       },
       {
         "id": "quaternius-zombie-blood-1",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_1.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_1.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -454,7 +454,7 @@
       },
       {
         "id": "quaternius-zombie-blood-2",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_2.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_2.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -462,7 +462,7 @@
       },
       {
         "id": "quaternius-zombie-blood-3",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_3.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Blood_3.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -470,7 +470,7 @@
       },
       {
         "id": "quaternius-zombie-chest",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Chest.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Chest.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -478,7 +478,7 @@
       },
       {
         "id": "quaternius-zombie-chest-special",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Chest_Special.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Chest_Special.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -486,7 +486,7 @@
       },
       {
         "id": "quaternius-zombie-cinderblock",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/CinderBlock.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/CinderBlock.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -494,7 +494,7 @@
       },
       {
         "id": "quaternius-zombie-container-green",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Container_Green.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Container_Green.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -502,7 +502,7 @@
       },
       {
         "id": "quaternius-zombie-container-red",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Container_Red.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Container_Red.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -510,7 +510,7 @@
       },
       {
         "id": "quaternius-zombie-couch",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Couch.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Couch.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -518,7 +518,7 @@
       },
       {
         "id": "quaternius-zombie-firehydrant",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/FireHydrant.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/FireHydrant.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -526,7 +526,7 @@
       },
       {
         "id": "quaternius-zombie-pallet",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pallet.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pallet.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -534,7 +534,7 @@
       },
       {
         "id": "quaternius-zombie-pallet-broken",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pallet_Broken.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pallet_Broken.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -542,7 +542,7 @@
       },
       {
         "id": "quaternius-zombie-pipes",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pipes.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Pipes.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -550,7 +550,7 @@
       },
       {
         "id": "quaternius-zombie-plasticbarrier",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/PlasticBarrier.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/PlasticBarrier.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -558,7 +558,7 @@
       },
       {
         "id": "quaternius-zombie-streetlights",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/StreetLights.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/StreetLights.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -566,7 +566,7 @@
       },
       {
         "id": "quaternius-zombie-street-4way",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_4Way.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_4Way.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -574,7 +574,7 @@
       },
       {
         "id": "quaternius-zombie-street-straight",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -582,7 +582,7 @@
       },
       {
         "id": "quaternius-zombie-street-straight-crack1",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight_Crack1.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight_Crack1.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -590,7 +590,7 @@
       },
       {
         "id": "quaternius-zombie-street-straight-crack2",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight_Crack2.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Straight_Crack2.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -598,7 +598,7 @@
       },
       {
         "id": "quaternius-zombie-street-t",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_T.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_T.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -606,7 +606,7 @@
       },
       {
         "id": "quaternius-zombie-street-turn",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Turn.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Street_Turn.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -614,7 +614,7 @@
       },
       {
         "id": "quaternius-zombie-townsign",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TownSign.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TownSign.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -622,7 +622,7 @@
       },
       {
         "id": "quaternius-zombie-trafficbarrier-1",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficBarrier_1.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficBarrier_1.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -630,7 +630,7 @@
       },
       {
         "id": "quaternius-zombie-trafficbarrier-2",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficBarrier_2.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficBarrier_2.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -638,7 +638,7 @@
       },
       {
         "id": "quaternius-zombie-trafficcone-1",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficCone_1.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficCone_1.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -646,7 +646,7 @@
       },
       {
         "id": "quaternius-zombie-trafficcone-2",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficCone_2.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficCone_2.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -654,7 +654,7 @@
       },
       {
         "id": "quaternius-zombie-trafficlight-1",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficLight_1.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficLight_1.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -662,7 +662,7 @@
       },
       {
         "id": "quaternius-zombie-trafficlight-2",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficLight_2.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrafficLight_2.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -670,7 +670,7 @@
       },
       {
         "id": "quaternius-zombie-trashbag-1",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrashBag_1.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrashBag_1.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -678,7 +678,7 @@
       },
       {
         "id": "quaternius-zombie-trashbag-2",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrashBag_2.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/TrashBag_2.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -686,7 +686,7 @@
       },
       {
         "id": "quaternius-zombie-watertower",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/WaterTower.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/WaterTower.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -694,7 +694,7 @@
       },
       {
         "id": "quaternius-zombie-wheel",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Wheel.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Wheel.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -702,7 +702,7 @@
       },
       {
         "id": "quaternius-zombie-wheels-stack",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Wheels_Stack.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Wheels_Stack.glb",
         "type": "gltf",
         "category": "environment",
         "license": "CC0-1.0",
@@ -710,7 +710,7 @@
       },
       {
         "id": "quaternius-zombie-vehicle-pickup",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Pickup.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Pickup.glb",
         "type": "gltf",
         "category": "vehicles",
         "license": "CC0-1.0",
@@ -718,7 +718,7 @@
       },
       {
         "id": "quaternius-zombie-vehicle-pickup-armored",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Pickup_Armored.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Pickup_Armored.glb",
         "type": "gltf",
         "category": "vehicles",
         "license": "CC0-1.0",
@@ -726,7 +726,7 @@
       },
       {
         "id": "quaternius-zombie-vehicle-sports",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Sports.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Sports.glb",
         "type": "gltf",
         "category": "vehicles",
         "license": "CC0-1.0",
@@ -734,7 +734,7 @@
       },
       {
         "id": "quaternius-zombie-vehicle-sports-armored",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Sports_Armored.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Sports_Armored.glb",
         "type": "gltf",
         "category": "vehicles",
         "license": "CC0-1.0",
@@ -742,7 +742,7 @@
       },
       {
         "id": "quaternius-zombie-vehicle-truck",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Truck.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Truck.glb",
         "type": "gltf",
         "category": "vehicles",
         "license": "CC0-1.0",
@@ -750,7 +750,7 @@
       },
       {
         "id": "quaternius-zombie-vehicle-truck-armored",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Truck_Armored.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Truck_Armored.glb",
         "type": "gltf",
         "category": "vehicles",
         "license": "CC0-1.0",
@@ -758,7 +758,7 @@
       },
       {
         "id": "quaternius-zombie-axe",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Axe.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Axe.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -766,7 +766,7 @@
       },
       {
         "id": "quaternius-zombie-guitar",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Guitar.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Guitar.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -774,7 +774,7 @@
       },
       {
         "id": "quaternius-zombie-knife",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Knife.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Knife.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -782,7 +782,7 @@
       },
       {
         "id": "quaternius-zombie-pistol",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Pistol.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Pistol.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -790,7 +790,7 @@
       },
       {
         "id": "quaternius-zombie-rifle",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Rifle.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Rifle.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -798,7 +798,7 @@
       },
       {
         "id": "quaternius-zombie-smg",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/SMG.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/SMG.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -806,7 +806,7 @@
       },
       {
         "id": "quaternius-zombie-shotgun",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Shotgun.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Shotgun.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -814,7 +814,7 @@
       },
       {
         "id": "quaternius-zombie-spear",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Spear.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/Spear.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -822,7 +822,7 @@
       },
       {
         "id": "quaternius-zombie-woodenbat-barbed",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/WoodenBat_Barbed.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/WoodenBat_Barbed.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
@@ -830,7 +830,7 @@
       },
       {
         "id": "quaternius-zombie-woodenbat-saw",
-        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/WoodenBat_Saw.gltf",
+        "url": "/assets/3d/last-stand/quaternius-zombie-apocalypse/weapons/WoodenBat_Saw.glb",
         "type": "gltf",
         "category": "weapons",
         "license": "CC0-1.0",
