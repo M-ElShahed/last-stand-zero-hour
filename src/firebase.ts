@@ -84,6 +84,21 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatSyncError(err: unknown, isAr = false): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  try {
+    const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+    if (parsed && typeof parsed.error === 'string') {
+      return isAr
+        ? `تعذّر حفظ التقدم (${parsed.error}). حاول مرة تانية.`
+        : `Could not sync progress (${parsed.error}). Please retry.`;
+    }
+  } catch {
+    /* not structured JSON */
+  }
+  return raw;
+}
+
 export function normalizeLocalhostUrl(): string | null {
   const standaloneUrl = new URL(window.location.href);
   if (standaloneUrl.hostname === '127.0.0.1') {

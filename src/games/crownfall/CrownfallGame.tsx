@@ -27,7 +27,9 @@ import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { PerkPickerModal } from '../../components/PerkPickerModal';
 import {
   auth,
+  formatSyncError,
   recordRunHistory,
+  reportCrash,
   saveCrownfallProfile,
   sendPresencePing,
   subscribeToCrownfallProfile,
@@ -67,10 +69,21 @@ import {
   type CrownfallHudSnapshot,
   type CrownfallJoystickState,
   type CrownfallRunResult,
+  type CfBuildKind,
 } from './CrownfallEngine';
+import './crownfall.css';
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 const CF_GUEST_KEY = 'adgames_crownfall_guest_v1';
+
+const CF_BUILD_CHOICES: Array<{ id: CfBuildKind; icon: string; en: string; ar: string }> = [
+  { id: 'tower', icon: '🏹', en: 'Archer', ar: 'رامي' },
+  { id: 'ballista', icon: '🎯', en: 'Ballista', ar: 'منجنيق' },
+  { id: 'mage', icon: '🔮', en: 'Mage', ar: 'ساحر' },
+  { id: 'cannon', icon: '💣', en: 'Cannon', ar: 'مدفع' },
+  { id: 'frost', icon: '❄️', en: 'Frost', ar: 'جليد' },
+  { id: 'watch', icon: '⚡', en: 'Watch', ar: 'برق' },
+];
 
 export function createInitialCrownfallProfile(uid = '', displayName = 'King'): CrownfallProfileDoc {
   return {
@@ -135,6 +148,7 @@ export default function CrownfallGame({
   const [floats, setFloats] = useState<CrownfallFloatEvent[]>([]);
   const [lastResult, setLastResult] = useState<CrownfallRunResult | null>(null);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
+  const [selectedBuildKind, setSelectedBuildKind] = useState<CfBuildKind>('tower');
   const [joystick, setJoystick] = useState<CrownfallJoystickState | null>(null);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -183,7 +197,13 @@ export default function CrownfallGame({
     return () => unsub();
   }, [user]);
 
+  const savingRef = useRef<boolean>(false);
+  const isArRef = useRef<boolean>(isAr);
+  isArRef.current = isAr;
+
   const persistProfile = useCallback(async (next: CrownfallProfileDoc) => {
+    if (savingRef.current) return;
+    const prev = profileRef.current;
     setProfile(next);
     setSyncNotice(null);
     const activeUser = auth.currentUser;
@@ -191,6 +211,7 @@ export default function CrownfallGame({
       try { localStorage.setItem(CF_GUEST_KEY, JSON.stringify(next)); } catch { /* ignore */ }
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       const owned: CrownfallProfileDoc = {
@@ -200,8 +221,16 @@ export default function CrownfallGame({
       };
       await saveCrownfallProfile(owned);
     } catch (err) {
-      setSyncNotice(err instanceof Error ? err.message : String(err));
+      setProfile(prev);
+      setSyncNotice(formatSyncError(err, isArRef.current));
+      void reportCrash({
+        message: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : '',
+        context: 'crownfall:persistProfile',
+        stage: prev.highestStage,
+      });
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, []);
@@ -272,7 +301,15 @@ export default function CrownfallGame({
                 syncCrownfallLeaderboard({ ...updated, ownerId: uid }),
               ])
             )
-            .catch((e) => setSyncNotice(e instanceof Error ? e.message : String(e)));
+            .catch((e) => {
+              setSyncNotice(formatSyncError(e, isArRef.current));
+              void reportCrash({
+                message: e instanceof Error ? e.message : String(e),
+                stack: e instanceof Error ? e.stack : '',
+                context: 'crownfall:onRunEnd',
+                stage: result.stageNumber,
+              });
+            });
         } else {
           try { localStorage.setItem(CF_GUEST_KEY, JSON.stringify(updated)); } catch { /* ignore */ }
         }
@@ -316,6 +353,7 @@ export default function CrownfallGame({
     setPerkChoices(null);
     runMetaRef.current = { mode, stage: stageNum };
     setInCombat(true);
+    engineRef.current?.setSelectedBuildKind(selectedBuildKind);
     engineRef.current?.startRun({
       stage: stageDef,
       mode,
@@ -495,7 +533,7 @@ export default function CrownfallGame({
   const chapterStages = CF_STAGES.filter((s) => s.chapterId === selectedChapter);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell cf-shell">
       <div ref={canvasHostRef} className="canvas-layer" />
 
       {inCombat && joystick && (
@@ -619,6 +657,10 @@ export default function CrownfallGame({
             )}
 
             <div className="lobby-brand-strip">
+              <span className="cf-lobby-badge">
+                <Castle size={11} />
+                {isAr ? 'دفاع عن المقر الملكي 3D' : '3D ROYAL TOWER DEFENSE'}
+              </span>
               <h1 className="game-logo">{isAr ? 'سقوط التاج: صمود الملك' : "CROWNFALL: KING'S STAND"}</h1>
             </div>
           </div>
@@ -964,17 +1006,22 @@ export default function CrownfallGame({
         <div className="overlay-layer">
           <div className="combat-top">
             <div className="hud-row">
-              <div className="bar-wrap">
+              <div className={`bar-wrap ${hud.hqUnderAttack ? 'cf-hq-bar-alert' : ''}`}>
                 <div
                   className="bar-fill"
                   style={{
                     width: `${Math.max(0, (hud.keepHp / Math.max(1, hud.keepMaxHp)) * 100)}%`,
-                    background: 'linear-gradient(90deg, #10b981, #34d399)',
+                    background:
+                      hud.keepHp / Math.max(1, hud.keepMaxHp) > 0.6
+                        ? 'linear-gradient(90deg, #10b981, #34d399)'
+                        : hud.keepHp / Math.max(1, hud.keepMaxHp) > 0.3
+                          ? 'linear-gradient(90deg, #d97706, #fbbf24)'
+                          : 'linear-gradient(90deg, #dc2626, #f87171)',
                   }}
                 />
                 <div className="bar-label">
                   <Castle size={11} style={{ marginInlineEnd: 4 }} />
-                  {hud.keepHp}/{hud.keepMaxHp}
+                  {isAr ? 'المقر' : 'HQ'} {hud.keepHp}/{hud.keepMaxHp}
                 </div>
               </div>
               <div className="pill pill-gold" style={{ padding: '4px 9px', fontSize: 12 }}>
@@ -1014,23 +1061,93 @@ export default function CrownfallGame({
               </div>
             )}
 
-            {hud.padHint && (
-              <div style={{ textAlign: 'center', marginTop: 6 }}>
-                <span className="stat-badge" style={{ background: 'rgba(16,185,129,0.28)', borderColor: '#34d399', color: '#ecfdf5', fontSize: 11 }}>
-                  {hud.padHint}
-                </span>
+            {/* Compact Tower Type Picker — tap a tower type, then simply stand on any coin pad to build! */}
+            <div className="cf-tower-strip interactive" onPointerDown={(e) => e.stopPropagation()}>
+              {CF_BUILD_CHOICES.map((item) => {
+                const active = selectedBuildKind === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`cf-tower-pill ${active ? 'active' : ''}`}
+                    onClick={() => {
+                      setSelectedBuildKind(item.id);
+                      engineRef.current?.setSelectedBuildKind(item.id);
+                    }}
+                  >
+                    <span>{item.icon}</span>
+                    <span>{isAr ? item.ar : item.en}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Live Stand-on-Pad Auto-Build Progress Bar */}
+            {hud.standingPadLabel && hud.standingPadProgress > 0.02 && (
+              <div className="cf-stand-progress">
+                <div style={{ fontSize: 11, fontWeight: 900, color: '#fef08a' }}>
+                  🔨 {hud.standingPadLabel} · {Math.round(hud.standingPadProgress * 100)}%
+                </div>
+                <div className="cf-stand-track">
+                  <div className="cf-stand-fill" style={{ width: `${Math.round(hud.standingPadProgress * 100)}%` }} />
+                </div>
               </div>
             )}
           </div>
 
-          <div className="combat-bottom">
-            <div className="drag-hint" style={{ fontSize: 11 }}>
-              {isAr ? '🕹️ اسحب للتحرك والوقوف على المربعات للبناء' : '🕹️ Drag to move • Stand on pads to build'}
+          <div className="combat-bottom" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div className="drag-hint" style={{ fontSize: 10, flex: 1 }}>
+              {isAr
+                ? '🕹️ تحرك وقف فوق مربع العملات للبناء تلقائياً • احمِ المقر 🏰'
+                : '🕹️ Move & stand on coin pads to build • Defend HQ 🏰'}
             </div>
+            <button
+              type="button"
+              className="interactive"
+              disabled={hud.rallyCooldown > 0}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => engineRef.current?.triggerRally()}
+              style={{
+                minWidth: 56,
+                padding: '8px 7px',
+                borderRadius: 10,
+                border: '1px solid rgba(251,191,36,0.65)',
+                background: hud.rallyCooldown > 0 ? 'rgba(30,41,59,0.82)' : 'rgba(146,64,14,0.92)',
+                color: '#fff',
+                fontSize: 9.5,
+                fontWeight: 900,
+                opacity: hud.rallyCooldown > 0 ? 0.65 : 1,
+                cursor: hud.rallyCooldown > 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              ⚔️ {hud.rallyCooldown > 0 ? `${Math.ceil(hud.rallyCooldown)}s` : isAr ? 'نداء' : 'RALLY'}
+            </button>
+            <button
+              type="button"
+              className="interactive"
+              disabled={hud.repairCooldown > 0}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => engineRef.current?.triggerRepair()}
+              style={{
+                minWidth: 56,
+                padding: '8px 7px',
+                borderRadius: 10,
+                border: '1px solid rgba(52,211,153,0.65)',
+                background: hud.repairCooldown > 0 ? 'rgba(30,41,59,0.82)' : 'rgba(6,95,70,0.92)',
+                color: '#fff',
+                fontSize: 9.5,
+                fontWeight: 900,
+                opacity: hud.repairCooldown > 0 ? 0.65 : 1,
+                cursor: hud.repairCooldown > 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              🛠️ {hud.repairCooldown > 0 ? `${Math.ceil(hud.repairCooldown)}s` : isAr ? 'إصلاح' : 'REPAIR'}
+            </button>
             <button
               type="button"
               className={`skill-btn interactive ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
               disabled={hud.ultimateCharge < 100}
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => engineRef.current?.triggerUltimate()}
             >
               <Zap size={20} />
