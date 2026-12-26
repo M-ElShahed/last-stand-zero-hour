@@ -1465,7 +1465,10 @@ export class GameEngine {
         '#38bdf8',
         false
       );
-    } else if (crit || z.type === 'boss' || Math.random() < 0.35) {
+    } else {
+      // The reference this pass is aimed at prints a number on every landed shot, not one in
+      // three: the number is the feedback. Cost is one DOM element per hit, which the floating
+      // text pool already handles.
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
         crit ? `${finalDmg}!` : `${finalDmg}`,
@@ -1505,6 +1508,14 @@ export class GameEngine {
       }
       z.dying = true;
       z.deathTimer = 0.62;
+      // Dust on the ground where it drops, plus a small camera punch, so a kill is felt rather
+      // than just noticed. Grey, like the reference's impact dust, not a coloured burst.
+      this.spawnHitParticles(
+        new THREE.Vector3(z.rig.root.position.x, 0.55, z.rig.root.position.z),
+        0x9ca3af,
+        z.type === 'boss' ? 14 : 6
+      );
+      this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
       z.deathVel.set(
         (Math.random() - 0.5) * 3.2,
         2.5 + Math.random() * 1.6,
@@ -1579,8 +1590,11 @@ export class GameEngine {
     rig.recoilOffset = 1.0;
     rig.muzzleFlash.visible = true;
     rig.muzzleFlash.rotation.z = Math.random() * Math.PI;
+    // A shot should light the frame for a moment. The flash was a thin sliver at 0.045s.
+    const flashScale = 1.25 + Math.random() * 0.45;
+    rig.muzzleFlash.scale.set(flashScale, flashScale, 2.9);
     rig.muzzleLight.intensity = isSquad ? 1.5 : 3.6;
-    this.muzzleFlashTimer = 0.045;
+    this.muzzleFlashTimer = 0.07;
 
     if (!isSquad) {
       sound.playShot(weapon.soundType);
