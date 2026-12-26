@@ -8,11 +8,11 @@ import {
 import { addBreadcrumb } from '../telemetry';
 
 interface Props {
-  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash' | 'pull-the-pin' | 'bridge-sniper';
   isAr: boolean;
   stage: number;
-  heroId: string;
-  weaponId: string;
+  heroId?: string;
+  weaponId?: string;
   onClose: () => void;
 }
 
@@ -184,9 +184,17 @@ export const BugReportModal: React.FC<Props> = ({
             </div>
 
             <div style={{ fontSize: 10.5, color: '#7dd3fc' }}>
-              {isAr
-                ? `📎 سيتم إرفاق: المرحلة ${stage} • ${heroId} • ${weaponId} + آخر الخطوات تلقائياً`
-                : `📎 Auto-attached: Stage ${stage} • ${heroId} • ${weaponId} + recent breadcrumbs`}
+              {(() => {
+                const parts = [
+                  gameId !== 'platform' ? gameId : 'AdGames',
+                  stage > 0 ? (isAr ? `المرحلة ${stage}` : `Stage ${stage}`) : null,
+                  heroId || null,
+                  weaponId || null,
+                ].filter(Boolean);
+                return isAr
+                  ? `📎 سيتم إرفاق: ${parts.join(' • ')} + آخر الخطوات تلقائياً`
+                  : `📎 Auto-attached: ${parts.join(' • ')} + recent breadcrumbs`;
+              })()}
             </div>
 
             {error && (

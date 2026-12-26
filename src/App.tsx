@@ -10,13 +10,14 @@ import {
   onAuthStateChanged,
   savePlatformProfile,
   sendPresencePing,
+  subscribeToBridgeSniperProfile,
+  subscribeToCrowdClashProfile,
   subscribeToCrownfallProfile,
+  subscribeToHeroTowerProfile,
   subscribeToPlatformProfile,
   subscribeToPlayerProfile,
-  type CrownfallProfileDoc,
-  type HeroTowerProfileDoc,
+  subscribeToPullThePinProfile,
   type PlatformProfileDoc,
-  type PlayerProfileDoc,
   type User,
 } from './firebase';
 import {
@@ -24,18 +25,65 @@ import {
   getTodayDateKey,
   getYesterdayDateKey,
   type Lang,
-} from './game/data';
+} from './shared/data/platformData';
 import { sound } from './game/sound';
 import { addBreadcrumb } from './telemetry';
 import { AdGamesHub } from './platform/AdGamesHub';
-import { computePlatformLevel, type PlayableGameId } from './platform/types';
+import {
+  computePlatformLevel,
+  type BugReportContext,
+  type GameCardSummary,
+  type PlayableGameId,
+} from './platform/types';
 
 const LastStandGame = lazy(() => import('./games/last-stand/LastStandGame'));
 const CrownfallGame = lazy(() => import('./games/crownfall/CrownfallGame'));
 const CrowdClashGame = lazy(() => import('./games/crowd-clash/CrowdClashGame'));
 const HeroTowerMathGame = lazy(() => import('./games/hero-tower-math/HeroTowerMathGame'));
+const PullThePinGame = lazy(() => import('./games/pull-the-pin/PullThePinGame'));
+const BridgeSniperGame = lazy(() => import('./games/bridge-sniper/BridgeSniperGame'));
 
 const PLATFORM_GUEST_KEY = 'adgames_platform_guest_v1';
+
+function readGuestSummaries(): Partial<Record<PlayableGameId, GameCardSummary>> {
+  const out: Partial<Record<PlayableGameId, GameCardSummary>> = {};
+  try {
+    const rawLs = localStorage.getItem('last_stand_guest_profile_v1');
+    if (rawLs) {
+      const p = JSON.parse(rawLs);
+      out['last-stand'] = { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, currency: p.gold ?? 100 };
+    }
+    const rawCf = localStorage.getItem('adgames_crownfall_guest_v1');
+    if (rawCf) {
+      const p = JSON.parse(rawCf);
+      out.crownfall = { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, currency: p.gold ?? 100 };
+    }
+    const rawHero = localStorage.getItem('adgames_hero_tower_math_v1');
+    if (rawHero) {
+      const p = JSON.parse(rawHero);
+      out['hero-tower-math'] = { highestStage: p.highestStage || 1, totalStars: p.stars || 0, currency: p.coins ?? 120 };
+    }
+    const rawCc = localStorage.getItem('adgames_crowd_clash_guest_v1');
+    if (rawCc) {
+      const p = JSON.parse(rawCc);
+      out['crowd-clash'] = { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, currency: p.coins ?? 0 };
+    } else {
+      const legacyCc = Number(localStorage.getItem('crowd_clash_stage_v1')) || 0;
+      if (legacyCc > 0) out['crowd-clash'] = { highestStage: legacyCc, totalStars: 0, currency: 0 };
+    }
+    const rawPtp = localStorage.getItem('adgames_pull_the_pin_guest_v1');
+    if (rawPtp) {
+      const p = JSON.parse(rawPtp);
+      out['pull-the-pin'] = { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, currency: p.coins ?? 0 };
+    }
+    const rawBs = localStorage.getItem('adgames_bridge_sniper_guest_v1');
+    if (rawBs) {
+      const p = JSON.parse(rawBs);
+      out['bridge-sniper'] = { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, currency: p.coins ?? 0 };
+    }
+  } catch { /* ignore */ }
+  return out;
+}
 
 function createInitialPlatformProfile(uid = '', displayName = 'Player'): PlatformProfileDoc {
   return {
@@ -66,42 +114,14 @@ export default function App() {
     return createInitialPlatformProfile();
   });
 
-  const [lastStandSummary, setLastStandSummary] = useState<Pick<PlayerProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null>(() => {
-    try {
-      const raw = localStorage.getItem('last_stand_guest_profile_v1');
-      if (raw) {
-        const p = JSON.parse(raw);
-        return { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, gold: p.gold ?? 100 };
-      }
-    } catch { /* ignore */ }
-    return null;
-  });
-
-  const [heroTowerSummary, setHeroTowerSummary] = useState<Pick<HeroTowerProfileDoc, 'highestStage' | 'totalStars' | 'coins'> | null>(() => {
-    try { const raw = localStorage.getItem('adgames_hero_tower_math_v1'); if (raw) { const p = JSON.parse(raw); return { highestStage: p.highestStage || 1, totalStars: p.stars || 0, coins: p.coins ?? 120 }; } } catch { /* ignore */ }
-    return null;
-  });
-
-  const [crownfallSummary, setCrownfallSummary] = useState<Pick<CrownfallProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null>(() => {
-    try {
-      const raw = localStorage.getItem('adgames_crownfall_guest_v1');
-      if (raw) {
-        const p = JSON.parse(raw);
-        return { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, gold: p.gold ?? 100 };
-      }
-    } catch { /* ignore */ }
-    return null;
-  });
+  const [summaries, setSummaries] = useState<Partial<Record<PlayableGameId, GameCardSummary>>>(() =>
+    readGuestSummaries()
+  );
 
   const [showAuth, setShowAuth] = useState(false);
   const [showDaily, setShowDaily] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
-  const [bugCtx, setBugCtx] = useState<{
-    gameId: 'platform' | PlayableGameId;
-    stage: number;
-    heroId: string;
-    weaponId: string;
-  } | null>(null);
+  const [bugCtx, setBugCtx] = useState<BugReportContext | null>(null);
   const [savingPlatform, setSavingPlatform] = useState(false);
 
   const platformRef = useRef(platformProfile);
@@ -121,9 +141,9 @@ export default function App() {
   // Presence heartbeat on Hub
   useEffect(() => {
     if (activeGame !== null) return;
-    sendPresencePing({ mode: 'lobby', stage: 0 });
+    sendPresencePing({ gameId: 'platform', mode: 'lobby', stage: 0 });
     const id = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') sendPresencePing({ mode: 'lobby', stage: 0 });
+      if (document.visibilityState !== 'hidden') sendPresencePing({ gameId: 'platform', mode: 'lobby', stage: 0 });
     }, 30000);
     return () => window.clearInterval(id);
   }, [activeGame, user]);
@@ -133,17 +153,32 @@ export default function App() {
     let unsubPlat: (() => void) | null = null;
     let unsubLs: (() => void) | null = null;
     let unsubCf: (() => void) | null = null;
+    let unsubHt: (() => void) | null = null;
+    let unsubCc: (() => void) | null = null;
+    let unsubPtp: (() => void) | null = null;
+    let unsubBs: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       unsubPlat?.();
       unsubLs?.();
       unsubCf?.();
+      unsubHt?.();
+      unsubCc?.();
+      unsubPtp?.();
+      unsubBs?.();
       unsubPlat = null;
       unsubLs = null;
       unsubCf = null;
+      unsubHt = null;
+      unsubCc = null;
+      unsubPtp = null;
+      unsubBs = null;
       setUser(currentUser);
 
-      if (!currentUser) return;
+      if (!currentUser) {
+        setSummaries(readGuestSummaries());
+        return;
+      }
 
       unsubPlat = subscribeToPlatformProfile(
         currentUser.uid,
@@ -155,7 +190,7 @@ export default function App() {
             const seed: PlatformProfileDoc = {
               ...platformRef.current,
               ownerId: currentUser.uid,
-              displayName: (currentUser.displayName || currentUser.email?.split('@')[0] || 'Player').slice(0, 40),
+              displayName: (currentUser.displayName || 'Player').slice(0, 40),
             };
             setPlatformProfile(seed);
             savePlatformProfile(seed).catch(() => undefined);
@@ -167,7 +202,7 @@ export default function App() {
       unsubLs = subscribeToPlayerProfile(
         currentUser.uid,
         (p) => {
-          if (p) setLastStandSummary({ highestStage: p.highestStage, totalStars: p.totalStars, gold: p.gold });
+          if (p) setSummaries((prev) => ({ ...prev, 'last-stand': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.gold } }));
         },
         () => undefined
       );
@@ -175,7 +210,39 @@ export default function App() {
       unsubCf = subscribeToCrownfallProfile(
         currentUser.uid,
         (p) => {
-          if (p) setCrownfallSummary({ highestStage: p.highestStage, totalStars: p.totalStars, gold: p.gold });
+          if (p) setSummaries((prev) => ({ ...prev, crownfall: { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.gold } }));
+        },
+        () => undefined
+      );
+
+      unsubHt = subscribeToHeroTowerProfile(
+        currentUser.uid,
+        (p) => {
+          if (p) setSummaries((prev) => ({ ...prev, 'hero-tower-math': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
+        },
+        () => undefined
+      );
+
+      unsubCc = subscribeToCrowdClashProfile(
+        currentUser.uid,
+        (p) => {
+          if (p) setSummaries((prev) => ({ ...prev, 'crowd-clash': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
+        },
+        () => undefined
+      );
+
+      unsubPtp = subscribeToPullThePinProfile(
+        currentUser.uid,
+        (p) => {
+          if (p) setSummaries((prev) => ({ ...prev, 'pull-the-pin': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
+        },
+        () => undefined
+      );
+
+      unsubBs = subscribeToBridgeSniperProfile(
+        currentUser.uid,
+        (p) => {
+          if (p) setSummaries((prev) => ({ ...prev, 'bridge-sniper': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
         },
         () => undefined
       );
@@ -186,6 +253,10 @@ export default function App() {
       unsubPlat?.();
       unsubLs?.();
       unsubCf?.();
+      unsubHt?.();
+      unsubCc?.();
+      unsubPtp?.();
+      unsubBs?.();
     };
   }, []);
 
@@ -253,23 +324,19 @@ export default function App() {
   };
 
   const refreshGuestSummaries = () => {
-    try {
-      const rawHero = localStorage.getItem('adgames_hero_tower_math_v1');
-      if (rawHero) { const p = JSON.parse(rawHero); setHeroTowerSummary({ highestStage: p.highestStage || 1, totalStars: p.stars || 0, coins: p.coins ?? 120 }); }
-      if (auth.currentUser) return;
-      const rawLs = localStorage.getItem('last_stand_guest_profile_v1');
-      if (rawLs) {
-        const p = JSON.parse(rawLs);
-        setLastStandSummary({ highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, gold: p.gold ?? 100 });
+    setSummaries((prev) => {
+      const guest = readGuestSummaries();
+      if (auth.currentUser) {
+        // Keep cloud summaries for cloud-synced games; refresh local-only ones
+        return {
+          ...prev,
+          ...(guest['crowd-clash'] ? { 'crowd-clash': guest['crowd-clash'] } : {}),
+          ...(guest['pull-the-pin'] ? { 'pull-the-pin': guest['pull-the-pin'] } : {}),
+          ...(guest['bridge-sniper'] ? { 'bridge-sniper': guest['bridge-sniper'] } : {}),
+        };
       }
-      const rawCf = localStorage.getItem('adgames_crownfall_guest_v1');
-      if (rawCf) {
-        const p = JSON.parse(rawCf);
-        setCrownfallSummary({ highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, gold: p.gold ?? 100 });
-      }
-    } catch {
-      /* ignore */
-    }
+      return guest;
+    });
   };
 
   const handleExitToHub = () => {
@@ -293,6 +360,18 @@ export default function App() {
     setActiveGame(id);
   };
 
+  const sharedGameProps = {
+    user,
+    lang,
+    setLang,
+    onExitToHub: handleExitToHub,
+    onOpenAuth: () => setShowAuth(true),
+    onOpenAdmin: () => setShowAdmin(true),
+    onOpenBugReport: setBugCtx,
+    onPlatformRunComplete: handlePlatformRunComplete,
+    isAdmin,
+  };
+
   const loadingFallback = (
     <div className="hub-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
       <div className="modal-box" style={{ maxWidth: 280 }}>
@@ -313,73 +392,50 @@ export default function App() {
           lang={lang}
           setLang={setLang}
           platformProfile={platformProfile}
-          lastStandSummary={lastStandSummary}
-          crownfallSummary={crownfallSummary}
-          heroTowerSummary={heroTowerSummary}
+          summaries={summaries}
           canClaimDaily={canClaimDaily}
           isAdmin={isAdmin}
           onSelectGame={handleSelectGame}
           onOpenAuth={() => setShowAuth(true)}
           onOpenDaily={() => setShowDaily(true)}
           onOpenAdmin={() => setShowAdmin(true)}
-          onOpenBugReport={() =>
-            setBugCtx({ gameId: 'platform', stage: 0, heroId: 'marcus', weaponId: 'ar_m4' })
-          }
+          onOpenBugReport={() => setBugCtx({ gameId: 'platform', stage: 0 })}
         />
       )}
 
       {activeGame === 'last-stand' && (
         <Suspense key="game-last-stand" fallback={loadingFallback}>
-          <LastStandGame
-            key="ls-instance"
-            initialLang={lang}
-            onLangChange={setLang}
-            onExitToHub={handleExitToHub}
-            onPlatformRunComplete={handlePlatformRunComplete}
-          />
+          <LastStandGame key="ls-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
       {activeGame === 'crowd-clash' && (
         <Suspense key="game-crowd-clash" fallback={loadingFallback}>
-          <CrowdClashGame
-            key="cc-instance"
-            initialLang={lang}
-            onLangChange={setLang}
-            onExitToHub={handleExitToHub}
-            onPlatformRunComplete={handlePlatformRunComplete}
-          />
+          <CrowdClashGame key="cc-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
       {activeGame === 'hero-tower-math' && (
         <Suspense key="game-hero-tower-math" fallback={loadingFallback}>
-          <HeroTowerMathGame
-            key="htm-instance"
-            user={user}
-            initialLang={lang}
-            onLangChange={setLang}
-            onExitToHub={handleExitToHub}
-            onPlatformRunComplete={handlePlatformRunComplete}
-            onOpenBugReport={(stage) => setBugCtx({ gameId: 'hero-tower-math', stage, heroId: 'arthur', weaponId: 'bow_royal' })}
-          />
+          <HeroTowerMathGame key="htm-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
       {activeGame === 'crownfall' && (
         <Suspense key="game-crownfall" fallback={loadingFallback}>
-          <CrownfallGame
-            key="cf-instance"
-            user={user}
-            lang={lang}
-            setLang={setLang}
-            onExitToHub={handleExitToHub}
-            onOpenAuth={() => setShowAuth(true)}
-            onOpenAdmin={() => setShowAdmin(true)}
-            onOpenBugReport={(ctx) => setBugCtx({ ...ctx, gameId: ctx.gameId === 'crowd-clash' ? 'platform' : ctx.gameId })}
-            onPlatformRunComplete={handlePlatformRunComplete}
-            isAdmin={isAdmin}
-          />
+          <CrownfallGame key="cf-instance" {...sharedGameProps} />
+        </Suspense>
+      )}
+
+      {activeGame === 'pull-the-pin' && (
+        <Suspense key="game-pull-the-pin" fallback={loadingFallback}>
+          <PullThePinGame key="ptp-instance" {...sharedGameProps} />
+        </Suspense>
+      )}
+
+      {activeGame === 'bridge-sniper' && (
+        <Suspense key="game-bridge-sniper" fallback={loadingFallback}>
+          <BridgeSniperGame key="bs-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
@@ -388,8 +444,10 @@ export default function App() {
           isAr={isAr}
           hasGuestProgress={
             platformProfile.totalRunsPlayed > 0 ||
-            (lastStandSummary?.gold ?? 100) !== 100 ||
-            (crownfallSummary?.gold ?? 100) !== 100
+            (summaries['last-stand']?.currency ?? 100) !== 100 ||
+            (summaries.crownfall?.currency ?? 100) !== 100 ||
+            (summaries['hero-tower-math']?.currency ?? 120) !== 120 ||
+            (summaries['crowd-clash']?.currency ?? 0) > 0
           }
           onClose={() => setShowAuth(false)}
           onPopupBlocked={() => undefined}

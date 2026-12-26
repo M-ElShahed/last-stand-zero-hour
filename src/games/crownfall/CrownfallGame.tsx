@@ -43,7 +43,7 @@ import {
   type DailyMissionDef,
   type PerkDef,
   type PerkId,
-} from '../../game/data';
+} from '../../shared/data/platformData';
 import { sound } from '../../game/sound';
 import { addBreadcrumb } from '../../telemetry';
 import type { GameShellProps } from '../../platform/types';
@@ -160,7 +160,7 @@ export default function CrownfallGame({
   useEffect(() => {
     const ping = () => {
       if (document.visibilityState === 'hidden') return;
-      sendPresencePing(inCombat ? runMetaRef.current : { mode: 'lobby', stage: 0 });
+      sendPresencePing(inCombat ? { gameId: 'crownfall', ...runMetaRef.current } : { gameId: 'crownfall', mode: 'lobby', stage: 0 });
     };
     ping();
     const id = window.setInterval(ping, 30000);
@@ -181,7 +181,7 @@ export default function CrownfallGame({
           const seed: CrownfallProfileDoc = {
             ...profileRef.current,
             ownerId: user.uid,
-            displayName: (user.displayName || user.email?.split('@')[0] || 'King').slice(0, 40),
+            displayName: (user.displayName || 'King').slice(0, 40),
           };
           setProfile(seed);
           saveCrownfallProfile(seed)

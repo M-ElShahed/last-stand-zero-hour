@@ -69,14 +69,12 @@ export function handleFirestoreError(
     path,
     authInfo: {
       userId: u?.uid,
-      email: u?.email,
       emailVerified: u?.emailVerified,
       isAnonymous: u?.isAnonymous,
       tenantId: u?.tenantId,
       providerInfo:
         u?.providerData?.map((p) => ({
           providerId: p.providerId,
-          email: p.email,
         })) || [],
     },
   };
@@ -305,7 +303,7 @@ export interface HeroTowerLeaderboardEntryDoc {
 export interface RunHistoryDoc {
   id?: string;
   ownerId: string;
-  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash' | 'pull-the-pin' | 'bridge-sniper';
   stageNumber: number;
   mode: 'campaign' | 'endless';
   heroId: string;
@@ -346,7 +344,7 @@ export interface BugReportDoc {
   status: BugStatus;
   platform: PlatformType;
   stage: number;
-  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash' | 'pull-the-pin' | 'bridge-sniper';
   heroId: string;
   weaponId: string;
   appVersion: string;
@@ -364,6 +362,7 @@ export interface LiveTelemetrySummary {
   liveSignedIn: number;
   liveGuests: number;
   platforms: { ios: number; android: number; desktop: number };
+  liveByGame?: Record<string, number>;
   guestCrashes: Array<{
     id: string;
     message: string;
@@ -377,14 +376,15 @@ export interface LiveTelemetrySummary {
   }>;
   guestBugs?: Array<{
     id: string;
+    gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash' | 'pull-the-pin' | 'bridge-sniper';
     category: BugCategory;
     severity: BugSeverity;
     description: string;
     status: BugStatus;
     platform: PlatformType;
     stage: number;
-    heroId: 'marcus' | 'elena' | 'tarek' | 'sara';
-    weaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+    heroId?: string;
+    weaponId?: string;
     appVersion: string;
     breadcrumbs?: string;
     viewport?: string;
@@ -394,6 +394,15 @@ export interface LiveTelemetrySummary {
 
 export interface AdminDashboardData {
   players: PlayerProfileDoc[];
+  gamePlayerCounts?: {
+    platform: number;
+    lastStand: number;
+    crownfall: number;
+    heroTower: number;
+    crowdClash: number;
+    pullThePin: number;
+    bridgeSniper: number;
+  };
   runs: RunHistoryDoc[];
   crashes: CrashLogDoc[];
   bugs: BugReportDoc[];
@@ -647,13 +656,18 @@ const SESSION_ID: string = (() => {
   return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 })();
 
-export function sendPresencePing(opts: { mode: 'lobby' | 'campaign' | 'endless'; stage: number }): void {
+export function sendPresencePing(opts: {
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash' | 'pull-the-pin' | 'bridge-sniper';
+  mode: 'lobby' | 'campaign' | 'endless' | 'run' | 'puzzle' | 'map';
+  stage: number;
+}): void {
   try {
     const body = JSON.stringify({
       sessionId: SESSION_ID,
       platform: detectPlatform(),
+      gameId: opts.gameId || 'platform',
       mode: opts.mode,
-      stage: clampInt(opts.stage, 0, 9999, 0),
+      stage: clampInt(opts.stage, 0, 999, 0),
       signedIn: !!auth.currentUser,
     });
     fetch('/api/telemetry/ping', {
@@ -736,7 +750,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     guestCrashes: [],
   };
 
-  const [playersSnap, runsSnap, crashSnap, bugsSnap, live] = await Promise.all([
+  const [playersSnap, runsSnap, crashSnap, bugsSnap, platSnap, cfSnap, htSnap, ccSnap, ptpSnap, bsSnap, live] = await Promise.all([
     getDocs(query(collection(db, 'playerProfiles'), limit(500))).catch((e) =>
       handleFirestoreError(e, OperationType.LIST, 'playerProfiles')
     ),
@@ -749,6 +763,12 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     getDocs(query(collection(db, 'bugReports'), orderBy('createdAt', 'desc'), limit(50))).catch((e) =>
       handleFirestoreError(e, OperationType.LIST, 'bugReports')
     ),
+    getDocs(query(collection(db, 'platformProfiles'), limit(500))).catch(() => null),
+    getDocs(query(collection(db, 'crownfallProfiles'), limit(500))).catch(() => null),
+    getDocs(query(collection(db, 'heroTowerProfiles'), limit(500))).catch(() => null),
+    getDocs(query(collection(db, 'crowdClashProfiles'), limit(500))).catch(() => null),
+    getDocs(query(collection(db, 'pullThePinProfiles'), limit(500))).catch(() => null),
+    getDocs(query(collection(db, 'bridgeSniperProfiles'), limit(500))).catch(() => null),
     fetch('/api/telemetry/summary', { cache: 'no-store' })
       .then((r) => (r.ok ? (r.json() as Promise<LiveTelemetrySummary>) : emptyLive))
       .catch(() => emptyLive),
@@ -757,6 +777,16 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
   const players = playersSnap.docs
     .map((d) => d.data() as PlayerProfileDoc)
     .sort((a, b) => (b.lastActiveAt || b.updatedAt || '').localeCompare(a.lastActiveAt || a.updatedAt || ''));
+
+  const gamePlayerCounts = {
+    platform: platSnap ? platSnap.size : 0,
+    lastStand: players.length,
+    crownfall: cfSnap ? cfSnap.size : 0,
+    heroTower: htSnap ? htSnap.size : 0,
+    crowdClash: ccSnap ? ccSnap.size : 0,
+    pullThePin: ptpSnap ? ptpSnap.size : 0,
+    bridgeSniper: bsSnap ? bsSnap.size : 0,
+  };
 
   const runs: RunHistoryDoc[] = runsSnap.docs.map((d) => ({
     id: d.id,
@@ -785,6 +815,8 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
   }));
   const guestBugs: BugReportDoc[] = (live.guestBugs || []).map((g) => ({
     ...g,
+    heroId: g.heroId || 'none',
+    weaponId: g.weaponId || 'none',
     ownerId: 'guest',
     displayName: 'Guest',
     source: 'guest',
@@ -793,17 +825,17 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     (b.createdAt || '').localeCompare(a.createdAt || '')
   );
 
-  return { players, runs, crashes, bugs, live: { ...emptyLive, ...live }, fetchedAt: new Date().toISOString() };
+  return { players, gamePlayerCounts, runs, crashes, bugs, live: { ...emptyLive, ...live }, fetchedAt: new Date().toISOString() };
 }
 
 export async function submitBugReport(input: {
-  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash' | 'pull-the-pin' | 'bridge-sniper';
   category: BugCategory;
   severity: BugSeverity;
   description: string;
   stage: number;
-  heroId: string;
-  weaponId: string;
+  heroId?: string;
+  weaponId?: string;
 }): Promise<void> {
   const user = auth.currentUser;
   const description = input.description.trim().slice(0, 600);
@@ -817,9 +849,9 @@ export async function submitBugReport(input: {
     description,
     status: 'open' as BugStatus,
     platform: detectPlatform(),
-    stage: clampInt(input.stage, 0, 15, 0),
-    heroId: validH.has(input.heroId) ? input.heroId : 'marcus',
-    weaponId: validW.has(input.weaponId) ? input.weaponId : 'ar_m4',
+    stage: clampInt(input.stage, 0, 30, 0),
+    heroId: input.heroId && validH.has(input.heroId) ? input.heroId : 'marcus',
+    weaponId: input.weaponId && validW.has(input.weaponId) ? input.weaponId : 'ar_m4',
     appVersion: APP_VERSION,
     breadcrumbs: getBreadcrumbsText(),
     viewport: getViewportLabel(),
@@ -835,7 +867,7 @@ export async function submitBugReport(input: {
   if (user) {
     const docData: Omit<BugReportDoc, 'id' | 'source'> = {
       ownerId: user.uid,
-      displayName: ((user.displayName || user.email?.split('@')[0] || 'Commander').trim() || 'Commander').slice(0, 100),
+      displayName: ((user.displayName || 'Commander').trim() || 'Commander').slice(0, 100),
       ...base,
       createdAt: new Date().toISOString(),
     };
@@ -934,14 +966,17 @@ export async function savePlatformProfile(profile: PlatformProfileDoc): Promise<
   const user = auth.currentUser;
   if (!user) return;
   const nowIso = new Date().toISOString();
-  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Commander').trim();
+  const rawName = (profile.displayName || user.displayName || 'Commander').trim();
+  const validGames = new Set(['last-stand', 'crownfall', 'hero-tower-math', 'crowd-clash', 'pull-the-pin', 'bridge-sniper']);
   const payload: PlatformProfileDoc = {
     ownerId: user.uid,
     displayName: (rawName || 'Commander').slice(0, 40),
     platformXp: clampInt(profile.platformXp, 0, 9999999, 0),
     platformLevel: clampInt(profile.platformLevel, 1, 100, 1),
     totalRunsPlayed: clampInt(profile.totalRunsPlayed, 0, 999999, 0),
-    gamesPlayed: Array.from(new Set((Array.isArray(profile.gamesPlayed) ? profile.gamesPlayed : []).map((g) => String(g).slice(0, 32)))).slice(0, 10),
+    gamesPlayed: Array.from(
+      new Set((Array.isArray(profile.gamesPlayed) ? profile.gamesPlayed : []).filter((g) => validGames.has(String(g))))
+    ).slice(0, 10),
     dailyStreak: clampInt(profile.dailyStreak, 0, 7, 0),
     ...(isDateKey(profile.lastDailyClaimDate) ? { lastDailyClaimDate: profile.lastDailyClaimDate } : {}),
     avatarColor: String(profile.avatarColor || '#38bdf8').slice(0, 16),
@@ -977,7 +1012,7 @@ export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promis
   const user = auth.currentUser;
   if (!user) return;
   const nowIso = new Date().toISOString();
-  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Player').trim();
+  const rawName = (profile.displayName || user.displayName || 'Player').trim();
   const stageStars = Object.fromEntries(
     Object.entries(profile.stageStars || {})
       .filter(([key]) => /^s([1-9]|[12][0-9]|30)$/.test(key))
@@ -1026,7 +1061,7 @@ export async function syncHeroTowerLeaderboard(profile: HeroTowerProfileDoc): Pr
   if (!user) return;
   const payload: HeroTowerLeaderboardEntryDoc = {
     ownerId: user.uid,
-    displayName: (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Player').slice(0, 50),
+    displayName: (profile.displayName || user.displayName || 'Player').slice(0, 50),
     highestStage: clampInt(profile.highestStage, 1, 30, 1),
     totalStars: clampInt(profile.totalStars, 0, 90, 0),
     updatedAt: new Date().toISOString(),
@@ -1089,7 +1124,7 @@ function sanitizeCrownfallProfile(profile: CrownfallProfileDoc, user: User): Cro
     }
   }
   const claimedMissions = Array.from(new Set((Array.isArray(profile.claimedMissions) ? profile.claimedMissions : []).filter((id) => VALID_CF_MISSION_IDS.has(id)))).slice(0, 10);
-  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'King').trim();
+  const rawName = (profile.displayName || user.displayName || 'King').trim();
   const nowIso = new Date().toISOString();
   return {
     ownerId: user.uid,
@@ -1137,7 +1172,7 @@ export async function syncCrownfallLeaderboard(profile: CrownfallProfileDoc): Pr
   const user = auth.currentUser;
   if (!user) return;
   const validHeroSet = new Set<string>(VALID_CF_HERO_IDS);
-  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'King').trim();
+  const rawName = (profile.displayName || user.displayName || 'King').trim();
   const entry: LeaderboardEntryDoc = {
     ownerId: user.uid,
     displayName: (rawName || 'King').slice(0, 40),
@@ -1165,5 +1200,168 @@ export async function fetchCrownfallLeaderboard(
     return [];
   }
 }
+
+// ---------------------------------------------------------------------------
+// Generic Cloud Save + Leaderboard helpers for Casual 3D Games
+// ---------------------------------------------------------------------------
+export interface CasualGameProfileDoc {
+  ownerId: string;
+  displayName: string;
+  highestStage: number;
+  totalStars: number;
+  coins: number;
+  stageStars: Record<string, number>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CrowdClashProfileDoc extends CasualGameProfileDoc {
+  upgrades: { startArmy: number; gateBonus: number; coinBoost: number };
+}
+
+export interface CasualLeaderboardEntryDoc {
+  ownerId: string;
+  displayName: string;
+  highestStage: number;
+  totalStars: number;
+  updatedAt: string;
+}
+
+export function subscribeToCasualProfile<T extends CasualGameProfileDoc>(
+  collectionName: 'crowdClashProfiles' | 'pullThePinProfiles' | 'bridgeSniperProfiles',
+  uid: string,
+  onData: (profile: T | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, collectionName, uid),
+    (snap) => onData(snap.exists() ? (snap.data() as T) : null),
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `${collectionName}/${uid}`);
+      } catch (wrapped) {
+        onError?.(wrapped as Error);
+      }
+    }
+  );
+}
+
+async function saveCasualProfileBase(
+  collectionName: 'crowdClashProfiles' | 'pullThePinProfiles' | 'bridgeSniperProfiles',
+  maxStage: number,
+  profile: CasualGameProfileDoc,
+  extra?: Record<string, unknown>
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const nowIso = new Date().toISOString();
+  const rawName = (profile.displayName || user.displayName || 'Player').trim();
+  const stageStars: Record<string, number> = {};
+  for (const [k, v] of Object.entries(profile.stageStars || {})) {
+    const match = /^s([1-9][0-9]?)$/.exec(k);
+    if (!match) continue;
+    const n = Number(match[1]);
+    if (n >= 1 && n <= maxStage) stageStars[k] = clampInt(v, 0, 3, 0);
+  }
+  const payload = {
+    ownerId: user.uid,
+    displayName: (rawName || 'Player').slice(0, 50),
+    highestStage: clampInt(profile.highestStage, 1, maxStage, 1),
+    totalStars: clampInt(profile.totalStars, 0, maxStage * 3, 0),
+    coins: clampInt(profile.coins, 0, 9999999, 0),
+    stageStars,
+    ...(extra || {}),
+    createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
+    updatedAt: nowIso,
+  };
+  await setDoc(doc(db, collectionName, user.uid), payload).catch((err) => {
+    console.warn(`${collectionName} save skipped:`, err);
+  });
+}
+
+async function syncCasualLeaderboardBase(
+  collectionName: 'crowdClashLeaderboard' | 'pullThePinLeaderboard' | 'bridgeSniperLeaderboard',
+  maxStage: number,
+  profile: CasualGameProfileDoc
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const rawName = (profile.displayName || user.displayName || 'Player').trim();
+  const entry: CasualLeaderboardEntryDoc = {
+    ownerId: user.uid,
+    displayName: (rawName || 'Player').slice(0, 50),
+    highestStage: clampInt(profile.highestStage, 1, maxStage, 1),
+    totalStars: clampInt(profile.totalStars, 0, maxStage * 3, 0),
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(doc(db, collectionName, user.uid), entry).catch((err) => {
+    console.warn(`${collectionName} sync skipped:`, err);
+  });
+}
+
+export async function fetchCasualLeaderboard(
+  collectionName: 'crowdClashLeaderboard' | 'pullThePinLeaderboard' | 'bridgeSniperLeaderboard',
+  sortBy: 'highestStage' | 'totalStars' = 'highestStage'
+): Promise<CasualLeaderboardEntryDoc[]> {
+  try {
+    const q = query(collection(db, collectionName), orderBy(sortBy, 'desc'), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as CasualLeaderboardEntryDoc);
+  } catch (err) {
+    console.warn(`${collectionName} fetch skipped:`, err);
+    return [];
+  }
+}
+
+export const subscribeToCrowdClashProfile = (
+  uid: string,
+  onData: (p: CrowdClashProfileDoc | null) => void,
+  onError?: (e: Error) => void
+) => subscribeToCasualProfile<CrowdClashProfileDoc>('crowdClashProfiles', uid, onData, onError);
+
+export const saveCrowdClashProfile = (profile: CrowdClashProfileDoc) =>
+  saveCasualProfileBase('crowdClashProfiles', 10, profile, {
+    upgrades: {
+      startArmy: clampInt(profile.upgrades?.startArmy, 0, 10, 0),
+      gateBonus: clampInt(profile.upgrades?.gateBonus, 0, 10, 0),
+      coinBoost: clampInt(profile.upgrades?.coinBoost, 0, 10, 0),
+    },
+  });
+
+export const syncCrowdClashLeaderboard = (profile: CrowdClashProfileDoc) =>
+  syncCasualLeaderboardBase('crowdClashLeaderboard', 10, profile);
+
+export const fetchCrowdClashLeaderboard = (sortBy: 'highestStage' | 'totalStars' = 'highestStage') =>
+  fetchCasualLeaderboard('crowdClashLeaderboard', sortBy);
+
+export const subscribeToPullThePinProfile = (
+  uid: string,
+  onData: (p: CasualGameProfileDoc | null) => void,
+  onError?: (e: Error) => void
+) => subscribeToCasualProfile<CasualGameProfileDoc>('pullThePinProfiles', uid, onData, onError);
+
+export const savePullThePinProfile = (profile: CasualGameProfileDoc) =>
+  saveCasualProfileBase('pullThePinProfiles', 15, profile);
+
+export const syncPullThePinLeaderboard = (profile: CasualGameProfileDoc) =>
+  syncCasualLeaderboardBase('pullThePinLeaderboard', 15, profile);
+
+export const fetchPullThePinLeaderboard = (sortBy: 'highestStage' | 'totalStars' = 'highestStage') =>
+  fetchCasualLeaderboard('pullThePinLeaderboard', sortBy);
+
+export const subscribeToBridgeSniperProfile = (
+  uid: string,
+  onData: (p: CasualGameProfileDoc | null) => void,
+  onError?: (e: Error) => void
+) => subscribeToCasualProfile<CasualGameProfileDoc>('bridgeSniperProfiles', uid, onData, onError);
+
+export const saveBridgeSniperProfile = (profile: CasualGameProfileDoc) =>
+  saveCasualProfileBase('bridgeSniperProfiles', 12, profile);
+
+export const syncBridgeSniperLeaderboard = (profile: CasualGameProfileDoc) =>
+  syncCasualLeaderboardBase('bridgeSniperLeaderboard', 12, profile);
+
+export const fetchBridgeSniperLeaderboard = (sortBy: 'highestStage' | 'totalStars' = 'highestStage') =>
+  fetchCasualLeaderboard('bridgeSniperLeaderboard', sortBy);
 
 export { onAuthStateChanged, type User };

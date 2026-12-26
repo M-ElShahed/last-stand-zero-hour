@@ -1,6 +1,32 @@
+import type {
+  BattlePassTier,
+  DailyMissionDef,
+  DailyStreakReward,
+  Lang,
+  PerkDef,
+  PerkId,
+} from '../shared/data/platformData';
+import {
+  DAILY_STREAK_REWARDS,
+  getTodayDateKey,
+  getUpgradeCost,
+  getYesterdayDateKey,
+} from '../shared/data/platformData';
+
 export type HeroId = 'marcus' | 'elena' | 'tarek' | 'sara';
 export type WeaponId = 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
-export type Lang = 'ar' | 'en';
+export {
+  DAILY_STREAK_REWARDS,
+  getTodayDateKey,
+  getUpgradeCost,
+  getYesterdayDateKey,
+  type BattlePassTier,
+  type DailyMissionDef,
+  type DailyStreakReward,
+  type Lang,
+  type PerkDef,
+  type PerkId,
+};
 
 export interface HeroDef {
   id: HeroId;
@@ -77,15 +103,6 @@ export interface StageDef {
   rewardBpXp: number;
   titleAr: string;
   titleEn: string;
-}
-
-export interface BattlePassTier {
-  tier: number;
-  xpRequired: number;
-  rewardType: 'gold' | 'hero' | 'weapon' | 'title';
-  rewardValue: string | number;
-  labelAr: string;
-  labelEn: string;
 }
 
 export const HEROES: HeroDef[] = [
@@ -471,10 +488,6 @@ export function getChapterById(id: number): ChapterTheme {
   return CHAPTERS.find((c) => c.id === id) || CHAPTERS[0];
 }
 
-export function getUpgradeCost(base: number, level: number): number {
-  return Math.round(base * Math.pow(1.28, level - 1));
-}
-
 export function getEffectiveWeaponDamage(weapon: WeaponDef, level: number): number {
   return Math.round(weapon.baseDamage * (1 + (level - 1) * 0.18));
 }
@@ -490,18 +503,6 @@ export function getEffectiveHeroDamageMult(hero: HeroDef, level: number): number
 // ---------------------------------------------------------------------------
 // In-Run Roguelike Perks
 // ---------------------------------------------------------------------------
-export type PerkId = 'incendiary' | 'ricochet' | 'vampiric' | 'overclock' | 'drone' | 'aegis';
-
-export interface PerkDef {
-  id: PerkId;
-  icon: string;
-  accent: string;
-  titleEn: string;
-  titleAr: string;
-  descEn: string;
-  descAr: string;
-}
-
 export const PERKS: PerkDef[] = [
   {
     id: 'incendiary',
@@ -560,34 +561,8 @@ export const PERKS: PerkDef[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// 7-Day Daily Login Streak & Rotating Daily Missions
+// Rotating Daily Missions (Last Stand)
 // ---------------------------------------------------------------------------
-export interface DailyStreakReward {
-  day: number;
-  gold: number;
-  bpXp: number;
-}
-
-export const DAILY_STREAK_REWARDS: DailyStreakReward[] = [
-  { day: 1, gold: 120, bpXp: 40 },
-  { day: 2, gold: 180, bpXp: 60 },
-  { day: 3, gold: 240, bpXp: 80 },
-  { day: 4, gold: 300, bpXp: 100 },
-  { day: 5, gold: 400, bpXp: 120 },
-  { day: 6, gold: 500, bpXp: 150 },
-  { day: 7, gold: 850, bpXp: 250 },
-];
-
-export interface DailyMissionDef {
-  id: 'd_runs_2' | 'd_kills_40' | 'd_boss_1';
-  titleEn: string;
-  titleAr: string;
-  target: number;
-  kind: 'runs' | 'kills' | 'boss';
-  rewardGold: number;
-  rewardBpXp: number;
-}
-
 export const DAILY_MISSIONS: DailyMissionDef[] = [
   {
     id: 'd_runs_2',
@@ -617,13 +592,3 @@ export const DAILY_MISSIONS: DailyMissionDef[] = [
     rewardBpXp: 90,
   },
 ];
-
-export function getTodayDateKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-export function getYesterdayDateKey(): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-}

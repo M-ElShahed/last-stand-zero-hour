@@ -1,9 +1,17 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {
+  createGameRenderer,
+  createGateSignTexture,
+  createTelegraphRing,
+  disposeObjectTree,
+  sharedAssets,
+  type GameRendererHandle,
+} from '../../shared/three';
 import type { Combatant } from './math';
 
 export interface SceneCallbacks { onGate: (side: number) => void; onFinish: () => void; onEnemy: () => void; onHazard: () => void; }
 export class HeroTowerScene {
+  private rendererHandle: GameRendererHandle;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(48, 1, 0.1, 120);
@@ -17,8 +25,6 @@ export class HeroTowerScene {
   private distance = 0;
   private done = false;
   private callbacks: SceneCallbacks;
-  private resizeObserver: ResizeObserver;
-  private loaded: THREE.Object3D[] = [];
   private heroModel: THREE.Object3D | null = null;
   private resolvedPairs = new Set<number>();
   private paused = false;
@@ -35,26 +41,18 @@ export class HeroTowerScene {
     this.scene.fog = new THREE.Fog(0x09172b, 18, 68);
     this.camera.position.set(0, 6.8, 11.5);
     this.camera.lookAt(0, 1, -3);
-    const mobile = window.innerWidth < 760;
-    this.renderer = new THREE.WebGLRenderer({ antialias: !mobile, alpha: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.1 : 1.5));
-    this.renderer.shadowMap.enabled = !mobile;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-    host.appendChild(this.renderer.domElement);
+    this.rendererHandle = createGameRenderer(host, this.camera, { exposure: 1.15 });
+    this.renderer = this.rendererHandle.renderer;
     this.scene.add(new THREE.HemisphereLight(0xbfe8ff, 0x26351d, 2.1));
     const sun = new THREE.DirectionalLight(0xffe6b0, 3.2); sun.position.set(-5, 12, 7); sun.castShadow = true; this.scene.add(sun);
     this.buildWorld(); this.buildHero(); this.buildGates(); this.buildHazards(); this.buildEnemy();
-    this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(host); this.resize();
     window.addEventListener('keydown', this.onKeyDown);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     this.renderer.domElement.addEventListener('pointerup', this.onPointerUp);
     this.renderer.domElement.addEventListener('pointercancel', this.onPointerUp);
-    this.tryLoadSharedModels();
-    this.tryLoadEnemyModel();
+    void this.tryLoadSharedModels();
+    void this.tryLoadEnemyModel();
     this.animate();
   }
   private mat(color: number, roughness = 0.8, metalness = 0) { return new THREE.MeshStandardMaterial({ color, roughness, metalness }); }
@@ -139,9 +137,8 @@ export class HeroTowerScene {
     const group = new THREE.Group(); group.position.set(x, 0, z);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 3.5, 0.32), this.mat(color, 0.28, 0.35)); frame.position.y = 1.75; frame.castShadow = true; group.add(frame);
     const inner = new THREE.Mesh(new THREE.BoxGeometry(1.75, 3.05, 0.12), new THREE.MeshStandardMaterial({ color: 0x0b1728, emissive: color, emissiveIntensity: 0.42, transparent: true, opacity: 0.88 })); inner.position.set(0, 1.75, -0.2); group.add(inner);
-    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
-    const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#071426'; ctx.fillRect(0, 0, 512, 256); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 110px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 256, 130);
-    const texture = new THREE.CanvasTexture(canvas); const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: texture, transparent: true })); sign.position.set(0, 2.1, -0.29); group.add(sign);
+    const texture = createGateSignTexture(label, '', { bgColor: '#071426', topColor: '#ffffff' });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: texture, transparent: true })); sign.position.set(0, 2.1, -0.29); group.add(sign);
     group.userData.side = side; group.userData.pair = Math.round((-z - 7) / 13); group.userData.sign = sign; this.scene.add(group); this.gates.push(group);
   }
   private buildGates() {
@@ -194,8 +191,8 @@ export class HeroTowerScene {
     const chest = new THREE.Mesh(new THREE.BoxGeometry(0.75 * scale, 0.22 * scale, 0.12), this.mat(this.themeColor, 0.35, 0.35));
     chest.position.set(0, 1.25 * scale, 0.52); this.enemy.add(chest);
     this.enemy.position.set(0, 0, -145); this.scene.add(this.enemy);
-    this.warningRing = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.08, 8, 32), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 }));
-    this.warningRing.rotation.x = -Math.PI / 2; this.warningRing.position.set(0, 0.08, -143.2); this.warningRing.visible = false; this.scene.add(this.warningRing);
+    this.warningRing = createTelegraphRing(1.35, 0xef4444);
+    this.warningRing.position.set(0, 0.08, -143.2); this.warningRing.visible = false; this.scene.add(this.warningRing);
     const chestGroup = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.58, 0.62), this.mat(0x92400e, 0.35, 0.45)); box.position.y = 0.35; chestGroup.add(box);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.68), this.mat(0xfbbf24, 0.3, 0.6)); lid.position.y = 0.72; chestGroup.add(lid);
@@ -209,48 +206,40 @@ export class HeroTowerScene {
       const sign = gate.userData.sign as THREE.Mesh | undefined;
       if (!sign) continue;
       const old = sign.material as THREE.MeshBasicMaterial;
-      const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
-      const ctx = canvas.getContext('2d'); if (!ctx) continue;
-      ctx.fillStyle = '#071426'; ctx.fillRect(0, 0, 512, 256); ctx.fillStyle = '#ffffff'; ctx.font = 'bold 110px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(labels[Number(gate.userData.side)] || '?', 256, 130);
-      const texture = new THREE.CanvasTexture(canvas); old.map?.dispose(); old.map = texture; old.needsUpdate = true;
+      const texture = createGateSignTexture(labels[Number(gate.userData.side)] || '?', '', { bgColor: '#071426', topColor: '#ffffff' });
+      old.map?.dispose(); old.map = texture; old.needsUpdate = true;
     }
   }
-  private tryLoadSharedModels() {
-    const loader = new GLTFLoader();
-    const attachHero = (gltf: { scene: THREE.Group }) => {
-      if (this.done) return;
-      const model = gltf.scene; model.scale.setScalar(0.85); model.position.set(0, 0, 3);
-      model.traverse(o => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).castShadow = true; } });
-      this.hero.visible = false; this.heroModel = model; this.scene.add(model); this.loaded.push(model);
-    };
-    loader.load(
-      '/assets/3d/crownfall/kenney/mini-dungeon/character-human.glb',
-      attachHero,
-      undefined,
-      () => loader.load('/models/soldier.glb', attachHero, undefined, () => { /* Procedural hero remains visible. */ })
-    );
+  private async tryLoadSharedModels() {
+    const inst =
+      (await sharedAssets.loadAndClone('/assets/3d/crownfall/kenney/mini-dungeon/character-human.glb', { targetHeight: 1.7 })) ||
+      (await sharedAssets.loadAndClone('/models/soldier.glb', { targetHeight: 1.8 }));
+    if (!inst || this.done) return;
+    inst.root.position.set(0, 0, 3);
+    this.hero.visible = false;
+    this.heroModel = inst.root;
+    this.scene.add(inst.root);
   }
-  private tryLoadEnemyModel() {
-    const loader = new GLTFLoader();
+  private async tryLoadEnemyModel() {
     const asset = this.enemyKind === 'archer'
       ? '/assets/3d/crownfall/kenney/mini-forest/character-archer.glb'
       : '/assets/3d/crownfall/kenney/mini-dungeon/character-orc.glb';
-    loader.load(asset, gltf => {
-      if (this.done) return;
-      const model = gltf.scene; model.scale.setScalar(this.boss ? 1.45 : this.enemyKind === 'goblin' ? 0.72 : 0.95);
-      model.position.set(0, 0, -145);
-      model.traverse(object => { if ((object as THREE.Mesh).isMesh) (object as THREE.Mesh).castShadow = true; });
-      this.enemy.visible = false; this.enemyModel = model; this.scene.add(model);
-    }, undefined, () => { /* Keep the procedural monster if shared GLBs are unavailable. */ });
+    const targetHeight = this.boss ? 2.6 : this.enemyKind === 'goblin' ? 1.35 : 1.85;
+    const inst = await sharedAssets.loadAndClone(asset, { targetHeight });
+    if (!inst || this.done) return;
+    inst.root.position.set(0, 0, -145);
+    this.enemy.visible = false;
+    this.enemyModel = inst.root;
+    this.scene.add(inst.root);
   }
   private onKeyDown = (event: KeyboardEvent) => { if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.heroX = THREE.MathUtils.clamp(this.heroX - 0.7, -2.1, 2.1); if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.heroX = THREE.MathUtils.clamp(this.heroX + 0.7, -2.1, 2.1); };
   private onPointerDown = (event: PointerEvent) => { this.pointerDown = true; this.pointerX = event.clientX; this.renderer.domElement.setPointerCapture(event.pointerId); };
   private onPointerMove = (event: PointerEvent) => { if (!this.pointerDown) return; const dx = event.clientX - this.pointerX; this.pointerX = event.clientX; this.heroX = THREE.MathUtils.clamp(this.heroX + dx / Math.max(120, this.host.clientWidth) * 7, -2.1, 2.1); };
   private onPointerUp = () => { this.pointerDown = false; };
-  private resize() { const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   private animate = () => {
     if (this.done) return; this.raf = requestAnimationFrame(this.animate); const dt = Math.min(this.clock.getDelta(), 0.04);
     if (this.paused) return;
+    this.rendererHandle.scaler.sample(dt);
     if (!this.finishTriggered) this.distance += dt * 0.95;
     else this.finishDelay += dt;
     this.hero.position.x = THREE.MathUtils.damp(this.hero.position.x, this.heroX, 8, dt); this.hero.position.y = Math.sin(this.clock.elapsedTime * 5) * 0.035; this.hero.position.z = 3 - this.distance;
@@ -268,10 +257,10 @@ export class HeroTowerScene {
     if (this.finishTriggered && this.finishDelay > 1.25) { this.done = true; this.callbacks.onFinish(); }
   };
   destroy() {
-    this.done = true; cancelAnimationFrame(this.raf); this.resizeObserver.disconnect();
+    this.done = true; cancelAnimationFrame(this.raf);
     window.removeEventListener('keydown', this.onKeyDown);
     const canvas = this.renderer.domElement; canvas.removeEventListener('pointerdown', this.onPointerDown); canvas.removeEventListener('pointermove', this.onPointerMove); canvas.removeEventListener('pointerup', this.onPointerUp); canvas.removeEventListener('pointercancel', this.onPointerUp);
-    this.scene.traverse(o => { const mesh = o as THREE.Mesh; if (mesh.geometry) mesh.geometry.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(material => { Object.values(material).forEach(value => { if (value instanceof THREE.Texture) value.dispose(); }); material.dispose(); }); });
-    this.renderer.dispose(); this.host.removeChild(canvas);
+    disposeObjectTree(this.scene);
+    this.rendererHandle.dispose();
   }
 }

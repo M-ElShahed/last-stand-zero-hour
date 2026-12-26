@@ -1,23 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Bug, Crown, Pause, Play, Star, Trophy, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowLeft, Crown, Pause, Play, Zap } from 'lucide-react';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { GameTopBar, PauseModal, RunResultModal } from '../../shared/ui';
 import { sound } from '../../game/sound';
-import { saveHeroTowerProfile, subscribeToHeroTowerProfile, syncHeroTowerLeaderboard, type HeroTowerProfileDoc, type User } from '../../firebase';
-import type { Lang } from '../../game/data';
+import { saveHeroTowerProfile, sendPresencePing, subscribeToHeroTowerProfile, syncHeroTowerLeaderboard, type HeroTowerProfileDoc } from '../../firebase';
+import { addBreadcrumb } from '../../telemetry';
+import type { GameShellProps } from '../../platform/types';
 import { HeroTowerScene } from './HeroTowerScene';
 import { applyGate, formatGate, makeGatePair, resolveCombat, type MathGate } from './math';
 import { getStage, TOWER_STAGES } from './stages';
 import './hero-tower-math.css';
 
-interface Props { user: User | null; initialLang: Lang; onLangChange: (lang: Lang) => void; onExitToHub: () => void; onPlatformRunComplete: (gameId: 'hero-tower-math', xpGain: number) => void; onOpenBugReport: (stage: number) => void; }
 interface Save { highestStage: number; stars: number; coins: number; stageStars: Record<string, number>; upgrades: { power: number; shield: number; bonus: number }; dailyDate: string; dailyFloorsCleared: number; dailyPositiveGates: number; dailyBosses: number; dailyClaimed: string[]; createdAt: string; }
 const SAVE_KEY = 'adgames_hero_tower_math_v1';
 const getTodayKey = () => new Date().toISOString().slice(0, 10);
 const freshSave: Save = { highestStage: 1, stars: 0, coins: 120, stageStars: {}, upgrades: { power: 0, shield: 0, bonus: 0 }, dailyDate: getTodayKey(), dailyFloorsCleared: 0, dailyPositiveGates: 0, dailyBosses: 0, dailyClaimed: [], createdAt: new Date().toISOString() };
 const cssButton: React.CSSProperties = { border: '1px solid #64748b', borderRadius: 12, padding: '10px 14px', color: '#f8fafc', background: 'linear-gradient(180deg,#263d5c,#14243b)', fontWeight: 900, cursor: 'pointer' };
 
-export default function HeroTowerMathGame({ user, initialLang, onLangChange, onExitToHub, onPlatformRunComplete, onOpenBugReport }: Props) {
-  const [lang, setLang] = useState<Lang>(initialLang);
+export default function HeroTowerMathGame({ user, lang, setLang, onExitToHub, onPlatformRunComplete, onOpenBugReport }: GameShellProps) {
   const ar = lang === 'ar';
   const [save, setSave] = useState<Save>(() => { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? { ...freshSave, ...JSON.parse(raw), stageStars: JSON.parse(raw).stageStars || {}, upgrades: { ...freshSave.upgrades, ...(JSON.parse(raw).upgrades || {}) } } : freshSave; } catch { return freshSave; } });
   const [cloudReady, setCloudReady] = useState(!user);
@@ -49,7 +49,7 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   useEffect(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage may be unavailable */ } }, [save]);
   const toCloudProfile = useCallback((value: Save): HeroTowerProfileDoc => ({
     ownerId: user?.uid || '',
-    displayName: (user?.displayName || user?.email?.split('@')[0] || 'Player').slice(0, 50),
+    displayName: (user?.displayName || 'Player').slice(0, 50),
     highestStage: value.highestStage,
     totalStars: value.stars,
     coins: value.coins,
@@ -120,7 +120,15 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
     if (!user || !cloudReady) return;
     void syncHeroTowerLeaderboard(toCloudProfile(save));
   }, [cloudReady, save.highestStage, save.stars, toCloudProfile, user]);
-  useEffect(() => { onLangChange(lang); }, [lang, onLangChange]);
+  useEffect(() => {
+    const ping = () => {
+      if (document.visibilityState === 'hidden') return;
+      sendPresencePing({ gameId: 'hero-tower-math', mode: screen === 'run' ? 'run' : 'map', stage: stageId });
+    };
+    ping();
+    const id = window.setInterval(ping, 30000);
+    return () => window.clearInterval(id);
+  }, [screen, stageId]);
   useEffect(() => {
     sound.setMusicMode(screen === 'run' && !paused ? 'combat' : 'lobby');
     return () => sound.setMusicMode('none');
@@ -231,14 +239,25 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
   const panelStyle: React.CSSProperties = { background: 'linear-gradient(155deg,rgba(15,35,61,.98),rgba(6,16,31,.98))', border: '1px solid rgba(148,163,184,.28)', borderRadius: 18, padding: 16, boxShadow: '0 18px 55px #02061788' };
 
   return <div className="htm-shell" dir={ar ? 'rtl' : 'ltr'}>
-    <header className="htm-topbar">
-      <button style={cssButton} onClick={screen === 'run' ? () => setPaused(true) : onExitToHub} aria-label="Back"><ArrowLeft size={17}/></button>
-      <div className="htm-brand"><Crown color="#fbbf24" size={22}/><div><b>HERO TOWER</b><small>MATH 3D</small></div></div>
-      <div className="htm-resources"><span>⭐ {save.stars}</span><span>🪙 {save.coins.toLocaleString()}</span></div>
-      <button style={cssButton} onClick={() => onOpenBugReport(stageId)} aria-label="Report a bug"><Bug size={17}/></button>
-      <button style={cssButton} onClick={() => setShowLeaderboard(true)} aria-label="Leaderboard"><Trophy size={17}/></button>
-      <button style={cssButton} onClick={toggleMute}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button>
-    </header>
+    <GameTopBar
+      title="HERO TOWER"
+      subtitle="MATH 3D"
+      icon={<Crown color="#fbbf24" size={20} />}
+      isAr={ar}
+      onBack={screen === 'run' ? () => setPaused(true) : onExitToHub}
+      resources={
+        <div className="adg-resource-pill">
+          <span>⭐ {save.stars}</span>
+          <span>•</span>
+          <span>🪙 {save.coins.toLocaleString()}</span>
+        </div>
+      }
+      muted={muted}
+      onToggleMute={toggleMute}
+      onOpenLeaderboard={() => setShowLeaderboard(true)}
+      onOpenBugReport={() => { addBreadcrumb(`htm:bug:${stageId}`); onOpenBugReport({ gameId: 'hero-tower-math', stage: stageId }); }}
+      onToggleLang={() => setLang(ar ? 'en' : 'ar')}
+    />
 
     {screen === 'map' && <main className="htm-map">
       <section className="htm-hero-banner" style={{ background: 'radial-gradient(circle at 80% 20%,#a78bfa66,transparent 35%),linear-gradient(130deg,#312e81,#111827 65%,#7c2d12)' }}>
@@ -287,9 +306,29 @@ export default function HeroTowerMathGame({ user, initialLang, onLangChange, onE
       <div className="htm-choice-panel"><div className="htm-choice-title">{ar ? 'اختر بوابتك القادمة' : 'CHOOSE YOUR NEXT GATE'}</div><div className="htm-gate-buttons">{gates.map((gate, index) => <button key={gate.id} className={choiceIndex === index ? 'chosen' : ''} onClick={() => { setChoiceIndex(index); sceneRef.current?.setLane(index); }}><small>{ar ? (index === 0 ? 'المسار الأيسر' : 'المسار الأيمن') : (index === 0 ? 'LEFT LANE' : 'RIGHT LANE')}</small><b>{formatGate(gate)}</b><strong>{gate.result.toLocaleString()}</strong></button>)}</div>{notice && <div className="htm-notice">{notice}</div>}</div>
     </main>}
 
-    {screen === 'result' && result && <div className="htm-modal-layer"><section className="htm-result-card" style={panelStyle}><div className="htm-result-icon">{result.victory ? '🏆' : '🛡️'}</div><span className="htm-kicker">{result.victory ? 'VICTORY' : 'TRY AGAIN'}</span><h1>{result.message}</h1><div className="htm-result-stars">{[1,2,3].map(n => <Star key={n} fill={n <= result.stars ? '#fbbf24' : 'transparent'} color={n <= result.stars ? '#fbbf24' : '#64748b'} size={32}/>)}</div><p>{ar ? 'قوة الجيش النهائية' : 'FINAL SQUAD POWER'}: <b>{power.toLocaleString()}</b></p><p>🪙 +{result.reward}</p><div className="htm-map-actions"><button className="htm-primary" onClick={() => { setStageId(Math.min(30, stageId + (result.victory ? 1 : 0))); setScreen('map'); }}>{ar ? 'متابعة' : 'CONTINUE'}</button><button style={cssButton} onClick={startRun}>{ar ? 'إعادة' : 'RETRY'}</button></div></section></div>}
+    {screen === 'result' && result && (
+      <RunResultModal
+        victory={result.victory}
+        isAr={ar}
+        title={result.message}
+        subtitle={`${ar ? 'قوة الجيش النهائية' : 'FINAL SQUAD POWER'}: ${power.toLocaleString()}`}
+        stars={result.stars}
+        rewardText={`🪙 +${result.reward}`}
+        primaryLabel={ar ? 'متابعة' : 'CONTINUE'}
+        onPrimary={() => { setStageId(Math.min(30, stageId + (result.victory ? 1 : 0))); setScreen('map'); }}
+        onRetry={startRun}
+      />
+    )}
 
     {showLeaderboard && <LeaderboardModal gameId="hero-tower-math" currentUid={user?.uid} isAr={ar} onClose={() => setShowLeaderboard(false)} />}
-    {paused && screen === 'run' && <div className="htm-modal-layer"><section className="htm-pause-card" style={panelStyle}><button className="htm-close" onClick={() => setPaused(false)}><X/></button><h1>{ar ? 'اللعبة متوقفة' : 'PAUSED'}</h1><button className="htm-primary" onClick={() => setPaused(false)}><Play size={16}/> {ar ? 'استكمال' : 'RESUME'}</button><button style={cssButton} onClick={() => { setPaused(false); setScreen('map'); }}><ArrowLeft size={16}/> {ar ? 'الخروج للخريطة' : 'EXIT TO MAP'}</button></section></div>}
+    {paused && screen === 'run' && (
+      <PauseModal
+        isAr={ar}
+        onResume={() => setPaused(false)}
+        onRestart={startRun}
+        onExit={() => { setPaused(false); setScreen('map'); }}
+        exitLabel={ar ? 'الخروج للخريطة' : 'EXIT TO MAP'}
+      />
+    )}
   </div>;
 }

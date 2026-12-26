@@ -9,7 +9,7 @@ import {
   type CfStageDef,
   type CfWeaponDef,
 } from './data';
-import type { PerkDef, PerkId } from '../../game/data';
+import type { PerkDef, PerkId } from '../../shared/data/platformData';
 import {
   animateMedievalAlly,
   animateMedievalEnemy,

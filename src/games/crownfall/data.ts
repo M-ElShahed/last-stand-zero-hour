@@ -1,5 +1,5 @@
 import type { CfHeroId, CfWeaponId } from '../../firebase';
-import type { BattlePassTier, DailyMissionDef, Lang, PerkDef } from '../../game/data';
+import type { BattlePassTier, DailyMissionDef, Lang, PerkDef } from '../../shared/data/platformData';
 
 export type { CfHeroId, CfWeaponId, Lang };
 

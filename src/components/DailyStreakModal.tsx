@@ -1,6 +1,6 @@
 import React from 'react';
 import { Calendar, Check, Gift, X } from 'lucide-react';
-import { DAILY_STREAK_REWARDS } from '../game/data';
+import { DAILY_STREAK_REWARDS } from '../shared/data/platformData';
 
 interface Props {
   streak: number;

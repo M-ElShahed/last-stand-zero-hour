@@ -1,19 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Flame, RefreshCw, Star, Trophy, X } from 'lucide-react';
 import {
+  fetchBridgeSniperLeaderboard,
+  fetchCrowdClashLeaderboard,
   fetchCrownfallLeaderboard,
-  fetchLeaderboard,
   fetchHeroTowerLeaderboard,
+  fetchLeaderboard,
+  fetchPullThePinLeaderboard,
+  type CasualLeaderboardEntryDoc,
   type HeroTowerLeaderboardEntryDoc,
   type LeaderboardEntryDoc,
 } from '../firebase';
 
+type LeaderboardGameId =
+  | 'last-stand'
+  | 'crownfall'
+  | 'hero-tower-math'
+  | 'crowd-clash'
+  | 'pull-the-pin'
+  | 'bridge-sniper';
+
 interface Props {
-  gameId?: 'last-stand' | 'crownfall' | 'hero-tower-math';
+  gameId?: LeaderboardGameId;
   currentUid?: string | null;
   isAr: boolean;
   onClose: () => void;
 }
+
+const STAGE_BASED_GAMES = new Set<LeaderboardGameId>([
+  'hero-tower-math',
+  'crowd-clash',
+  'pull-the-pin',
+  'bridge-sniper',
+]);
 
 export const LeaderboardModal: React.FC<Props> = ({
   gameId = 'last-stand',
@@ -21,24 +40,43 @@ export const LeaderboardModal: React.FC<Props> = ({
   isAr,
   onClose,
 }) => {
-  const [sortBy, setSortBy] = useState<'endlessBestWave' | 'highestStage' | 'totalStars'>(gameId === 'hero-tower-math' ? 'highestStage' : 'endlessBestWave');
-  const [rows, setRows] = useState<Array<LeaderboardEntryDoc | HeroTowerLeaderboardEntryDoc>>([]);
+  const isStageBased = STAGE_BASED_GAMES.has(gameId);
+  const [sortBy, setSortBy] = useState<'endlessBestWave' | 'highestStage' | 'totalStars'>(
+    isStageBased ? 'highestStage' : 'endlessBestWave'
+  );
+  const [rows, setRows] = useState<Array<LeaderboardEntryDoc | HeroTowerLeaderboardEntryDoc | CasualLeaderboardEntryDoc>>([]);
   const [loading, setLoading] = useState(true);
 
   const load = async (mode: 'endlessBestWave' | 'highestStage' | 'totalStars') => {
     setLoading(true);
-    const data = gameId === 'hero-tower-math'
-      ? await fetchHeroTowerLeaderboard(mode === 'totalStars' ? 'totalStars' : 'highestStage')
-      : gameId === 'crownfall'
-        ? await fetchCrownfallLeaderboard(mode === 'highestStage' ? 'endlessBestWave' : mode)
-        : await fetchLeaderboard(mode === 'highestStage' ? 'endlessBestWave' : mode);
+    const stageMode = mode === 'totalStars' ? 'totalStars' : 'highestStage';
+    const endlessMode = mode === 'highestStage' ? 'endlessBestWave' : mode;
+    const data =
+      gameId === 'hero-tower-math'
+        ? await fetchHeroTowerLeaderboard(stageMode)
+        : gameId === 'crowd-clash'
+          ? await fetchCrowdClashLeaderboard(stageMode)
+          : gameId === 'pull-the-pin'
+            ? await fetchPullThePinLeaderboard(stageMode)
+            : gameId === 'bridge-sniper'
+              ? await fetchBridgeSniperLeaderboard(stageMode)
+              : gameId === 'crownfall'
+                ? await fetchCrownfallLeaderboard(endlessMode)
+                : await fetchLeaderboard(endlessMode);
     setRows(data);
     setLoading(false);
   };
 
   useEffect(() => {
     void load(sortBy);
-  }, [sortBy]);
+  }, [sortBy, gameId]);
+
+  const primaryLabel =
+    gameId === 'hero-tower-math'
+      ? isAr ? 'أعلى طابق' : 'Highest Floor'
+      : isStageBased
+        ? isAr ? 'أعلى مرحلة' : 'Highest Stage'
+        : isAr ? 'موجات Endless' : 'Endless Wave';
 
   return (
     <div className="modal-backdrop interactive" style={{ zIndex: 38, padding: 12 }}>
@@ -76,12 +114,12 @@ export const LeaderboardModal: React.FC<Props> = ({
         <div style={{ padding: '10px 14px 4px', display: 'flex', gap: 6 }}>
           <button
             type="button"
-            className={`chip ${sortBy === (gameId === 'hero-tower-math' ? 'highestStage' : 'endlessBestWave') ? 'active' : ''}`}
-            onClick={() => setSortBy(gameId === 'hero-tower-math' ? 'highestStage' : 'endlessBestWave')}
+            className={`chip ${sortBy === (isStageBased ? 'highestStage' : 'endlessBestWave') ? 'active' : ''}`}
+            onClick={() => setSortBy(isStageBased ? 'highestStage' : 'endlessBestWave')}
             style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
           >
-            {gameId === 'hero-tower-math' ? <Crown size={13} /> : <Flame size={13} />}
-            <span>{gameId === 'hero-tower-math' ? (isAr ? 'أعلى طابق' : 'Highest Floor') : (isAr ? 'موجات Endless' : 'Endless Wave')}</span>
+            {isStageBased ? <Crown size={13} /> : <Flame size={13} />}
+            <span>{primaryLabel}</span>
           </button>
           <button
             type="button"
@@ -133,14 +171,16 @@ export const LeaderboardModal: React.FC<Props> = ({
                           )}
                         </div>
                         <div style={{ fontSize: 11, color: '#bae6fd' }}>
-                          {gameId === 'hero-tower-math'
-                            ? (isAr ? `أعلى طابق ${r.highestStage}` : `Highest floor ${r.highestStage}`)
+                          {isStageBased
+                            ? (gameId === 'hero-tower-math'
+                              ? (isAr ? `أعلى طابق ${r.highestStage}` : `Highest floor ${r.highestStage}`)
+                              : (isAr ? `أعلى مرحلة ${r.highestStage}` : `Highest stage ${r.highestStage}`))
                             : ('totalKills' in r ? (isAr ? `مرحلة ${r.highestStage} • 💀 ${r.totalKills.toLocaleString()}` : `Stage ${r.highestStage} • 💀 ${r.totalKills.toLocaleString()}`) : `Stage ${r.highestStage}`)}
                         </div>
                       </div>
                     </div>
                     <div style={{ textAlign: 'end', fontWeight: 900, color: '#fde047', fontSize: 14 }}>
-                      {sortBy === 'totalStars' ? `⭐ ${r.totalStars}` : gameId === 'hero-tower-math' ? `F${r.highestStage}` : ('endlessBestWave' in r ? `W${r.endlessBestWave}` : `F${r.highestStage}`)}
+                      {sortBy === 'totalStars' ? `⭐ ${r.totalStars}` : isStageBased ? `${gameId === 'hero-tower-math' ? 'F' : 'S'}${r.highestStage}` : ('endlessBestWave' in r ? `W${r.endlessBestWave}` : `S${r.highestStage}`)}
                     </div>
                   </div>
                 );

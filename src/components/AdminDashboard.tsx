@@ -371,6 +371,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                 </div>
               </div>
 
+              <div className="admin-card" style={{ padding: '10px 12px' }}>
+                <div style={{ fontWeight: 900, fontSize: 12, color: '#bae6fd', marginBottom: 8 }}>
+                  {isAr ? '🎮 إحصائيات الألعاب (حفظ + أونلاين الآن)' : '🎮 Per-Game Breakdown (Saved + Live Now)'}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+                  {[
+                    { id: 'platform', label: isAr ? 'المنصة (AdGames)' : 'Platform (Hub)', saved: data.gamePlayerCounts?.platform ?? 0 },
+                    { id: 'last-stand', label: 'Last Stand', saved: data.gamePlayerCounts?.lastStand ?? metrics.totalPlayers },
+                    { id: 'crownfall', label: 'Crownfall', saved: data.gamePlayerCounts?.crownfall ?? 0 },
+                    { id: 'hero-tower-math', label: 'Hero Tower Math', saved: data.gamePlayerCounts?.heroTower ?? 0 },
+                    { id: 'crowd-clash', label: 'Crowd Clash', saved: data.gamePlayerCounts?.crowdClash ?? 0 },
+                    { id: 'pull-the-pin', label: 'Pull The Pin', saved: data.gamePlayerCounts?.pullThePin ?? 0 },
+                    { id: 'bridge-sniper', label: 'Bridge Sniper', saved: data.gamePlayerCounts?.bridgeSniper ?? 0 },
+                  ].map((g) => (
+                    <div
+                      key={g.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(148, 163, 184, 0.2)',
+                        borderRadius: 10,
+                        padding: '6px 9px',
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <span style={{ fontWeight: 700 }}>{g.label}</span>
+                      <span style={{ color: '#fde047', fontWeight: 900 }}>
+                        {g.saved} {data.live.liveByGame?.[g.id] ? `• 🟢${data.live.liveByGame[g.id]}` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <div className="tactical-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
                 <div className="card-title" style={{ marginBottom: 6 }}>
                   <Smartphone size={14} color="#38bdf8" />

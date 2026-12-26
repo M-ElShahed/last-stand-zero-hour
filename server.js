@@ -35,6 +35,9 @@ function cleanStr(val, maxLen) {
   return String(val ?? '').slice(0, maxLen);
 }
 
+const VALID_GAMES = ['platform', 'last-stand', 'crownfall', 'hero-tower-math', 'crowd-clash', 'pull-the-pin', 'bridge-sniper'];
+const VALID_MODES = ['lobby', 'campaign', 'endless', 'run', 'puzzle', 'map'];
+
 app.post('/api/telemetry/ping', (req, res) => {
   const body = req.body || {};
   const sessionId = cleanStr(body.sessionId, 64).trim();
@@ -49,10 +52,12 @@ app.post('/api/telemetry/ping', (req, res) => {
     if (oldestKey) activeSessions.delete(oldestKey);
   }
   const platform = ['ios', 'android', 'desktop'].includes(body.platform) ? body.platform : 'desktop';
-  const mode = ['lobby', 'campaign', 'endless'].includes(body.mode) ? body.mode : 'lobby';
-  const stage = Math.max(0, Math.min(15, Math.round(Number(body.stage) || 0)));
+  const gameId = VALID_GAMES.includes(body.gameId) ? body.gameId : 'platform';
+  const mode = VALID_MODES.includes(body.mode) ? body.mode : 'lobby';
+  const stage = Math.max(0, Math.min(999, Math.round(Number(body.stage) || 0)));
   activeSessions.set(sessionId, {
     platform,
+    gameId,
     mode,
     stage,
     signedIn: Boolean(body.signedIn),
@@ -74,7 +79,7 @@ app.post('/api/telemetry/crash', (req, res) => {
     stack: cleanStr(body.stack, 2000),
     context: cleanStr(body.context, 120) || 'window.error',
     platform: ['ios', 'android', 'desktop'].includes(body.platform) ? body.platform : 'desktop',
-    stage: Math.max(0, Math.min(15, Math.round(Number(body.stage) || 0))),
+    stage: Math.max(0, Math.min(999, Math.round(Number(body.stage) || 0))),
     appVersion: cleanStr(body.appVersion, 32) || 'web',
     breadcrumbs: cleanStr(body.breadcrumbs, 1200),
     createdAt: new Date().toISOString(),
@@ -105,6 +110,7 @@ app.post('/api/telemetry/bug', (req, res) => {
   }
   const entry = {
     id: `gb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    gameId: VALID_GAMES.includes(body.gameId) ? body.gameId : 'platform',
     category: ['gameplay', 'ui', 'graphics', 'audio', 'account', 'other'].includes(body.category)
       ? body.category
       : 'other',
@@ -112,9 +118,9 @@ app.post('/api/telemetry/bug', (req, res) => {
     description,
     status: 'open',
     platform: ['ios', 'android', 'desktop'].includes(body.platform) ? body.platform : 'desktop',
-    stage: Math.max(0, Math.min(15, Math.round(Number(body.stage) || 0))),
-    heroId: ['marcus', 'elena', 'tarek', 'sara'].includes(body.heroId) ? body.heroId : 'marcus',
-    weaponId: ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'].includes(body.weaponId) ? body.weaponId : 'ar_m4',
+    stage: Math.max(0, Math.min(999, Math.round(Number(body.stage) || 0))),
+    heroId: cleanStr(body.heroId, 32) || 'none',
+    weaponId: cleanStr(body.weaponId, 32) || 'none',
     appVersion: cleanStr(body.appVersion, 32) || 'web',
     breadcrumbs: cleanStr(body.breadcrumbs, 1200),
     viewport: cleanStr(body.viewport, 32),
@@ -122,6 +128,7 @@ app.post('/api/telemetry/bug', (req, res) => {
   };
 
   console.warn('[PLAYER_BUG]', JSON.stringify({
+    gameId: entry.gameId,
     category: entry.category,
     severity: entry.severity,
     stage: entry.stage,
@@ -140,13 +147,17 @@ app.post('/api/telemetry/bug', (req, res) => {
 app.get('/api/telemetry/summary', (_req, res) => {
   pruneSessions();
   const platforms = { ios: 0, android: 0, desktop: 0 };
+  /** @type {Record<string, number>} */
+  const liveByGame = {};
   let liveInCombat = 0;
   let liveSignedIn = 0;
   let liveGuests = 0;
 
   for (const s of activeSessions.values()) {
     platforms[s.platform] = (platforms[s.platform] || 0) + 1;
-    if (s.mode !== 'lobby') liveInCombat++;
+    const g = s.gameId || 'platform';
+    liveByGame[g] = (liveByGame[g] || 0) + 1;
+    if (s.mode !== 'lobby' && s.mode !== 'map') liveInCombat++;
     if (s.signedIn) liveSignedIn++;
     else liveGuests++;
   }
@@ -157,6 +168,7 @@ app.get('/api/telemetry/summary', (_req, res) => {
     liveSignedIn,
     liveGuests,
     platforms,
+    liveByGame,
     guestCrashes,
     guestBugs,
   });

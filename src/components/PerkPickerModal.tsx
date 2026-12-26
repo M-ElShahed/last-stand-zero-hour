@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sparkles } from 'lucide-react';
-import type { PerkDef, PerkId } from '../game/data';
+import type { PerkDef, PerkId } from '../shared/data/platformData';
 
 interface Props {
   choices: PerkDef[];

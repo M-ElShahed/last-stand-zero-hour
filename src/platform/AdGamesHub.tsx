@@ -13,26 +13,21 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
-import {
-  signOutUser,
-  type CrownfallProfileDoc,
-  type HeroTowerProfileDoc,
-  type PlatformProfileDoc,
-  type PlayerProfileDoc,
-  type User,
+import type {
+  PlatformProfileDoc,
+  User,
 } from '../firebase';
-import type { Lang } from '../game/data';
+import { signOutUser } from '../firebase';
+import type { Lang } from '../shared/data/platformData';
 import { GAME_CATALOG } from './registry';
-import { computePlatformLevel, type PlayableGameId } from './types';
+import { computePlatformLevel, type GameCardSummary, type PlayableGameId } from './types';
 
 interface Props {
   user: User | null;
   lang: Lang;
   setLang: (l: Lang) => void;
   platformProfile: PlatformProfileDoc;
-  lastStandSummary: Pick<PlayerProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
-  crownfallSummary: Pick<CrownfallProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
-  heroTowerSummary: Pick<HeroTowerProfileDoc, 'highestStage' | 'totalStars' | 'coins'> | null;
+  summaries: Partial<Record<PlayableGameId, GameCardSummary>>;
   canClaimDaily: boolean;
   isAdmin: boolean;
   onSelectGame: (id: PlayableGameId) => void;
@@ -47,9 +42,7 @@ export const AdGamesHub: React.FC<Props> = ({
   lang,
   setLang,
   platformProfile,
-  lastStandSummary,
-  crownfallSummary,
-  heroTowerSummary,
+  summaries,
   canClaimDaily,
   isAdmin,
   onSelectGame,
@@ -65,6 +58,8 @@ export const AdGamesHub: React.FC<Props> = ({
     user?.email?.split('@')[0] ||
     platformProfile.displayName ||
     (isAr ? 'لاعب ضيف' : 'Guest Player');
+  const playableGames = GAME_CATALOG.filter((g) => g.playable);
+  const upcomingGames = GAME_CATALOG.filter((g) => !g.playable);
 
   return (
     <div className="hub-shell">
@@ -184,28 +179,14 @@ export const AdGamesHub: React.FC<Props> = ({
         {/* Playable Games Section */}
         <div className="hub-section-title">
           <span>{isAr ? '🔥 ألعاب جاهزة للعب الآن' : '🔥 Playable Now (3D)'}</span>
-          <span className="stat-badge" style={{ color: '#34d399' }}>4 LIVE</span>
+          <span className="stat-badge" style={{ color: '#34d399' }}>{playableGames.length} LIVE</span>
         </div>
 
         <div className="hub-games-list">
-          {GAME_CATALOG.filter((g) => g.playable).map((game) => {
-            const stats =
-              game.id === 'last-stand'
-                ? lastStandSummary
-                : game.id === 'crownfall'
-                  ? crownfallSummary
-                  : game.id === 'hero-tower-math'
-                    ? heroTowerSummary
-                    : null;
-            const currency =
-              game.id === 'hero-tower-math'
-                ? (heroTowerSummary?.coins ?? 120)
-                : game.id === 'last-stand'
-                  ? (lastStandSummary?.gold ?? 100)
-                  : game.id === 'crownfall'
-                    ? (crownfallSummary?.gold ?? 100)
-                    : 0;
-            const maxStage = game.id === 'hero-tower-math' ? 30 : game.id === 'crowd-clash' ? 10 : 15;
+          {playableGames.map((game) => {
+            const stats = summaries[game.id as PlayableGameId];
+            const currency = stats?.currency ?? game.currencyDefault ?? 0;
+            const maxStage = game.maxStage;
             return (
               <div
                 key={game.id}
@@ -239,7 +220,7 @@ export const AdGamesHub: React.FC<Props> = ({
                       {stats?.totalStars || 0}
                     </span>
                     <span className="stat-badge" style={{ color: '#fef08a' }}>
-                      🪙 {currency.toLocaleString()}
+                      {game.currencyEmoji || '🪙'} {currency.toLocaleString()}
                     </span>
                   </div>
                   <button
@@ -260,13 +241,15 @@ export const AdGamesHub: React.FC<Props> = ({
         </div>
 
         {/* Upcoming Ad-Games Roadmap Section */}
-        <div className="hub-section-title" style={{ marginTop: 16 }}>
-          <span>{isAr ? '🚀 قريباً على منصة AdGames' : '🚀 Coming Soon on AdGames'}</span>
-          <span className="stat-badge">2 NEXT</span>
-        </div>
+        {upcomingGames.length > 0 && (
+          <>
+            <div className="hub-section-title" style={{ marginTop: 16 }}>
+              <span>{isAr ? '🚀 قريباً على منصة AdGames' : '🚀 Coming Soon on AdGames'}</span>
+              <span className="stat-badge">{upcomingGames.length} NEXT</span>
+            </div>
 
-        <div className="hub-upcoming-grid">
-          {GAME_CATALOG.filter((g) => !g.playable).map((game) => (
+            <div className="hub-upcoming-grid">
+              {upcomingGames.map((game) => (
             <div
               key={game.id}
               className="hub-upcoming-card"
@@ -292,7 +275,9 @@ export const AdGamesHub: React.FC<Props> = ({
               </div>
             </div>
           ))}
-        </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

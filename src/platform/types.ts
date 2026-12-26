@@ -1,11 +1,20 @@
 import type { User } from '../firebase';
-import type { Lang } from '../game/data';
+import type { Lang } from '../shared/data/platformData';
 
-export type PlayableGameId = 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
-export type CatalogGameId =
-  | PlayableGameId
+export type PlayableGameId =
+  | 'last-stand'
+  | 'crownfall'
+  | 'hero-tower-math'
+  | 'crowd-clash'
   | 'pull-the-pin'
   | 'bridge-sniper';
+export type CatalogGameId = PlayableGameId;
+
+export interface GameCardSummary {
+  highestStage: number;
+  totalStars: number;
+  currency: number;
+}
 
 export interface GameCatalogEntry {
   id: CatalogGameId;
@@ -24,6 +33,29 @@ export interface GameCatalogEntry {
   gradient: string;
   tagsEn: string[];
   tagsAr: string[];
+  maxStage: number;
+  currencyEmoji?: string;
+  currencyDefault?: number;
+  saveKey?: string;
+  hasCloudSave?: boolean;
+  hasLeaderboard?: boolean;
+  supportsEndless?: boolean;
+}
+
+export type BugReportGameId =
+  | 'platform'
+  | 'last-stand'
+  | 'crownfall'
+  | 'hero-tower-math'
+  | 'crowd-clash'
+  | 'pull-the-pin'
+  | 'bridge-sniper';
+
+export interface BugReportContext {
+  gameId: BugReportGameId;
+  stage: number;
+  heroId?: string;
+  weaponId?: string;
 }
 
 export interface GameShellProps {
@@ -33,12 +65,7 @@ export interface GameShellProps {
   onExitToHub: () => void;
   onOpenAuth: () => void;
   onOpenAdmin: () => void;
-  onOpenBugReport: (ctx: {
-    gameId: PlayableGameId;
-    stage: number;
-    heroId: string;
-    weaponId: string;
-  }) => void;
+  onOpenBugReport: (ctx: BugReportContext) => void;
   onPlatformRunComplete: (gameId: PlayableGameId, xpGain: number) => void;
   isAdmin: boolean;
 }

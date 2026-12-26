@@ -27,32 +27,26 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { AdminDashboard } from '../../components/AdminDashboard';
-import { AuthModal } from '../../components/AuthModal';
-import { BugReportModal } from '../../components/BugReportModal';
-import { addBreadcrumb } from '../../telemetry';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { PerkPickerModal } from '../../components/PerkPickerModal';
+import { addBreadcrumb } from '../../telemetry';
 import {
-  ADMIN_EMAIL,
   auth,
   formatSyncError,
   isEmbeddedWebview,
   normalizeLocalhostUrl,
-  onAuthStateChanged,
   recordRunHistory,
   reportCrash,
   savePlayerProfile,
   sendPresencePing,
-  signOutUser,
   subscribeToPlayerProfile,
   subscribeToRunHistory,
   syncLeaderboardEntry,
   type PlayerProfileDoc,
   type RunHistoryDoc,
-  type User,
 } from '../../firebase';
+import type { GameShellProps } from '../../platform/types';
 import {
   BATTLE_PASS_TIERS,
   CHAPTERS,
@@ -72,7 +66,6 @@ import {
   WEAPONS,
   type HeroId,
   type DailyMissionDef,
-  type Lang,
   type MissionDef,
   type PerkDef,
   type PerkId,
@@ -112,17 +105,8 @@ function createInitialProfile(uid = '', displayName = 'Commander'): PlayerProfil
   };
 }
 
-export default function LastStandGame(props: {
-  initialLang?: Lang;
-  onLangChange?: (l: Lang) => void;
-  onExitToHub?: () => void;
-  onPlatformRunComplete?: (gameId: 'last-stand', xpGain: number) => void;
-}) {
-  const [lang, setLangState] = useState<Lang>(props.initialLang || 'en');
-  const setLang = (next: Lang) => {
-    setLangState(next);
-    props.onLangChange?.(next);
-  };
+export default function LastStandGame(props: GameShellProps) {
+  const { user, lang, setLang, onExitToHub, onOpenAuth, onOpenAdmin, onOpenBugReport, onPlatformRunComplete, isAdmin } = props;
   const [tab, setTab] = useState<Tab>('play');
   const [missionsSubTab, setMissionsSubTab] = useState<'missions' | 'log'>('missions');
   const [selectedChapter, setSelectedChapter] = useState<number>(1);
@@ -132,8 +116,7 @@ export default function LastStandGame(props: {
   const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
   const [previewWeaponId, setPreviewWeaponId] = useState<WeaponId | null>(null);
 
-  // Auth & cloud profile state
-  const [user, setUser] = useState<User | null>(null);
+  // Cloud profile state (user owned by App.tsx)
   const GUEST_KEY = 'last_stand_guest_profile_v1';
   const [profile, setProfile] = useState<PlayerProfileDoc>(() => {
     try {
@@ -149,7 +132,6 @@ export default function LastStandGame(props: {
   });
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const [authPopupBlocked, setAuthPopupBlocked] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
 
   // Combat UI state
@@ -165,13 +147,9 @@ export default function LastStandGame(props: {
   profileRef.current = profile;
 
   const isAr = lang === 'ar';
-  const [showAdmin, setShowAdmin] = useState<boolean>(false);
-  const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
-  const [showBugModal, setShowBugModal] = useState<boolean>(false);
   const [showDaily, setShowDaily] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
-  const isAdmin = !!user && user.email === ADMIN_EMAIL && user.emailVerified;
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
 
@@ -180,9 +158,9 @@ export default function LastStandGame(props: {
     const ping = () => {
       if (document.visibilityState === 'hidden') return;
       if (inCombat) {
-        sendPresencePing({ mode: runMetaRef.current.mode, stage: runMetaRef.current.stage });
+        sendPresencePing({ gameId: 'last-stand', mode: runMetaRef.current.mode, stage: runMetaRef.current.stage });
       } else {
-        sendPresencePing({ mode: 'lobby', stage: 0 });
+        sendPresencePing({ gameId: 'last-stand', mode: 'lobby', stage: 0 });
       }
     };
     ping();
@@ -206,69 +184,57 @@ export default function LastStandGame(props: {
     normalizeLocalhostUrl();
   }, []);
 
-  // Auth & scoped Firestore listeners
+  // Scoped Firestore listeners keyed by App-owned user prop
   useEffect(() => {
-    let unsubProfile: (() => void) | null = null;
-    let unsubRuns: (() => void) | null = null;
+    if (!user) {
+      profileTouchedRef.current = false;
+      setRuns([]);
+      return;
+    }
 
-    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
-      unsubProfile?.();
-      unsubRuns?.();
-      unsubProfile = null;
-      unsubRuns = null;
-      setUser(currentUser);
-
-      if (!currentUser) {
-        profileTouchedRef.current = false;
-        setRuns([]);
-        return;
-      }
-
-      unsubProfile = subscribeToPlayerProfile(
-        currentUser.uid,
-        (remote) => {
-          if (remote) {
-            setProfile(remote);
-            setSelectedStage(Math.min(15, remote.highestStage || 1));
-            try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
-            if (!profileTouchedRef.current) {
-              profileTouchedRef.current = true;
-              savePlayerProfile(remote).catch(() => undefined);
-            }
-          } else {
-            // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
-            const seed: PlayerProfileDoc = {
-              ...profileRef.current,
-              ownerId: currentUser.uid,
-              displayName: (currentUser.displayName || currentUser.email?.split('@')[0] || 'Commander').slice(0, 40),
-            };
-            setProfile(seed);
-            savePlayerProfile(seed)
-              .then(() => {
-                try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
-                return syncLeaderboardEntry(seed);
-              })
-              .catch((err) => {
-                setSyncNotice(err instanceof Error ? err.message : String(err));
-              });
+    const unsubProfile = subscribeToPlayerProfile(
+      user.uid,
+      (remote) => {
+        if (remote) {
+          setProfile(remote);
+          setSelectedStage(Math.min(15, remote.highestStage || 1));
+          try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
+          if (!profileTouchedRef.current) {
+            profileTouchedRef.current = true;
+            savePlayerProfile(remote).catch(() => undefined);
           }
-        },
-        (err) => setSyncNotice(err.message)
-      );
+        } else {
+          // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
+          const seed: PlayerProfileDoc = {
+            ...profileRef.current,
+            ownerId: user.uid,
+            displayName: (user.displayName || 'Commander').slice(0, 40),
+          };
+          setProfile(seed);
+          savePlayerProfile(seed)
+            .then(() => {
+              try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
+              return syncLeaderboardEntry(seed);
+            })
+            .catch((err) => {
+              setSyncNotice(err instanceof Error ? err.message : String(err));
+            });
+        }
+      },
+      (err) => setSyncNotice(err.message)
+    );
 
-      unsubRuns = subscribeToRunHistory(
-        currentUser.uid,
-        (items) => setRuns(items),
-        (err) => setSyncNotice(err.message)
-      );
-    });
+    const unsubRuns = subscribeToRunHistory(
+      user.uid,
+      (items) => setRuns(items),
+      (err) => setSyncNotice(err.message)
+    );
 
     return () => {
-      unsubAuth();
-      unsubProfile?.();
-      unsubRuns?.();
+      unsubProfile();
+      unsubRuns();
     };
-  }, []);
+  }, [user]);
 
   const savingRef = useRef<boolean>(false);
   const isArRef = useRef<boolean>(isAr);
@@ -478,8 +444,7 @@ export default function LastStandGame(props: {
 
   const handleSignInClick = () => {
     setSyncNotice(null);
-    setAuthPopupBlocked(false);
-    setShowAuthModal(true);
+    onOpenAuth();
   };
 
   const handleEquipHero = (id: HeroId) => {
@@ -823,8 +788,8 @@ export default function LastStandGame(props: {
                 {user ? (
                   <button
                     className="auth-btn signed"
-                    onClick={() => signOutUser()}
-                    title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
+                    onClick={onExitToHub}
+                    title={isAr ? 'حساب AdGames' : 'AdGames Account'}
                   >
                     <Cloud size={13} />
                     <span>{(user.displayName || user.email?.split('@')[0] || 'Saved').split(' ')[0]}</span>
@@ -857,7 +822,14 @@ export default function LastStandGame(props: {
                 </button>
                 <button
                   className="icon-btn"
-                  onClick={() => setShowBugModal(true)}
+                  onClick={() =>
+                    onOpenBugReport({
+                      gameId: 'last-stand',
+                      stage: selectedStage,
+                      heroId: profile.selectedHeroId,
+                      weaponId: profile.selectedWeaponId,
+                    })
+                  }
                   aria-label="Report Bug"
                   title={isAr ? 'إبلاغ عن مشكلة' : 'Report a Bug'}
                 >
@@ -866,7 +838,7 @@ export default function LastStandGame(props: {
                 {isAdmin && (
                   <button
                     className="icon-btn admin-entry"
-                    onClick={() => setShowAdmin(true)}
+                    onClick={onOpenAdmin}
                     aria-label="Admin Dashboard"
                     title={isAr ? 'لوحة الإحصائيات' : 'Admin Dashboard'}
                   >
@@ -886,7 +858,7 @@ export default function LastStandGame(props: {
               </div>
             </div>
 
-            {(authPopupBlocked || isEmbeddedWebview()) && !user && (
+            {isEmbeddedWebview() && !user && (
               <div className="alert-banner interactive" role="alert">
                 <span>
                   {isAr
@@ -2017,30 +1989,6 @@ export default function LastStandGame(props: {
           isAr={isAr}
           onClose={() => setShowLeaderboard(false)}
         />
-      )}
-
-      {showBugModal && (
-        <BugReportModal
-          gameId="last-stand"
-          isAr={isAr}
-          stage={selectedStage}
-          heroId={profile.selectedHeroId}
-          weaponId={profile.selectedWeaponId}
-          onClose={() => setShowBugModal(false)}
-        />
-      )}
-
-      {showAuthModal && !user && (
-        <AuthModal
-          isAr={isAr}
-          hasGuestProgress={profile.totalKills > 0 || profile.highestStage > 1 || profile.gold !== 100}
-          onClose={() => setShowAuthModal(false)}
-          onPopupBlocked={() => setAuthPopupBlocked(true)}
-        />
-      )}
-
-      {showAdmin && isAdmin && (
-        <AdminDashboard onClose={() => setShowAdmin(false)} isAr={isAr} />
       )}
     </div>
   );
