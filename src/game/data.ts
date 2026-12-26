@@ -328,7 +328,7 @@ export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
     chapterId,
     durationSec: 42 + inChapter * 5,
     zombieCount: 28 + stage * 5,
-    zombieHpScale: Number(Math.pow(1.135, stage - 1).toFixed(3)),
+    zombieHpScale: Number(Math.pow(1.105, stage - 1).toFixed(3)),
     zombieSpeedScale: Number((1 + (stage - 1) * 0.022).toFixed(3)),
     hasBoss,
     isChapterBoss,

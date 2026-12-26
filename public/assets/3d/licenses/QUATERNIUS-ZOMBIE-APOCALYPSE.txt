@@ -1,0 +1,13 @@
+Quaternius — Zombie Apocalypse Kit (March 2024)
+
+The creator's official pack page identifies the pack as CC0 and states it is free to use in personal and commercial projects:
+https://quaternius.com/packs/zombieapocalypsekit.html
+
+Creator: Quaternius
+License: CC0 1.0 Universal (Public Domain Dedication)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+
+The glTF files in this repository were imported from a public glTF archive mirror:
+https://github.com/agentkaerf/FreeModels/tree/main/Zombie%20Apocalypse%20Kit%20-%20March%202024
+
+Optional courtesy credit: "Zombie Apocalypse Kit by Quaternius".

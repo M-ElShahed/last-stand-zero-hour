@@ -8,7 +8,7 @@ import {
 import { addBreadcrumb } from '../telemetry';
 
 interface Props {
-  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
   isAr: boolean;
   stage: number;
   heroId: string;

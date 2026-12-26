@@ -277,10 +277,35 @@ export interface CrownfallProfileDoc {
   updatedAt: string;
 }
 
+export interface HeroTowerProfileDoc {
+  ownerId: string;
+  displayName: string;
+  highestStage: number;
+  totalStars: number;
+  coins: number;
+  stageStars: Record<string, number>;
+  upgrades: { power: number; shield: number; bonus: number };
+  dailyDate: string;
+  dailyFloorsCleared: number;
+  dailyPositiveGates: number;
+  dailyBosses: number;
+  dailyClaimed: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HeroTowerLeaderboardEntryDoc {
+  ownerId: string;
+  displayName: string;
+  highestStage: number;
+  totalStars: number;
+  updatedAt: string;
+}
+
 export interface RunHistoryDoc {
   id?: string;
   ownerId: string;
-  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
   stageNumber: number;
   mode: 'campaign' | 'endless';
   heroId: string;
@@ -321,7 +346,7 @@ export interface BugReportDoc {
   status: BugStatus;
   platform: PlatformType;
   stage: number;
-  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
   heroId: string;
   weaponId: string;
   appVersion: string;
@@ -772,7 +797,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
 }
 
 export async function submitBugReport(input: {
-  gameId?: 'platform' | 'last-stand' | 'crownfall';
+  gameId?: 'platform' | 'last-stand' | 'crownfall' | 'hero-tower-math' | 'crowd-clash';
   category: BugCategory;
   severity: BugSeverity;
   description: string;
@@ -928,6 +953,89 @@ export async function savePlatformProfile(profile: PlatformProfileDoc): Promise<
   await setDoc(doc(db, 'platformProfiles', user.uid), payload).catch((e) => {
     console.warn('Platform profile save skipped:', e);
   });
+}
+
+export function subscribeToHeroTowerProfile(
+  uid: string,
+  onData: (profile: HeroTowerProfileDoc | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'heroTowerProfiles', uid),
+    (snap) => onData(snap.exists() ? (snap.data() as HeroTowerProfileDoc) : null),
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.GET, `heroTowerProfiles/${uid}`);
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+}
+
+export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const nowIso = new Date().toISOString();
+  const rawName = (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Player').trim();
+  const stageStars = Object.fromEntries(
+    Object.entries(profile.stageStars || {})
+      .filter(([key]) => /^s([1-9]|[12][0-9]|30)$/.test(key))
+      .map(([key, value]) => [key, clampInt(value, 0, 3, 0)])
+  );
+  const payload: HeroTowerProfileDoc = {
+    ownerId: user.uid,
+    displayName: (rawName || 'Player').slice(0, 50),
+    highestStage: clampInt(profile.highestStage, 1, 30, 1),
+    totalStars: clampInt(profile.totalStars, 0, 90, 0),
+    coins: clampInt(profile.coins, 0, 9999999, 0),
+    stageStars,
+    upgrades: {
+      power: clampInt(profile.upgrades?.power, 0, 5, 0),
+      shield: clampInt(profile.upgrades?.shield, 0, 5, 0),
+      bonus: clampInt(profile.upgrades?.bonus, 0, 5, 0),
+    },
+    dailyDate: /^\d{4}-\d{2}-\d{2}$/.test(profile.dailyDate || '') ? profile.dailyDate : nowIso.slice(0, 10),
+    dailyFloorsCleared: clampInt(profile.dailyFloorsCleared, 0, 1000, 0),
+    dailyPositiveGates: clampInt(profile.dailyPositiveGates, 0, 10000, 0),
+    dailyBosses: clampInt(profile.dailyBosses, 0, 1000, 0),
+    dailyClaimed: Array.from(new Set((profile.dailyClaimed || []).filter(id => ['floor_1', 'gates_5', 'boss_1'].includes(id)))).slice(0, 3),
+    createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
+    updatedAt: nowIso,
+  };
+  try {
+    await setDoc(doc(db, 'heroTowerProfiles', user.uid), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `heroTowerProfiles/${user.uid}`);
+  }
+}
+
+export async function fetchHeroTowerLeaderboard(sortBy: 'highestStage' | 'totalStars'): Promise<HeroTowerLeaderboardEntryDoc[]> {
+  try {
+    const q = query(collection(db, 'heroTowerLeaderboard'), orderBy(sortBy, 'desc'), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => d.data() as HeroTowerLeaderboardEntryDoc);
+  } catch (err) {
+    console.warn('Hero Tower leaderboard fetch skipped:', err);
+    return [];
+  }
+}
+
+export async function syncHeroTowerLeaderboard(profile: HeroTowerProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const payload: HeroTowerLeaderboardEntryDoc = {
+    ownerId: user.uid,
+    displayName: (profile.displayName || user.displayName || user.email?.split('@')[0] || 'Player').slice(0, 50),
+    highestStage: clampInt(profile.highestStage, 1, 30, 1),
+    totalStars: clampInt(profile.totalStars, 0, 90, 0),
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'heroTowerLeaderboard', user.uid), payload);
+  } catch (err) {
+    console.warn('Hero Tower leaderboard sync skipped:', err);
+  }
 }
 
 export function subscribeToCrownfallProfile(

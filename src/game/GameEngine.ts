@@ -30,6 +30,9 @@ import {
 } from './environment';
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
+import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
+import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
+import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 
 export interface FloatingTextEvent {
   id: number;
@@ -60,6 +63,12 @@ export interface CombatHudSnapshot {
   weaponJammedSec: number;
   hardcore: boolean;
   combo: number;
+  objectiveTitleEn: string;
+  objectiveTitleAr: string;
+  objectiveProgress: number;
+  objectiveTarget: number;
+  objectiveComplete: boolean;
+  objectiveEnabled: boolean;
 }
 
 export interface RunResult {
@@ -75,6 +84,7 @@ export interface RunResult {
   bpXpEarned: number;
   waveReached: number;
   bossKilled: boolean;
+  objectiveCompleted: boolean;
 }
 
 interface ZombieEntity {
@@ -203,6 +213,55 @@ const LANE_HALF_WIDTH = 3.45;
 const PLAYER_Z = 5.2;
 const ROAD_SPEED = 4.2;
 
+function disposeTransientTree(
+  root: THREE.Object3D,
+  protectedGeometries: Set<THREE.BufferGeometry>,
+  protectedMaterials: Set<THREE.Material>,
+  disposedGeometries: Set<THREE.BufferGeometry>,
+  disposedMaterials: Set<THREE.Material>,
+  disposedTextures: Set<THREE.Texture>
+): void {
+  root.traverse((object) => {
+    const drawable = object as THREE.Mesh;
+    if (!drawable.isMesh) return;
+    if (drawable.geometry && !protectedGeometries.has(drawable.geometry) && !disposedGeometries.has(drawable.geometry)) {
+      drawable.geometry.dispose();
+      disposedGeometries.add(drawable.geometry);
+    }
+    const materials = Array.isArray(drawable.material) ? drawable.material : [drawable.material];
+    for (const material of materials) {
+      if (protectedMaterials.has(material) || disposedMaterials.has(material)) continue;
+      for (const value of Object.values(material)) {
+        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
+          const texture = value as THREE.Texture;
+          if (!disposedTextures.has(texture)) {
+            texture.dispose();
+            disposedTextures.add(texture);
+          }
+        }
+      }
+      material.dispose();
+      disposedMaterials.add(material);
+    }
+  });
+}
+
+function disposeTransientRoot(
+  root: THREE.Object3D,
+  protectedGeometries: THREE.BufferGeometry[] = [],
+  protectedMaterials: THREE.Material[] = []
+): void {
+  disposeTransientTree(
+    root,
+    new Set(protectedGeometries),
+    new Set(protectedMaterials),
+    new Set(),
+    new Set(),
+    new Set()
+  );
+}
+
+
 export class GameEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -219,6 +278,9 @@ export class GameEngine {
   private rafId = 0;
   private lastTs = 0;
   private elapsed = 0;
+  private pixelRatioCeiling = 1.5;
+  private qualitySampleTimer = 0;
+  private averageFrameMs = 16.7;
 
   private lobbyGroup = new THREE.Group();
   private lobbyHeroRig: HumanoidRig | null = null;
@@ -344,11 +406,13 @@ export class GameEngine {
       powerPreference: 'high-performance',
       alpha: false,
     });
-    // Cap pixelRatio at 1.5 for crisp mobile visuals at locked 60 FPS
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    // Start with a device-aware pixel ratio; the render loop adapts it to sustained frame time.
+    const lowPowerDevice = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) || w < 600;
+    this.pixelRatioCeiling = lowPowerDevice ? 1.2 : 1.65;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = lowPowerDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.24;
     container.innerHTML = '';
@@ -366,7 +430,7 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffbe7b, 2.2);
     this.sunLight.position.set(10, 22, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(lowPowerDevice ? 512 : 1024, lowPowerDevice ? 512 : 1024);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 65;
     const d = 18;
@@ -735,6 +799,32 @@ export class GameEngine {
   }
 
   private clearCombatWorld(): void {
+    const protectedGeometries = new Set([this.bulletGeo, this.particleGeo, this.shockwaveGeo]);
+    const protectedMaterials = new Set<THREE.Material>([
+      this.bulletMatNormal, this.bulletMatCrit, this.bulletMatExplosive,
+    ]);
+    const disposedGeometries = new Set<THREE.BufferGeometry>();
+    const disposedMaterials = new Set<THREE.Material>();
+    const disposedTextures = new Set<THREE.Texture>();
+    const transientRoots: THREE.Object3D[] = [
+      ...this.roadSegments,
+      ...(this.skyBackdrop ? [this.skyBackdrop] : []),
+      ...this.gates.map((gate) => gate.group),
+      ...this.barrels.map((barrel) => barrel.mesh),
+      ...this.crates.map((crate) => crate.group),
+      ...this.bullets.map((bullet) => bullet.mesh),
+      ...this.particles.map((particle) => particle.mesh),
+      ...this.hazards.map((hazard) => hazard.mesh),
+      ...this.acidPools.map((pool) => pool.mesh),
+      ...this.grenadesInFlight.map((grenade) => grenade.mesh),
+      ...this.zombies.flatMap((zombie) => zombie.chargeBeam ? [zombie.chargeBeam] : []),
+    ];
+    for (const root of transientRoots) {
+      disposeTransientTree(root, protectedGeometries, protectedMaterials, disposedGeometries, disposedMaterials, disposedTextures);
+    }
+    for (const gate of this.gates) {
+      if (!disposedTextures.has(gate.texture)) gate.texture.dispose();
+    }
     while (this.combatGroup.children.length > 0) {
       this.combatGroup.remove(this.combatGroup.children[0]);
     }
@@ -800,6 +890,7 @@ export class GameEngine {
   private releaseZombie(z: ZombieEntity): void {
     if (z.chargeBeam) {
       this.combatGroup.remove(z.chargeBeam);
+      disposeTransientRoot(z.chargeBeam);
       z.chargeBeam = undefined;
     }
     resetZombieRig(z.rig);
@@ -818,7 +909,7 @@ export class GameEngine {
 
     const stage = this.currentStage;
     const stageScale = stage ? stage.zombieHpScale : 1;
-    const waveScale = this.runMode === 'endless' ? Math.pow(1.15, this.wave - 1) : 1;
+    const waveScale = this.runMode === 'endless' ? Math.pow(1.12, this.wave - 1) : 1;
     const totalHpScale = stageScale * waveScale;
     const speedScale = stage ? stage.zombieSpeedScale : 1;
 
@@ -913,8 +1004,12 @@ export class GameEngine {
       return;
     }
 
-    const roll = Math.random();
-    if (roll < 0.55) {
+    const encounterStage = this.runMode === 'endless'
+      ? Math.min(15, this.wave)
+      : this.currentStage?.stage || 1;
+    const profile = getStageEncounterProfile(encounterStage);
+    const eventKind = chooseStageEncounter(profile, Math.random());
+    if (eventKind === 'gate') {
       this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 1.0);
       const safeKinds: GateEntity['kind'][] = ['damage', 'firerate', 'heal'];
       const greedKinds: GateEntity['kind'][] = ['squad', 'explosive', 'trap', 'firerate'];
@@ -934,7 +1029,7 @@ export class GameEngine {
 
       this.createGate(swap ? 1.75 : -1.75, -41, safeKind, safeInit);
       this.createGate(swap ? -1.75 : 1.75, -41, greedKind, greedInit);
-    } else if (roll < 0.82) {
+    } else if (eventKind === 'barrel') {
       const bx = (Math.random() * 2 - 1) * 2.4;
       this.createBarrel(bx, -39);
       if (Math.random() > 0.4) {
@@ -959,9 +1054,11 @@ export class GameEngine {
     const height = 2.55;
 
     const postMat = new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      metalness: 0.85,
-      roughness: 0.25,
+      color: 0x64748b,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.28,
+      metalness: 0.7,
+      roughness: 0.3,
     });
     const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), postMat);
     leftPost.position.set(-width * 0.5, height * 0.5, 0);
@@ -971,10 +1068,13 @@ export class GameEngine {
     topBar.position.set(0, height, 0);
 
     // Sleek neon top status strip matching positive/negative gate polarity
-    const topGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
-    const topGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.09, 0.28), topGlowMat);
+    const topGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, toneMapped: false });
+    const topGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.13, 0.3), topGlowMat);
     topGlow.position.set(0, height + 0.11, 0);
-    group.add(leftPost, rightPost, topBar, topGlow);
+    const baseGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, toneMapped: false });
+    const baseGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.07, 0.2), baseGlowMat);
+    baseGlow.position.set(0, 0.1, 0);
+    group.add(leftPost, rightPost, topBar, topGlow, baseGlow);
 
     const canvas = document.createElement('canvas');
     canvas.width = 256;
@@ -986,9 +1086,10 @@ export class GameEngine {
     const panelMat = new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.64,
       depthWrite: false,
       side: THREE.DoubleSide,
+      toneMapped: false,
     });
     const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.16, height - 0.22), panelMat);
     panelMesh.position.set(0, height * 0.5, 0);
@@ -1032,6 +1133,10 @@ export class GameEngine {
     const { ctx, canvas, kind, value } = gate;
     const positive = value >= 0;
     gate.topGlowMat.color.setHex(positive ? 0x34d399 : 0xf87171);
+    const baseGlow = gate.group.children.find((child) => child instanceof THREE.Mesh && child.position.y < 0.2) as THREE.Mesh | undefined;
+    if (baseGlow?.material instanceof THREE.MeshBasicMaterial) {
+      baseGlow.material.color.setHex(positive ? 0x34d399 : 0xf87171);
+    }
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -1542,7 +1647,16 @@ export class GameEngine {
         : victory
           ? Math.round((stage.rewardGold + starsEarned * 15) * replayMult)
           : Math.round(stage.rewardGold * 0.2 + this.kills * 0.8);
-    const goldEarned = Math.round((baseGold + comboBonus) * hcMult);
+    const objective = getStageObjective(stage.stage);
+    const objectiveComplete = this.runMode === 'campaign' && calculateObjectiveProgress(objective, {
+      kills: this.kills,
+      bestSquad: this.bestSquad,
+      elapsedSec: this.runTime,
+      bossKilled: this.bossKilledThisRun,
+      maxCombo: this.maxCombo,
+    }).complete;
+    const objectiveBonus = calculateObjectiveGoldBonus(this.runMode, victory, objectiveComplete);
+    const goldEarned = Math.round((baseGold + comboBonus + objectiveBonus) * hcMult);
 
     const bpXpEarned = Math.round(
       (this.runMode === 'endless'
@@ -1566,6 +1680,7 @@ export class GameEngine {
       bpXpEarned,
       waveReached: this.wave,
       bossKilled: this.bossKilledThisRun,
+      objectiveCompleted: objectiveComplete,
     });
     sound.setMusicMode('lobby');
   }
@@ -1582,6 +1697,15 @@ export class GameEngine {
       this.runMode === 'endless'
         ? (this.runTime % 20) / 20
         : Math.min(1, this.runTime / (this.currentStage?.durationSec || 45));
+
+    const objective = getStageObjective(this.currentStage?.stage || 1);
+    const objectiveProgress = calculateObjectiveProgress(objective, {
+      kills: this.kills,
+      bestSquad: this.bestSquad,
+      elapsedSec: this.runTime,
+      bossKilled: this.bossKilledThisRun,
+      maxCombo: this.maxCombo,
+    });
 
     const bossAge = this.bossEntity?.bossAge || 0;
     const bossEnrageLeft = this.bossEntity ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
@@ -1606,6 +1730,12 @@ export class GameEngine {
       weaponJammedSec: Number(this.weaponJammedSec.toFixed(1)),
       hardcore: this.hardcore,
       combo: this.combo,
+      objectiveTitleEn: objective.titleEn,
+      objectiveTitleAr: objective.titleAr,
+      objectiveProgress: objectiveProgress.value,
+      objectiveTarget: objectiveProgress.target,
+      objectiveComplete: objectiveProgress.complete,
+      objectiveEnabled: this.runMode === 'campaign',
     });
   }
 
@@ -1615,6 +1745,24 @@ export class GameEngine {
 
     const rawDt = Math.min(0.05, (now - this.lastTs) / 1000);
     this.lastTs = now;
+    const frameMs = rawDt * 1000;
+    this.averageFrameMs += (frameMs - this.averageFrameMs) * 0.08;
+    this.qualitySampleTimer += rawDt;
+    if (this.qualitySampleTimer >= 2.5) {
+      this.qualitySampleTimer = 0;
+      const currentRatio = this.renderer.getPixelRatio();
+      let nextRatio = currentRatio;
+      if (this.averageFrameMs > 22) nextRatio = Math.max(0.85, currentRatio - 0.1);
+      else if (this.averageFrameMs < 15) nextRatio = Math.min(
+        this.pixelRatioCeiling,
+        window.devicePixelRatio || 1,
+        currentRatio + 0.05
+      );
+      if (Math.abs(nextRatio - currentRatio) >= 0.04) {
+        this.renderer.setPixelRatio(nextRatio);
+        this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
+      }
+    }
 
     if (this.paused) {
       this.renderer.render(this.scene, this.camera);
@@ -1759,7 +1907,10 @@ export class GameEngine {
 
       this.nextEventTimer -= dt;
       if (this.nextEventTimer <= 0 && (this.runMode === 'endless' || this.runTime < stage.durationSec - 6)) {
-        this.nextEventTimer = 7.8 + Math.random() * 1.8;
+        const encounterStage = this.runMode === 'endless' ? Math.min(15, this.wave) : stage.stage;
+        const encounterProfile = getStageEncounterProfile(encounterStage);
+        this.nextEventTimer = encounterProfile.eventIntervalMin +
+          Math.random() * (encounterProfile.eventIntervalMax - encounterProfile.eventIntervalMin);
         this.spawnTacticalEvent();
       }
 
@@ -1779,24 +1930,30 @@ export class GameEngine {
       if (this.nextSpawnTimer <= 0) {
         const shouldSpawnMore =
           this.runMode === 'endless' || this.runTime < stage.durationSec - 3;
-        if (shouldSpawnMore && this.zombies.length < 28) {
-          const cluster = 2 + Math.floor(Math.random() * 2) + Math.floor(stage.stage / 4);
+        const tactical = calculateTacticalProfile({
+          stage: stage.stage,
+          wave: this.wave,
+          elapsedSec: this.runTime,
+          durationSec: stage.durationSec,
+          hpRatio: this.hp / Math.max(1, this.maxHp),
+          squadCount: 1 + this.squadRigs.length,
+          weaponDps: getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) *
+            this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult,
+          killsPerMinute: this.runTime > 0 ? (this.kills / this.runTime) * 60 : 0,
+          activeEnemies: this.zombies.filter((z) => !z.dying).length,
+          hardcore: this.hardcore,
+        });
+        if (shouldSpawnMore && this.zombies.length < tactical.maxAlive) {
+          const cluster = Math.min(tactical.clusterSize, tactical.maxAlive - this.zombies.length);
           for (let i = 0; i < cluster; i++) {
-            const r = Math.random();
-            let type: ZombieArchetype = 'walker';
-            if (r > 0.9 && (stage.stage >= 3 || this.wave >= 3)) type = 'brute';
-            else if (r > 0.82 && (stage.stage >= 3 || this.wave >= 2)) type = 'shielder';
-            else if (r > 0.74 && (stage.stage >= 4 || this.wave >= 3)) type = 'bloater';
-            else if (r > 0.64 && (stage.stage >= 2 || this.wave >= 2)) type = 'charger';
-            else if (r > 0.54 && (stage.stage >= 2 || this.wave >= 2)) type = 'spitter';
-            else if (r > 0.38) type = 'runner';
-            this.spawnZombie(
-              type,
-              (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
-              -39 - Math.random() * 6
-            );
+            const type = chooseTacticalEnemy(stage.stage, this.wave, Math.random()) as ZombieArchetype;
+            const lane = (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.55);
+            this.spawnZombie(type, lane, -39 - Math.random() * 6);
           }
-          this.nextSpawnTimer = Math.max(0.95, 1.68 - stage.stage * 0.035 - (this.wave - 1) * 0.04);
+          this.nextSpawnTimer = tactical.spawnInterval;
+        } else if (shouldSpawnMore) {
+          // Do not bank a negative timer while the alive-enemy ceiling is reached.
+          this.nextSpawnTimer = tactical.spawnInterval;
         }
       }
 
@@ -1967,6 +2124,7 @@ export class GameEngine {
 
       if (remove) {
         this.combatGroup.remove(b.mesh);
+        disposeTransientRoot(b.mesh, [this.bulletGeo], [this.bulletMatNormal, this.bulletMatCrit, this.bulletMatExplosive]);
         this.bullets.splice(i, 1);
       }
     }
@@ -2032,12 +2190,14 @@ export class GameEngine {
         }
 
         this.combatGroup.remove(g.group);
+        disposeTransientRoot(g.group);
         this.gates.splice(i, 1);
         continue;
       }
 
       if (g.z > PLAYER_Z + 5) {
         this.combatGroup.remove(g.group);
+        disposeTransientRoot(g.group);
         this.gates.splice(i, 1);
       }
     }
@@ -2045,6 +2205,7 @@ export class GameEngine {
     for (let i = this.barrels.length - 1; i >= 0; i--) {
       const br = this.barrels[i];
       if (br.exploded) {
+        disposeTransientRoot(br.mesh);
         this.barrels.splice(i, 1);
         continue;
       }
@@ -2052,6 +2213,7 @@ export class GameEngine {
       br.mesh.position.z = br.z;
       if (br.z > PLAYER_Z + 4) {
         this.combatGroup.remove(br.mesh);
+        disposeTransientRoot(br.mesh);
         this.barrels.splice(i, 1);
       }
     }
@@ -2059,6 +2221,7 @@ export class GameEngine {
     for (let i = this.crates.length - 1; i >= 0; i--) {
       const cr = this.crates[i];
       if (cr.broken) {
+        disposeTransientRoot(cr.group);
         this.crates.splice(i, 1);
         continue;
       }
@@ -2066,6 +2229,7 @@ export class GameEngine {
       cr.group.position.z = cr.z;
       if (cr.z > PLAYER_Z + 4) {
         this.combatGroup.remove(cr.group);
+        disposeTransientRoot(cr.group);
         this.crates.splice(i, 1);
       }
     }
@@ -2080,6 +2244,7 @@ export class GameEngine {
       gr.mesh.rotation.x += dt * 12;
       if (p >= 1) {
         this.combatGroup.remove(gr.mesh);
+        disposeTransientRoot(gr.mesh);
         const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 8.0;
         this.spawnExplosion(gr.targetPos, 5.5, dmg, 0xf97316, true);
         this.grenadesInFlight.splice(i, 1);
@@ -2118,6 +2283,7 @@ export class GameEngine {
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
         }
         this.combatGroup.remove(hz.mesh);
+        disposeTransientRoot(hz.mesh);
         this.hazards.splice(i, 1);
       }
     }
@@ -2137,6 +2303,7 @@ export class GameEngine {
       }
       if (pool.life <= 0) {
         this.combatGroup.remove(pool.mesh);
+        disposeTransientRoot(pool.mesh);
         this.acidPools.splice(i, 1);
       }
     }
@@ -2227,6 +2394,7 @@ export class GameEngine {
             z.chargeState = 'charging';
             if (z.chargeBeam) {
               this.combatGroup.remove(z.chargeBeam);
+              disposeTransientRoot(z.chargeBeam);
               z.chargeBeam = undefined;
             }
           }
@@ -2312,15 +2480,39 @@ export class GameEngine {
       } else if (z.type === 'boss' && distZ > 2.5 && distZ < 30) {
         z.specialTimer -= dt;
         if (z.specialTimer <= 0) {
-          z.specialTimer = z.bossEnraged ? 2.1 : 3.2;
+          z.specialTimer = z.bossEnraged ? 1.95 : this.currentChapter.id === 2 ? 2.85 : 3.2;
           z.bossPatternToggle = (z.bossPatternToggle || 0) + 1;
 
-          if (z.bossPatternToggle % 2 === 1) {
-            // Pattern 1: Full-lane corridor smash (50% Max HP if not dodged!)
+          if (this.currentChapter.id === 2) {
+            // Acid Matriarch: persistent toxic zones force the player to rotate lanes.
+            const targetX = z.bossPatternToggle % 2 === 1
+              ? this.playerX
+              : THREE.MathUtils.clamp(this.playerX + (this.playerX >= 0 ? -1.8 : 1.8), -2.35, 2.35);
+            this.spawnCircleHazard(
+              targetX,
+              PLAYER_Z - (z.bossPatternToggle % 2 === 1 ? 0 : 2.4),
+              1.8,
+              Math.round(this.normalMaxHp * 0.3),
+              0x84cc16,
+              true
+            );
+            this.emitFloating(new THREE.Vector3(targetX, 2.7, PLAYER_Z - 4), '☣ ACID LOCK!', '#a3e635', true);
+          } else if (this.currentChapter.id === 3) {
+            // Armored Juggernaut: two-lane armor barrage with one readable safe lane.
+            const lanes = [-2.2, 0, 2.2];
+            const safeIdx = (z.bossPatternToggle + 1) % 3;
+            lanes.forEach((lx, idx) => {
+              if (idx !== safeIdx) {
+                this.spawnLaneHazard(lx, 0.78, Math.round(this.normalMaxHp * 0.3), 0.95);
+              }
+            });
+            this.emitFloating(new THREE.Vector3(0, 2.7, PLAYER_Z - 4), '⚠ ARMOR BARRAGE!', '#f97316', true);
+          } else if (z.bossPatternToggle % 2 === 1) {
+            // Brute Ravager: full-lane corridor smash.
             this.spawnLaneHazard(this.playerX, 1.25, Math.round(this.normalMaxHp * 0.5), 1.05);
             this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 4), '⚠ DODGE LANE!', '#ef4444', true);
           } else {
-            // Pattern 2: Safe-Pocket Barrage — bombs 2 of 3 lanes leaving 1 safe pocket!
+            // Brute Ravager: two-lane smash leaves one safe pocket.
             const lanes = [-2.2, 0, 2.2];
             const safeIdx = Math.floor(Math.random() * 3);
             lanes.forEach((lx, idx) => {
@@ -2328,10 +2520,24 @@ export class GameEngine {
                 this.spawnCircleHazard(lx, PLAYER_Z, 1.55, Math.round(this.normalMaxHp * 0.36), 0xef4444, false);
               }
             });
+            this.emitFloating(new THREE.Vector3(0, 2.7, PLAYER_Z - 4), '⚠ SAFE LANE!', '#fbbf24', true);
           }
         }
       }
 
+      // Keep bodies readable and prevent crowd stacks from hiding threats or clipping through gates.
+      if (z.type !== 'boss') {
+        const neighbors = this.zombies
+          .filter((other) => other !== z && !other.dying && Math.abs(other.rig.root.position.z - z.rig.root.position.z) < 1.15)
+          .map((other) => ({ x: other.rig.root.position.x, z: other.rig.root.position.z }));
+        z.rig.root.position.x = separateCrowd(
+          z.rig.root.position.x,
+          z.rig.root.position.z,
+          neighbors,
+          1.05,
+          LANE_HALF_WIDTH - 0.35
+        );
+      }
       animateZombieRig(z.rig, this.elapsed, z.seed, z.speed * enemyTimeScale, z.type, z.flinch, moveDt);
     }
 
@@ -2347,6 +2553,7 @@ export class GameEngine {
       }
       if (p.life <= 0) {
         this.combatGroup.remove(p.mesh);
+        disposeTransientRoot(p.mesh, [this.particleGeo]);
         this.particles.splice(i, 1);
       }
     }
@@ -2572,6 +2779,23 @@ export class GameEngine {
     this.destroyed = true;
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
+    this.clearCombatWorld();
+    const lobbyGeometries = new Set<THREE.BufferGeometry>();
+    const lobbyMaterials = new Set<THREE.Material>();
+    const lobbyTextures = new Set<THREE.Texture>();
+    for (const child of this.lobbyGroup.children) {
+      // GLB hero clones share source geometry/materials with the global model cache.
+      if (this.lobbyHeroRig && child === this.lobbyHeroRig.root) continue;
+      disposeTransientTree(
+        child,
+        new Set(),
+        new Set(),
+        lobbyGeometries,
+        lobbyMaterials,
+        lobbyTextures
+      );
+    }
+    this.scene.environment?.dispose();
     this.renderer.dispose();
   }
 }
