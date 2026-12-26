@@ -1,58 +1,53 @@
-# AdGames — Real 3D Mobile Ad Games Platform
+# AdGames — 3D Web & Mobile Gaming Platform
 
-> **"Play the real mobile-ad games everyone wants — 3D, zero ads, one unified account."**
+> **"Play six distinct 3D arcade, strategy, and puzzle games — zero ads, bilingual AR/EN, one unified account."**
 
-Built with **Three.js + React + Vite + Firebase Auth + Firestore** and hosted on **Google Cloud Run**:
-https://last-stand-shooter.cloud.run
-
----
-
-## Games on the Platform
-1. **Crownfall: King's Stand** (`src/games/crownfall/`) — *Kingshot-ad 3D Action Tower Defense* (move the 3D King, collect gold coins, stand on glowing floor pads to build Archer Towers, Knight Barracks, Stone Walls, and Gold Mills; 15 stages, 4 royal heroes, 4 bows, Lv 1–20 upgrades, Royal Pass, Missions, Leaderboard).
-2. **Last Stand: Zero Hour** (`src/games/last-stand/`) — *3D Zombie Squad Highway Shooter* (multiplier gates, 15 stages, 4 heroes, 4 weapons, Roguelike Perks, Endless mode, Leaderboard).
-3. **Roadmap in Hub** (`src/platform/registry.ts`): Hero Tower Math 3D, Crowd Clash 3D, Pull The Pin 3D, Bridge Sniper & Jam 3D.
+Built with **Three.js + React + Vite + TypeScript + Firebase Auth + Firestore** and served via **Express (Node 22)** on **Google Cloud Run**.
 
 ---
 
-## Run Locally
+## Live Games on the Platform (`src/platform/registry.ts`)
+
+1. **Last Stand: Zero Hour** (`src/games/last-stand/`, `src/game/`) — Tactical 3D Zombie Squad Shooter (15 stages + Endless).
+2. **Crownfall: King's Stand** (`src/games/crownfall/`) — Hybrid 3D Tower Defense + Action RPG (15 stages + Endless).
+3. **Hero Tower Math 3D** (`src/games/hero-tower-math/`) — Math Strategy + Tower Climbing Duel (30 floors).
+4. **Crowd Clash 3D** (`src/games/crowd-clash/`) — Gate Multiplier Army Rush & Castle Siege (10 stages).
+5. **Pull The Pin 3D** (`src/games/pull-the-pin/`) — Physics Puzzle & Treasure Adventure (expanding to 30 levels).
+6. **Bridge Sniper & Jam 3D** (`src/games/bridge-sniper/`) — Tactical Sniper & Bridge Traffic Puzzle (12 sectors).
+
+---
+
+## Security & Anti-Cheat
+
+- **Server-Side Anti-Cheat (`server/antiCheat.js`):**
+  - Cryptographic **Firebase ID token verification** (RS256 against Google x509 certs, zero extra npm deps).
+  - **One-time run session nonces** (`POST /api/anticheat/session` -> `POST /api/anticheat/verify-run`) blocking replay attacks.
+  - Per-IP and per-UID rate limiting, minimum run durations, per-game plausibility envelopes, and HMAC-signed verification receipts.
+  - `GET /api/anticheat/status` reports health, active runs, and anomaly flag count.
+- **Firestore Security Rules (`firestore.rules`):**
+  - Strict owner isolation, schema allowlists, backward-compatible expansion for Pull The Pin (30 stages / 90 stars) and Hero Tower Math (optional `critChance` & `attackSpeed` upgrades), plus per-write delta bounds to block blatant single-write tampering.
+
+> Note: Direct client writes to Firestore remain enabled for backward compatibility with live accounts; full zero-trust leaderboard writes require moving leaderboard writes exclusively behind a trusted backend (Cloud Functions / Admin SDK).
+
+---
+
+## Local Development & Verification
 
 ```bash
-npm install          # or: bun install
-npm run dev          # Vite dev server at http://localhost:5173
+npm ci
+npm run dev          # Vite dev server
+npm run typecheck    # TypeScript check
+npm run test:all     # Anti-cheat + Tactical + Crownfall + Hero Tower Math suites
+npm run build        # Production build -> dist/
+npm start            # Express server (static dist/ + telemetry + anti-cheat APIs)
 ```
-
-Production build + local server:
-
-```bash
-npm run build        # outputs dist/ (code-split per game!)
-node server.js       # serves dist/ + live telemetry API at http://localhost:8080
-```
-
----
-
-## Project Architecture (Easy to Extend)
-
-| Area | Path |
-|---|---|
-| Platform Shell, Unified Profile & Router | `src/App.tsx`, `src/platform/AdGamesHub.tsx` |
-| Game Catalog Registry | `src/platform/registry.ts` |
-| Game #1: Last Stand: Zero Hour | `src/games/last-stand/LastStandGame.tsx`, `src/game/` |
-| Game #2: Crownfall: King's Stand | `src/games/crownfall/` (`CrownfallGame.tsx`, `CrownfallEngine.ts`, `data.ts`) |
-| Shared Modals (Auth, Daily, Leaderboard, Perks, Bug Report, Admin) | `src/components/` |
-| Firebase Auth, Cloud Saves & Bug/Crash Tracking | `src/firebase.ts`, `src/telemetry.ts`, `firestore.rules` |
-| Express Server & Live Presence API | `server.js` |
-
-### How to Add a New Game
-1. Create a folder `src/games/<your-game>/` with `<YourGame>.tsx`, `<YourGame>Engine.ts`, and `data.ts`.
-2. Flip `playable: true` in `src/platform/registry.ts`.
-3. Add a lazy import in `src/App.tsx`.
 
 ---
 
 ## Deploy to Cloud Run
 
 ```bash
-npm install && npm run build
+npm ci && npm run build
 rm -rf node_modules && npm install --omit=dev
 
 gcloud alpha run deploy last-stand-action \
