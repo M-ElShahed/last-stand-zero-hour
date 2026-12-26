@@ -840,7 +840,7 @@ body,
    distance ahead of the hero, so only its screen x changes as the lane shifts. */
 .aim-reticle {
   position: absolute;
-  top: 67%;
+  top: 66%;
   width: 46px;
   height: 46px;
   pointer-events: none;

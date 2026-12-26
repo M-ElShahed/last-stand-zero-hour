@@ -223,11 +223,11 @@ const PLAYER_Z = 5.2;
  * with roughly 40% of a phone screen as empty asphalt.
  */
 const COMBAT_CAMERA = {
-  fov: 44,
+  fov: 45,
   height: 7.4,
-  distanceBehind: 7.9,
+  distanceBehind: 9.2,
   lookAtY: 0.6,
-  lookAhead: 10.0,
+  lookAhead: 11.0,
 } as const;
 
 /** How long the aim reticle's hit marker stays lit after a bullet connects. */
@@ -1222,10 +1222,19 @@ export class GameEngine {
       }
     };
 
+    // The panel is only 64% opaque and the road shows through it, so white-on-white-ish washed the
+    // labels out at phone size. A dark outline behind the fill keeps them readable without changing
+    // the panel's translucency.
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.62)';
+    ctx.lineWidth = 7;
+
     ctx.font = fittedFont(bigText, 48, 22);
+    ctx.strokeText(bigText, canvas.width / 2, 88);
     ctx.fillText(bigText, canvas.width / 2, 88);
     ctx.font = fittedFont(subText, 25, 22);
     ctx.fillStyle = '#f8fafc';
+    ctx.strokeText(subText, canvas.width / 2, 138);
     ctx.fillText(subText, canvas.width / 2, 138);
     ctx.shadowBlur = 0;
     gate.texture.needsUpdate = true;
