@@ -31,6 +31,7 @@ import { computePlatformLevel, type PlayableGameId } from './platform/types';
 
 const LastStandGame = lazy(() => import('./games/last-stand/LastStandGame'));
 const CrownfallGame = lazy(() => import('./games/crownfall/CrownfallGame'));
+const CrowdClashGame = lazy(() => import('./games/crowd-clash/CrowdClashGame'));
 
 const PLATFORM_GUEST_KEY = 'adgames_platform_guest_v1';
 
@@ -89,7 +90,7 @@ export default function App() {
   const [showDaily, setShowDaily] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [bugCtx, setBugCtx] = useState<{
-    gameId: 'platform' | PlayableGameId;
+    gameId: 'platform' | 'last-stand' | 'crownfall';
     stage: number;
     heroId: string;
     weaponId: string;
@@ -329,6 +330,17 @@ export default function App() {
         </Suspense>
       )}
 
+      {activeGame === 'crowd-clash' && (
+        <Suspense fallback={loadingFallback}>
+          <CrowdClashGame
+            initialLang={lang}
+            onLangChange={setLang}
+            onExitToHub={handleExitToHub}
+            onPlatformRunComplete={handlePlatformRunComplete}
+          />
+        </Suspense>
+      )}
+
       {activeGame === 'crownfall' && (
         <Suspense key="game-crownfall" fallback={loadingFallback}>
           <CrownfallGame
@@ -339,7 +351,7 @@ export default function App() {
             onExitToHub={handleExitToHub}
             onOpenAuth={() => setShowAuth(true)}
             onOpenAdmin={() => setShowAdmin(true)}
-            onOpenBugReport={(ctx) => setBugCtx(ctx)}
+            onOpenBugReport={(ctx) => setBugCtx({ ...ctx, gameId: ctx.gameId === 'crowd-clash' ? 'platform' : ctx.gameId })}
             onPlatformRunComplete={handlePlatformRunComplete}
             isAdmin={isAdmin}
           />
