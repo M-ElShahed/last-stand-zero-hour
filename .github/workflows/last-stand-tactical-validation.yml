@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/last-stand-tactical-survival-overhaul
+      - Test
   pull_request:
     branches:
       - main
+      - Test
 
 jobs:
   validate:

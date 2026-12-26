@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - main
+      - Test
       - feat/platform-foundation
   pull_request:
     branches:
       - main
+      - Test
 
 jobs:
   validate:

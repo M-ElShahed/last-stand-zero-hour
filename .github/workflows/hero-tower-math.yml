@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/hero-tower-math-3d-plan
+      - Test
     paths:
       - 'src/games/hero-tower-math/**'
       - 'src/platform/**'
@@ -19,6 +20,7 @@ on:
   pull_request:
     branches:
       - main
+      - Test
     paths:
       - 'src/games/hero-tower-math/**'
       - 'src/platform/**'
