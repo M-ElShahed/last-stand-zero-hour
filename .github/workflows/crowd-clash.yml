@@ -1,9 +1,9 @@
 name: Crowd Clash 3D
 on:
   push:
-    branches: [feature/crowd-clash-3d]
+    branches: [feature/crowd-clash-3d, Test]
   pull_request:
-    branches: [main]
+    branches: [main, Test]
     paths:
       - 'src/games/crowd-clash/**'
       - 'src/platform/**'

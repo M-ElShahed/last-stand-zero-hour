@@ -1,6 +1,9 @@
+import crypto from 'node:crypto';
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAntiCheatEngine } from './server/antiCheat.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -8,7 +11,82 @@ const distDir = path.join(__dirname, 'dist');
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '16kb' }));
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  next();
+});
+
+const antiCheat = createAntiCheatEngine();
+
+async function resolveOptionalUid(req) {
+  const authHeader = String(req.headers.authorization || '');
+  if (!authHeader.startsWith('Bearer ')) {
+    return { uid: null, authError: null };
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) return { uid: null, authError: 'Missing bearer token' };
+  try {
+    const decoded = await antiCheat.verifyFirebaseIdToken(token);
+    return { uid: decoded.uid, authError: null };
+  } catch (err) {
+    return { uid: null, authError: err instanceof Error ? err.message : 'Invalid token' };
+  }
+}
+
+function clientIp(req) {
+  return String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 64);
+}
+
+// Anti-cheat endpoints: run session nonce issuance + plausibility verification
+app.post('/api/anticheat/session', async (req, res) => {
+  const { uid, authError } = await resolveOptionalUid(req);
+  if (authError) {
+    res.status(401).json({ ok: false, error: 'Invalid auth token' });
+    return;
+  }
+  const body = req.body || {};
+  const result = antiCheat.startRunSession({
+    gameId: cleanStr(body.gameId, 32),
+    mode: cleanStr(body.mode, 24),
+    stage: body.stage,
+    uid,
+    ip: clientIp(req),
+  });
+  res.status(result.status).json(result);
+});
+
+app.post('/api/anticheat/verify-run', async (req, res) => {
+  const { uid, authError } = await resolveOptionalUid(req);
+  if (authError) {
+    res.status(401).json({ ok: false, accepted: false, error: 'Invalid auth token' });
+    return;
+  }
+  const body = req.body || {};
+  const result = antiCheat.verifyRunResult({
+    runId: cleanStr(body.runId, 64),
+    gameId: cleanStr(body.gameId, 32),
+    mode: cleanStr(body.mode, 24),
+    stage: body.stage,
+    stats: body.stats && typeof body.stats === 'object' ? body.stats : {},
+    uid,
+    ip: clientIp(req),
+  });
+  res.status(result.status).json(result);
+});
+
+app.get('/api/anticheat/status', (_req, res) => {
+  const stats = antiCheat.getStats();
+  res.status(200).json({
+    ok: true,
+    activeRuns: stats.activeRuns,
+    flaggedCount: stats.flaggedCount,
+    strictMode: stats.strictMode,
+  });
+});
 
 // Lightweight in-memory live presence (95s TTL) & guest crash ring buffer (zero PII)
 const SESSION_TTL_MS = 95_000;
@@ -16,12 +94,90 @@ const MAX_SESSIONS = 500;
 const MAX_GUEST_CRASHES = 50;
 const MAX_GUEST_BUGS = 50;
 
-/** @type {Map<string, { platform: string; mode: string; stage: number; signedIn: boolean; lastSeen: number }>} */
+/** @type {Map<string, { platform: string; gameId?: string; mode: string; stage: number; signedIn: boolean; lastSeen: number }>} */
 const activeSessions = new Map();
 /** @type {Array<{ id: string; message: string; stack: string; context: string; platform: string; stage: number; appVersion: string; breadcrumbs: string; createdAt: string }>} */
 const guestCrashes = [];
-/** @type {Array<{ id: string; category: string; severity: string; description: string; status: string; platform: string; stage: number; heroId: string; weaponId: string; appVersion: string; breadcrumbs: string; viewport: string; createdAt: string }>} */
+/** @type {Array<{ id: string; gameId?: string; category: string; severity: string; description: string; status: string; platform: string; stage: number; heroId: string; weaponId: string; appVersion: string; breadcrumbs: string; viewport: string; createdAt: string }>} */
 const guestBugs = [];
+
+// ---------------------------------------------------------------------------
+// Admin gate for the guest crash/bug detail
+//
+// The guest rings hold stack traces, breadcrumbs and viewport strings, so the
+// full entries are only returned to the verified admin. Everyone else gets the
+// aggregate counts. Fails closed: no token, no web API key, or a failed lookup
+// all mean counts only.
+// ---------------------------------------------------------------------------
+
+const firebaseWebConfig = (() => {
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8');
+    const cfg = JSON.parse(raw);
+    return { apiKey: String(cfg.apiKey || '') };
+  } catch {
+    return { apiKey: '' };
+  }
+})();
+
+const FIREBASE_API_KEY = String(process.env.FIREBASE_WEB_API_KEY || firebaseWebConfig.apiKey || '').trim();
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || 'maghool1532@gmail.com').trim().toLowerCase();
+const ADMIN_CHECK_TTL_MS = 5 * 60_000;
+const ADMIN_CHECK_MAX_ENTRIES = 64;
+
+/** @type {Map<string, { isAdmin: boolean; expiresAt: number }>} */
+const adminCheckCache = new Map();
+
+function bearerToken(req) {
+  const header = String(req.get('authorization') || '').trim();
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * True only for a signed-in Firebase account that matches ADMIN_EMAIL and has a
+ * verified email. Google's own accounts:lookup validates the ID token, so no JWT
+ * parsing happens here, and results are cached briefly to keep the lookup off
+ * the hot path.
+ * @param {import('express').Request} req
+ * @returns {Promise<boolean>}
+ */
+async function isVerifiedAdmin(req) {
+  const token = bearerToken(req);
+  if (!token || !FIREBASE_API_KEY) return false;
+
+  const cacheKey = crypto.createHash('sha256').update(token).digest('hex');
+  const now = Date.now();
+  const cached = adminCheckCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) return cached.isAdmin;
+
+  let isAdmin = false;
+  try {
+    const lookup = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: token }),
+      }
+    );
+    if (lookup.ok) {
+      const data = await lookup.json();
+      const account = Array.isArray(data?.users) ? data.users[0] : null;
+      const email = String(account?.email || '').trim().toLowerCase();
+      isAdmin = Boolean(email) && email === ADMIN_EMAIL && account?.emailVerified === true;
+    }
+  } catch {
+    isAdmin = false;
+  }
+
+  if (adminCheckCache.size >= ADMIN_CHECK_MAX_ENTRIES) {
+    const oldestKey = adminCheckCache.keys().next().value;
+    if (oldestKey) adminCheckCache.delete(oldestKey);
+  }
+  adminCheckCache.set(cacheKey, { isAdmin, expiresAt: now + ADMIN_CHECK_TTL_MS });
+  return isAdmin;
+}
 
 function pruneSessions(now = Date.now()) {
   for (const [id, entry] of activeSessions.entries()) {
@@ -144,7 +300,7 @@ app.post('/api/telemetry/bug', (req, res) => {
   res.status(200).json({ ok: true });
 });
 
-app.get('/api/telemetry/summary', (_req, res) => {
+app.get('/api/telemetry/summary', async (req, res) => {
   pruneSessions();
   const platforms = { ios: 0, android: 0, desktop: 0 };
   /** @type {Record<string, number>} */
@@ -162,16 +318,27 @@ app.get('/api/telemetry/summary', (_req, res) => {
     else liveGuests++;
   }
 
-  res.status(200).json({
+  const includeGuestDetails = await isVerifiedAdmin(req);
+
+  /** @type {Record<string, unknown>} */
+  const summary = {
     liveNow: activeSessions.size,
     liveInCombat,
     liveSignedIn,
     liveGuests,
     platforms,
     liveByGame,
-    guestCrashes,
-    guestBugs,
-  });
+    guestCrashCount: guestCrashes.length,
+    guestBugCount: guestBugs.length,
+  };
+
+  if (includeGuestDetails) {
+    summary.guestCrashes = guestCrashes;
+    summary.guestBugs = guestBugs;
+  }
+
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json(summary);
 });
 
 app.use(
