@@ -69,6 +69,10 @@ export interface CombatHudSnapshot {
   objectiveTarget: number;
   objectiveComplete: boolean;
   objectiveEnabled: boolean;
+  /** Screen x (0-100) of the point the hero's fire converges on, for the combat reticle. */
+  aimX: number;
+  /** 1 right after a bullet connects, decaying to 0 over HIT_FLASH_SEC. */
+  hitFlash: number;
 }
 
 export interface RunResult {
@@ -211,6 +215,23 @@ interface GrenadeEntity {
 
 const LANE_HALF_WIDTH = 3.45;
 const PLAYER_Z = 5.2;
+
+/**
+ * Combat camera. One source of truth for the opening frame and the per-frame follow, so the
+ * framing set in startRun can never be silently overwritten by the render loop.
+ * Lower and closer than the old (9.2 / +10.6 / -11.5 / fov 48) setup, which left the hero a speck
+ * with roughly 40% of a phone screen as empty asphalt.
+ */
+const COMBAT_CAMERA = {
+  fov: 44,
+  height: 7.4,
+  distanceBehind: 7.9,
+  lookAtY: 0.6,
+  lookAhead: 10.0,
+} as const;
+
+/** How long the aim reticle's hit marker stays lit after a bullet connects. */
+const HIT_FLASH_SEC = 0.16;
 const ROAD_SPEED = 4.2;
 
 function disposeTransientTree(
@@ -376,6 +397,7 @@ export class GameEngine {
   private onRunEnd: (result: RunResult) => void;
   private onPerkChoices?: (choices: PerkDef[]) => void;
   private hudEmitTimer = 0;
+  private hitFlashSec = 0;
   private nextEntityId = 1;
 
   constructor(
@@ -399,7 +421,7 @@ export class GameEngine {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(48, w / h, 0.2, 135);
+    this.camera = new THREE.PerspectiveCamera(COMBAT_CAMERA.fov, w / h, 0.2, 135);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -653,8 +675,8 @@ export class GameEngine {
       this.zombiePool.set(zType, bucket);
     }
 
-    this.camera.position.set(0, 9.2, PLAYER_Z + 10.6);
-    this.camera.lookAt(0, 0.9, PLAYER_Z - 11.5);
+    this.camera.position.set(0, COMBAT_CAMERA.height, PLAYER_Z + COMBAT_CAMERA.distanceBehind);
+    this.camera.lookAt(0, COMBAT_CAMERA.lookAtY, PLAYER_Z - COMBAT_CAMERA.lookAhead);
 
     // Compile all skinned & PBR shaders up front before first combat frame
     this.renderer.compile(this.scene, this.camera);
@@ -1167,7 +1189,6 @@ export class GameEngine {
     ctx.textAlign = 'center';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
     ctx.shadowBlur = 8;
-    ctx.font = 'bold 48px Rajdhani, sans-serif';
 
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
     let subText = 'FIRE RATE';
@@ -1187,8 +1208,23 @@ export class GameEngine {
       subText = value >= 0 ? 'JACKPOT!' : 'JAM + -35HP';
     }
 
+    // The canvas is 256px wide but the labels are not: "TRAP -5" / "JAM + -35HP" run past the panel
+    // edge at a fixed 48px. Measure each line and step its own font size down until it fits, so a
+    // short label keeps its full weight instead of everything shrinking to the longest one.
+    const maxTextWidth = canvas.width - 28;
+    const fittedFont = (text: string, startSize: number, minSize: number): string => {
+      let size = startSize;
+      for (;;) {
+        const font = `bold ${size}px Rajdhani, sans-serif`;
+        ctx.font = font;
+        if (ctx.measureText(text).width <= maxTextWidth || size <= minSize) return font;
+        size -= 1;
+      }
+    };
+
+    ctx.font = fittedFont(bigText, 48, 22);
     ctx.fillText(bigText, canvas.width / 2, 88);
-    ctx.font = 'bold 25px Rajdhani, sans-serif';
+    ctx.font = fittedFont(subText, 25, 22);
     ctx.fillStyle = '#f8fafc';
     ctx.fillText(subText, canvas.width / 2, 138);
     ctx.shadowBlur = 0;
@@ -1710,6 +1746,11 @@ export class GameEngine {
     const bossAge = this.bossEntity?.bossAge || 0;
     const bossEnrageLeft = this.bossEntity ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
 
+    // Aim point: a little ahead of the hero on the lane, projected to screen space. The camera
+    // leans toward the hero, so this is not a plain linear map of playerX.
+    const aimPoint = new THREE.Vector3(this.playerX, 1.15, PLAYER_Z - 3.4).project(this.camera);
+    const aimX = THREE.MathUtils.clamp((aimPoint.x * 0.5 + 0.5) * 100, 2, 98);
+
     this.onHudUpdate({
       hp: Math.ceil(this.hp),
       maxHp: this.maxHp,
@@ -1736,6 +1777,8 @@ export class GameEngine {
       objectiveTarget: objectiveProgress.target,
       objectiveComplete: objectiveProgress.complete,
       objectiveEnabled: this.runMode === 'campaign',
+      aimX,
+      hitFlash: Math.min(1, this.hitFlashSec / HIT_FLASH_SEC),
     });
   }
 
@@ -2041,6 +2084,7 @@ export class GameEngine {
           const r = z.radius + 0.36;
           if (dx * dx + dz * dz <= r * r) {
             b.hitIds.add(z.id);
+            this.hitFlashSec = HIT_FLASH_SEC;
             this.damageZombie(
               z,
               b.damage,
@@ -2558,13 +2602,14 @@ export class GameEngine {
       }
     }
 
+    this.hitFlashSec = Math.max(0, this.hitFlashSec - dt);
     this.shakeIntensity = THREE.MathUtils.lerp(this.shakeIntensity, 0, Math.min(1, dt * 12));
     const sx = (Math.random() - 0.5) * this.shakeIntensity;
     const sy = (Math.random() - 0.5) * this.shakeIntensity;
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, this.playerX * 0.36, Math.min(1, dt * 6)) + sx;
-    this.camera.position.y = 9.2 + sy;
-    this.camera.position.z = PLAYER_Z + 10.6;
-    this.camera.lookAt(this.playerX * 0.22, 0.9, PLAYER_Z - 11.5);
+    this.camera.position.y = COMBAT_CAMERA.height + sy;
+    this.camera.position.z = PLAYER_Z + COMBAT_CAMERA.distanceBehind;
+    this.camera.lookAt(this.playerX * 0.22, COMBAT_CAMERA.lookAtY, PLAYER_Z - COMBAT_CAMERA.lookAhead);
 
     this.hudEmitTimer -= dt;
     if (this.hudEmitTimer <= 0) {

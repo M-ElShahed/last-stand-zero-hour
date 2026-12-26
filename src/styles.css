@@ -836,6 +836,104 @@ body,
   justify-content: space-between;
 }
 
+/* Combat aim reticle + hit marker. Fixed vertical band: the aim point sits at a constant
+   distance ahead of the hero, so only its screen x changes as the lane shifts. */
+.aim-reticle {
+  position: absolute;
+  top: 67%;
+  width: 46px;
+  height: 46px;
+  pointer-events: none;
+  z-index: 6;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55));
+  transition: opacity 90ms linear;
+}
+
+.aim-reticle.hit {
+  filter: drop-shadow(0 0 9px rgba(248, 113, 113, 0.9));
+}
+
+.aim-tick {
+  position: absolute;
+  background: rgba(224, 242, 254, 0.92);
+  border-radius: 2px;
+}
+
+.aim-tick-n {
+  left: 50%;
+  top: 0;
+  width: 2px;
+  height: 12px;
+  transform: translateX(-50%);
+}
+
+.aim-tick-s {
+  left: 50%;
+  bottom: 0;
+  width: 2px;
+  height: 12px;
+  transform: translateX(-50%);
+}
+
+.aim-tick-w {
+  top: 50%;
+  left: 0;
+  width: 12px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.aim-tick-e {
+  top: 50%;
+  right: 0;
+  width: 12px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.aim-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #7dd3fc;
+}
+
+.hit-marker {
+  position: absolute;
+  inset: -6px;
+}
+
+.hit-slash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 17px;
+  height: 3px;
+  border-radius: 2px;
+  background: #fecaca;
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.9);
+}
+
+.hit-slash-1 {
+  transform: translate(-50%, -50%) rotate(45deg) translateX(15px);
+}
+
+.hit-slash-2 {
+  transform: translate(-50%, -50%) rotate(45deg) translateX(-15px);
+}
+
+.hit-slash-3 {
+  transform: translate(-50%, -50%) rotate(-45deg) translateX(15px);
+}
+
+.hit-slash-4 {
+  transform: translate(-50%, -50%) rotate(-45deg) translateX(-15px);
+}
+
 .drag-hint {
   font-size: 12px;
   font-weight: 700;
