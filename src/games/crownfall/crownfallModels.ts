@@ -15,11 +15,13 @@ export interface CfLoadedAsset {
 }
 
 const HERO_URLS: Record<CfHeroId, string> = {
-  arthur: '/models/crownfall/Knight.glb',
+  arthur: '/models/crownfall/Rogue_Hooded.glb',
   lyra: '/models/crownfall/Rogue_Hooded.glb',
   magnus: '/models/crownfall/Barbarian.glb',
   selene: '/models/crownfall/Mage.glb',
 };
+
+const ALLY_KNIGHT_URL = '/models/crownfall/Knight.glb';
 
 const ENEMY_URLS: Record<CfEnemyModelKey, string> = {
   minion: '/models/crownfall/Skeleton_Minion.glb',
@@ -60,6 +62,7 @@ function markSkipDispose(root: THREE.Object3D): void {
 class CrownfallModelStore {
   private loader = new GLTFLoader();
   public heroes: Partial<Record<CfHeroId, CfLoadedAsset>> = {};
+  public allyKnight: CfLoadedAsset | null = null;
   public enemies: Partial<Record<CfEnemyModelKey, CfLoadedAsset>> = {};
   public weapons: Partial<Record<CfWeaponModelKey, CfLoadedAsset>> = {};
   public buildings: Partial<Record<CfBuildingModelKey, CfLoadedAsset>> = {};
@@ -116,6 +119,22 @@ class CrownfallModelStore {
       })
       .catch((err) => {
         console.warn(`[Crownfall] Failed to load hero model ${id}:`, err);
+      });
+    this.inflight.set(key, p);
+    return p;
+  }
+
+  public ensureAllyKnight(): Promise<void> {
+    if (this.allyKnight) return Promise.resolve();
+    const key = 'ally:knight';
+    if (this.inflight.has(key)) return this.inflight.get(key)!;
+    const p = this.loadNormalized(ALLY_KNIGHT_URL, 1.95)
+      .then((asset) => {
+        this.allyKnight = asset;
+        this.notify();
+      })
+      .catch((err) => {
+        console.warn('[Crownfall] Failed to load ally knight model:', err);
       });
     this.inflight.set(key, p);
     return p;
@@ -183,6 +202,7 @@ class CrownfallModelStore {
     // Load remaining heroes, skeletons, and defense buildings right behind
     setTimeout(() => {
       (['arthur', 'lyra', 'magnus', 'selene'] as CfHeroId[]).forEach((h) => void this.ensureHero(h));
+      void this.ensureAllyKnight();
       (['minion', 'warrior', 'rogue', 'mage'] as CfEnemyModelKey[]).forEach((e) => void this.ensureEnemy(e));
       (['tower_a', 'tower_b', 'tower_catapult', 'barracks', 'windmill', 'wall'] as CfBuildingModelKey[]).forEach(
         (b) => void this.ensureBuilding(b)
@@ -192,6 +212,16 @@ class CrownfallModelStore {
 
   public cloneHero(id: CfHeroId): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
     const asset = this.heroes[id] || this.heroes.arthur;
+    if (!asset) return null;
+    const clone = cloneSkinned(asset.scene);
+    clone.scale.setScalar(asset.normScale);
+    clone.position.y = asset.yOffset;
+    markSkipDispose(clone);
+    return { model: clone, animations: asset.animations };
+  }
+
+  public cloneAllyKnight(): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
+    const asset = this.allyKnight;
     if (!asset) return null;
     const clone = cloneSkinned(asset.scene);
     clone.scale.setScalar(asset.normScale);

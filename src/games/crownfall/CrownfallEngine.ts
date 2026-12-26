@@ -203,83 +203,250 @@ interface CfParticle {
   maxLife: number;
 }
 
-function makeGrassTexture(baseHex: number): THREE.CanvasTexture {
+function makeGrassTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
   const col = new THREE.Color(baseHex);
-  ctx.fillStyle = `#${col.getHexString()}`;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 420; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const r = 4 + Math.random() * 14;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+  const dark = col.clone().multiplyScalar(0.84);
+  const light = col.clone().multiplyScalar(1.16);
+
+  // Smooth base meadow gradient
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, `#${col.getHexString()}`);
+  grad.addColorStop(0.5, `#${light.getHexString()}`);
+  grad.addColorStop(1, `#${dark.getHexString()}`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft mossy variation patches (wrapped for seamless tiling)
+  for (let i = 0; i < 65; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = 24 + Math.random() * 58;
+    const patch = ctx.createRadialGradient(x, y, 2, x, y, r);
+    const bright = i % 2 === 0;
+    patch.addColorStop(0, bright ? 'rgba(255,255,215,0.10)' : 'rgba(10,30,10,0.11)');
+    patch.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = patch;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox + r < 0 || x + ox - r > size || y + oy + r < 0 || y + oy - r > size) continue;
+        ctx.beginPath();
+        ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Crisp subtle grass blade tufts
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const h = 4 + Math.random() * 9;
+    const lean = (Math.random() - 0.5) * 4;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,255,200,0.16)' : 'rgba(12,40,12,0.14)';
+    ctx.lineWidth = 1.2 + Math.random() * 0.8;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + lean * 0.5, y - h * 0.6, x + lean, y - h);
+    ctx.stroke();
+  }
+
+  // Delicate wildflower specks
+  const flowerColors = ['rgba(254,240,138,0.45)', 'rgba(255,255,255,0.38)', 'rgba(251,191,36,0.32)'];
+  for (let i = 0; i < 36; i++) {
+    ctx.fillStyle = flowerColors[i % flowerColors.length];
+    ctx.beginPath();
+    ctx.arc(Math.random() * size, Math.random() * size, 1.8 + Math.random() * 1.6, 0, Math.PI * 2);
     ctx.fill();
   }
+
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 8);
+  tex.repeat.set(5, 6);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
   return tex;
 }
 
-function makeCobbleTexture(baseHex: number): THREE.CanvasTexture {
+function makeCobbleTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
   const col = new THREE.Color(baseHex);
-  ctx.fillStyle = `#${col.getHexString()}`;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 8; row++) {
-    for (let colIdx = 0; colIdx < 6; colIdx++) {
-      const x = colIdx * 44 + (row % 2 === 0 ? 4 : -14);
-      const y = row * 32 + 3;
-      ctx.fillStyle = (row + colIdx) % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
-      ctx.fillRect(x, y, 36, 24);
-      ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+  const mortar = col.clone().multiplyScalar(0.58);
+  ctx.fillStyle = `#${mortar.getHexString()}`;
+  ctx.fillRect(0, 0, size, size);
+
+  const drawRoundedRect = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  };
+
+  // Natural staggered rounded flagstones
+  const rows = 10;
+  const cols = 6;
+  const cellH = size / rows;
+  const cellW = size / cols;
+  for (let row = 0; row < rows; row++) {
+    const offset = row % 2 === 0 ? 0 : cellW * 0.5;
+    for (let ci = -1; ci <= cols; ci++) {
+      const jitterX = Math.sin(row * 17.3 + ci * 9.1) * 4;
+      const jitterY = Math.cos(row * 7.7 + ci * 13.5) * 2.5;
+      const x = ci * cellW + offset + 5 + jitterX;
+      const y = row * cellH + 5 + jitterY;
+      const w = cellW - 10 + Math.sin(row * 5.2 + ci * 4.7) * 5;
+      const h = cellH - 10;
+
+      const shade = 0.9 + ((row * 7 + ci * 13 + 20) % 7) * 0.036;
+      const stone = col.clone().multiplyScalar(shade);
+      const sg = ctx.createLinearGradient(x, y, x, y + h);
+      sg.addColorStop(0, `#${stone.clone().multiplyScalar(1.08).getHexString()}`);
+      sg.addColorStop(1, `#${stone.clone().multiplyScalar(0.88).getHexString()}`);
+      drawRoundedRect(x, y, w, h, 9);
+      ctx.fillStyle = sg;
+      ctx.fill();
+
+      // Subtle bevel highlight
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, 36, 24);
+      ctx.stroke();
+
+      // Tiny worn grit speckles
+      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      ctx.fillRect(x + w * 0.25, y + h * 0.45, 3, 2);
+      ctx.fillRect(x + w * 0.68, y + h * 0.7, 2.5, 2.5);
     }
   }
+
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1.5, 9);
+  tex.repeat.set(1, 5);
+  tex.anisotropy = Math.min(8, maxAnisotropy);
   return tex;
 }
 
 function makePadLabelTexture(icon: string, title: string, costText: string, borderHex: string): THREE.CanvasTexture {
+  const size = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = 'rgba(11, 31, 60, 0.9)';
-  ctx.fillRect(10, 10, 236, 236);
+  ctx.clearRect(0, 0, size, size);
+
+  // Soft outer glow + rounded medieval medallion plate
+  const r = 72;
+  const pad = 28;
+  const drawPlate = (px: number, py: number, pw: number, ph: number, pr: number) => {
+    ctx.beginPath();
+    ctx.moveTo(px + pr, py);
+    ctx.lineTo(px + pw - pr, py);
+    ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
+    ctx.lineTo(px + pw, py + ph - pr);
+    ctx.quadraticCurveTo(px + pw, py + ph, px + pw - pr, py + ph);
+    ctx.lineTo(px + pr, py + ph);
+    ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
+    ctx.lineTo(px, py + pr);
+    ctx.quadraticCurveTo(px, py, px + pr, py);
+    ctx.closePath();
+  };
+
+  drawPlate(pad, pad, size - pad * 2, size - pad * 2, r);
+  const bgGrad = ctx.createRadialGradient(256, 200, 40, 256, 256, 250);
+  bgGrad.addColorStop(0, 'rgba(30, 58, 95, 0.94)');
+  bgGrad.addColorStop(1, 'rgba(11, 22, 42, 0.95)');
+  ctx.fillStyle = bgGrad;
+  ctx.fill();
+
   ctx.strokeStyle = borderHex;
-  ctx.lineWidth = 14;
-  ctx.strokeRect(14, 14, 228, 228);
+  ctx.lineWidth = 22;
+  ctx.stroke();
+
+  // Inner subtle highlight border
+  drawPlate(pad + 18, pad + 18, size - (pad + 18) * 2, size - (pad + 18) * 2, r - 14);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 74px sans-serif';
-  ctx.fillText(icon, 128, 84);
+  ctx.font = 'bold 148px sans-serif';
+  ctx.fillText(icon, 256, 174);
 
-  ctx.fillStyle = '#e0f2fe';
-  ctx.font = 'bold 30px sans-serif';
-  ctx.fillText(title, 128, 150);
+  ctx.fillStyle = '#f0f9ff';
+  ctx.font = '800 58px sans-serif';
+  ctx.fillText(title, 256, 304);
 
   ctx.fillStyle = '#fde047';
-  ctx.font = '900 44px sans-serif';
-  ctx.fillText(costText, 128, 204);
+  ctx.font = '900 84px sans-serif';
+  ctx.fillText(costText, 256, 404);
 
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+function buildRoadRibbonMesh(
+  curve: THREE.CatmullRomCurve3,
+  width: number,
+  segments: number,
+  yHeight: number,
+  material: THREE.Material
+): THREE.Mesh {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  const length = curve.getLength();
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const pt = curve.getPointAt(t);
+    const tangent = curve.getTangentAt(t).normalize();
+    const right = new THREE.Vector3().crossVectors(up, tangent).normalize();
+    const half = width * 0.5;
+    const lx = pt.x - right.x * half;
+    const lz = pt.z - right.z * half;
+    const rx = pt.x + right.x * half;
+    const rz = pt.z + right.z * half;
+
+    positions.push(lx, yHeight, lz, rx, yHeight, rz);
+    const v = (t * length) / 5.5;
+    uvs.push(0, v, 1, v);
+
+    if (i < segments) {
+      const base = i * 2;
+      indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 export class CrownfallEngine {
@@ -425,21 +592,21 @@ export class CrownfallEngine {
     const isLowPowerDevice =
       window.matchMedia('(max-width: 768px)').matches ||
       (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
-    const pixelRatioCap = isLowPowerDevice ? 1.25 : 1.75;
-    const shadowMapSize = isLowPowerDevice ? 512 : 1024;
+    const pixelRatioCap = isLowPowerDevice ? 1.5 : 2.0;
+    const shadowMapSize = isLowPowerDevice ? 1024 : 2048;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !isLowPowerDevice,
+      antialias: true,
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(w, h);
     this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
-    this.minPixelRatio = Math.min(0.85, this.maxPixelRatio);
+    this.minPixelRatio = Math.min(1.0, this.maxPixelRatio);
     this.renderer.setPixelRatio(this.maxPixelRatio);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = isLowPowerDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.1;
 
     const el = this.renderer.domElement;
     el.style.touchAction = 'none';
@@ -526,8 +693,11 @@ export class CrownfallEngine {
     this.lobbyGroup.add(goldRing);
 
     const grass = new THREE.Mesh(
-      new THREE.CircleGeometry(20, 28),
-      new THREE.MeshStandardMaterial({ map: makeGrassTexture(0x3f7d3b), roughness: 0.92 })
+      new THREE.CircleGeometry(22, 36),
+      new THREE.MeshStandardMaterial({
+        map: makeGrassTexture(0x3f7d3b, this.renderer.capabilities.getMaxAnisotropy()),
+        roughness: 0.92,
+      })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.position.y = -0.36;
@@ -636,7 +806,7 @@ export class CrownfallEngine {
     this.scene.background = new THREE.Color(kingdom.skyHex);
     this.scene.fog = new THREE.FogExp2(kingdom.skyHex, 0.008);
 
-    const baseKeep = Math.round((260 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 1.4) * (params.hardcore ? 0.55 : 1));
+    const baseKeep = Math.round((160 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 0.7) * (params.hardcore ? 0.6 : 1));
     this.keepMaxHp = baseKeep;
     this.keepHp = baseKeep;
     this.battleCoins = params.stage.startingCoins;
@@ -737,73 +907,117 @@ export class CrownfallEngine {
   }
 
   private buildBattlefield(kingdom: ReturnType<typeof getCfKingdomById>): void {
-    // Rich textured meadow ground
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+
+    // Rich high-resolution textured meadow ground
+    const groundTex = makeGrassTexture(kingdom.groundHex, maxAniso);
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(54, 66),
-      new THREE.MeshStandardMaterial({ map: makeGrassTexture(kingdom.groundHex), roughness: 0.92 })
+      new THREE.PlaneGeometry(76, 86),
+      new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94, metalness: 0.02 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.combatGroup.add(ground);
 
-    // Textured cobblestone roads (3 converging attack lanes)
-    const roadMat = new THREE.MeshStandardMaterial({ map: makeCobbleTexture(kingdom.roadHex), roughness: 0.85 });
-    const centerRoad = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 34), roadMat);
-    centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, 0.02, -5);
-    centerRoad.receiveShadow = true;
-    this.combatGroup.add(centerRoad);
+    // Smooth curved dirt shoulders + cobblestone roads following the real enemy routes
+    const shoulderColor = new THREE.Color(kingdom.roadHex).multiplyScalar(0.62).getHex();
+    const shoulderMat = new THREE.MeshStandardMaterial({
+      color: shoulderColor,
+      roughness: 0.98,
+    });
+    const roadTex = makeCobbleTexture(kingdom.roadHex, maxAniso);
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: roadTex,
+      roughness: 0.82,
+      metalness: 0.04,
+    });
 
-    const laneVisuals: Array<{ lane: CfRouteLane; color: number }> = [
-      { lane: 'left', color: 0x60a5fa },
-      { lane: 'center', color: 0xfbbf24 },
-      { lane: 'right', color: 0xf472b6 },
+    const laneVisuals: Array<{ lane: CfRouteLane; width: number; color: number }> = [
+      { lane: 'left', width: 2.5, color: 0x60a5fa },
+      { lane: 'center', width: 3.4, color: 0xfbbf24 },
+      { lane: 'right', width: 2.5, color: 0xf472b6 },
     ];
     for (const item of laneVisuals) {
-      const routePoints = CF_ENEMY_ROUTES[item.lane].map(([x, z]) => new THREE.Vector3(x, 0.055, z));
-      const routeLine = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(routePoints),
-        new THREE.LineBasicMaterial({ color: item.color, transparent: true, opacity: 0.5 })
-      );
-      this.combatGroup.add(routeLine);
-      for (const [mx, mz] of CF_ENEMY_ROUTES[item.lane].slice(1, 4)) {
-        const marker = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.07, 0.1, 1.35, 6),
-          new THREE.MeshStandardMaterial({ color: item.color, emissive: item.color, emissiveIntensity: 0.8 })
-        );
-        marker.position.set(mx, 0.68, mz);
-        this.combatGroup.add(marker);
+      const pts = CF_ENEMY_ROUTES[item.lane].map(([x, z]) => new THREE.Vector3(x, 0, z));
+      const curve = new THREE.CatmullRomCurve3(pts);
+
+      // Soft wider earth/curb shoulder beneath the stone ribbon
+      const shoulder = buildRoadRibbonMesh(curve, item.width + 0.72, 32, 0.015, shoulderMat);
+      this.combatGroup.add(shoulder);
+
+      // Crisp rounded flagstone road ribbon
+      const ribbon = buildRoadRibbonMesh(curve, item.width, 32, 0.032, roadMat);
+      this.combatGroup.add(ribbon);
+
+      // Clean ground-level directional rune pips instead of tall floating sticks
+      const pipMat = new THREE.MeshBasicMaterial({ color: item.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+      const pipGeo = new THREE.RingGeometry(0.18, 0.28, 12);
+      for (const t of [0.16, 0.34, 0.52, 0.7]) {
+        const pt = curve.getPointAt(t);
+        const pip = new THREE.Mesh(pipGeo, pipMat);
+        pip.rotation.x = -Math.PI / 2;
+        pip.position.set(pt.x, 0.046, pt.z);
+        this.combatGroup.add(pip);
       }
     }
 
-    [-4.8, 4.8].forEach((lx) => {
-      const sideRoad = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 26), roadMat);
-      sideRoad.rotation.x = -Math.PI / 2;
-      sideRoad.position.set(lx, 0.018, -7);
-      sideRoad.rotation.z = lx < 0 ? -0.14 : 0.14;
-      sideRoad.receiveShadow = true;
-      this.combatGroup.add(sideRoad);
-    });
+    // Cobblestone courtyard plaza where the three lanes converge in front of the Royal HQ
+    const plaza = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 6.0, 0.06, 28),
+      roadMat
+    );
+    plaza.position.set(0, 0.012, 9.6);
+    plaza.receiveShadow = true;
+    this.combatGroup.add(plaza);
 
-    // Stylized medieval pine trees along the borders
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
-    const leafMat = new THREE.MeshStandardMaterial({
-      color: kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x1e293b : 0x15803d,
-      roughness: 0.8,
+    // Subtle rolling low-poly hills framing the perimeter so the arena feels like a living valley
+    const hillMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(kingdom.groundHex).multiplyScalar(0.78).getHex(),
+      roughness: 0.96,
+      flatShading: true,
     });
-    for (let i = 0; i < 16; i++) {
+    const hillSpecs: Array<[number, number, number, number, number]> = [
+      [-15.5, -24, 9.5, 4.2, 7.5],
+      [15.5, -23, 9.2, 4.6, 7.8],
+      [-17.5, -8, 7.8, 3.2, 9.0],
+      [17.5, -7, 8.2, 3.4, 8.6],
+      [-16.5, 7, 7.5, 2.8, 8.0],
+      [16.5, 7.5, 7.2, 2.9, 7.8],
+      [0, -29.5, 16.0, 5.2, 6.8],
+    ];
+    for (const [hx, hz, sx, sy, sz] of hillSpecs) {
+      const hill = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), hillMat);
+      hill.position.set(hx, sy * 0.12, hz);
+      hill.scale.set(sx, sy, sz);
+      hill.receiveShadow = true;
+      this.combatGroup.add(hill);
+    }
+
+    // Stylized medieval pine trees along the borders with natural size & shade variation
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.9 });
+    const leafBase = new THREE.Color(kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x334155 : 0x166534);
+    for (let i = 0; i < 18; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.1, 6), trunkMat);
-      trunk.position.y = 0.55;
+      const s = 0.85 + ((i * 7) % 5) * 0.12;
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: leafBase.clone().multiplyScalar(0.88 + (i % 4) * 0.08).getHex(),
+        roughness: 0.82,
+      });
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.15, 7), trunkMat);
+      trunk.position.y = 0.56;
+      trunk.castShadow = true;
       tree.add(trunk);
-      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.0, 7), leafMat);
+      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.0, 8), leafMat);
       cone1.position.y = 1.9;
+      cone1.castShadow = true;
       tree.add(cone1);
-      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.4, 7), leafMat);
+      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.74, 1.45, 8), leafMat);
       cone2.position.y = 2.9;
+      cone2.castShadow = true;
       tree.add(cone2);
-      tree.position.set(side * (9.2 + (i % 3) * 1.4), 0, -18 + i * 2.3);
+      tree.scale.setScalar(s);
+      tree.position.set(side * (9.2 + (i % 3) * 1.65), 0, -19 + i * 2.1);
       this.combatGroup.add(tree);
     }
 
@@ -858,19 +1072,6 @@ export class CrownfallEngine {
       flag.position.set(x + (x < 0 ? 0.42 : -0.42), 2.55, 7.2);
       flag.rotation.y = x < 0 ? -0.12 : Math.PI + 0.12;
       this.combatGroup.add(pole, flag);
-    }
-
-    // Subtle broken-stone edging separates the playable roads from grass.
-    const edgingMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
-    const edgingGeo = new THREE.BoxGeometry(0.22, 0.16, 1.35);
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const edge = new THREE.Mesh(edgingGeo, edgingMat);
-        edge.position.set(side * (2.35 + i * 0.025), 0.09, -19 + i * 2.45);
-        edge.rotation.y = ((i % 3) - 1) * 0.045;
-        edge.castShadow = true;
-        this.combatGroup.add(edge);
-      }
     }
 
     // 3D Royal HQ Building at South end (z = 10.2, prominently visible so player defends it!)
@@ -1258,7 +1459,7 @@ export class CrownfallEngine {
   private beginWave(waveNum: number): void {
     this.wave = waveNum;
     const stage = this.currentStage!;
-    this.waveEnemiesLeftToSpawn = 7 + stage.stage * 2 + waveNum * 4;
+    this.waveEnemiesLeftToSpawn = 10 + stage.stage * 3 + waveNum * 6;
     this.spawnTimer = 0.6;
     this.emitFloating(new THREE.Vector3(0, 3.2, -6), `⚔️ WAVE ${waveNum}`, '#fbbf24', true);
 
@@ -1282,7 +1483,7 @@ export class CrownfallEngine {
     rig.root.position.set(x, 0, z);
     this.combatGroup.add(rig.root);
 
-    const baseHp = kind === 'boss' ? 760 : kind === 'tank' ? 310 : kind === 'ram' ? 210 : kind === 'shield' ? 105 : kind === 'healer' ? 92 : kind === 'assassin' ? 72 : kind === 'runner' ? 30 : 44;
+    const baseHp = kind === 'boss' ? 1450 : kind === 'tank' ? 560 : kind === 'ram' ? 380 : kind === 'shield' ? 195 : kind === 'healer' ? 165 : kind === 'assassin' ? 120 : kind === 'runner' ? 55 : 85;
     const hp = Math.round(baseHp * scale);
     const routeLane = getRouteLane(x);
     const routeIndex = z > -18 ? getNearestForwardWaypointIndex(routeLane, x, z) : 0;
@@ -1295,9 +1496,9 @@ export class CrownfallEngine {
       telegraphTimer: 0,
       hp,
       maxHp: hp,
-      speed: (kind === 'boss' ? 1.55 : kind === 'tank' ? 1.35 : kind === 'ram' ? 1.75 : kind === 'shield' ? 2.05 : kind === 'assassin' ? 3.65 : kind === 'runner' ? 4.25 : kind === 'healer' ? 2.0 : 2.8) * tuning.speedMultiplier * stage.enemySpeedScale,
-      dmg: Math.round((kind === 'boss' ? 27 : kind === 'tank' ? 20 : kind === 'ram' ? 20 : kind === 'assassin' ? 12 : kind === 'runner' ? 6 : kind === 'healer' ? 5 : 8) * tuning.damageMultiplier),
-      rewardCoins: kind === 'boss' ? 55 : kind === 'tank' ? 18 : kind === 'ram' ? 16 : kind === 'healer' ? 13 : kind === 'assassin' ? 12 : kind === 'shield' ? 8 : 5,
+      speed: (kind === 'boss' ? 1.75 : kind === 'tank' ? 1.6 : kind === 'ram' ? 2.05 : kind === 'shield' ? 2.35 : kind === 'assassin' ? 4.15 : kind === 'runner' ? 4.8 : kind === 'healer' ? 2.25 : 3.15) * tuning.speedMultiplier * stage.enemySpeedScale,
+      dmg: Math.round((kind === 'boss' ? 45 : kind === 'tank' ? 32 : kind === 'ram' ? 36 : kind === 'assassin' ? 22 : kind === 'runner' ? 10 : kind === 'healer' ? 9 : 14) * tuning.damageMultiplier),
+      rewardCoins: kind === 'boss' ? 55 : kind === 'tank' ? 16 : kind === 'ram' ? 14 : kind === 'healer' ? 12 : kind === 'assassin' ? 10 : kind === 'shield' ? 7 : 4,
       attackCd: 0,
       hitFlash: 0,
       dying: false,
@@ -1337,12 +1538,12 @@ export class CrownfallEngine {
     const lv = Math.max(1, level);
     const stageNum = Math.max(1, stage);
     const profiles: Record<string, { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number }> = {
-      tower: { range: 15, cooldown: 0.9 - lv * 0.12, damage: 17 + lv * 10, stageBonus: 2.4, pierce: 1, color: 0x38bdf8 },
-      ballista: { range: 22, cooldown: 2.05 - lv * 0.18, damage: 58 + lv * 24, stageBonus: 5.5, pierce: 3, color: 0xf97316 },
-      mage: { range: 16, cooldown: 1.55 - lv * 0.13, damage: 25 + lv * 12, stageBonus: 3.2, pierce: 1, color: 0xc084fc },
-      cannon: { range: 13, cooldown: 2.2 - lv * 0.18, damage: 52 + lv * 19, stageBonus: 4.8, pierce: 1, color: 0xf87171 },
-      frost: { range: 14, cooldown: 1.25 - lv * 0.1, damage: 12 + lv * 7, stageBonus: 1.8, pierce: 1, color: 0x67e8f9 },
-      watch: { range: 12, cooldown: 0.42 - lv * 0.035, damage: 8 + lv * 4, stageBonus: 1.2, pierce: 1, color: 0xfde047 },
+      tower: { range: 12.5, cooldown: 0.96 - lv * 0.11, damage: 13 + lv * 8, stageBonus: 2.0, pierce: 1, color: 0x38bdf8 },
+      ballista: { range: 17.5, cooldown: 2.2 - lv * 0.16, damage: 46 + lv * 19, stageBonus: 4.5, pierce: 2, color: 0xf97316 },
+      mage: { range: 13.5, cooldown: 1.65 - lv * 0.12, damage: 20 + lv * 10, stageBonus: 2.6, pierce: 1, color: 0xc084fc },
+      cannon: { range: 11.5, cooldown: 2.35 - lv * 0.16, damage: 42 + lv * 15, stageBonus: 3.8, pierce: 1, color: 0xf87171 },
+      frost: { range: 12.0, cooldown: 1.35 - lv * 0.09, damage: 10 + lv * 5, stageBonus: 1.4, pierce: 1, color: 0x67e8f9 },
+      watch: { range: 10.5, cooldown: 0.48 - lv * 0.035, damage: 6 + lv * 3, stageBonus: 1.0, pierce: 1, color: 0xfde047 },
     };
     const p = { ...(profiles[kind] || profiles.tower) };
     let damage = p.damage + stageNum * p.stageBonus;
@@ -1410,19 +1611,22 @@ export class CrownfallEngine {
     const adjusted = Math.max(1, Math.round(totalValue * mult));
     const count = Math.min(5, Math.max(1, Math.ceil(adjusted / 6)));
     const each = Math.max(1, Math.round(adjusted / count));
+    const outOfReach = z < -10.5;
+    const spawnX = THREE.MathUtils.clamp(x, -7.2, 7.2);
+    const spawnZ = THREE.MathUtils.clamp(z, -10.2, 8.6);
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(this.coinGeometry, this.coinMaterial);
       m.rotation.x = Math.PI / 2;
-      m.position.set(x, 0.65, z);
+      m.position.set(spawnX, 0.65, spawnZ);
       this.combatGroup.add(m);
       this.coins.push({
         mesh: m,
         value: each,
-        vx: (Math.random() - 0.5) * 4.5,
-        vy: 3.5 + Math.random() * 2.5,
-        vz: (Math.random() - 0.5) * 4.5,
+        vx: (Math.random() - 0.5) * 3.8,
+        vy: 3.4 + Math.random() * 2.2,
+        vz: outOfReach ? 4.5 + Math.random() * 2.0 : (Math.random() - 0.5) * 3.8,
         life: 11.0,
-        magnet: false,
+        magnet: outOfReach,
       });
     }
   }
@@ -1792,7 +1996,7 @@ export class CrownfallEngine {
         const dmgBase =
           getCfEffectiveWeaponDmg(this.currentWeapon, this.currentWeaponLevel) *
           getCfEffectiveHeroDmgMult(this.currentHero, this.currentHeroLevel) *
-          0.78;
+          0.58;
         const critChance = this.frostTimer > 0 ? 1.0 : this.currentWeapon.critChance + this.currentHero.critBonus;
         const isCrit = Math.random() < critChance;
         const finalDmg = isCrit ? dmgBase * 1.75 : dmgBase;
@@ -1928,8 +2132,8 @@ export class CrownfallEngine {
       if (pad.kind === 'mill') {
         pad.millCd -= dt;
         if (pad.millCd <= 0) {
-          pad.millCd = 4.8;
-          const gen = pad.level === 3 ? 20 : pad.level === 2 ? 12 : 6;
+          pad.millCd = 5.5;
+          const gen = pad.level === 3 ? 16 : pad.level === 2 ? 10 : 5;
           this.battleCoins += gen;
           this.emitFloating(new THREE.Vector3(pad.x, 2.6, pad.z), `+${gen} 🪙`, '#fde047', false);
         }
@@ -2271,7 +2475,7 @@ export class CrownfallEngine {
       }
     }
 
-    // 8. Spinning Magnetic 3D Gold Coins
+    // 8. Spinning Magnetic 3D Gold Coins (auto-magnetize so no tower kill gold is ever lost!)
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
       c.life -= dt;
@@ -2279,27 +2483,28 @@ export class CrownfallEngine {
       const dx = this.kingX - c.mesh.position.x;
       const dz = this.kingZ - c.mesh.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 4.5) c.magnet = true;
+      // Magnetize immediately when close, out of playable forward range, or shortly after landing
+      if (dist < 8.0 || c.mesh.position.z < -10.5 || c.life < 9.9) c.magnet = true;
       if (c.magnet) {
-        const pull = 19 * dt;
-        c.mesh.position.x += (dx / Math.max(0.05, dist)) * pull;
-        c.mesh.position.z += (dz / Math.max(0.05, dist)) * pull;
-        c.mesh.position.y = THREE.MathUtils.lerp(c.mesh.position.y, 1.1, dt * 8);
+        const pull = 24 * dt;
+        const nx = dx / Math.max(0.05, dist);
+        const nz = dz / Math.max(0.05, dist);
+        c.mesh.position.x += nx * Math.min(dist, pull);
+        c.mesh.position.z += nz * Math.min(dist, pull);
+        c.mesh.position.y = THREE.MathUtils.lerp(c.mesh.position.y, 1.15, dt * 8);
       } else {
         c.vy -= 14 * dt;
-        c.mesh.position.x += c.vx * dt;
-        c.mesh.position.z += c.vz * dt;
+        c.mesh.position.x = THREE.MathUtils.clamp(c.mesh.position.x + c.vx * dt, -7.6, 7.6);
+        c.mesh.position.z = THREE.MathUtils.clamp(c.mesh.position.z + c.vz * dt, -10.8, 9.0);
         c.mesh.position.y = Math.max(0.32, c.mesh.position.y + c.vy * dt);
         if (c.mesh.position.y <= 0.33) {
           c.vx *= 0.8;
           c.vz *= 0.8;
         }
       }
-      if (dist < 1.0 || c.life <= 0) {
-        if (dist < 1.0) {
-          this.battleCoins += c.value;
-          this.emitFloating(new THREE.Vector3(this.kingX, 2.3, this.kingZ), `+${c.value}🪙`, '#fde047', false);
-        }
+      if (dist < 1.15 || c.life <= 0) {
+        this.battleCoins += c.value;
+        this.emitFloating(new THREE.Vector3(this.kingX, 2.3, this.kingZ), `+${c.value}🪙`, '#fde047', false);
         this.combatGroup.remove(c.mesh);
         this.coins.splice(i, 1);
       }

@@ -175,21 +175,19 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
     root.add(body);
     body.add(glb.model);
 
-    // Cleanly manage built-in KayKit handslot props so only the active weapon & offhand show
+    // Cleanly manage built-in KayKit handslot props so no shield/sword clashes with ranged weapons
     const handR = glb.model.getObjectByName('handslot.r');
     const handL = glb.model.getObjectByName('handslot.l');
-    const keepL: string[] =
-      hero.id === 'arthur'
-        ? ['Badge_Shield']
-        : hero.id === 'magnus'
-          ? ['Barbarian_Round_Shield']
-          : hero.id === 'selene'
-            ? ['Spellbook_open']
-            : [];
-    hideSlotChildren(handR, []);
+    const isHoodedRanger = hero.id === 'arthur' || hero.id === 'lyra';
+    const useTwoHandedXbow = weapon.id === 'ballista_dragon' || weapon.id === 'warbow_tri';
+    const keepL: string[] = hero.id === 'selene' ? ['Spellbook_open'] : [];
+    const keepR: string[] = isHoodedRanger
+      ? [useTwoHandedXbow ? '2H_Crossbow' : '1H_Crossbow']
+      : [];
+    hideSlotChildren(handR, keepR);
     hideSlotChildren(handL, keepL);
 
-    // Attach the selected ranged weapon to handslot.r
+    // Attach ranged weapon model ONLY when the GLB does not already provide a native rigged crossbow
     const bowGroup = new THREE.Group();
     const dummyArrow: THREE.Mesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.01, 0.01, 0.01),
@@ -197,39 +195,27 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
     );
     let arrowMesh: THREE.Mesh = dummyArrow;
 
-    if (weapon.id === 'xbow_rapid') {
-      const xbow = crownfallModels.cloneWeapon('crossbow_1h', 1.15);
+    if (!isHoodedRanger) {
+      const wepKey = useTwoHandedXbow ? 'crossbow_2h' : 'crossbow_1h';
+      const wepScale = weapon.id === 'ballista_dragon' ? 1.18 : 1.05;
+      const xbow = crownfallModels.cloneWeapon(wepKey, wepScale);
       if (xbow) {
-        xbow.position.set(0, 0.05, 0.12);
+        xbow.position.set(0, 0, 0);
         bowGroup.add(xbow);
       } else {
         const built = buildMedievalWeapon(weapon);
+        built.group.scale.setScalar(0.95);
+        built.group.position.set(0, 0, 0);
         bowGroup.add(built.group);
         arrowMesh = built.arrow;
       }
-    } else if (weapon.id === 'ballista_dragon') {
-      const xbow2 = crownfallModels.cloneWeapon('crossbow_2h', 1.32);
-      if (xbow2) {
-        xbow2.position.set(0, 0.05, 0.16);
-        bowGroup.add(xbow2);
-      } else {
-        const built = buildMedievalWeapon(weapon);
-        bowGroup.add(built.group);
-        arrowMesh = built.arrow;
-      }
-    } else {
-      const built = buildMedievalWeapon(weapon);
-      built.group.scale.setScalar(1.05);
-      built.group.position.set(0, 0.05, 0.14);
-      bowGroup.add(built.group);
-      arrowMesh = built.arrow;
-    }
 
-    if (handR) {
-      handR.add(bowGroup);
-    } else {
-      bowGroup.position.set(0.35, 1.1, 0.35);
-      body.add(bowGroup);
+      if (handR) {
+        handR.add(bowGroup);
+      } else {
+        bowGroup.position.set(0.32, 1.0, 0.3);
+        body.add(bowGroup);
+      }
     }
 
     // Add a gleaming royal crown on King Arthur's head bone for instant readability
@@ -251,13 +237,13 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
     }
 
     const mixer = new THREE.AnimationMixer(glb.model);
-    const idleClip = findClip(glb.animations, ['Idle', '2H_Melee_Idle', 'Unarmed_Idle']);
+    const idleClip = findClip(glb.animations, ['1H_Ranged_Aiming', 'Idle', 'Unarmed_Idle']);
     const runClip = findClip(glb.animations, ['Running_A', 'Running_B', 'Walking_A']);
     const shootClip = findClip(glb.animations, [
-      weapon.id === 'ballista_dragon' ? '2H_Ranged_Shoot' : '1H_Ranged_Shoot',
+      useTwoHandedXbow ? '2H_Ranged_Shoot' : '1H_Ranged_Shoot',
       '1H_Ranged_Shooting',
+      '2H_Ranged_Shooting',
       'Spellcast_Shoot',
-      '1H_Melee_Attack_Chop',
     ]);
 
     const actions: MedievalHeroRig['actions'] = {};
@@ -644,7 +630,7 @@ export function animateMedievalEnemy(
 }
 
 export function createMedievalAllyRig(): MedievalAllyRig {
-  const glb = crownfallModels.cloneHero('arthur');
+  const glb = crownfallModels.cloneAllyKnight();
   if (glb) {
     const root = new THREE.Group();
     glb.model.scale.multiplyScalar(0.84);
