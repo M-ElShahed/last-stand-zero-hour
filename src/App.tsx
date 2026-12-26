@@ -63,13 +63,13 @@ function readGuestSummaries(): Partial<Record<PlayableGameId, GameCardSummary>> 
       const p = JSON.parse(rawHero);
       out['hero-tower-math'] = { highestStage: p.highestStage || 1, totalStars: p.stars || 0, currency: p.coins ?? 120 };
     }
-    const rawCc = localStorage.getItem('adgames_crowd_clash_guest_v1');
+    const rawCc = localStorage.getItem('crowd_clash_save_v2') || localStorage.getItem('adgames_crowd_clash_guest_v1');
     if (rawCc) {
       const p = JSON.parse(rawCc);
-      out['crowd-clash'] = { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, currency: p.coins ?? 0 };
+      out['crowd-clash'] = { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, currency: p.coins ?? 120 };
     } else {
       const legacyCc = Number(localStorage.getItem('crowd_clash_stage_v1')) || 0;
-      if (legacyCc > 0) out['crowd-clash'] = { highestStage: legacyCc, totalStars: 0, currency: 0 };
+      if (legacyCc > 0) out['crowd-clash'] = { highestStage: legacyCc, totalStars: 0, currency: 120 };
     }
     const rawPtp = localStorage.getItem('adgames_pull_the_pin_guest_v1');
     if (rawPtp) {
@@ -447,7 +447,9 @@ export default function App() {
             (summaries['last-stand']?.currency ?? 100) !== 100 ||
             (summaries.crownfall?.currency ?? 100) !== 100 ||
             (summaries['hero-tower-math']?.currency ?? 120) !== 120 ||
-            (summaries['crowd-clash']?.currency ?? 0) > 0
+            (summaries['crowd-clash']?.currency ?? 120) !== 120 ||
+            (summaries['pull-the-pin']?.currency ?? 0) > 0 ||
+            (summaries['bridge-sniper']?.currency ?? 0) > 0
           }
           onClose={() => setShowAuth(false)}
           onPopupBlocked={() => undefined}

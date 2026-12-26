@@ -1,0 +1,593 @@
+/* ===== Crowd Clash 3D (Overhauled) ===== */
+.cc-shell {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-width: 540px;
+  margin: 0 auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  color: #f8fafc;
+  background: #0b1e33;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cc-canvas-host {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  z-index: 0;
+}
+
+.cc-canvas-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Floating top bar over live 3D canvas */
+.cc-topbar {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: calc(9px + env(safe-area-inset-top)) 10px 8px;
+  background: linear-gradient(180deg, rgba(6, 17, 32, 0.72), rgba(6, 17, 32, 0));
+  pointer-events: none;
+}
+
+.cc-topbar > * {
+  pointer-events: auto;
+}
+
+.cc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 9px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: rgba(7, 22, 41, 0.78);
+  backdrop-filter: blur(8px);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease;
+}
+
+.cc-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.cc-top-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.cc-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(7, 22, 41, 0.78);
+  border: 1px solid rgba(253, 224, 71, 0.45);
+  font-size: 11px;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.cc-progress-track {
+  width: 100%;
+  max-width: 190px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(7, 22, 41, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  position: relative;
+}
+
+.cc-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399 0%, #fbbf24 100%);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+  transition: width 0.08s linear;
+}
+
+.cc-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: rgba(7, 22, 41, 0.78);
+  border: 1.5px solid rgba(251, 191, 36, 0.5);
+  color: #fde047;
+  font-size: 12.5px;
+  font-weight: 900;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+
+/* Live Clash Bar (during final castle battle) */
+.cc-clash-bar {
+  position: relative;
+  z-index: 6;
+  width: min(360px, calc(100% - 28px));
+  margin: 6px auto 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: rgba(7, 20, 36, 0.85);
+  border: 1.5px solid rgba(248, 113, 113, 0.55);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+}
+
+.cc-clash-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 900;
+  margin-bottom: 5px;
+}
+
+.cc-clash-meter {
+  height: 12px;
+  border-radius: 999px;
+  background: #991b1b;
+  overflow: hidden;
+  display: flex;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.cc-clash-ally {
+  height: 100%;
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  transition: width 0.08s linear;
+}
+
+.cc-clash-foe {
+  height: 100%;
+  background: linear-gradient(90deg, #f87171, #dc2626);
+  transition: width 0.08s linear;
+}
+
+/* Live Army vs Enemy mini badge row during run */
+.cc-live-badges {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 12px 0;
+  pointer-events: none;
+}
+
+.cc-squad-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 900;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.cc-squad-badge.ally {
+  background: rgba(29, 78, 216, 0.85);
+  border: 1.5px solid rgba(147, 197, 253, 0.8);
+  color: #fff;
+}
+
+.cc-squad-badge.foe {
+  background: rgba(153, 27, 27, 0.85);
+  border: 1.5px solid rgba(252, 165, 165, 0.8);
+  color: #fff;
+}
+
+/* Juicy floating gate/trap toast */
+.cc-toast {
+  position: absolute;
+  z-index: 7;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 20px;
+  border-radius: 999px;
+  font-size: 20px;
+  font-weight: 1000;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: ccToastPop 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.cc-toast.good {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.94), rgba(5, 150, 105, 0.94));
+  border: 2px solid #a7f3d0;
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(16, 185, 129, 0.5);
+}
+
+.cc-toast.bad {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.94), rgba(185, 28, 28, 0.94));
+  border: 2px solid #fecaca;
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(239, 68, 68, 0.5);
+}
+
+.cc-toast.gold {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.95), rgba(180, 83, 9, 0.95));
+  border: 2px solid #fef08a;
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(245, 158, 11, 0.55);
+}
+
+@keyframes ccToastPop {
+  0% { opacity: 0; transform: translate(-50%, 16px) scale(0.75); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.12); }
+  32% { transform: translate(-50%, -4px) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -18px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(0.92); }
+}
+
+/* Bottom drag hint while running */
+.cc-drag-hint {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(7, 22, 41, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  pointer-events: none;
+  animation: ccPulseHint 2s ease-in-out infinite;
+}
+
+@keyframes ccPulseHint {
+  0%, 100% { opacity: 0.9; transform: translateX(-50%) scale(1); }
+  50% { opacity: 0.65; transform: translateX(-50%) scale(0.97); }
+}
+
+/* Lobby Overlay (transparent top so live 3D army & castle shine!) */
+.cc-lobby-dock {
+  position: absolute;
+  z-index: 8;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(180deg, rgba(6, 17, 32, 0) 0%, rgba(6, 17, 32, 0.72) 42%, rgba(6, 17, 32, 0.92) 100%);
+}
+
+.cc-title-banner {
+  text-align: center;
+  pointer-events: none;
+  margin-bottom: 2px;
+}
+
+.cc-title-banner h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 1000;
+  letter-spacing: 0.6px;
+  color: #fff;
+  text-shadow: 0 3px 0 #1e3a8a, 0 8px 20px rgba(0, 0, 0, 0.6);
+}
+
+.cc-title-banner p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde68a;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.cc-quick-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.cc-stat-tile {
+  padding: 7px 6px;
+  border-radius: 13px;
+  background: rgba(11, 31, 56, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  text-align: center;
+  backdrop-filter: blur(8px);
+}
+
+.cc-stat-tile small {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  color: #93c5fd;
+  letter-spacing: 0.5px;
+}
+
+.cc-stat-tile b {
+  display: block;
+  font-size: 15px;
+  font-weight: 1000;
+  color: #fff;
+  margin-top: 1px;
+}
+
+.cc-lobby-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.cc-play-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+  color: #022c22;
+  font-size: 17px;
+  font-weight: 1000;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #065f46, 0 12px 26px rgba(16, 185, 129, 0.45);
+  transition: transform 0.1s ease;
+}
+
+.cc-play-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 #065f46, 0 6px 14px rgba(16, 185, 129, 0.35);
+}
+
+.cc-sec-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 52px;
+  padding: 0 14px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(251, 191, 36, 0.6);
+  background: linear-gradient(180deg, #1e3a5f, #0f2340);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #081529;
+}
+
+.cc-sec-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 #081529;
+}
+
+/* Modal Backdrop & Panels */
+.cc-modal-layer {
+  position: absolute;
+  z-index: 12;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(3, 12, 26, 0.72);
+  backdrop-filter: blur(7px);
+}
+
+.cc-modal {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  max-height: 82dvh;
+  overflow-y: auto;
+  padding: 20px 18px 18px;
+  border-radius: 24px;
+  background: linear-gradient(160deg, #102a47 0%, #091a2f 100%);
+  border: 1.5px solid rgba(125, 211, 252, 0.42);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+
+.cc-modal-close {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 35, 61, 0.8);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.cc-modal h2 {
+  margin: 4px 0 4px;
+  font-size: 23px;
+  font-weight: 1000;
+}
+
+.cc-modal-sub {
+  font-size: 12px;
+  color: #bae6fd;
+  margin-bottom: 14px;
+}
+
+.cc-stars-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.cc-result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.cc-result-box {
+  padding: 9px 6px;
+  border-radius: 13px;
+  background: rgba(15, 42, 74, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.cc-result-box small {
+  display: block;
+  font-size: 9.5px;
+  color: #93c5fd;
+  font-weight: 800;
+}
+
+.cc-result-box b {
+  display: block;
+  font-size: 16px;
+  color: #fef08a;
+  font-weight: 1000;
+  margin-top: 2px;
+}
+
+.cc-upgrade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  text-align: start;
+}
+
+.cc-upgrade-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px;
+  border-radius: 15px;
+  background: rgba(15, 42, 74, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.cc-upgrade-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1d4ed8, #0ea5e9);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.cc-upgrade-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-upgrade-info b {
+  display: block;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.cc-upgrade-info small {
+  display: block;
+  font-size: 10.5px;
+  color: #bae6fd;
+  margin-top: 2px;
+}
+
+.cc-buy-btn {
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: 1px solid #fcd34d;
+  background: linear-gradient(180deg, #fbbf24, #d97706);
+  color: #1c1917;
+  font-size: 11.5px;
+  font-weight: 1000;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cc-buy-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cc-stages-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  text-align: start;
+}
+
+.cc-stage-card {
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(15, 42, 74, 0.75);
+  border: 1.5px solid rgba(148, 163, 184, 0.3);
+  color: #fff;
+  cursor: pointer;
+  text-align: start;
+}
+
+.cc-stage-card.active {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
+}
+
+.cc-stage-card:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.cc-stage-card b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+.cc-stage-card small {
+  display: block;
+  font-size: 10px;
+  color: #bae6fd;
+  margin-top: 2px;
+}
