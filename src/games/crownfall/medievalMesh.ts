@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CfHeroDef, CfWeaponDef } from './data';
 import type { CfEnemyKind } from './CrownfallTactics';
+import { crownfallModels, type CfEnemyModelKey } from './crownfallModels';
 
 export interface MedievalHeroRig {
   root: THREE.Group;
@@ -13,6 +14,14 @@ export interface MedievalHeroRig {
   bowGroup: THREE.Group;
   arrowMesh: THREE.Mesh;
   drawTimer: number;
+  usesGlb?: boolean;
+  mixer?: THREE.AnimationMixer;
+  actions?: {
+    idle?: THREE.AnimationAction;
+    run?: THREE.AnimationAction;
+    shoot?: THREE.AnimationAction;
+  };
+  activeAnim?: 'idle' | 'run' | 'shoot';
 }
 
 export interface MedievalEnemyRig {
@@ -25,6 +34,14 @@ export interface MedievalEnemyRig {
   aura?: THREE.Mesh;
   telegraph?: THREE.Mesh;
   hitMeshes: THREE.Mesh[];
+  usesGlb?: boolean;
+  mixer?: THREE.AnimationMixer;
+  actions?: {
+    move?: THREE.AnimationAction;
+    attack?: THREE.AnimationAction;
+    death?: THREE.AnimationAction;
+  };
+  activeAnim?: 'move' | 'attack' | 'death';
 }
 
 export interface MedievalAllyRig {
@@ -32,6 +49,35 @@ export interface MedievalAllyRig {
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   swordArm: THREE.Group;
+  usesGlb?: boolean;
+  mixer?: THREE.AnimationMixer;
+  actions?: {
+    idle?: THREE.AnimationAction;
+    run?: THREE.AnimationAction;
+    attack?: THREE.AnimationAction;
+  };
+  activeAnim?: 'idle' | 'run' | 'attack';
+}
+
+function findClip(clips: THREE.AnimationClip[], candidates: string[]): THREE.AnimationClip | undefined {
+  for (const name of candidates) {
+    const exact = clips.find((c) => c.name === name);
+    if (exact) return exact;
+  }
+  for (const name of candidates) {
+    const lower = name.toLowerCase();
+    const partial = clips.find((c) => c.name.toLowerCase().includes(lower));
+    if (partial) return partial;
+  }
+  return clips[0];
+}
+
+function hideSlotChildren(slot: THREE.Object3D | undefined, keepNames: string[] = []): void {
+  if (!slot) return;
+  const keep = new Set(keepNames);
+  for (const child of slot.children) {
+    child.visible = keep.has(child.name);
+  }
 }
 
 /**
@@ -56,23 +102,19 @@ export function buildMedievalWeapon(weapon: CfWeaponDef): { group: THREE.Group; 
 
   if (weapon.id === 'xbow_rapid' || weapon.id === 'ballista_dragon') {
     const scale = weapon.id === 'ballista_dragon' ? 1.28 : 0.95;
-    // Stock / tiller
     const stock = new THREE.Mesh(new THREE.BoxGeometry(0.11 * scale, 0.1 * scale, 0.72 * scale), woodMat);
     stock.position.set(0, 0, 0.18 * scale);
     group.add(stock);
-    // Horizontal bow prod (curved with 2 angled limbs)
     [-1, 1].forEach((side) => {
       const limb = new THREE.Mesh(new THREE.BoxGeometry(0.46 * scale, 0.06 * scale, 0.08 * scale), goldMat);
       limb.position.set(side * 0.22 * scale, 0.02, 0.44 * scale);
       limb.rotation.y = side * -0.28;
       group.add(limb);
     });
-    // Bowstring
     const str = new THREE.Mesh(new THREE.BoxGeometry(0.84 * scale, 0.016, 0.016), stringMat);
     str.position.set(0, 0.02, 0.32 * scale);
     group.add(str);
   } else {
-    // Vertical curved Longbow / Triple Warbow (Torus arc!)
     const radius = weapon.id === 'warbow_tri' ? 0.62 : 0.56;
     const arc = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.042, 8, 18, Math.PI * 0.92), woodMat);
     arc.rotation.z = -Math.PI * 0.46;
@@ -80,7 +122,6 @@ export function buildMedievalWeapon(weapon: CfWeaponDef): { group: THREE.Group; 
     arc.position.set(0, 0.02, -0.04);
     group.add(arc);
 
-    // Golden bow tips & grip
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.18, 8), goldMat);
     grip.position.set(0, 0.02, radius - 0.04);
     group.add(grip);
@@ -91,13 +132,11 @@ export function buildMedievalWeapon(weapon: CfWeaponDef): { group: THREE.Group; 
       group.add(tip);
     });
 
-    // Taut vertical bowstring
     const str = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, radius * 1.9, 6), stringMat);
     str.position.set(0, 0.02, 0.02);
     group.add(str);
   }
 
-  // Nocked glowing arrow pointing forward (+Z in local weapon space)
   const arrow = new THREE.Mesh(
     new THREE.CylinderGeometry(0.02, 0.02, 0.78, 6),
     new THREE.MeshStandardMaterial({
@@ -125,10 +164,134 @@ export function buildMedievalWeapon(weapon: CfWeaponDef): { group: THREE.Group; 
 }
 
 /**
- * Builds a stylized chunky-heroic 3D Medieval Hero (King Arthur, Ranger Lyra,
- * Paladin Magnus, Arcane Selene) holding a real 3D bow & arrow!
+ * Creates an animated 3D Medieval Hero using CC0 KayKit Adventurers GLB models
+ * when loaded, with a clean procedural fallback while streaming.
  */
 export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): MedievalHeroRig {
+  const glb = crownfallModels.cloneHero(hero.id);
+  if (glb) {
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+    body.add(glb.model);
+
+    // Cleanly manage built-in KayKit handslot props so only the active weapon & offhand show
+    const handR = glb.model.getObjectByName('handslot.r');
+    const handL = glb.model.getObjectByName('handslot.l');
+    const keepL: string[] =
+      hero.id === 'arthur'
+        ? ['Badge_Shield']
+        : hero.id === 'magnus'
+          ? ['Barbarian_Round_Shield']
+          : hero.id === 'selene'
+            ? ['Spellbook_open']
+            : [];
+    hideSlotChildren(handR, []);
+    hideSlotChildren(handL, keepL);
+
+    // Attach the selected ranged weapon to handslot.r
+    const bowGroup = new THREE.Group();
+    const dummyArrow: THREE.Mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.01, 0.01, 0.01),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    let arrowMesh: THREE.Mesh = dummyArrow;
+
+    if (weapon.id === 'xbow_rapid') {
+      const xbow = crownfallModels.cloneWeapon('crossbow_1h', 1.15);
+      if (xbow) {
+        xbow.position.set(0, 0.05, 0.12);
+        bowGroup.add(xbow);
+      } else {
+        const built = buildMedievalWeapon(weapon);
+        bowGroup.add(built.group);
+        arrowMesh = built.arrow;
+      }
+    } else if (weapon.id === 'ballista_dragon') {
+      const xbow2 = crownfallModels.cloneWeapon('crossbow_2h', 1.32);
+      if (xbow2) {
+        xbow2.position.set(0, 0.05, 0.16);
+        bowGroup.add(xbow2);
+      } else {
+        const built = buildMedievalWeapon(weapon);
+        bowGroup.add(built.group);
+        arrowMesh = built.arrow;
+      }
+    } else {
+      const built = buildMedievalWeapon(weapon);
+      built.group.scale.setScalar(1.05);
+      built.group.position.set(0, 0.05, 0.14);
+      bowGroup.add(built.group);
+      arrowMesh = built.arrow;
+    }
+
+    if (handR) {
+      handR.add(bowGroup);
+    } else {
+      bowGroup.position.set(0.35, 1.1, 0.35);
+      body.add(bowGroup);
+    }
+
+    // Add a gleaming royal crown on King Arthur's head bone for instant readability
+    if (hero.id === 'arthur') {
+      const headNode = glb.model.getObjectByName('head');
+      if (headNode) {
+        const goldMat = new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.35,
+          metalness: 0.85,
+          roughness: 0.2,
+        });
+        const crown = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 8, 16), goldMat);
+        crown.rotation.x = Math.PI / 2;
+        crown.position.set(0, 0.62, 0);
+        headNode.add(crown);
+      }
+    }
+
+    const mixer = new THREE.AnimationMixer(glb.model);
+    const idleClip = findClip(glb.animations, ['Idle', '2H_Melee_Idle', 'Unarmed_Idle']);
+    const runClip = findClip(glb.animations, ['Running_A', 'Running_B', 'Walking_A']);
+    const shootClip = findClip(glb.animations, [
+      weapon.id === 'ballista_dragon' ? '2H_Ranged_Shoot' : '1H_Ranged_Shoot',
+      '1H_Ranged_Shooting',
+      'Spellcast_Shoot',
+      '1H_Melee_Attack_Chop',
+    ]);
+
+    const actions: MedievalHeroRig['actions'] = {};
+    if (idleClip) actions.idle = mixer.clipAction(idleClip);
+    if (runClip) actions.run = mixer.clipAction(runClip);
+    if (shootClip) {
+      actions.shoot = mixer.clipAction(shootClip);
+      actions.shoot.setLoop(THREE.LoopOnce, 1);
+      actions.shoot.clampWhenFinished = false;
+      actions.shoot.timeScale = 2.0;
+    }
+    actions.idle?.play();
+
+    const emptyGroup = new THREE.Group();
+    const dummyCape = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+    return {
+      root,
+      body,
+      leftLeg: emptyGroup,
+      rightLeg: emptyGroup,
+      leftArm: emptyGroup,
+      rightArm: emptyGroup,
+      cape: dummyCape,
+      bowGroup,
+      arrowMesh,
+      drawTimer: 0,
+      usesGlb: true,
+      mixer,
+      actions,
+      activeAnim: 'idle',
+    };
+  }
+
+  // Procedural fallback while GLB is streaming
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -149,7 +312,6 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
   const tunicMat = new THREE.MeshStandardMaterial({ color: hero.capeColor, roughness: 0.65 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.75 });
 
-  // Legs (articulated at hip)
   const makeLeg = (x: number): THREE.Group => {
     const leg = new THREE.Group();
     leg.position.set(x, 0.56, 0);
@@ -167,121 +329,26 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
   const leftLeg = makeLeg(-0.16);
   const rightLeg = makeLeg(0.16);
 
-  // Armored Torso + Royal Belt + Tunic Skirt
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.68, 0.38), armorMat);
   torso.position.y = 0.94;
   torso.castShadow = true;
   body.add(torso);
 
-  const chestEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), goldMat);
-  chestEmblem.position.set(0, 1.02, 0.21);
-  body.add(chestEmblem);
-
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 0.42), bootMat);
-  belt.position.y = 0.64;
-  body.add(belt);
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.44), goldMat);
-  buckle.position.y = 0.64;
-  body.add(buckle);
-
-  // Chunky Armored Shoulder Pauldrons
-  [-0.4, 0.4].forEach((sx) => {
-    const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), goldMat);
-    pauldron.scale.set(1, 0.82, 0.95);
-    pauldron.position.set(sx, 1.22, 0);
-    pauldron.castShadow = true;
-    body.add(pauldron);
-  });
-
-  // Flowing Royal Cape on the BACK (-Z)
   const cape = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.96, 0.06), tunicMat);
   cape.position.set(0, 0.82, -0.24);
   cape.rotation.x = 0.18;
-  cape.castShadow = true;
   body.add(cape);
 
-  // Quiver of arrows on back (slightly offset)
-  const quiver = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.52, 8), bootMat);
-  quiver.position.set(-0.22, 1.06, -0.24);
-  quiver.rotation.z = 0.28;
-  body.add(quiver);
-
-  // Stylized Heroic Head facing +Z
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.48, 0.02);
-  body.add(headGroup);
-
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.4), skinMat);
-  head.castShadow = true;
-  headGroup.add(head);
+  head.position.set(0, 1.48, 0.02);
+  body.add(head);
 
-  // Eyes facing +Z
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-  [-0.09, 0.09].forEach((ex) => {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.04), eyeMat);
-    eye.position.set(ex, 0.03, 0.2);
-    headGroup.add(eye);
-  });
+  const crownBand = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.13, 8), goldMat);
+  crownBand.position.set(0, 1.74, 0.02);
+  body.add(crownBand);
 
-  if (hero.id === 'arthur' || hero.id === 'magnus') {
-    // Royal Beard & Mustache!
-    const beardMat = new THREE.MeshStandardMaterial({
-      color: hero.id === 'arthur' ? 0x92400e : 0x334155,
-      roughness: 0.85,
-    });
-    const beard = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.18, 0.22), beardMat);
-    beard.position.set(0, -0.14, 0.13);
-    headGroup.add(beard);
-  }
-
-  // Distinct Royal Headgear
-  if (hero.id === 'arthur' || hero.id === 'selene') {
-    // Gleaming Golden Crown!
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.13, 8), goldMat);
-    band.position.y = 0.25;
-    headGroup.add(band);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 4), goldMat);
-      spike.position.set(Math.cos(a) * 0.19, 0.36, Math.sin(a) * 0.19);
-      headGroup.add(spike);
-    }
-    const gem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.05, 0),
-      new THREE.MeshBasicMaterial({ color: hero.id === 'selene' ? 0x34d399 : 0xef4444 })
-    );
-    gem.position.set(0, 0.26, 0.23);
-    headGroup.add(gem);
-  } else if (hero.id === 'lyra') {
-    // Ranger Hood
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.32, 0.46), tunicMat);
-    hood.position.set(0, 0.14, -0.02);
-    headGroup.add(hood);
-  } else {
-    // Paladin Winged Helm
-    const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.26, 0.32, 8), armorMat);
-    helm.position.y = 0.14;
-    headGroup.add(helm);
-    [-0.26, 0.26].forEach((wx) => {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.16), goldMat);
-      wing.position.set(wx, 0.22, 0);
-      wing.rotation.z = wx < 0 ? 0.35 : -0.35;
-      headGroup.add(wing);
-    });
-  }
-
-  // Arms: Left arm extends forward holding the Bow; Right arm draws the string!
   const leftArm = new THREE.Group();
   leftArm.position.set(-0.42, 1.16, 0.04);
-  const lUpper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.18), armorMat);
-  lUpper.position.set(0, -0.04, 0.2);
-  lUpper.rotation.x = Math.PI / 2;
-  leftArm.add(lUpper);
-  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skinMat);
-  lHand.position.set(0, -0.04, 0.44);
-  leftArm.add(lHand);
-
-  // Attach real 3D Medieval Bow to Left Hand!
   const { group: bowGroup, arrow: arrowMesh } = buildMedievalWeapon(weapon);
   bowGroup.position.set(0.08, -0.02, 0.44);
   leftArm.add(bowGroup);
@@ -289,11 +356,6 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
 
   const rightArm = new THREE.Group();
   rightArm.position.set(0.42, 1.16, 0.04);
-  const rUpper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.18), armorMat);
-  rUpper.position.set(-0.12, -0.04, 0.16);
-  rUpper.rotation.x = Math.PI / 2;
-  rUpper.rotation.z = 0.4;
-  rightArm.add(rUpper);
   body.add(rightArm);
 
   return {
@@ -307,11 +369,27 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
     bowGroup,
     arrowMesh,
     drawTimer: 0,
+    usesGlb: false,
   };
 }
 
 export function animateMedievalHero(rig: MedievalHeroRig, time: number, isMoving: boolean, dt: number): void {
   if (rig.drawTimer > 0) rig.drawTimer = Math.max(0, rig.drawTimer - dt);
+
+  if (rig.usesGlb && rig.mixer && rig.actions) {
+    const desired: 'idle' | 'run' | 'shoot' = isMoving ? 'run' : rig.drawTimer > 0.02 ? 'shoot' : 'idle';
+    if (desired !== rig.activeAnim) {
+      const prev = rig.activeAnim ? rig.actions[rig.activeAnim] : undefined;
+      const next = rig.actions[desired] || rig.actions.idle;
+      if (next && next !== prev) {
+        next.reset().fadeIn(0.12).play();
+        prev?.fadeOut(0.12);
+      }
+      rig.activeAnim = desired;
+    }
+    rig.mixer.update(dt);
+    return;
+  }
 
   if (isMoving) {
     const swing = Math.sin(time * 13);
@@ -326,10 +404,19 @@ export function animateMedievalHero(rig: MedievalHeroRig, time: number, isMoving
     rig.cape.rotation.x = 0.18 + Math.sin(time * 3) * 0.04;
   }
 
-  // Bow recoil / draw animation when firing
   const pull = rig.drawTimer > 0 ? Math.sin(rig.drawTimer * 18) * 0.12 : 0;
   rig.rightArm.position.z = 0.04 - pull;
   rig.arrowMesh.position.z = 0.38 - pull;
+}
+
+function getEnemyModelConfig(kind: CfEnemyKind): { key: CfEnemyModelKey; scale: number } {
+  if (kind === 'boss') return { key: 'warrior', scale: 1.92 };
+  if (kind === 'tank') return { key: 'warrior', scale: 1.42 };
+  if (kind === 'shield') return { key: 'warrior', scale: 1.12 };
+  if (kind === 'assassin') return { key: 'rogue', scale: 0.96 };
+  if (kind === 'healer') return { key: 'mage', scale: 1.04 };
+  if (kind === 'runner') return { key: 'minion', scale: 0.84 };
+  return { key: 'minion', scale: 0.96 };
 }
 
 export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
@@ -341,6 +428,7 @@ export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
     return m;
   };
 
+  // Siege Ram keeps its dedicated wooden wheeled ram rig
   if (kind === 'ram') {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
     const ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 });
@@ -355,7 +443,6 @@ export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
     ramLog.rotation.x = Math.PI / 2;
     ramLog.position.set(0, 0.85, 0.2);
     root.add(ramLog);
-    // 4 Wooden Wheels
     [[-0.8, -0.65], [0.8, -0.65], [-0.8, 0.65], [0.8, 0.65]].forEach(([wx, wz]) => {
       const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.16, 10), ironMat);
       wheel.rotation.z = Math.PI / 2;
@@ -368,48 +455,123 @@ export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
     const hpBar = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.11), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
     hpBar.position.set(0, 2.25, 0.01);
     root.add(hpBar);
-    return { root, ramLog, hpBar, hitMeshes };
+    return { root, ramLog, hpBar, hitMeshes, usesGlb: false };
   }
 
-  const s =
-    kind === 'boss'
-      ? 1.85
-      : kind === 'tank'
-        ? 1.4
-        : kind === 'shield'
-          ? 1.15
-          : kind === 'assassin'
-            ? 0.9
-            : kind === 'runner'
-              ? 0.82
-              : kind === 'healer'
-                ? 0.98
-                : 0.92;
+  // Try real animated KayKit Skeleton GLB!
+  const cfg = getEnemyModelConfig(kind);
+  const glb = crownfallModels.cloneEnemy(cfg.key, cfg.scale);
+  if (glb) {
+    root.add(glb.model);
+    const handR = glb.model.getObjectByName('handslot.r');
+    const handL = glb.model.getObjectByName('handslot.l');
+
+    if (handR) {
+      const wepKey = kind === 'healer' ? 'staff' : kind === 'shield' || kind === 'tank' ? 'sword_1h' : 'axe_1h';
+      const wep = crownfallModels.cloneWeapon(wepKey, 1.05);
+      if (wep) handR.add(wep);
+    }
+    if (handL && (kind === 'shield' || kind === 'tank' || kind === 'boss')) {
+      const sh = crownfallModels.cloneWeapon('shield', 1.15);
+      if (sh) handL.add(sh);
+    }
+
+    let aura: THREE.Mesh | undefined;
+    let telegraph: THREE.Mesh | undefined;
+
+    if (kind === 'healer') {
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.46, 0.065, 8, 18),
+        new THREE.MeshStandardMaterial({ color: 0x86efac, emissive: 0x22c55e, emissiveIntensity: 1.4 })
+      );
+      halo.position.y = 2.25;
+      aura = halo;
+      root.add(halo);
+    }
+
+    if (kind === 'boss') {
+      const bossAura = new THREE.Mesh(
+        new THREE.RingGeometry(1.35, 1.75, 24),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+      );
+      bossAura.rotation.x = -Math.PI / 2;
+      bossAura.position.y = 0.06;
+      aura = bossAura;
+      root.add(bossAura);
+
+      const bossTelegraph = new THREE.Mesh(
+        new THREE.RingGeometry(2.0, 2.22, 32),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0, side: THREE.DoubleSide })
+      );
+      bossTelegraph.rotation.x = -Math.PI / 2;
+      bossTelegraph.position.y = 0.08;
+      bossTelegraph.visible = false;
+      telegraph = bossTelegraph;
+      root.add(bossTelegraph);
+    }
+
+    let hpBar: THREE.Mesh | undefined;
+    if (kind !== 'raider') {
+      const barY = kind === 'boss' ? 4.0 : kind === 'tank' ? 2.8 : 2.35;
+      const bg = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.16), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+      bg.position.set(0, barY, 0);
+      root.add(bg);
+      hpBar = new THREE.Mesh(new THREE.PlaneGeometry(1.26, 0.11), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      hpBar.position.set(0, barY, 0.01);
+      root.add(hpBar);
+    }
+
+    const mixer = new THREE.AnimationMixer(glb.model);
+    const moveClip = findClip(
+      glb.animations,
+      kind === 'runner' || kind === 'assassin'
+        ? ['Running_A', 'Running_B', 'Walking_A']
+        : ['Walking_A', 'Walking_B', 'Running_A']
+    );
+    const attackClip = findClip(
+      glb.animations,
+      kind === 'healer' ? ['Spellcast_Shoot', '1H_Melee_Attack_Chop'] : ['1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal']
+    );
+    const deathClip = findClip(glb.animations, ['Death_A', 'Death_B']);
+
+    const actions: MedievalEnemyRig['actions'] = {};
+    if (moveClip) {
+      actions.move = mixer.clipAction(moveClip);
+      actions.move.timeScale = kind === 'runner' ? 1.35 : kind === 'boss' ? 0.85 : 1.05;
+    }
+    if (attackClip) {
+      actions.attack = mixer.clipAction(attackClip);
+      actions.attack.timeScale = 1.3;
+    }
+    if (deathClip) {
+      actions.death = mixer.clipAction(deathClip);
+      actions.death.setLoop(THREE.LoopOnce, 1);
+      actions.death.clampWhenFinished = true;
+    }
+    actions.move?.play();
+
+    return {
+      root,
+      hpBar,
+      aura,
+      telegraph,
+      hitMeshes,
+      usesGlb: true,
+      mixer,
+      actions,
+      activeAnim: 'move',
+    };
+  }
+
+  // Procedural fallback if skeleton GLB hasn't finished loading yet
+  const s = cfg.scale;
   const skinMat = new THREE.MeshStandardMaterial({
     color: kind === 'boss' ? 0x7f1d1d : kind === 'assassin' ? 0x4338ca : 0x65a30d,
     roughness: 0.7,
   });
   const armorColor =
-    kind === 'boss'
-      ? 0x1e293b
-      : kind === 'tank'
-        ? 0x475569
-        : kind === 'shield'
-          ? 0x334155
-          : kind === 'assassin'
-            ? 0x312e81
-            : kind === 'healer'
-              ? 0x166534
-              : kind === 'runner'
-                ? 0xea580c
-                : 0xb91c1c;
-  const armorMat = new THREE.MeshStandardMaterial({
-    color: armorColor,
-    metalness: kind === 'raider' || kind === 'runner' || kind === 'healer' ? 0.25 : 0.75,
-    roughness: 0.38,
-  });
-  let aura: THREE.Mesh | undefined;
-  let telegraph: THREE.Mesh | undefined;
+    kind === 'boss' ? 0x1e293b : kind === 'tank' ? 0x475569 : kind === 'shield' ? 0x334155 : kind === 'healer' ? 0x166534 : 0xb91c1c;
+  const armorMat = new THREE.MeshStandardMaterial({ color: armorColor, metalness: 0.5, roughness: 0.4 });
 
   const makeLeg = (x: number): THREE.Group => {
     const g = new THREE.Group();
@@ -426,97 +588,16 @@ export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
   const torso = reg(new THREE.Mesh(new THREE.BoxGeometry(0.58 * s, 0.65 * s, 0.36 * s), armorMat));
   torso.position.y = 0.84 * s;
   root.add(torso);
-
   const head = reg(new THREE.Mesh(new THREE.BoxGeometry(0.36 * s, 0.36 * s, 0.36 * s), skinMat));
   head.position.y = 1.36 * s;
   root.add(head);
 
-  // Iron Helmet with spike / horns
-  const helm = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.24 * s, 0.2 * s, 8), armorMat));
-  helm.position.y = 1.54 * s;
-  root.add(helm);
-
-  if (kind === 'tank') {
-    const plate = reg(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.92, 1.0, 0.2),
-        new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 })
-      )
-    );
-    plate.position.set(0, 0.92 * s, 0.28 * s);
-    root.add(plate);
-  }
-
-  if (kind === 'assassin') {
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4338ca, emissiveIntensity: 0.65, metalness: 0.8 });
-    for (const side of [-1, 1]) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 0.1), bladeMat);
-      blade.position.set(side * 0.42, 0.86, 0.14);
-      blade.rotation.z = side * -0.25;
-      root.add(blade);
-    }
-  }
-
-  if (kind === 'healer') {
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.46, 0.065, 8, 18),
-      new THREE.MeshStandardMaterial({ color: 0x86efac, emissive: 0x22c55e, emissiveIntensity: 1.4 })
-    );
-    halo.position.y = 2.08;
-    aura = halo;
-    root.add(halo);
-  }
-
-  if (kind === 'boss') {
-    const hornMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 2.0 });
-    [-0.24, 0.24].forEach((hx) => {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.65, 6), hornMat);
-      horn.position.set(hx * s, 1.78 * s, 0.05);
-      horn.rotation.z = hx < 0 ? 0.4 : -0.4;
-      root.add(horn);
-    });
-    const bossAura = new THREE.Mesh(
-      new THREE.RingGeometry(1.35, 1.7, 24),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
-    );
-    bossAura.rotation.x = -Math.PI / 2;
-    bossAura.position.y = 0.05;
-    aura = bossAura;
-    root.add(bossAura);
-
-    const bossTelegraph = new THREE.Mesh(
-      new THREE.RingGeometry(2.0, 2.18, 32),
-      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0, side: THREE.DoubleSide })
-    );
-    bossTelegraph.rotation.x = -Math.PI / 2;
-    bossTelegraph.position.y = 0.07;
-    bossTelegraph.visible = false;
-    telegraph = bossTelegraph;
-    root.add(bossTelegraph);
-  }
-
-  // Weapon Arm with Battle Axe
   const weaponArm = new THREE.Group();
   weaponArm.position.set(0.38 * s, 1.04 * s, 0.1 * s);
-  const axeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.03 * s, 0.75 * s, 6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
-  axeHandle.rotation.x = Math.PI / 3;
-  axeHandle.position.set(0, 0, 0.28 * s);
-  weaponArm.add(axeHandle);
-  const axeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.32 * s, 0.26 * s), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85 }));
-  axeBlade.position.set(0, 0.18 * s, 0.55 * s);
+  const axeBlade = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.45 * s, 0.22 * s), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85 }));
+  axeBlade.position.set(0, 0.15 * s, 0.35 * s);
   weaponArm.add(axeBlade);
   root.add(weaponArm);
-
-  if (kind === 'shield') {
-    const shield = reg(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(0.75, 0.95, 0.12),
-        new THREE.MeshStandardMaterial({ color: 0x1e3a5f, emissive: 0x0284c7, emissiveIntensity: 0.35, metalness: 0.8 })
-      )
-    );
-    shield.position.set(-0.22, 0.95, 0.38);
-    root.add(shield);
-  }
 
   let hpBar: THREE.Mesh | undefined;
   if (kind !== 'raider') {
@@ -528,10 +609,89 @@ export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
     root.add(hpBar);
   }
 
-  return { root, leftLeg, rightLeg, weaponArm, hpBar, aura, telegraph, hitMeshes };
+  return { root, leftLeg, rightLeg, weaponArm, hpBar, hitMeshes, usesGlb: false };
+}
+
+export function animateMedievalEnemy(
+  rig: MedievalEnemyRig,
+  dt: number,
+  state: 'move' | 'attack' | 'death',
+  nowSec: number,
+  phase: number
+): void {
+  if (rig.usesGlb && rig.mixer && rig.actions) {
+    if (state !== rig.activeAnim) {
+      const prev = rig.activeAnim ? rig.actions[rig.activeAnim] : undefined;
+      const next = rig.actions[state] || rig.actions.move;
+      if (next && next !== prev) {
+        next.reset().fadeIn(0.12).play();
+        prev?.fadeOut(0.12);
+      }
+      rig.activeAnim = state;
+    }
+    rig.mixer.update(dt);
+    return;
+  }
+
+  if (state === 'move') {
+    const sSwing = Math.sin(nowSec * 10 + phase) * 0.55;
+    if (rig.leftLeg) rig.leftLeg.rotation.x = sSwing;
+    if (rig.rightLeg) rig.rightLeg.rotation.x = -sSwing;
+  } else if (state === 'attack') {
+    if (rig.weaponArm) rig.weaponArm.rotation.x = Math.sin(nowSec * 10 + phase) * 0.7;
+    if (rig.ramLog) rig.ramLog.position.z = 0.2 + Math.sin(nowSec * 9) * 0.32;
+  }
 }
 
 export function createMedievalAllyRig(): MedievalAllyRig {
+  const glb = crownfallModels.cloneHero('arthur');
+  if (glb) {
+    const root = new THREE.Group();
+    glb.model.scale.multiplyScalar(0.84);
+    glb.model.position.y *= 0.84;
+    root.add(glb.model);
+
+    const handR = glb.model.getObjectByName('handslot.r');
+    const handL = glb.model.getObjectByName('handslot.l');
+    hideSlotChildren(handR, ['1H_Sword']);
+    hideSlotChildren(handL, ['Badge_Shield']);
+
+    // Blue ally base ring so player can distinguish royal knights at a glance
+    const allyRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.62, 16),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+    );
+    allyRing.rotation.x = -Math.PI / 2;
+    allyRing.position.y = 0.04;
+    root.add(allyRing);
+
+    const mixer = new THREE.AnimationMixer(glb.model);
+    const idleClip = findClip(glb.animations, ['Idle']);
+    const runClip = findClip(glb.animations, ['Running_A', 'Walking_A']);
+    const attackClip = findClip(glb.animations, ['1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal']);
+
+    const actions: MedievalAllyRig['actions'] = {};
+    if (idleClip) actions.idle = mixer.clipAction(idleClip);
+    if (runClip) actions.run = mixer.clipAction(runClip);
+    if (attackClip) {
+      actions.attack = mixer.clipAction(attackClip);
+      actions.attack.timeScale = 1.4;
+    }
+    actions.idle?.play();
+
+    const empty = new THREE.Group();
+    return {
+      root,
+      leftLeg: empty,
+      rightLeg: empty,
+      swordArm: empty,
+      usesGlb: true,
+      mixer,
+      actions,
+      activeAnim: 'idle',
+    };
+  }
+
   const root = new THREE.Group();
   const armorMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, metalness: 0.65, roughness: 0.3 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 });
@@ -557,9 +717,6 @@ export function createMedievalAllyRig(): MedievalAllyRig {
   const helm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), steelMat);
   helm.position.y = 1.26;
   root.add(helm);
-  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 5), goldMat);
-  plume.position.y = 1.54;
-  root.add(plume);
 
   const shield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.58, 0.42), goldMat);
   shield.position.set(-0.32, 0.8, 0.18);
@@ -573,5 +730,32 @@ export function createMedievalAllyRig(): MedievalAllyRig {
   swordArm.add(sword);
   root.add(swordArm);
 
-  return { root, leftLeg, rightLeg, swordArm };
+  return { root, leftLeg, rightLeg, swordArm, usesGlb: false };
+}
+
+export function animateMedievalAlly(
+  rig: MedievalAllyRig,
+  dt: number,
+  state: 'idle' | 'run' | 'attack',
+  nowSec: number,
+  phase: number
+): void {
+  if (rig.usesGlb && rig.mixer && rig.actions) {
+    if (state !== rig.activeAnim) {
+      const prev = rig.activeAnim ? rig.actions[rig.activeAnim] : undefined;
+      const next = rig.actions[state] || rig.actions.idle;
+      if (next && next !== prev) {
+        next.reset().fadeIn(0.12).play();
+        prev?.fadeOut(0.12);
+      }
+      rig.activeAnim = state;
+    }
+    rig.mixer.update(dt);
+    return;
+  }
+
+  const stride = state === 'run' ? Math.sin(nowSec * 11 + phase) * 0.6 : 0;
+  rig.leftLeg.rotation.x = stride;
+  rig.rightLeg.rotation.x = -stride;
+  rig.swordArm.rotation.x = state === 'attack' ? Math.sin(nowSec * 12 + phase) * 0.75 : 0.15;
 }

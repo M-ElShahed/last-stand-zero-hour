@@ -265,6 +265,10 @@ export default function App() {
   const handleExitToHub = () => {
     addBreadcrumb('nav:hub');
     sound.setMusicMode('none');
+    setShowAuth(false);
+    setShowDaily(false);
+    setShowAdmin(false);
+    setBugCtx(null);
     refreshGuestSummaries();
     setActiveGame(null);
   };
@@ -272,6 +276,10 @@ export default function App() {
   const handleSelectGame = (id: PlayableGameId) => {
     addBreadcrumb(`nav:game:${id}`);
     sound.unlock();
+    setShowAuth(false);
+    setShowDaily(false);
+    setShowAdmin(false);
+    setBugCtx(null);
     setActiveGame(id);
   };
 
@@ -290,6 +298,7 @@ export default function App() {
     <>
       {activeGame === null && (
         <AdGamesHub
+          key="adgames-hub"
           user={user}
           lang={lang}
           setLang={setLang}
@@ -309,8 +318,9 @@ export default function App() {
       )}
 
       {activeGame === 'last-stand' && (
-        <Suspense fallback={loadingFallback}>
+        <Suspense key="game-last-stand" fallback={loadingFallback}>
           <LastStandGame
+            key="ls-instance"
             initialLang={lang}
             onLangChange={setLang}
             onExitToHub={handleExitToHub}
@@ -320,8 +330,9 @@ export default function App() {
       )}
 
       {activeGame === 'crownfall' && (
-        <Suspense fallback={loadingFallback}>
+        <Suspense key="game-crownfall" fallback={loadingFallback}>
           <CrownfallGame
+            key="cf-instance"
             user={user}
             lang={lang}
             setLang={setLang}
