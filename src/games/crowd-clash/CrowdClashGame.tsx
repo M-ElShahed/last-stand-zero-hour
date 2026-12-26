@@ -1,88 +1,31 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
+import {
+  ArrowLeft,
+  ChevronRight,
+  Globe,
+  Map,
+  Pause,
+  Play,
+  RotateCcw,
+  Star,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+} from 'lucide-react';
 import type { Lang } from '../../game/data';
-import { modelStore } from '../../game/modelLoader';
-
-type Phase = 'ready' | 'running' | 'won' | 'lost';
-type Gate = { group: THREE.Group; z: number; lane: number; op: 'add' | 'multiply' | 'subtract'; value: number; used: boolean };
-const CAMPAIGN = [
-  { enemy: 18, add: 12, boss: 'Stone Guard', sky: 0x8bc5e6, grass: 0x36734a },
-  { enemy: 26, add: 18, boss: 'Iron Captain', sky: 0x9ac5d8, grass: 0x526f7d },
-  { enemy: 36, add: 28, boss: 'Desert Warlord', sky: 0xe5b77d, grass: 0x8b7046 },
-  { enemy: 48, add: 36, boss: 'Castle Crusher', sky: 0x9bc5df, grass: 0x39744d },
-  { enemy: 62, add: 48, boss: 'Royal Champion', sky: 0xb4b4db, grass: 0x496b72 },
-  { enemy: 80, add: 62, boss: 'War Machine', sky: 0xe4b27a, grass: 0x8a7047 },
-  { enemy: 102, add: 80, boss: 'The Warden', sky: 0x9ac5d8, grass: 0x3d714a },
-  { enemy: 128, add: 100, boss: 'Dark General', sky: 0x9b9fc6, grass: 0x47566c },
-  { enemy: 158, add: 125, boss: 'The Colossus', sky: 0xe4b27a, grass: 0x8a7047 },
-  { enemy: 195, add: 155, boss: 'The Overlord', sky: 0x9bc5df, grass: 0x39744d },
-];
-const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
-const random = (a: number, b: number) => a + Math.random() * (b - a);
-
-function warrior(color: number, enemy = false) {
-  const root = new THREE.Group();
-  const fabric = new THREE.MeshStandardMaterial({ color, roughness: 0.78 });
-  const gold = new THREE.MeshStandardMaterial({ color: enemy ? 0xc5cbd4 : 0xf5c451, metalness: 0.35, roughness: 0.42 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xd9a47d });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x303744 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 3, 7), fabric);
-  torso.position.y = 0.68; root.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), skin);
-  head.position.y = 1.08; root.add(head);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56), gold);
-  helmet.position.y = 1.15; root.add(helmet);
-  const legs: THREE.Mesh[] = [];
-  [-0.1, 0.1].forEach((x) => {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.23, 2, 5), dark);
-    leg.position.set(x, 0.25, 0); root.add(leg); legs.push(leg);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.2, 2, 5), skin);
-    arm.position.set(x * 2.4, 0.72, 0); root.add(arm);
-  });
-  const shield = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.08), gold);
-  shield.position.set(-0.25, 0.7, 0.04); root.add(shield);
-  root.userData.legs = legs;
-  return root;
-}
-
-function gateModel(op: Gate['op'], value: number, color: number) {
-  const g = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color, metalness: 0.25, roughness: 0.4, emissive: color, emissiveIntensity: 0.1 });
-  [-1.22, 1.22].forEach((x) => {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.35, 0.22), metal);
-    p.position.set(x, 1.68, 0); g.add(p);
-  });
-  const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 0.25), metal);
-  top.position.y = 3.36; g.add(top);
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.25, 3.05, 0.08), metal);
-  panel.position.y = 1.7; g.add(panel);
-  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
-  const c = canvas.getContext('2d')!;
-  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 104px Arial';
-  c.shadowColor = '#000'; c.shadowBlur = 18;
-  c.fillText((op === 'multiply' ? '×' : op === 'add' ? '+' : '−') + value, 256, 108);
-  c.font = 'bold 30px Arial'; c.fillText(op === 'multiply' ? 'MULTIPLY' : op === 'add' ? 'RECRUIT' : 'TRAP', 256, 205);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true }));
-  sign.position.set(0, 2.05, 0.1); g.add(sign);
-  return g;
-}
-
-function castleModel() {
-  const g = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: 0x8995a4, roughness: 0.86 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.8 });
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 1.3), stone);
-  wall.position.set(0, 2, -1); g.add(wall);
-  [-4.2, 4.2].forEach((x) => {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.15, 6, 8), stone);
-    tower.position.set(x, 3, -1); g.add(tower);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.7, 8), roofMat);
-    roof.position.set(x, 6.8, -1); g.add(roof);
-  });
-  const door = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 0.2), roofMat);
-  door.position.set(0, 1.4, -0.2); g.add(door);
-  return g;
-}
+import { sound } from '../../game/sound';
+import {
+  CROWD_STAGES,
+  getCrowdStage,
+  getUpgradeCost,
+  loadCrowdSave,
+  persistCrowdSave,
+  type CrowdSave,
+  type CrowdUpgrades,
+} from './data';
+import { CrowdClashEngine, type CrowdHudSnapshot, type CrowdPhase } from './CrowdClashEngine';
+import './crowd-clash.css';
 
 interface Props {
   initialLang: Lang;
@@ -91,273 +34,573 @@ interface Props {
   onPlatformRunComplete: (gameId: 'crowd-clash', xpGain: number) => void;
 }
 
-export default function CrowdClashGame({ initialLang, onLangChange, onExitToHub, onPlatformRunComplete }: Props) {
+interface ToastState {
+  id: number;
+  text: string;
+  kind: 'good' | 'bad' | 'gold';
+}
+
+interface ResultState {
+  victory: boolean;
+  survivingArmy: number;
+  runCoins: number;
+  stars: number;
+}
+
+export default function CrowdClashGame({
+  initialLang,
+  onLangChange,
+  onExitToHub,
+  onPlatformRunComplete,
+}: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const engineRef = useRef<{ phase: (p: Phase) => void; reset: (s: number) => void } | null>(null);
+  const engineRef = useRef<CrowdClashEngine | null>(null);
+  const toastSeq = useRef(0);
+
   const [lang, setLang] = useState<Lang>(initialLang);
-  const [phase, setPhase] = useState<Phase>('ready');
-  const [stage, setStage] = useState(() => {
-    try { return clamp(Number(localStorage.getItem('crowd_clash_stage_v1')) || 1, 1, CAMPAIGN.length); } catch { return 1; }
-  });
-  const [army, setArmy] = useState(10);
-  const [enemy, setEnemy] = useState(CAMPAIGN[stage - 1].enemy);
-  const [coins, setCoins] = useState(0);
-  const [message, setMessage] = useState('');
   const isAr = lang === 'ar';
 
-  useEffect(() => setLang(initialLang), [initialLang]);
-  const start = useCallback(() => { setPhase('running'); engineRef.current?.phase('running'); }, []);
-  const reset = useCallback((next: number) => {
-    setArmy(10); setEnemy(CAMPAIGN[next - 1].enemy); setPhase('ready'); engineRef.current?.reset(next);
+  const [save, setSave] = useState<CrowdSave>(() => loadCrowdSave());
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  const [selectedStageId, setSelectedStageId] = useState(() => loadCrowdSave().highestStage);
+  const stage = getCrowdStage(selectedStageId);
+
+  const [hud, setHud] = useState<CrowdHudSnapshot>({
+    phase: 'ready',
+    army: 10 + save.upgrades.startSquad * 2,
+    enemy: stage.enemyCount,
+    enemyMax: stage.enemyCount,
+    progress: 0,
+    runCoins: 0,
+    bossHpRatio: 1,
+  });
+
+  const [muted, setMuted] = useState(sound.muted);
+  const [paused, setPaused] = useState(false);
+  const [drawer, setDrawer] = useState<'none' | 'upgrades' | 'stages'>('none');
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [result, setResult] = useState<ResultState | null>(null);
+
+  useEffect(() => {
+    setLang(initialLang);
+  }, [initialLang]);
+
+  useEffect(() => {
+    persistCrowdSave(save);
+  }, [save]);
+
+  useEffect(() => {
+    return () => sound.setMusicMode('none');
   }, []);
 
+  const showToast = useCallback((text: string, kind: 'good' | 'bad' | 'gold') => {
+    const id = ++toastSeq.current;
+    setToast({ id, text, kind });
+    window.setTimeout(() => {
+      setToast((cur) => (cur?.id === id ? null : cur));
+    }, 920);
+  }, []);
+
+  const handleFinish = useCallback(
+    (res: ResultState) => {
+      setResult(res);
+      setPaused(false);
+
+      const cur = saveRef.current;
+      const key = `s${selectedStageId}`;
+      const prevStars = cur.stageStars[key] || 0;
+      const nextStageStars = res.victory
+        ? { ...cur.stageStars, [key]: Math.max(prevStars, res.stars) }
+        : cur.stageStars;
+      const totalStars = Object.values(nextStageStars).reduce((s, v) => s + v, 0);
+      const nextHighest = res.victory
+        ? Math.min(CROWD_STAGES.length, Math.max(cur.highestStage, selectedStageId + 1))
+        : cur.highestStage;
+
+      setSave({
+        ...cur,
+        highestStage: nextHighest,
+        totalStars,
+        coins: cur.coins + res.runCoins,
+        stageStars: nextStageStars,
+      });
+
+      if (res.victory) {
+        onPlatformRunComplete('crowd-clash', 35 + selectedStageId * 9 + res.stars * 12);
+      }
+    },
+    [onPlatformRunComplete, selectedStageId]
+  );
+
+  const finishRef = useRef(handleFinish);
+  finishRef.current = handleFinish;
+
+  // Boot 3D Engine once
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(48, host.clientWidth / host.clientHeight, 0.1, 160);
-    camera.position.set(0, 9, 15); camera.lookAt(0, 1, -5);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(host.clientWidth, host.clientHeight);
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    host.appendChild(renderer.domElement);
-    scene.add(new THREE.HemisphereLight(0xe2f4ff, 0x48533e, 2.1));
-    const sun = new THREE.DirectionalLight(0xfff0d6, 3.1);
-    sun.position.set(-7, 14, 8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
-    const world = new THREE.Group(); scene.add(world);
-    const friends: THREE.Group[] = [];
-    const foes: THREE.Group[] = [];
-    const gates: Gate[] = [];
-    const mixers: THREE.AnimationMixer[] = [];
-    let soldierAssetReady = false;
-    let castleRef: THREE.Group | null = null;
-    let bossRef: THREE.Group | null = null;
-    let gameStage = stage, gamePhase: Phase = 'ready', lane = 0, targetLane = 0, progress = 0, count = 10;
-    let enemyCount = CAMPAIGN[stage - 1].enemy, battleTime = 0, resolved = false, raf = 0, last = 0, disposed = false;
-
-    const attachSoldierModel = (root: THREE.Group, hostile = false) => {
-      if (!soldierAssetReady || root.userData.glbAttached) return;
-      const cloned = modelStore.cloneHero('marcus');
-      if (!cloned) return;
-      root.children.forEach((child) => { child.visible = false; });
-      cloned.model.scale.setScalar(0.72);
-      cloned.model.traverse((node) => {
-        const mesh = node as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        mesh.userData.sharedGeometry = true;
-        const tint = new THREE.Color(hostile ? 0xd05a62 : 0x6fa6e8);
-        const tintMaterial = (material: THREE.Material) => {
-          const copy = material.clone();
-          const colored = copy as THREE.MeshStandardMaterial;
-          if (colored.color) colored.color.lerp(tint, hostile ? 0.28 : 0.18);
-          return copy;
-        };
-        mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map(tintMaterial)
-          : tintMaterial(mesh.material);
-      });
-      root.add(cloned.model);
-      root.userData.glbAttached = true;
-      const runClip = cloned.animations.find((clip) => /run|walk/i.test(clip.name)) || cloned.animations[0];
-      if (runClip) {
-        const mixer = new THREE.AnimationMixer(cloned.animTarget);
-        mixer.clipAction(runClip).play();
-        mixers.push(mixer);
-      }
-    };
-    const addFighter = (x: number, z: number, hostile = false) => {
-      const model = warrior(hostile ? 0x943e4d : 0x2563c7, hostile);
-      model.position.set(x, 0, z); model.scale.setScalar(0.82); world.add(model);
-      (hostile ? foes : friends).push(model);
-      attachSoldierModel(model, hostile);
-    };
-    const clearWorld = () => {
-      while (world.children.length) {
-        const obj = world.children.pop()!;
-        obj.traverse((node) => {
-          const mesh = node as THREE.Mesh;
-          if (mesh.isMesh) {
-            if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
-            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-            mats.forEach((mat) => { if (!mesh.userData.sharedGeometry && (mat as THREE.MeshStandardMaterial).map) (mat as THREE.MeshStandardMaterial).map?.dispose(); mat.dispose(); });
-          }
-        });
-      }
-      mixers.forEach((mixer) => mixer.stopAllAction()); mixers.length = 0;
-      friends.length = 0; foes.length = 0; gates.length = 0;
-    };
-    const syncArmy = (value: number) => {
-      count = clamp(Math.floor(value), 1, 300);
-      while (friends.length < Math.min(count, 40)) addFighter(random(-1, 1), 5 + Math.floor(friends.length / 8) * 0.6);
-      friends.forEach((u, i) => {
-        const row = Math.floor(i / 8), col = i % 8;
-        u.visible = i < Math.min(count, 40);
-        u.position.x = (col - 3.5) * 0.32;
-        u.position.z = 5 + row * 0.6;
-      });
-      setArmy(count);
-    };
-    const build = (nextStage: number) => {
-      clearWorld(); castleRef = null; bossRef = null; gameStage = nextStage; progress = 0; lane = 0; targetLane = 0; resolved = false; battleTime = 0;
-      const data = CAMPAIGN[nextStage - 1];
-      enemyCount = data.enemy;
-      setEnemy(data.enemy);
-      scene.background = new THREE.Color(data.sky);
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: data.grass, roughness: 1 }));
-      ground.rotation.x = -Math.PI / 2; ground.position.z = -18; ground.receiveShadow = true; world.add(ground);
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 78), new THREE.MeshStandardMaterial({ color: 0xa18b6d, roughness: 0.9 }));
-      road.rotation.x = -Math.PI / 2; road.position.set(0, 0.02, -18); world.add(road);
-      [-3.25, 3.25].forEach((x) => {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 78), new THREE.MeshStandardMaterial({ color: 0xf2c45e }));
-        rail.position.set(x, 0.1, -18); world.add(rail);
-      });
-      for (let i = 0; i < 15; i++) [-1, 1].forEach((side) => {
-        const tree = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 1, 6), new THREE.MeshStandardMaterial({ color: 0x69472f }));
-        trunk.position.y = 0.5; tree.add(trunk);
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(random(0.55, 0.85), 1.7, 7), new THREE.MeshStandardMaterial({ color: 0x2e7049 }));
-        crown.position.y = 1.65; tree.add(crown); tree.position.set(side * random(5, 9), 0, -i * 5 - 2); world.add(tree);
-      });
-      for (let i = 0; i < 10; i++) addFighter(random(-0.9, 0.9), 5 + Math.floor(i / 4) * 0.7);
-      const specs: Array<[Gate['op'], number, number, number]> = [
-        ['multiply', 2, -1, -13], ['add', data.add, 1, -24], ['multiply', 2, 1, -36],
-        ['add', Math.round(data.add * 1.35), -1, -47], ['subtract', 3, 1, -58], ['add', data.add * 2, -1, -68],
-      ];
-      specs.forEach(([op, value, gateLane, z]) => {
-        const group = gateModel(op, value, op === 'subtract' ? 0xe34c5a : 0x19b978);
-        group.position.set(gateLane * 1.65, 0, z); world.add(group);
-        gates.push({ group, z, lane: gateLane, op, value, used: false });
-      });
-      const castle = castleModel(); castle.position.z = -80; world.add(castle); castleRef = castle;
-      const boss = warrior(0x5b2945, true); boss.scale.setScalar(2.15); boss.position.set(0, 0, -72); world.add(boss); bossRef = boss; attachSoldierModel(boss, true);
-      for (let i = 0; i < Math.min(enemyCount, 20); i++) addFighter(random(-1.4, 1.4), -70 - random(0, 2), true);
-      syncArmy(10); camera.position.set(0, 9, 15); camera.lookAt(0, 1, -5);
-    };
-    const battle = () => {
-      if (resolved) return;
-      gamePhase = 'won'; setPhase('won');
-      const victory = count > enemyCount;
-      gamePhase = victory ? 'won' : 'lost'; setPhase(gamePhase);
-      if (victory && !resolved) {
-        resolved = true; const reward = 50 + gameStage * 15 + (count - enemyCount) * 2;
-        setCoins((v) => v + reward);
-        const next = Math.min(CAMPAIGN.length, gameStage + 1);
-        try { localStorage.setItem('crowd_clash_stage_v1', String(next)); } catch { /* no-op */ }
-        setStage(next); onPlatformRunComplete('crowd-clash', 30 + gameStage * 8);
-      }
-    };
-    const pickLane = (e: PointerEvent) => {
-      if (gamePhase !== 'running') return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      targetLane = clamp(Math.round((((e.clientX - rect.left) / rect.width) * 2 - 1) * 1.25), -1, 1);
-    };
-    renderer.domElement.addEventListener('pointerdown', pickLane);
-    renderer.domElement.addEventListener('pointermove', (e) => { if (e.buttons) pickLane(e); });
-    const tick = (time: number) => {
-      if (disposed) return;
-      raf = requestAnimationFrame(tick);
-      const dt = Math.min((time - (last || time)) / 1000, 0.04); last = time;
-      const seconds = time / 1000;
-      if (gamePhase === 'running') {
-        progress += dt * 9; lane += (targetLane - lane) * Math.min(1, dt * 8);
-        friends.forEach((u, i) => {
-          const row = Math.floor(i / 8), col = i % 8;
-          u.position.x = lane * 1.4 + (col - 3.5) * 0.31 + Math.sin(seconds * 5 + i) * 0.035;
-          u.position.z = 5 + row * 0.6 + Math.sin(seconds * 7 + i) * 0.06 - progress * 0.03;
-          (u.userData.legs as THREE.Mesh[]).forEach((leg, j) => { leg.rotation.x = Math.sin(seconds * 12 + i + j * Math.PI) * 0.5; });
-        });
-        gates.forEach((gate) => {
-          const z = gate.z + progress;
-          gate.group.position.z = z; gate.group.visible = !gate.used && z > -4 && z < 15;
-          if (!gate.used && Math.abs(z - 8) < 0.48 && Math.abs(lane - gate.lane) < 0.55) {
-            gate.used = true;
-            syncArmy(gate.op === 'multiply' ? count * gate.value : gate.op === 'add' ? count + gate.value : count - gate.value);
-            setMessage(gate.op === 'multiply' ? '×' + gate.value + ' ARMY!' : (gate.op === 'add' ? '+' + gate.value + ' RECRUITS' : '−' + gate.value + ' TRAP'));
-            window.setTimeout(() => setMessage(''), 1000);
-          }
-        });
-        camera.position.x += (lane * 0.35 - camera.position.x) * dt * 2;
-        camera.lookAt(lane * 0.25, 1, -5);
-        if (progress > 73) {
-          gamePhase = 'won'; setPhase('running'); setMessage('FINAL CLASH!');
-          friends.forEach((u, i) => { u.position.set((i % 9 - 4) * 0.38, 0, -5 + Math.floor(i / 9) * 0.48); });
-          foes.forEach((u, i) => { u.position.set((i % 8 - 3.5) * 0.4, 0, -13 - Math.floor(i / 8) * 0.45); });
-          if (castleRef) castleRef.position.z = -25;
-          if (bossRef) bossRef.position.set(0, 0, -18);
-          camera.position.set(0, 11, 10); camera.lookAt(0, 1, -10);
-          battleTime = 0;
-        }
-      } else if (gamePhase === 'won' && !resolved && progress > 73) {
-        battleTime += dt;
-        friends.forEach((u, i) => {
-          const target = foes[i % Math.max(1, foes.length)];
-          if (target) { u.position.x += (target.position.x - u.position.x) * dt * 1.3; u.position.z += (target.position.z + 1 - u.position.z) * dt * 1.3; }
-          (u.userData.legs as THREE.Mesh[]).forEach((leg, j) => { leg.rotation.x = Math.sin(battleTime * 13 + i + j * Math.PI) * 0.65; });
-        });
-        if (bossRef) bossRef.rotation.y = Math.sin(battleTime * 2) * 0.12;
-        if (battleTime > 3.3) battle();
-      }
-      mixers.forEach((mixer) => mixer.update(dt));
-      renderer.render(scene, camera);
-    };
-    const resize = () => {
-      if (!host.clientWidth || !host.clientHeight) return;
-      camera.aspect = host.clientWidth / host.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(host.clientWidth, host.clientHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    };
-    const observer = new ResizeObserver(resize); observer.observe(host);
-    build(stage);
-    void modelStore.ensureHeroLoaded('marcus').then(() => {
-      soldierAssetReady = !!modelStore.heroes.marcus;
-      if (soldierAssetReady) {
-        [...friends].forEach((model) => attachSoldierModel(model, false));
-        [...foes].forEach((model) => attachSoldierModel(model, true));
-        if (bossRef) attachSoldierModel(bossRef, true);
-      }
+    const engine = new CrowdClashEngine(host, {
+      onHud: (snap) => setHud(snap),
+      onToast: showToast,
+      onFinish: (res) => finishRef.current(res),
     });
-    engineRef.current = { phase: (p) => { gamePhase = p; }, reset: (s) => { gamePhase = 'ready'; build(s); setArmy(10); setEnemy(CAMPAIGN[s - 1].enemy); } };
-    raf = requestAnimationFrame(tick);
+    engineRef.current = engine;
+    engine.loadStage(getCrowdStage(selectedStageId), saveRef.current.upgrades);
     return () => {
-      disposed = true; cancelAnimationFrame(raf); observer.disconnect();
-      renderer.domElement.removeEventListener('pointerdown', pickLane);
-      renderer.dispose();
-      clearWorld();
-      if (host.contains(renderer.domElement)) host.removeChild(renderer.domElement);
+      engine.destroy();
+      engineRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const data = CAMPAIGN[stage - 1];
+  const reloadStage = useCallback((id: number, customUpgrades?: CrowdUpgrades) => {
+    const st = getCrowdStage(id);
+    setSelectedStageId(id);
+    setResult(null);
+    setPaused(false);
+    setDrawer('none');
+    engineRef.current?.loadStage(st, customUpgrades || saveRef.current.upgrades);
+  }, []);
+
+  const handleStart = () => {
+    sound.unlock();
+    setResult(null);
+    setDrawer('none');
+    setPaused(false);
+    engineRef.current?.startRun();
+  };
+
+  const handleTogglePause = () => {
+    if (hud.phase !== 'running' && hud.phase !== 'clash') return;
+    setPaused((prev) => {
+      const next = !prev;
+      engineRef.current?.setPaused(next);
+      return next;
+    });
+  };
+
+  const handleToggleMute = () => {
+    const next = !muted;
+    sound.setMuted(next);
+    setMuted(next);
+  };
+
+  const handleLangToggle = () => {
+    const next: Lang = isAr ? 'en' : 'ar';
+    setLang(next);
+    onLangChange(next);
+  };
+
+  const handleBuyUpgrade = (key: keyof CrowdUpgrades) => {
+    const lvl = save.upgrades[key];
+    const cost = getUpgradeCost(lvl);
+    if (lvl >= 8 || save.coins < cost) return;
+    sound.unlock();
+    sound.playGateBuff(true);
+    const nextUpgrades: CrowdUpgrades = { ...save.upgrades, [key]: lvl + 1 };
+    const nextSave: CrowdSave = {
+      ...save,
+      coins: save.coins - cost,
+      upgrades: nextUpgrades,
+    };
+    setSave(nextSave);
+    if (hud.phase === 'ready') {
+      engineRef.current?.loadStage(stage, nextUpgrades);
+    }
+  };
+
+  const phase: CrowdPhase = hud.phase;
+  const allyRatioPct = Math.round((hud.army / Math.max(1, hud.army + hud.enemy)) * 100);
+
   return (
-    <div className="crowd-game-shell" dir={isAr ? 'rtl' : 'ltr'}>
-      <header className="crowd-topbar">
-        <button className="crowd-back" onClick={onExitToHub}>‹ <span>{isAr ? 'الألعاب' : 'HUB'}</span></button>
-        <div className="crowd-brand"><span>⚔️</span><div><b>CROWD CLASH</b><small>3D ARENA RUSH</small></div></div>
-        <button className="crowd-lang" onClick={() => { const next = isAr ? 'en' : 'ar'; setLang(next); onLangChange(next); }}>{isAr ? 'EN' : 'عربي'}</button>
-      </header>
-      <div className="crowd-stage-line"><span>{isAr ? 'المرحلة' : 'STAGE'} {stage}/{CAMPAIGN.length}</span><span>🪙 {coins}</span><span>🏰 {data.boss}</span></div>
-      <main className="crowd-arena-wrap">
-        <div ref={hostRef} className="crowd-three-host" />
-        <div className="crowd-hud"><div><small>{isAr ? 'جيشك' : 'YOUR CROWD'}</small><strong>👥 {army}</strong></div><div><small>{isAr ? 'جيش العدو' : 'ENEMY ARMY'}</small><strong>☠️ {enemy}</strong></div></div>
-        {message && <div className="crowd-toast">{message}</div>}
-        {phase !== 'running' && (
-          <div className="crowd-overlay">
-            <section className="crowd-panel">
-              <div className="crowd-emblem">{phase === 'won' ? '🏆' : phase === 'lost' ? '💥' : '⚔️'}</div>
-              <div className="crowd-eyebrow">{phase === 'ready' ? (isAr ? 'كوّن أكبر جيش' : 'BUILD THE BIGGEST ARMY') : phase === 'won' ? 'VICTORY' : 'DEFEAT'}</div>
-              <h1>{phase === 'ready' ? (isAr ? 'صدام الجيوش' : 'CROWD CLASH 3D') : phase === 'won' ? (isAr ? 'انتصرت!' : 'CASTLE CRUSHED!') : (isAr ? 'جيشك خسر' : 'ARMY DEFEATED')}</h1>
-              <p>{phase === 'ready' ? (isAr ? 'اسحب يمين وشمال، اختار البوابات الخضراء واجمع جيش أكبر من العدو.' : 'Swipe to dodge, choose the green gates, recruit your crowd and crush the enemy castle.') : phase === 'won' ? (isAr ? 'جيشك كان الأقوى. المرحلة التالية جاهزة!' : 'Your army overwhelmed the defenders. The next stage is ready.') : (isAr ? 'اختار بوابات أفضل واجمع مقاتلين أكتر.' : 'Pick stronger gates and build a bigger crowd next time.')}</p>
-              <div className="crowd-mission">{phase === 'ready' ? (isAr ? 'الزعيم: ' : 'BOSS: ') + data.boss : (isAr ? 'جيشك: ' : 'YOUR ARMY: ') + army} <span>•</span> {phase === 'ready' ? enemy + (isAr ? ' عدو' : ' ENEMIES') : (isAr ? 'العدو: ' : 'ENEMY: ') + enemy}</div>
-              <button className="crowd-primary" onClick={phase === 'ready' ? start : () => reset(phase === 'won' ? stage : stage)}>{phase === 'ready' ? (isAr ? 'ابدأ المعركة' : 'START RUN') : phase === 'won' ? (isAr ? 'المرحلة التالية' : 'NEXT STAGE') : (isAr ? 'حاول مجدداً' : 'TRY AGAIN')} <span>➜</span></button>
-              {phase !== 'ready' && <button className="crowd-secondary" onClick={onExitToHub}>{isAr ? 'العودة للألعاب' : 'BACK TO HUB'}</button>}
-              {phase === 'ready' && <small>{isAr ? 'اسحب إصبعك للتحرك بين المسارات' : 'DRAG LEFT / RIGHT TO SWITCH LANES'}</small>}
-            </section>
+    <div className="cc-shell" dir={isAr ? 'rtl' : 'ltr'}>
+      {/* Live 3D World */}
+      <div ref={hostRef} className="cc-canvas-host" />
+
+      {/* Floating Top Bar */}
+      <header className="cc-topbar">
+        <button
+          type="button"
+          className="cc-icon-btn"
+          onClick={phase === 'running' || phase === 'clash' ? handleTogglePause : onExitToHub}
+          aria-label="Back"
+        >
+          <ArrowLeft size={16} />
+        </button>
+
+        <div className="cc-top-center">
+          <div className="cc-stage-pill">
+            <span>
+              {isAr ? `المرحلة ${stage.id}` : `STAGE ${stage.id}`}/{CROWD_STAGES.length}
+            </span>
+            <span>•</span>
+            <span>{isAr ? stage.nameAr : stage.nameEn}</span>
           </div>
-        )}
-        {phase === 'running' && <div className="crowd-controls-hint">{isAr ? 'اسحب للتحرك' : '↔ DRAG TO MOVE'}</div>}
-      </main>
-      <footer className="crowd-bottom"><span>🛡️ {isAr ? 'البوابات الخضراء تضيف مقاتلين' : 'GREEN GATES = RECRUITS'}</span><span>⚡ {isAr ? '×2 يضاعف جيشك' : '×2 MULTIPLIES YOUR ARMY'}</span></footer>
+          {(phase === 'running' || phase === 'clash') && (
+            <div className="cc-progress-track">
+              <div className="cc-progress-fill" style={{ width: `${Math.round(hud.progress * 100)}%` }} />
+            </div>
+          )}
+        </div>
+
+        <div className="cc-coin-pill">
+          <span>🪙</span>
+          <span>{(save.coins + (phase === 'running' || phase === 'clash' ? hud.runCoins : 0)).toLocaleString()}</span>
+        </div>
+
+        <button type="button" className="cc-icon-btn" onClick={handleToggleMute} aria-label="Audio">
+          {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+        </button>
+      </header>
+
+      {/* Live Squad vs Enemy Counter during Run */}
+      {phase === 'running' && (
+        <div className="cc-live-badges">
+          <div className="cc-squad-badge ally">
+            <span>🛡️</span>
+            <span>{hud.army}</span>
+          </div>
+          <div className="cc-squad-badge foe">
+            <span>☠️</span>
+            <span>{hud.enemy}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Epic Tug-of-War Clash Bar during Final Castle Battle */}
+      {phase === 'clash' && (
+        <div className="cc-clash-bar">
+          <div className="cc-clash-labels">
+            <span style={{ color: '#93c5fd' }}>
+              🛡️ {hud.army}
+            </span>
+            <span style={{ color: '#fde047' }}>
+              👑 {isAr ? stage.bossAr : stage.bossEn}
+            </span>
+            <span style={{ color: '#fca5a5' }}>
+              {hud.enemy} ☠️
+            </span>
+          </div>
+          <div className="cc-clash-meter">
+            <div className="cc-clash-ally" style={{ width: `${allyRatioPct}%` }} />
+            <div className="cc-clash-foe" style={{ width: `${100 - allyRatioPct}%` }} />
+          </div>
+        </div>
+      )}
+
+      {/* Floating Feedback Toast */}
+      {toast && (
+        <div key={toast.id} className={`cc-toast ${toast.kind}`}>
+          {toast.text}
+        </div>
+      )}
+
+      {/* Drag Hint while Running */}
+      {phase === 'running' && (
+        <div className="cc-drag-hint">
+          <span>↔</span>
+          <span>{isAr ? 'اسحب لقيادة الجيش' : 'DRAG TO STEER ARMY'}</span>
+        </div>
+      )}
+
+      {/* Lobby Dock floating over Live 3D Battlefield */}
+      {phase === 'ready' && drawer === 'none' && (
+        <div className="cc-lobby-dock">
+          <div className="cc-title-banner">
+            <h1>{isAr ? 'صدام الجيوش 3D' : 'CROWD CLASH 3D'}</h1>
+            <p>
+              {isAr
+                ? `زعيم المرحلة: ${stage.bossAr}`
+                : `CASTLE BOSS: ${stage.bossEn}`}
+            </p>
+          </div>
+
+          <div className="cc-quick-stats">
+            <div className="cc-stat-tile">
+              <small>{isAr ? 'جيش البداية' : 'START SQUAD'}</small>
+              <b>👥 {10 + save.upgrades.startSquad * 2}</b>
+            </div>
+            <div className="cc-stat-tile">
+              <small>{isAr ? 'العدو' : 'DEFENDERS'}</small>
+              <b style={{ color: '#fca5a5' }}>☠️ {stage.enemyCount}</b>
+            </div>
+            <div className="cc-stat-tile">
+              <small>{isAr ? 'النجوم' : 'STARS'}</small>
+              <b style={{ color: '#fde047' }}>⭐ {save.totalStars}/{CROWD_STAGES.length * 3}</b>
+            </div>
+          </div>
+
+          <div className="cc-lobby-actions">
+            <button type="button" className="cc-sec-btn" onClick={() => setDrawer('upgrades')}>
+              <Zap size={16} />
+              <span>{isAr ? 'تطوير' : 'UPGRADE'}</span>
+            </button>
+
+            <button type="button" className="cc-play-btn" onClick={handleStart}>
+              <Play size={18} fill="currentColor" />
+              <span>{isAr ? `ابدأ المرحلة ${stage.id}` : `PLAY STAGE ${stage.id}`}</span>
+            </button>
+
+            <button type="button" className="cc-sec-btn" onClick={() => setDrawer('stages')} aria-label="Stages">
+              <Map size={16} />
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10.5, color: '#bae6fd', padding: '0 4px' }}>
+            <span>{isAr ? '💡 البوابات الخضراء تضاعف جيشك' : '💡 Green gates multiply your army'}</span>
+            <button
+              type="button"
+              onClick={handleLangToggle}
+              style={{
+                background: 'rgba(15, 35, 61, 0.7)',
+                border: '1px solid rgba(186, 230, 253, 0.35)',
+                color: '#fff',
+                borderRadius: 8,
+                padding: '3px 8px',
+                fontSize: 10.5,
+                fontWeight: 900,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                cursor: 'pointer',
+              }}
+            >
+              <Globe size={11} />
+              {isAr ? 'EN' : 'عربي'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Upgrades Drawer */}
+      {drawer === 'upgrades' && (
+        <div className="cc-modal-layer">
+          <div className="cc-modal">
+            <button type="button" className="cc-modal-close" onClick={() => setDrawer('none')}>
+              <X size={16} />
+            </button>
+            <h2>{isAr ? 'تطوير الجيش' : 'ARMY UPGRADES'}</h2>
+            <div className="cc-modal-sub">🪙 {save.coins.toLocaleString()}</div>
+
+            <div className="cc-upgrade-list">
+              {(
+                [
+                  {
+                    key: 'startSquad',
+                    ico: '👥',
+                    title: isAr ? 'جيش البداية' : 'Starting Squad',
+                    desc: isAr ? '+2 جنود في بداية كل مرحلة' : '+2 knights at the start of every run',
+                  },
+                  {
+                    key: 'power',
+                    ico: '⚔️',
+                    title: isAr ? 'قوة السيوف' : 'Knight Strength',
+                    desc: isAr ? '+12% قوة في الاشتباكات والقلعة' : '+12% clash strength vs enemies',
+                  },
+                  {
+                    key: 'coinBonus',
+                    ico: '🪙',
+                    title: isAr ? 'مكافآت الذهب' : 'Gold Bonus',
+                    desc: isAr ? '+20% ذهب من المراحل والعملات' : '+20% coins earned per run',
+                  },
+                ] as const
+              ).map((item) => {
+                const lvl = save.upgrades[item.key];
+                const cost = getUpgradeCost(lvl);
+                const maxed = lvl >= 8;
+                return (
+                  <div className="cc-upgrade-item" key={item.key}>
+                    <div className="cc-upgrade-ico">{item.ico}</div>
+                    <div className="cc-upgrade-info">
+                      <b>
+                        {item.title} • Lv.{lvl}
+                      </b>
+                      <small>{item.desc}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="cc-buy-btn"
+                      disabled={maxed || save.coins < cost}
+                      onClick={() => handleBuyUpgrade(item.key)}
+                    >
+                      {maxed ? 'MAX' : `🪙 ${cost}`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Stage Selector Drawer */}
+      {drawer === 'stages' && (
+        <div className="cc-modal-layer">
+          <div className="cc-modal">
+            <button type="button" className="cc-modal-close" onClick={() => setDrawer('none')}>
+              <X size={16} />
+            </button>
+            <h2>{isAr ? 'اختر المرحلة' : 'SELECT STAGE'}</h2>
+            <div className="cc-modal-sub">
+              {save.highestStage}/{CROWD_STAGES.length} {isAr ? 'مفتوحة' : 'UNLOCKED'}
+            </div>
+
+            <div className="cc-stages-grid">
+              {CROWD_STAGES.map((st) => {
+                const locked = st.id > save.highestStage;
+                const stars = save.stageStars[`s${st.id}`] || 0;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    disabled={locked}
+                    className={`cc-stage-card ${st.id === selectedStageId ? 'active' : ''}`}
+                    onClick={() => reloadStage(st.id)}
+                  >
+                    <b>
+                      {st.id}. {isAr ? st.nameAr : st.nameEn} {locked ? '🔒' : ''}
+                    </b>
+                    <small>
+                      ☠️ {st.enemyCount} • {stars > 0 ? '★'.repeat(stars) : '☆☆☆'}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pause Modal */}
+      {paused && (
+        <div className="cc-modal-layer">
+          <div className="cc-modal">
+            <button type="button" className="cc-modal-close" onClick={handleTogglePause}>
+              <X size={16} />
+            </button>
+            <h2>{isAr ? 'إيقاف مؤقت' : 'PAUSED'}</h2>
+            <div className="cc-modal-sub">
+              {isAr ? stage.nameAr : stage.nameEn}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              <button type="button" className="cc-play-btn" onClick={handleTogglePause}>
+                <Play size={16} fill="currentColor" />
+                <span>{isAr ? 'استكمال' : 'RESUME'}</span>
+              </button>
+              <button type="button" className="cc-sec-btn" onClick={() => reloadStage(stage.id)}>
+                <RotateCcw size={15} />
+                <span>{isAr ? 'إعادة المرحلة' : 'RESTART'}</span>
+              </button>
+              <button type="button" className="cc-sec-btn" onClick={onExitToHub}>
+                <ArrowLeft size={15} />
+                <span>{isAr ? 'العودة للألعاب' : 'EXIT TO HUB'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Victory / Defeat Modal */}
+      {result && (phase === 'won' || phase === 'lost') && (
+        <div className="cc-modal-layer">
+          <div className="cc-modal">
+            <div style={{ fontSize: 52 }}>{result.victory ? '🏆' : '💥'}</div>
+            <h2>
+              {result.victory
+                ? isAr
+                  ? 'انتصار ساحق!'
+                  : 'CASTLE CRUSHED!'
+                : isAr
+                  ? 'انهزم الجيش'
+                  : 'ARMY DEFEATED'}
+            </h2>
+            <div className="cc-modal-sub">
+              {result.victory
+                ? isAr
+                  ? 'جيشك اقتحم الحصن بنجاح!'
+                  : 'Your knights stormed the fortress!'
+                : isAr
+                  ? 'اختر بوابات مضاعفة أفضل وطوّر جيشك'
+                  : 'Pick stronger gates and upgrade your squad'}
+            </div>
+
+            {result.victory && (
+              <div className="cc-stars-row">
+                {[1, 2, 3].map((n) => (
+                  <Star
+                    key={n}
+                    size={34}
+                    fill={n <= result.stars ? '#fbbf24' : 'transparent'}
+                    color={n <= result.stars ? '#fbbf24' : '#475569'}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="cc-result-grid">
+              <div className="cc-result-box">
+                <small>{isAr ? 'الناجون' : 'SURVIVORS'}</small>
+                <b style={{ color: '#93c5fd' }}>👥 {result.survivingArmy}</b>
+              </div>
+              <div className="cc-result-box">
+                <small>{isAr ? 'الذهب' : 'GOLD'}</small>
+                <b>🪙 +{result.runCoins}</b>
+              </div>
+              <div className="cc-result-box">
+                <small>{isAr ? 'المرحلة' : 'STAGE'}</small>
+                <b style={{ color: '#86efac' }}>#{stage.id}</b>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {result.victory ? (
+                <button
+                  type="button"
+                  className="cc-play-btn"
+                  onClick={() => reloadStage(Math.min(CROWD_STAGES.length, stage.id + 1))}
+                >
+                  <span>
+                    {stage.id < CROWD_STAGES.length
+                      ? isAr
+                        ? 'المرحلة التالية'
+                        : 'NEXT STAGE'
+                      : isAr
+                        ? 'إعادة المرحلة'
+                        : 'PLAY AGAIN'}
+                  </span>
+                  <ChevronRight size={18} />
+                </button>
+              ) : (
+                <button type="button" className="cc-play-btn" onClick={() => reloadStage(stage.id)}>
+                  <RotateCcw size={16} />
+                  <span>{isAr ? 'حاول مجدداً' : 'TRY AGAIN'}</span>
+                </button>
+              )}
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="cc-sec-btn"
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    reloadStage(stage.id);
+                    setDrawer('upgrades');
+                  }}
+                >
+                  <Zap size={15} />
+                  <span>{isAr ? 'تطوير' : 'UPGRADES'}</span>
+                </button>
+                <button type="button" className="cc-sec-btn" style={{ flex: 1 }} onClick={onExitToHub}>
+                  <ArrowLeft size={15} />
+                  <span>{isAr ? 'الألعاب' : 'HUB'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

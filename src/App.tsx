@@ -82,6 +82,19 @@ export default function App() {
     return null;
   });
 
+  const [crowdClashSummary, setCrowdClashSummary] = useState<{ highestStage: number; totalStars: number; coins: number } | null>(() => {
+    try {
+      const raw = localStorage.getItem('crowd_clash_save_v2');
+      if (raw) {
+        const p = JSON.parse(raw);
+        return { highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, coins: p.coins ?? 120 };
+      }
+      const legacy = Number(localStorage.getItem('crowd_clash_stage_v1') || 0);
+      if (legacy > 0) return { highestStage: legacy, totalStars: 0, coins: 120 };
+    } catch { /* ignore */ }
+    return null;
+  });
+
   const [crownfallSummary, setCrownfallSummary] = useState<Pick<CrownfallProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null>(() => {
     try {
       const raw = localStorage.getItem('adgames_crownfall_guest_v1');
@@ -256,6 +269,8 @@ export default function App() {
     try {
       const rawHero = localStorage.getItem('adgames_hero_tower_math_v1');
       if (rawHero) { const p = JSON.parse(rawHero); setHeroTowerSummary({ highestStage: p.highestStage || 1, totalStars: p.stars || 0, coins: p.coins ?? 120 }); }
+      const rawCrowd = localStorage.getItem('crowd_clash_save_v2');
+      if (rawCrowd) { const p = JSON.parse(rawCrowd); setCrowdClashSummary({ highestStage: p.highestStage || 1, totalStars: p.totalStars || 0, coins: p.coins ?? 120 }); }
       if (auth.currentUser) return;
       const rawLs = localStorage.getItem('last_stand_guest_profile_v1');
       if (rawLs) {
@@ -316,6 +331,7 @@ export default function App() {
           lastStandSummary={lastStandSummary}
           crownfallSummary={crownfallSummary}
           heroTowerSummary={heroTowerSummary}
+          crowdClashSummary={crowdClashSummary}
           canClaimDaily={canClaimDaily}
           isAdmin={isAdmin}
           onSelectGame={handleSelectGame}

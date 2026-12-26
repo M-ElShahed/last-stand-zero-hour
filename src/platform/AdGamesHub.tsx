@@ -33,6 +33,7 @@ interface Props {
   lastStandSummary: Pick<PlayerProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
   crownfallSummary: Pick<CrownfallProfileDoc, 'highestStage' | 'totalStars' | 'gold'> | null;
   heroTowerSummary: Pick<HeroTowerProfileDoc, 'highestStage' | 'totalStars' | 'coins'> | null;
+  crowdClashSummary: { highestStage: number; totalStars: number; coins: number } | null;
   canClaimDaily: boolean;
   isAdmin: boolean;
   onSelectGame: (id: PlayableGameId) => void;
@@ -50,6 +51,7 @@ export const AdGamesHub: React.FC<Props> = ({
   lastStandSummary,
   crownfallSummary,
   heroTowerSummary,
+  crowdClashSummary,
   canClaimDaily,
   isAdmin,
   onSelectGame,
@@ -196,15 +198,19 @@ export const AdGamesHub: React.FC<Props> = ({
                   ? crownfallSummary
                   : game.id === 'hero-tower-math'
                     ? heroTowerSummary
-                    : null;
+                    : game.id === 'crowd-clash'
+                      ? crowdClashSummary
+                      : null;
             const currency =
               game.id === 'hero-tower-math'
                 ? (heroTowerSummary?.coins ?? 120)
-                : game.id === 'last-stand'
-                  ? (lastStandSummary?.gold ?? 100)
-                  : game.id === 'crownfall'
-                    ? (crownfallSummary?.gold ?? 100)
-                    : 0;
+                : game.id === 'crowd-clash'
+                  ? (crowdClashSummary?.coins ?? 120)
+                  : game.id === 'last-stand'
+                    ? (lastStandSummary?.gold ?? 100)
+                    : game.id === 'crownfall'
+                      ? (crownfallSummary?.gold ?? 100)
+                      : 0;
             const maxStage = game.id === 'hero-tower-math' ? 30 : game.id === 'crowd-clash' ? 10 : 15;
             return (
               <div
