@@ -806,7 +806,7 @@ export class CrownfallEngine {
     this.scene.background = new THREE.Color(kingdom.skyHex);
     this.scene.fog = new THREE.FogExp2(kingdom.skyHex, 0.008);
 
-    const baseKeep = Math.round((160 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 0.7) * (params.hardcore ? 0.6 : 1));
+    const baseKeep = Math.round((210 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 1.0) * (params.hardcore ? 0.65 : 1));
     this.keepMaxHp = baseKeep;
     this.keepHp = baseKeep;
     this.battleCoins = params.stage.startingCoins;
@@ -1459,7 +1459,7 @@ export class CrownfallEngine {
   private beginWave(waveNum: number): void {
     this.wave = waveNum;
     const stage = this.currentStage!;
-    this.waveEnemiesLeftToSpawn = 10 + stage.stage * 3 + waveNum * 6;
+    this.waveEnemiesLeftToSpawn = 8 + stage.stage * 2 + waveNum * 5;
     this.spawnTimer = 0.6;
     this.emitFloating(new THREE.Vector3(0, 3.2, -6), `⚔️ WAVE ${waveNum}`, '#fbbf24', true);
 
@@ -1483,7 +1483,7 @@ export class CrownfallEngine {
     rig.root.position.set(x, 0, z);
     this.combatGroup.add(rig.root);
 
-    const baseHp = kind === 'boss' ? 1450 : kind === 'tank' ? 560 : kind === 'ram' ? 380 : kind === 'shield' ? 195 : kind === 'healer' ? 165 : kind === 'assassin' ? 120 : kind === 'runner' ? 55 : 85;
+    const baseHp = kind === 'boss' ? 980 : kind === 'tank' ? 360 : kind === 'ram' ? 260 : kind === 'shield' ? 135 : kind === 'healer' ? 115 : kind === 'assassin' ? 85 : kind === 'runner' ? 40 : 60;
     const hp = Math.round(baseHp * scale);
     const routeLane = getRouteLane(x);
     const routeIndex = z > -18 ? getNearestForwardWaypointIndex(routeLane, x, z) : 0;
@@ -1496,9 +1496,9 @@ export class CrownfallEngine {
       telegraphTimer: 0,
       hp,
       maxHp: hp,
-      speed: (kind === 'boss' ? 1.75 : kind === 'tank' ? 1.6 : kind === 'ram' ? 2.05 : kind === 'shield' ? 2.35 : kind === 'assassin' ? 4.15 : kind === 'runner' ? 4.8 : kind === 'healer' ? 2.25 : 3.15) * tuning.speedMultiplier * stage.enemySpeedScale,
-      dmg: Math.round((kind === 'boss' ? 45 : kind === 'tank' ? 32 : kind === 'ram' ? 36 : kind === 'assassin' ? 22 : kind === 'runner' ? 10 : kind === 'healer' ? 9 : 14) * tuning.damageMultiplier),
-      rewardCoins: kind === 'boss' ? 55 : kind === 'tank' ? 16 : kind === 'ram' ? 14 : kind === 'healer' ? 12 : kind === 'assassin' ? 10 : kind === 'shield' ? 7 : 4,
+      speed: (kind === 'boss' ? 1.6 : kind === 'tank' ? 1.42 : kind === 'ram' ? 1.85 : kind === 'shield' ? 2.15 : kind === 'assassin' ? 3.7 : kind === 'runner' ? 4.35 : kind === 'healer' ? 2.05 : 2.9) * tuning.speedMultiplier * stage.enemySpeedScale,
+      dmg: Math.round((kind === 'boss' ? 33 : kind === 'tank' ? 23 : kind === 'ram' ? 25 : kind === 'assassin' ? 15 : kind === 'runner' ? 7 : kind === 'healer' ? 6 : 10) * tuning.damageMultiplier),
+      rewardCoins: kind === 'boss' ? 55 : kind === 'tank' ? 18 : kind === 'ram' ? 15 : kind === 'healer' ? 13 : kind === 'assassin' ? 11 : kind === 'shield' ? 8 : 5,
       attackCd: 0,
       hitFlash: 0,
       dying: false,
@@ -1538,12 +1538,12 @@ export class CrownfallEngine {
     const lv = Math.max(1, level);
     const stageNum = Math.max(1, stage);
     const profiles: Record<string, { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number }> = {
-      tower: { range: 12.5, cooldown: 0.96 - lv * 0.11, damage: 13 + lv * 8, stageBonus: 2.0, pierce: 1, color: 0x38bdf8 },
-      ballista: { range: 17.5, cooldown: 2.2 - lv * 0.16, damage: 46 + lv * 19, stageBonus: 4.5, pierce: 2, color: 0xf97316 },
-      mage: { range: 13.5, cooldown: 1.65 - lv * 0.12, damage: 20 + lv * 10, stageBonus: 2.6, pierce: 1, color: 0xc084fc },
-      cannon: { range: 11.5, cooldown: 2.35 - lv * 0.16, damage: 42 + lv * 15, stageBonus: 3.8, pierce: 1, color: 0xf87171 },
-      frost: { range: 12.0, cooldown: 1.35 - lv * 0.09, damage: 10 + lv * 5, stageBonus: 1.4, pierce: 1, color: 0x67e8f9 },
-      watch: { range: 10.5, cooldown: 0.48 - lv * 0.035, damage: 6 + lv * 3, stageBonus: 1.0, pierce: 1, color: 0xfde047 },
+      tower: { range: 13.8, cooldown: 0.92 - lv * 0.11, damage: 15 + lv * 9, stageBonus: 2.2, pierce: 1, color: 0x38bdf8 },
+      ballista: { range: 19.5, cooldown: 2.1 - lv * 0.17, damage: 52 + lv * 21, stageBonus: 5.0, pierce: 3, color: 0xf97316 },
+      mage: { range: 15.0, cooldown: 1.58 - lv * 0.12, damage: 23 + lv * 11, stageBonus: 2.9, pierce: 1, color: 0xc084fc },
+      cannon: { range: 12.5, cooldown: 2.25 - lv * 0.17, damage: 47 + lv * 17, stageBonus: 4.2, pierce: 1, color: 0xf87171 },
+      frost: { range: 13.0, cooldown: 1.28 - lv * 0.1, damage: 11 + lv * 6, stageBonus: 1.6, pierce: 1, color: 0x67e8f9 },
+      watch: { range: 11.5, cooldown: 0.44 - lv * 0.035, damage: 7 + lv * 3.5, stageBonus: 1.1, pierce: 1, color: 0xfde047 },
     };
     const p = { ...(profiles[kind] || profiles.tower) };
     let damage = p.damage + stageNum * p.stageBonus;
@@ -1996,7 +1996,7 @@ export class CrownfallEngine {
         const dmgBase =
           getCfEffectiveWeaponDmg(this.currentWeapon, this.currentWeaponLevel) *
           getCfEffectiveHeroDmgMult(this.currentHero, this.currentHeroLevel) *
-          0.58;
+          0.68;
         const critChance = this.frostTimer > 0 ? 1.0 : this.currentWeapon.critChance + this.currentHero.critBonus;
         const isCrit = Math.random() < critChance;
         const finalDmg = isCrit ? dmgBase * 1.75 : dmgBase;
@@ -2132,8 +2132,8 @@ export class CrownfallEngine {
       if (pad.kind === 'mill') {
         pad.millCd -= dt;
         if (pad.millCd <= 0) {
-          pad.millCd = 5.5;
-          const gen = pad.level === 3 ? 16 : pad.level === 2 ? 10 : 5;
+          pad.millCd = 5.0;
+          const gen = pad.level === 3 ? 18 : pad.level === 2 ? 11 : 6;
           this.battleCoins += gen;
           this.emitFloating(new THREE.Vector3(pad.x, 2.6, pad.z), `+${gen} 🪙`, '#fde047', false);
         }

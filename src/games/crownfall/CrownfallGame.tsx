@@ -418,6 +418,112 @@ export default function CrownfallGame({
     });
   };
 
+  const defeatRecommendations = useMemo(() => {
+    if (!lastResult || lastResult.victory) return [];
+    const recs: Array<{
+      id: string;
+      icon: string;
+      title: string;
+      desc: string;
+      cost?: number;
+      affordable?: boolean;
+      actionLabel?: string;
+      onAction?: () => void;
+    }> = [];
+
+    const wDef = getCfWeaponById(profile.selectedWeaponId);
+    const wLvl = profile.weaponLevels[wDef.id] || 1;
+    if (wLvl < 20) {
+      const wCost = getCfUpgradeCost(180, wLvl);
+      const canAfford = profile.gold >= wCost;
+      recs.push({
+        id: 'upg_weapon',
+        icon: '🏹',
+        title: isAr ? `رقّي ${wDef.nameAr} ← Lv.${wLvl + 1}` : `Upgrade ${wDef.nameEn} → Lv.${wLvl + 1}`,
+        desc: isAr
+          ? `+18% ضرر للبطل${canAfford ? '' : ` (ينقصك ${wCost - profile.gold} ذهب)`}`
+          : `+18% hero damage${canAfford ? '' : ` (need ${wCost - profile.gold}G more)`}`,
+        cost: wCost,
+        affordable: canAfford,
+        actionLabel: canAfford ? (isAr ? `ترقية (${wCost}G)` : `Upgrade (${wCost}G)`) : isAr ? 'الترسانة' : 'Armory',
+        onAction: canAfford
+          ? () => handleUnlockOrUpgradeWeapon(wDef.id)
+          : () => {
+              exitToLobby();
+              setTab('armory');
+            },
+      });
+    }
+
+    const hDef = getCfHeroById(profile.selectedHeroId);
+    const hLvl = profile.heroLevels[hDef.id] || 1;
+    if (hLvl < 20) {
+      const hCost = getCfUpgradeCost(220, hLvl);
+      const canAfford = profile.gold >= hCost;
+      recs.push({
+        id: 'upg_hero',
+        icon: '👑',
+        title: isAr ? `رقّي ${hDef.nameAr} ← Lv.${hLvl + 1}` : `Upgrade ${hDef.nameEn} → Lv.${hLvl + 1}`,
+        desc: isAr
+          ? `+12% صحة القلعة و+8% ضرر${canAfford ? '' : ` (ينقصك ${hCost - profile.gold} ذهب)`}`
+          : `+12% Keep HP & +8% dmg${canAfford ? '' : ` (need ${hCost - profile.gold}G more)`}`,
+        cost: hCost,
+        affordable: canAfford,
+        actionLabel: canAfford ? (isAr ? `ترقية (${hCost}G)` : `Upgrade (${hCost}G)`) : isAr ? 'الأبطال' : 'Heroes',
+        onAction: canAfford
+          ? () => handleUnlockOrUpgradeHero(hDef.id)
+          : () => {
+              exitToLobby();
+              setTab('heroes');
+            },
+      });
+    }
+
+    const nextWeapon = CF_WEAPONS.find((w) => !profile.unlockedWeapons.includes(w.id));
+    if (nextWeapon) {
+      const canAfford = profile.gold >= nextWeapon.unlockCost;
+      recs.push({
+        id: 'unlock_weapon',
+        icon: '⚡',
+        title: isAr ? `افتح ${nextWeapon.nameAr}` : `Unlock ${nextWeapon.nameEn}`,
+        desc: isAr
+          ? `${nextWeapon.classAr} • تكلفة ${nextWeapon.unlockCost}G${canAfford ? '' : ` (باقي ${nextWeapon.unlockCost - profile.gold}G)`}`
+          : `${nextWeapon.classEn} • ${nextWeapon.unlockCost}G${canAfford ? '' : ` (need ${nextWeapon.unlockCost - profile.gold}G)`}`,
+        cost: nextWeapon.unlockCost,
+        affordable: canAfford,
+        actionLabel: canAfford ? (isAr ? `فتح (${nextWeapon.unlockCost}G)` : `Unlock (${nextWeapon.unlockCost}G)`) : isAr ? 'عرض' : 'View',
+        onAction: canAfford
+          ? () => handleUnlockOrUpgradeWeapon(nextWeapon.id)
+          : () => {
+              exitToLobby();
+              setTab('armory');
+            },
+      });
+    }
+
+    if (lastResult.towersBuilt < 3) {
+      recs.push({
+        id: 'tip_towers',
+        icon: '🏰',
+        title: isAr ? 'نصيحة: ابنِ أبراج أكثر مبكراً' : 'Tip: Build more towers early',
+        desc: isAr
+          ? `بنيت ${lastResult.towersBuilt} مباني فقط — جرّب بناء برج رامي وجليد ومصنع ذهب في الموجة 1.`
+          : `You built only ${lastResult.towersBuilt} structures — start with Archer, Frost & Gold Mill on Wave 1.`,
+      });
+    } else if (lastResult.stageNumber >= 2) {
+      recs.push({
+        id: 'tip_counters',
+        icon: '❄️',
+        title: isAr ? 'نصيحة للمرحلة 2+' : 'Tip for Stage 2+',
+        desc: isAr
+          ? 'استخدم المنجنيق/المدفع ضد المدرّعين والدكاكات، وبرج الجليد لإبطاء المتسللين.'
+          : 'Use Ballista/Cannon for Tanks & Rams, and Frost Tower to slow Assassins.',
+      });
+    }
+
+    return recs.slice(0, 3);
+  }, [lastResult, profile, isAr]);
+
   // Missions & Daily Missions
   const todayKey = getTodayDateKey();
   const dailyRows = useMemo(() => {
@@ -1195,6 +1301,71 @@ export default function CrownfallGame({
               <span className="stat-badge" style={{ color: '#fde047' }}>+{lastResult.goldEarned}G</span>
               <span className="stat-badge" style={{ color: '#7dd3fc' }}>+{lastResult.bpXpEarned} XP</span>
             </div>
+            {!lastResult.victory && defeatRecommendations.length > 0 && (
+              <div
+                style={{
+                  background: 'rgba(15, 23, 42, 0.72)',
+                  border: '1px solid rgba(251, 191, 36, 0.35)',
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  marginBottom: 14,
+                  textAlign: isAr ? 'right' : 'left',
+                  direction: isAr ? 'rtl' : 'ltr',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: '#fde047' }}>
+                    {isAr ? '💡 تطويرات مقترحة لتفوز:' : '💡 Recommended Upgrades:'}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#fcd34d' }}>
+                    🪙 {profile.gold}G
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {defeatRecommendations.map((rec) => (
+                    <div
+                      key={rec.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        background: 'rgba(30, 41, 59, 0.85)',
+                        borderRadius: 8,
+                        padding: '7px 9px',
+                        border: rec.affordable ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(148, 163, 184, 0.18)',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: '#f8fafc' }}>
+                          {rec.icon} {rec.title}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 1 }}>{rec.desc}</div>
+                      </div>
+                      {rec.actionLabel && rec.onAction && (
+                        <button
+                          type="button"
+                          onClick={rec.onAction}
+                          style={{
+                            border: 'none',
+                            borderRadius: 7,
+                            padding: '5px 9px',
+                            fontSize: 11,
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            background: rec.affordable ? '#10b981' : '#334155',
+                            color: rec.affordable ? '#052e16' : '#e2e8f0',
+                          }}
+                        >
+                          {rec.actionLabel}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="cta-row">
               {lastResult.victory && lastResult.mode === 'campaign' && lastResult.stageNumber < 15 ? (
                 <button className="btn-primary" style={{ flex: 1 }} onClick={() => startBattle('campaign', lastResult.stageNumber + 1)}>

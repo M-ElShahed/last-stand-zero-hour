@@ -123,10 +123,10 @@ export function getWaveTuning(stage: number, wave: number, hardcore: boolean) {
   const stagePressure = Math.max(0, stage - 1);
   const wavePressure = Math.max(0, wave - 1);
   return {
-    hpMultiplier: Math.pow(1.22, stagePressure) * (1 + wavePressure * 0.22) * (hardcore ? 1.35 : 1),
-    speedMultiplier: (1 + Math.min(0.45, stagePressure * 0.02 + wavePressure * 0.035)) * (hardcore ? 1.12 : 1),
-    damageMultiplier: (1 + stagePressure * 0.08 + wavePressure * 0.12) * (hardcore ? 1.45 : 1),
-    spawnInterval: Math.max(0.36, 0.98 - wavePressure * 0.065 - stagePressure * 0.018),
+    hpMultiplier: Math.pow(1.13, stagePressure) * (1 + wavePressure * 0.14) * (hardcore ? 1.25 : 1),
+    speedMultiplier: (1 + Math.min(0.32, stagePressure * 0.012 + wavePressure * 0.02)) * (hardcore ? 1.08 : 1),
+    damageMultiplier: (1 + stagePressure * 0.045 + wavePressure * 0.07) * (hardcore ? 1.3 : 1),
+    spawnInterval: Math.max(0.46, 1.16 - wavePressure * 0.05 - stagePressure * 0.012),
   };
 }
 
