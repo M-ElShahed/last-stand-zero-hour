@@ -1150,16 +1150,16 @@ export class CrownfallEngine {
 
     // 10 Tactical Build Pads positioned cleanly outside enemy lane routes.
     const padConfigs: Array<{ id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[] }> = [
-      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -6.8, z: -10.5, costs: [24, 44, 72] },
-      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 6.8, z: -10.5, costs: [24, 44, 72] },
-      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -6.5, z: -5.6, costs: [20, 38, 65] },
-      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 6.5, z: -5.6, costs: [20, 38, 65] },
-      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -5.9, z: -1.2, costs: [15, 30, 55] },
-      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 5.9, z: -1.2, costs: [15, 30, 55] },
-      { id: 'wall_c', slotEn: 'CENTER', slotAr: 'الوسط', kind: 'wall', x: 0, z: 1.5, costs: [18, 35, 60] },
-      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -6.2, z: 2.4, costs: [12, 25, 45] },
-      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -4.4, z: 5.2, costs: [20, 40, 65] },
-      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 4.4, z: 5.2, costs: [20, 40, 65] },
+      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -6.8, z: -10.5, costs: [30, 58, 95] },
+      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 6.8, z: -10.5, costs: [30, 58, 95] },
+      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -6.5, z: -5.6, costs: [26, 50, 85] },
+      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 6.5, z: -5.6, costs: [26, 50, 85] },
+      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -5.9, z: -1.2, costs: [20, 40, 72] },
+      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 5.9, z: -1.2, costs: [20, 40, 72] },
+      { id: 'wall_c', slotEn: 'CENTER', slotAr: 'الوسط', kind: 'wall', x: 0, z: 1.5, costs: [24, 46, 80] },
+      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -6.2, z: 2.4, costs: [20, 42, 75] },
+      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -4.4, z: 5.2, costs: [26, 52, 88] },
+      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 4.4, z: 5.2, costs: [26, 52, 88] },
     ];
 
     for (const cfg of padConfigs) {
@@ -1498,7 +1498,7 @@ export class CrownfallEngine {
       maxHp: hp,
       speed: (kind === 'boss' ? 1.6 : kind === 'tank' ? 1.42 : kind === 'ram' ? 1.85 : kind === 'shield' ? 2.15 : kind === 'assassin' ? 3.7 : kind === 'runner' ? 4.35 : kind === 'healer' ? 2.05 : 2.9) * tuning.speedMultiplier * stage.enemySpeedScale,
       dmg: Math.round((kind === 'boss' ? 33 : kind === 'tank' ? 23 : kind === 'ram' ? 25 : kind === 'assassin' ? 15 : kind === 'runner' ? 7 : kind === 'healer' ? 6 : 10) * tuning.damageMultiplier),
-      rewardCoins: kind === 'boss' ? 55 : kind === 'tank' ? 18 : kind === 'ram' ? 15 : kind === 'healer' ? 13 : kind === 'assassin' ? 11 : kind === 'shield' ? 8 : 5,
+      rewardCoins: kind === 'boss' ? 28 : kind === 'tank' ? 10 : kind === 'ram' ? 8 : kind === 'healer' ? 7 : kind === 'assassin' ? 6 : kind === 'shield' ? 4 : kind === 'runner' ? 2 : 3,
       attackCd: 0,
       hitFlash: 0,
       dying: false,
@@ -2132,8 +2132,8 @@ export class CrownfallEngine {
       if (pad.kind === 'mill') {
         pad.millCd -= dt;
         if (pad.millCd <= 0) {
-          pad.millCd = 5.0;
-          const gen = pad.level === 3 ? 18 : pad.level === 2 ? 11 : 6;
+          pad.millCd = 6.5;
+          const gen = pad.level === 3 ? 13 : pad.level === 2 ? 8 : 4;
           this.battleCoins += gen;
           this.emitFloating(new THREE.Vector3(pad.x, 2.6, pad.z), `+${gen} 🪙`, '#fde047', false);
         }
