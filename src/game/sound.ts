@@ -4,6 +4,9 @@ class SoundEngine {
   /** Master bus: everything goes through a compressor so stacked shots have body instead of
    *  clipping, and a short room tail so the street sounds like a street and not a test tone. */
   private comp: DynamicsCompressorNode | null = null;
+  /** Offline renders schedule every event at `currentTime + scheduleOffset`, so the exact same
+   *  synthesis path can be bounced to a file for review instead of a re-creation of it. */
+  private scheduleOffset = 0;
   private roomSend: GainNode | null = null;
   private roomDelay: DelayNode | null = null;
   public muted = false;
@@ -65,6 +68,10 @@ class SoundEngine {
     this.roomDelay = delay;
   }
 
+  private now(): number {
+    return (this.ctx ? this.ctx.currentTime : 0) + this.scheduleOffset;
+  }
+
   private bus(): AudioNode {
     return this.comp ?? this.ctx!.destination;
   }
@@ -75,7 +82,7 @@ class SoundEngine {
 
   public playShot(type: 'ar' | 'smg' | 'shotgun' | 'sniper'): void {
     if (this.muted || !this.ctx || !this.noiseBuffer) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
     const pitchJitter = 0.94 + Math.random() * 0.12;
 
     // Noise burst (gunpowder crack)
@@ -159,7 +166,7 @@ class SoundEngine {
 
   public playHit(crit: boolean): void {
     if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = crit ? 'triangle' : 'sine';
@@ -175,7 +182,7 @@ class SoundEngine {
 
   public playExplosion(): void {
     if (this.muted || !this.ctx || !this.noiseBuffer) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
 
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -209,7 +216,7 @@ class SoundEngine {
 
   public playGateBuff(positive: boolean): void {
     if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
     const notes = positive ? [523.25, 659.25, 783.99] : [260, 185];
     notes.forEach((freq, i) => {
       if (!this.ctx) return;
@@ -229,7 +236,7 @@ class SoundEngine {
 
   public playUltimate(): void {
     if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
@@ -246,7 +253,7 @@ class SoundEngine {
 
   public playVictory(): void {
     if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
+    const now = this.now();
     [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
       if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
@@ -304,7 +311,7 @@ class SoundEngine {
       const freq = notes[this.musicStep % notes.length];
       const step = this.musicStep++;
       if (!freq) return;
-      const now = this.ctx.currentTime;
+      const now = this.now();
       const osc = this.ctx.createOscillator();
       const filter = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
@@ -337,6 +344,93 @@ class SoundEngine {
         kick.stop(now + 0.13);
       }
     }, stepMs);
+  }
+
+  /**
+   * Bounce a few seconds of the game's own sound design to a WAV so it can be listened to on a
+   * phone. It runs the real methods above against an OfflineAudioContext, so what you hear is
+   * what the game plays - the only thing that changes is where the clock comes from.
+   */
+  public async renderPreviewWav(seconds = 6): Promise<Blob | null> {
+    const Offline = (window as unknown as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
+    if (!Offline) return null;
+    const rate = 44100;
+    const offline = new Offline(2, Math.floor(rate * seconds), rate);
+
+    const prevCtx = this.ctx;
+    const prevComp = this.comp;
+    const prevSend = this.roomSend;
+    const prevDelay = this.roomDelay;
+    const prevNoise = this.noiseBuffer;
+    const prevMuted = this.muted;
+
+    this.ctx = offline as unknown as AudioContext;
+    this.muted = false;
+    this.buildBus();
+    this.buildNoiseBuffer();
+
+    const at = (t: number, fn: () => void) => {
+      this.scheduleOffset = t;
+      fn();
+    };
+    // A firefight, in order: a burst, a hit landing, a kill, then a gate pickup.
+    for (let i = 0; i < 6; i++) at(0.15 + i * 0.11, () => this.playShot('ar'));
+    at(0.95, () => this.playShot('shotgun'));
+    at(1.05, () => this.playHit(false));
+    at(1.35, () => this.playHit(true));
+    at(1.75, () => this.playExplosion());
+    at(2.6, () => this.playShot('ar'));
+    at(2.72, () => this.playShot('ar'));
+    at(2.84, () => this.playShot('ar'));
+    at(3.1, () => this.playGateBuff(true));
+    at(3.9, () => this.playShot('sniper'));
+    at(4.4, () => this.playHit(true));
+    this.scheduleOffset = 0;
+
+    const buffer = await offline.startRendering();
+
+    this.ctx = prevCtx;
+    this.comp = prevComp;
+    this.roomSend = prevSend;
+    this.roomDelay = prevDelay;
+    this.noiseBuffer = prevNoise;
+    this.muted = prevMuted;
+
+    return this.encodeWav(buffer);
+  }
+
+  private encodeWav(buffer: AudioBuffer): Blob {
+    const channels = buffer.numberOfChannels;
+    const frames = buffer.length;
+    const bytes = 44 + frames * channels * 2;
+    const view = new DataView(new ArrayBuffer(bytes));
+    const ascii = (offset: number, text: string) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    ascii(0, 'RIFF');
+    view.setUint32(4, bytes - 8, true);
+    ascii(8, 'WAVE');
+    ascii(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, buffer.sampleRate, true);
+    view.setUint32(28, buffer.sampleRate * channels * 2, true);
+    view.setUint16(32, channels * 2, true);
+    view.setUint16(34, 16, true);
+    ascii(36, 'data');
+    view.setUint32(40, frames * channels * 2, true);
+    const data: Float32Array[] = [];
+    for (let c = 0; c < channels; c++) data.push(buffer.getChannelData(c));
+    let offset = 44;
+    for (let i = 0; i < frames; i++) {
+      for (let c = 0; c < channels; c++) {
+        const sample = Math.max(-1, Math.min(1, data[c][i]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        offset += 2;
+      }
+    }
+    return new Blob([view], { type: 'audio/wav' });
   }
 
   public haptic(pattern: number | number[] = 12): void {
