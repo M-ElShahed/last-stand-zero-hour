@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/CameraRig';
 import { buildHudSnapshot } from './engine/HudBridge';
+import {
+  spawnAcidPool,
+  spawnCircleHazard,
+  spawnLaneHazard,
+  type HazardWorld,
+} from './engine/GateHazardSystem';
 import { placeSquadRigs } from './engine/SquadFormation';
 import type {
   AcidPoolEntity,
@@ -2684,6 +2690,16 @@ export class GameEngine {
     }
   }
 
+  /** The scene group and the two hazard arrays, in the shape the hazard module wants them. */
+  private hazardWorld(): HazardWorld {
+    return {
+      combatGroup: this.combatGroup,
+      hazards: this.hazards,
+      acidPools: this.acidPools,
+      playerZ: PLAYER_Z,
+    };
+  }
+
   private spawnCircleHazard(
     x: number,
     z: number,
@@ -2692,79 +2708,15 @@ export class GameEngine {
     color: number,
     leavesAcidPool: boolean
   ): void {
-    const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.65, radius, 24),
-      new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.78,
-        side: THREE.DoubleSide,
-      })
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.08, z);
-    this.combatGroup.add(mesh);
-    this.hazards.push({
-      mesh,
-      shape: 'circle',
-      x,
-      z,
-      radius,
-      timer: 1.15,
-      maxTimer: 1.15,
-      damage,
-      leavesAcidPool,
-      detonated: false,
-    });
+    spawnCircleHazard(this.hazardWorld(), x, z, radius, damage, color, leavesAcidPool);
   }
 
   private spawnLaneHazard(x: number, halfWidth: number, damage: number, duration: number): void {
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(halfWidth * 2, 26),
-      new THREE.MeshBasicMaterial({
-        color: 0xef4444,
-        transparent: true,
-        opacity: 0.4,
-        side: THREE.DoubleSide,
-      })
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.09, PLAYER_Z - 10);
-    this.combatGroup.add(mesh);
-    this.hazards.push({
-      mesh,
-      shape: 'lane',
-      x,
-      z: PLAYER_Z,
-      radius: halfWidth,
-      timer: duration,
-      maxTimer: duration,
-      damage,
-      detonated: false,
-    });
+    spawnLaneHazard(this.hazardWorld(), x, halfWidth, damage, duration);
   }
 
   private spawnAcidPool(x: number, z: number, radius: number): void {
-    const mesh = new THREE.Mesh(
-      new THREE.CircleGeometry(radius, 20),
-      new THREE.MeshBasicMaterial({
-        color: 0x84cc16,
-        transparent: true,
-        opacity: 0.55,
-        side: THREE.DoubleSide,
-      })
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.06, z);
-    this.combatGroup.add(mesh);
-    this.acidPools.push({
-      mesh,
-      x,
-      z,
-      radius,
-      life: 4.0,
-      tickTimer: 0.2,
-    });
+    spawnAcidPool(this.hazardWorld(), x, z, radius);
   }
 
   private findNearestTarget(useLaneCone = true): ZombieEntity | null {
