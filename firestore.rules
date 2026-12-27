@@ -297,7 +297,7 @@ service cloud.firestore {
           'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
           'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
           'stageStars', 'battlePassXp', 'battlePassClaimedTier',
-          'claimedMissions', 'bestSquadReached', 'platform', 'createdAt', 'lastActiveAt',
+          'claimedMissions', 'bestSquadReached', 'squadSlots', 'platform', 'createdAt', 'lastActiveAt',
           'dailyStreak', 'lastDailyClaimDate', 'dailyDate', 'dailyKills', 'dailyRuns',
           'dailyBossKills', 'dailyClaimedIds', 'updatedAt'
         ])
@@ -309,8 +309,14 @@ service cloud.firestore {
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
         // unlockedHeroes hasOnly(heroes) + hasAll(['marcus', selectedHeroId]) implies valid selectedHeroId & size >= 1.
-        && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 4
+        && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 5
         && data.unlockedHeroes.hasOnly(heroes) && data.unlockedHeroes.hasAll(['marcus', data.selectedHeroId])
+        // squadSlots: up to five chosen heroes, all of them unlocked. Defaulted from selectedHeroId so
+        // a profile written before this field existed still validates.
+        && data.get('squadSlots', [data.selectedHeroId]) is list
+        && data.get('squadSlots', [data.selectedHeroId]).size() >= 1
+        && data.get('squadSlots', [data.selectedHeroId]).size() <= 5
+        && data.get('squadSlots', [data.selectedHeroId]).hasOnly(heroes)
         && data.unlockedWeapons is list && data.unlockedWeapons.size() <= 4
         && data.unlockedWeapons.hasOnly(weapons) && data.unlockedWeapons.hasAll(['ar_m4', data.selectedWeaponId])
         // Map keys are unique, so hasOnly(heroes/weapons/s1..s15) enforces both key allowlist and max size; empty maps pass vacuously.

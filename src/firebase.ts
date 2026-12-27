@@ -193,6 +193,8 @@ export interface PlayerProfileDoc {
   endlessBestWave: number;
   selectedHeroId: 'marcus' | 'elena' | 'tarek' | 'sara';
   selectedWeaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
+  /** The squad the player takes into a run, in slot order. Absent on older profiles. */
+  squadSlots?: string[];
   unlockedHeroes: string[];
   unlockedWeapons: string[];
   heroLevels: Record<string, number>;
