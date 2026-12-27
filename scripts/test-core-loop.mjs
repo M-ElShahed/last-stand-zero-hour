@@ -49,6 +49,33 @@ test('firing corridor is strictly narrower than full road width at combat range'
   assert.ok(longHalf < mod.ROAD_LANE_HALF_WIDTH - 1.2, 'cannot snipe opposite outer lane from dead center');
 });
 
+test('Ambush Chargers target nearest lane and block frontal stationary bursts until flanked', () => {
+  assert.equal(mod.pickNearestAmbushLane(0), 0);
+  assert.equal(mod.pickNearestAmbushLane(1.9), 2);
+  assert.equal(mod.pickNearestAmbushLane(-1.8), -2);
+
+  assert.equal(
+    mod.isAmbushFrontalBlocked('approach', 0, 0),
+    true,
+    'stationary frontal shots during approach hit ambush rush armor'
+  );
+  assert.equal(
+    mod.isAmbushFrontalBlocked('charging', 0.4, 0),
+    true,
+    'stationary frontal shots during rush still hit ambush armor'
+  );
+  assert.equal(
+    mod.isAmbushFrontalBlocked('telegraph', 2.0, 0),
+    false,
+    'flanking from an adjacent dodge lane deals full unblocked damage'
+  );
+  assert.equal(
+    mod.isAmbushFrontalBlocked('charging', 0, 0, true),
+    false,
+    'explosions ignore ambush frontal armor'
+  );
+});
+
 const telemetryMod = await loadTs('../src/telemetry.ts');
 const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
 
@@ -94,5 +121,22 @@ test('defeat retains 60% stage gold while GameEngine wires VFX & FpsSampler clea
   assert.ok(engineSource.includes('CameraShakeController'), 'GameEngine must wire CameraShakeController');
   assert.ok(engineSource.includes('FpsSampler'), 'GameEngine must wire FpsSampler');
   assert.ok(engineSource.includes('stage.rewardGold * replayMult * 0.6'), 'defeat must retain 60% of stage coins');
+});
+
+test('Last Stand audio manifest points only to verified existing files under 1.5 MB total', async () => {
+  const { statSync } = await import('node:fs');
+  const packMod = await loadTs('../src/shared/audio/lastStandPack.ts');
+  const entries = Object.entries(packMod.LAST_STAND_AUDIO_MANIFEST);
+  assert.ok(entries.length >= 15, 'expected complete SFX + claim coins + ambience pack');
+  assert.ok(entries.some(([id]) => id === 'ls_claim_coins'), 'must include ls_claim_coins');
+  let totalBytes = 0;
+  for (const [id, entry] of entries) {
+    const cleanRel = String(entry.url).split('?')[0].replace(/^\//, '');
+    const absUrl = new URL(`../public/${cleanRel}`, import.meta.url);
+    const st = statSync(absUrl);
+    assert.ok(st.size > 1000, `${id} (${cleanRel}) should be a real audio file (> 1 KB)`);
+    totalBytes += st.size;
+  }
+  assert.ok(totalBytes < 1.5 * 1024 * 1024, `total audio pack (${totalBytes} B) must stay under 1.5 MB`);
 });
 

@@ -32,6 +32,8 @@ export interface ZombieEntity {
   chargeState?: 'approach' | 'telegraph' | 'charging' | 'done';
   chargeTimer?: number;
   chargeBeam?: THREE.Mesh;
+  /** Ambush Chargers carry heavy frontal rush armor so stationary bursts cannot erase them head-on. */
+  ambushArmored?: boolean;
   // Boss enrage tracking
   bossAge?: number;
   bossEnraged?: boolean;

@@ -16,6 +16,7 @@ class SoundEngine {
   private isOfflineRender = false;
   private packRegistered = false;
   private preloadStarted = false;
+  private preloadPromise: Promise<number> | null = null;
   private roomSend: GainNode | null = null;
   private roomDelay: DelayNode | null = null;
   public muted = false;
@@ -33,7 +34,8 @@ class SoundEngine {
     hubAudio.unlock();
     if (!this.preloadStarted) {
       this.preloadStarted = true;
-      void hubAudio.preloadPack(LAST_STAND_AUDIO_PACK_ID).then((loaded) => {
+      this.preloadPromise = hubAudio.preloadPack(LAST_STAND_AUDIO_PACK_ID);
+      void this.preloadPromise.then((loaded) => {
         if (loaded > 0 && !this.muted && (this.musicMode === 'combat' || this.musicMode === 'boss')) {
           if (hubAudio.playAmbience('ls_ambience_street')) {
             this.stopMusicLoop();
@@ -242,13 +244,23 @@ class SoundEngine {
 
   public playUiClick(): void {
     if (this.muted || this.isOfflineRender) return;
+    if (!this.preloadStarted) this.unlock();
     hubAudio.playSfx('ls_ui_click');
   }
 
   public playClaimReward(): void {
     if (this.muted || this.isOfflineRender) return;
-    if (!this.ctx) {
+    if (!this.ctx || !this.preloadStarted) {
       this.unlock();
+    }
+    if (hubAudio.playSfx('ls_claim_coins', { force: true })) return;
+    if (this.preloadPromise) {
+      void this.preloadPromise.then(() => {
+        if (!this.muted && hubAudio.hasBuffer('ls_claim_coins')) {
+          hubAudio.playSfx('ls_claim_coins', { force: true });
+        }
+      });
+      return;
     }
     if (this.ctx) {
       const now = this.now();

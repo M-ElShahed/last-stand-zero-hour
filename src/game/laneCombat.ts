@@ -26,6 +26,45 @@ export const CHARGER_HIT_HALF_WIDTH = 0.96;
 export const CAIRO_CHARGER_INITIAL_DELAY_SEC = 8.5;
 export const CAIRO_CHARGER_AMBUSH_INTERVAL_SEC = 10.5;
 
+/**
+ * Three ambush lanes two units apart, wider than CHARGER_HIT_HALF_WIDTH (0.96), so standing in
+ * one lane is a clean dodge from the other two.
+ */
+export const AMBUSH_LANES = [-2.0, 0, 2.0] as const;
+export const AMBUSH_FRONTAL_ARMOR_FACTOR = 0.12;
+export const AMBUSH_FLANK_OFFSET_X = 1.35;
+
+/** Picks the ambush lane closest to the player's current X so no lane is an AFK blind spot. */
+export function pickNearestAmbushLane(playerX: number): number {
+  let bestLane: number = AMBUSH_LANES[0];
+  let bestDist = Infinity;
+  for (const lane of AMBUSH_LANES) {
+    const dist = Math.abs(playerX - lane);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestLane = lane;
+    }
+  }
+  return bestLane;
+}
+
+/**
+ * True when an Ambush Charger's frontal riot shield blocks a head-on burst during its rush sequence.
+ * Shifting one lane sideways puts shotOriginX outside AMBUSH_FLANK_OFFSET_X for 100% flank damage.
+ */
+export function isAmbushFrontalBlocked(
+  chargeState: string | undefined,
+  shotOriginX: number | undefined,
+  chargerX: number,
+  ignoreShield = false
+): boolean {
+  if (ignoreShield) return false;
+  if (chargeState !== 'approach' && chargeState !== 'telegraph' && chargeState !== 'charging') {
+    return false;
+  }
+  return shotOriginX === undefined || Math.abs(shotOriginX - chargerX) <= AMBUSH_FLANK_OFFSET_X;
+}
+
 export interface ZombieLaneStepInput {
   currentX: number;
   playerX: number;

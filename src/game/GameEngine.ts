@@ -9,14 +9,17 @@ import {
 } from '../shared/three/vfx';
 import {
   allowedFiringHalfWidth,
+  AMBUSH_FRONTAL_ARMOR_FACTOR,
   BLOATER_TRIGGER_DIST_Z,
   CAIRO_CHARGER_AMBUSH_INTERVAL_SEC,
   CHARGER_HIT_HALF_WIDTH,
   CAIRO_CHARGER_INITIAL_DELAY_SEC,
   computeZombieLaneStepX,
+  isAmbushFrontalBlocked,
   isBloaterBlastHit,
   isChargerHit,
   isLaneBreachHit,
+  pickNearestAmbushLane,
 } from './laneCombat';
 import { disposeTransientRoot, disposeTransientTree } from './engine/disposal';
 import { spawnExplosion, spawnHitParticles, type CombatWorld } from './engine/CombatSystem';
@@ -120,12 +123,6 @@ export interface RunResult {
 const LANE_HALF_WIDTH = 3.45;
 const PLAYER_Z = 5.2;
 
-/**
- * Where a Charger Ambush can arrive. Three lanes, two units apart, wider than CHARGER_HIT_HALF_WIDTH
- * (0.96), so standing in one lane is a real dodge from the other two.
- */
-const AMBUSH_LANES = [-2.0, 0, 2.0];
-
 /** How long the ambush lane stays marked. Long enough that the road is still red when the charger lands. */
 const AMBUSH_TELEGRAPH_SEC = 1.6;
 
@@ -221,8 +218,6 @@ export class GameEngine {
   private nextSpawnTimer = 0.6;
   private nextEventTimer = 1.6;
   private nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
-  /** Rotates the ambush lane so every lane gets hit, wherever the player happens to stand. */
-  private nextAmbushLaneIndex = 0;
   private firstGateSpawned = false;
   private surgeTriggered = false;
   private bossSpawned = false;
@@ -556,7 +551,6 @@ export class GameEngine {
     this.nextSpawnTimer = 0.65;
     this.nextEventTimer = 1.5;
     this.nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
-    this.nextAmbushLaneIndex = 0;
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
@@ -1300,7 +1294,7 @@ export class GameEngine {
   ): void {
     if (z.dying) return;
 
-    // Riot Shielder blocks 75% of normal frontal shots unless flanked, pierced, or blown up!
+    // Riot Shielder and armored Ambush Chargers block frontal bursts unless flanked, pierced, or blown up!
     let effectiveDmg = dmg;
     let blocked = false;
     if (z.type === 'shielder' && !ignoreShield) {
@@ -1309,6 +1303,12 @@ export class GameEngine {
         effectiveDmg = dmg * 0.25;
         blocked = true;
       }
+    } else if (
+      z.ambushArmored &&
+      isAmbushFrontalBlocked(z.chargeState, shotOriginX, z.rig.root.position.x, ignoreShield)
+    ) {
+      effectiveDmg = dmg * AMBUSH_FRONTAL_ARMOR_FACTOR;
+      blocked = true;
     }
 
     // Armour plating eats most of a hit until it is broken. Explosions bypass it, as they already
@@ -1950,16 +1950,15 @@ export class GameEngine {
         this.nextChargerAmbushTimer -= dt * enemyTimeScale;
         if (this.nextChargerAmbushTimer <= 0) {
           this.nextChargerAmbushTimer = CAIRO_CHARGER_AMBUSH_INTERVAL_SEC;
-          // The ambush picks its own lane and telegraphs it. Spawning it on the player's lane put the
-          // threat wherever he stood, which turned standing still into a damage race instead of a
-          // decision: a stationary shotgun run cleared Cairo three times out of three. The lane now
-          // rotates, the road is marked for the length of the charge, and the player's position at
-          // the moment of the smash is what decides whether he is hit.
-          const laneX = AMBUSH_LANES[this.nextAmbushLaneIndex++ % AMBUSH_LANES.length];
+          // Target the nearest lane to the player so no stationary lane is an AFK blind spot, and
+          // armor the Ambush Charger's rush frontally so stationary shotgun bursts cannot erase
+          // it head-on. Shifting one lane sideways dodges the telegraphed charge and opens a flank.
+          const laneX = pickNearestAmbushLane(this.playerX);
           this.spawnLaneHazard(laneX, CHARGER_HIT_HALF_WIDTH + 0.04, 0, AMBUSH_TELEGRAPH_SEC);
           this.spawnZombie('runner', THREE.MathUtils.clamp(laneX - 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -20.5);
           this.spawnZombie('walker', THREE.MathUtils.clamp(laneX + 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -21.5);
-          this.spawnZombie('charger', laneX, -23.5);
+          const ambushCharger = this.spawnZombie('charger', laneX, -23.5);
+          ambushCharger.ambushArmored = true;
         }
       }
 
@@ -2465,7 +2464,9 @@ export class GameEngine {
       if (z.type === 'charger') {
         if (z.chargeState === 'approach') {
           z.rig.root.position.z += z.speed * moveDt;
-          z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.8 * moveDt;
+          if (!z.ambushArmored) {
+            z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.8 * moveDt;
+          }
           if (z.rig.root.position.z >= -16) {
             z.chargeState = 'telegraph';
             z.chargeTimer = 1.0;

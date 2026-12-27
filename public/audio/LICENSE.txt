@@ -1,12 +1,17 @@
 AdGames Audio Assets License & Attribution
 ==========================================
 
-Pack: public/audio/last-stand/ (14 files, 16 kHz mono 16-bit PCM WAV, ~239 KB total)
+Pack: public/audio/last-stand/ (15 recorded clips, 14 MP3 + 1 24kHz WAV, ~236 KB total)
 License: CC0 1.0 Universal (Public Domain Dedication)
-Source: Original multi-layered SFX & ambient wind bed generated locally for AdGames
-        Last Stand: Zero Hour. No third-party copyrighted audio samples are included.
+Sources:
+- ChrisWu132/game-sfx (public/sounds — verified CC0 1.0):
+  Kenney Impact / Interface / RPG Audio (handleCoins, handleCoins2,
+  impactSoft_heavy_000, impactPlate_medium_000, click_002, error_004),
+  Kenney Sci-Fi (lowFrequency_explosion_000),
+  OpenGameArt CC0 (gunshot-1..4, reload-1, reload-3, wind-1).
+- dashhuang/wok-ing-dead (OpenGameArt "Zombies Sound Pack", CC0 1.0):
+  death_1.wav (24 kHz 16-bit mono WAV).
 
-Drop-in Replacement Note:
-Any file in public/audio/last-stand/ may be replaced 1:1 with a recorded CC0/MIT
-sample (WAV/OGG/MP3) keeping the exact filename (or updating LAST_STAND_AUDIO_MANIFEST
-in src/shared/audio/lastStandPack.ts). Keep total pack size strictly < 1.5 MB.
+Replacement Note:
+Keep total pack size strictly < 1.5 MB and update LAST_STAND_AUDIO_MANIFEST
+in src/shared/audio/lastStandPack.ts when filenames change.
