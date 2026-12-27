@@ -175,3 +175,61 @@ test('objective gold bonus is campaign-only, victory-only, and requires completi
   assert.equal(calculate('endless', true, true), 0);
   assert.equal(calculate('endless', false, false), 0);
 });
+
+// ---- squad roster (PR 3A) -------------------------------------------------
+const rosterSource = await readFile(new URL('../src/game/squadRoster.ts', import.meta.url), 'utf8');
+const rosterJs = ts.transpileModule(rosterSource, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const roster = await import(`data:text/javascript;base64,${Buffer.from(rosterJs).toString('base64')}`);
+
+test('formation offsets are distinct and inside the lane for one to five heroes', () => {
+  const LANE_HALF_WIDTH = 3.45;
+  for (let n = 1; n <= 5; n++) {
+    const offsets = roster.formationOffsets(n);
+    assert.equal(offsets.length, n);
+    const keys = new Set(offsets.map((o) => `${o.x}:${o.z}`));
+    assert.equal(keys.size, n, `${n} heroes must not share a slot`);
+    for (const o of offsets) assert.ok(Math.abs(o.x) < LANE_HALF_WIDTH, 'inside the lane');
+  }
+  assert.deepEqual(roster.formationOffsets(6).length, 5, 'never more than five slots');
+});
+
+test('one hero means no extra rigs, five means four', () => {
+  assert.equal(roster.extraRigCount(1), 0);
+  assert.equal(roster.extraRigCount(5), 4);
+});
+
+test('a breach hits the nearest standing squadmate, or falls back to the player', () => {
+  const mates = [
+    { id: 'a', x: 0.2, z: 1.2, downed: false },
+    { id: 'b', x: 2.0, z: 1.9, downed: false },
+  ];
+  assert.equal(roster.squadDamageTarget({ x: 0, z: 1.2 }, mates).id, 'a');
+  assert.equal(roster.squadDamageTarget({ x: 1.9, z: 1.9 }, mates).id, 'b');
+  assert.equal(roster.squadDamageTarget({ x: -3, z: 1.2 }, mates), null, 'nothing in range means the player');
+  mates[0].downed = true;
+  assert.equal(roster.squadDamageTarget({ x: 2.0, z: 1.9 }, mates).id, 'b', 'a downed hero cannot be hit');
+  assert.equal(roster.squadDamageTarget({ x: 0, z: 1.2 }, mates), null, 'a downed hero leaves the breach to the player');
+});
+
+test('a wave clear revives exactly one downed hero at half health', () => {
+  const mates = [
+    { id: 'a', hp: 0, maxHp: 72, downed: true },
+    { id: 'b', hp: 0, maxHp: 72, downed: true },
+  ];
+  const revived = roster.reviveOnWaveClear(mates);
+  assert.equal(revived.id, 'a');
+  assert.equal(revived.hp, 36);
+  assert.equal(mates[1].downed, true, 'only one comes back');
+  assert.equal(roster.reviveOnWaveClear([{ id: 'c', hp: 40, maxHp: 72, downed: false }]), null);
+});
+
+test('the squad is chosen, limited to unlocked heroes, and never empty', () => {
+  const unlocked = ['marcus', 'elena', 'tarek'];
+  assert.deepEqual(roster.resolveSquad(['elena', 'marcus'], unlocked, 'marcus'), ['elena', 'marcus']);
+  assert.deepEqual(roster.resolveSquad(['elena', 'elena'], unlocked, 'marcus'), ['elena'], 'no duplicates');
+  assert.deepEqual(roster.resolveSquad(['sara'], unlocked, 'marcus'), ['marcus'], 'a locked hero is not spawned');
+  assert.deepEqual(roster.resolveSquad([], unlocked, 'marcus'), ['marcus'], 'never empty');
+  assert.equal(roster.resolveSquad(['marcus', 'elena', 'tarek', 'sara', 'x'], [...unlocked, 'sara'], 'marcus').length, 4);
+});
