@@ -12,7 +12,8 @@
     "test:tactical": "node --test scripts/test-tactical-director.mjs",
     "test:crownfall": "node --test scripts/test-crownfall-tactics.mjs",
     "test:hero-tower-math": "node --test scripts/test-hero-tower-math.mjs",
-    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:crownfall && npm run test:hero-tower-math"
+    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion",
+    "test:explosion": "node --test scripts/test-explosion-budget.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

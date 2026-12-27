@@ -79,6 +79,7 @@ import {
 } from '../../game/GameEngine';
 import { sound } from '../../game/sound';
 import { modelStore } from '../../game/modelLoader';
+import { getGraphicsTier, setGraphicsTier, type GraphicsTier } from '../../platform/graphicsSettings';
 import {
   formatMegabytes,
   isAssetPackCached,
@@ -149,6 +150,7 @@ export default function LastStandGame(props: GameShellProps) {
   // lobby swapped in the first hero that arrived and the rest filled in behind it, one stutter
   // at a time, while the player was already swiping the roster.
   const [modelsReady, setModelsReady] = useState<boolean>(modelStore.ready);
+  const [graphicsTier, setGraphicsTierState] = useState<GraphicsTier>(() => getGraphicsTier());
   const [paused, setPaused] = useState<boolean>(false);
   const [hud, setHud] = useState<CombatHudSnapshot | null>(null);
   const [floats, setFloats] = useState<FloatingTextEvent[]>([]);
@@ -1108,6 +1110,29 @@ export default function LastStandGame(props: GameShellProps) {
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="gfx-tier-row" role="group" aria-label={isAr ? 'جودة الرسوميات' : 'Graphics quality'}>
+                    {(['low', 'medium', 'high'] as GraphicsTier[]).map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        className={`gfx-tier-btn ${graphicsTier === tier ? 'active' : ''}`}
+                        onClick={() => {
+                          setGraphicsTier(tier);
+                          setGraphicsTierState(tier);
+                          engineRef.current?.applyGraphicsTier();
+                        }}
+                      >
+                        {isAr
+                          ? tier === 'low'
+                            ? 'منخفضة'
+                            : tier === 'medium'
+                              ? 'متوسطة'
+                              : 'عالية'
+                          : tier.toUpperCase()}
+                      </button>
+                    ))}
                   </div>
 
                   <div className="cta-row">
