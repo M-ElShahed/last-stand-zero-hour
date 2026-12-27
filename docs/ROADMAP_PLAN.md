@@ -1,4 +1,4 @@
-# AdGames Hub & Flagship Games — Master Execution Roadmap (v2.1)
+# AdGames Hub & Flagship Games — Master Execution Roadmap (v2.2)
 
 This document is the **Single Source of Truth** for the multi-agent development workflow across **Antigravity**, **Instinct**, the **Local Orchestrator Agent**, and the **Project Owner (Creative Director & Playtester)**.
 
@@ -57,6 +57,12 @@ Balance is tuned from data, not guesswork. `src/telemetry.ts` records lightweigh
 - **Performance Events:**
   - Sampled frame rate (`p50`, `p10` FPS), graphics tier (`low`/`medium`/`high`), and asset-load duration (cache hit vs. cold download).
 
+### D. Core Lane Combat Loop Contract (Mandatory Acceptance Gate)
+Movement must directly decide survival — standing still must **not** clear stages:
+- **Early Lane Commitment:** Regular zombies and special units stop laterally homing onto `playerX` well ahead of contact and commit to readable lanes instead of sliding across lanes into stationary players.
+- **Dodgeable Contact & Telegraphs:** Keep contact/blast envelopes (including `bloater` blast and `charger`/`boss` Slam & Charge lanes) narrow and cleanly telegraphed so dodging sideways into an open lane reliably avoids damage.
+- **Harness Acceptance Gate:** An automated deterministic test harness must verify that **a stationary player loses `Cairo Outskirts`**, while **an actively dodging/moving player clears `Cairo Outskirts`** within the 1–2 attempts target.
+
 ---
 
 ## 3. Work-Stream Ownership (Zero File Overlap)
@@ -108,11 +114,11 @@ To prevent merge conflicts during parallel execution, every wave enforces strict
 
 ---
 
-### Phase 1 — Shared Core & Cairo Vertical Slice (Batch 1: Waves 1B–2)
-*Goal: Prove that ONE complete city (`Cairo Outskirts`) with ONE hero (`Marcus`), real SFX, shared VFX, instant death/retry, and 1–2 attempt balance feels like a real game BEFORE scaling to 5 cities and 5 heroes.*
+### Phase 1 — Isolated Engine Refactor, Core Loop & Cairo Vertical Slice (Batches: 1B Baseline → Wave 2)
+*Goal: Prove a clean modular engine baseline (`Deploy #0`), fix the lane-dodge combat loop, and validate ONE complete city (`Cairo Outskirts`) with ONE hero (`Marcus`), instant death/retry, and 1–2 attempt balance BEFORE scaling to 5 cities and 5 heroes.*
 
-#### Wave 1B (Instinct — Active)
-- **[Instinct] PR 1B (`refactor/last-stand-engine-modularize`) — Modularize `GameEngine.ts` (3,088 lines)**
+#### Wave 1B (Instinct — Isolated Refactor & Baseline Deploy)
+- **[Instinct] PR 1B (`refactor/last-stand-engine-modularize`) — Modularize `GameEngine.ts`**
   - Pure non-behavioral architectural refactor of `src/game/GameEngine.ts` into clean, testable modules under `src/game/engine/`:
     - `CameraRig.ts` (camera framing, smooth follow, screen shake hook)
     - `SquadFormation.ts` (1–5 hero formation positioning & animation sync)
@@ -122,19 +128,24 @@ To prevent merge conflicts during parallel execution, every wave enforces strict
     - `HudBridge.ts` (throttled state snapshots to React)
   - Must preserve 100% existing gameplay behavior and pass `npm run test:all && npm run typecheck && npm run build`.
 
-#### Wave 2 (Parallel — Zero Overlap → Cairo Vertical Slice)
+> **Milestone Deploy #0 — Isolated `PR 1B` Baseline (Before Gameplay Changes):** Merge and deploy `PR 1B` **by itself** so any refactor regression is caught immediately on a proven baseline rather than mixed into the Cairo vertical slice deploy.
+
+#### Wave 2 (Parallel — Zero Cross-Stream Blockers → Cairo Vertical Slice)
 - **[Antigravity] PR 2A (`feat/shared-real-audio-engine`) — Shared Real SFX Audio Engine (`src/shared/audio/`)**
   - Build reusable `HubAudioEngine` in `src/shared/audio/` supporting real decoded `AudioBuffer` SFX playback, pooling, pitch/gain micro-variation, voice limiting, ambient loops, persisted SFX/Ambience volume controls, and graceful fallback.
   - Bundle a curated **CC0/MIT SFX pack** under `public/audio/last-stand/` (AR, SMG, Shotgun, Sniper shots, reload clicks, flesh/armor hits, zombie groans/deaths, explosions, gate chime, UI clicks, subtle urban wind ambience) strictly **`< 1.5 MB` total** with `public/audio/LICENSE.txt`.
 - **[Antigravity] PR 2B (`feat/shared-vfx-and-telemetry`) — Shared VFX/Juice Toolkit + Gameplay & FPS Telemetry**
   - Expand `src/shared/three/vfx.ts` with pooled impact sparks, muzzle flash bursts, blood/acid/armor hit particles, ground decals, hit-stop timer helper, and damped camera-shake controller.
   - Extend `src/telemetry.ts` with both **Gameplay Telemetry** (`city_start`, `city_death`, `city_clear`) and **Performance Telemetry** (`p50`/`p10` FPS, asset-load time).
-- **[Instinct] PR 2C (`feat/last-stand-cairo-vertical-slice`) — Cairo Outskirts Vertical Slice + Death/Retry Loop**
-  - Wire `HubAudioEngine` (real SFX), `src/shared/three/vfx.ts` (hit-stop, recoil, muzzle flash, impact particles), and `src/telemetry.ts` into `Last Stand`.
-  - Implement the **Death & Retry Loop** spec: `< 1s` instant free retry, `60%` coin retention on defeat, dual Defeat CTA (`Instant Retry` + `Upgrade Squad`).
+- **[Instinct] PR 2C (`feat/last-stand-core-loop-lanes`) — Core Lane Combat Loop & Cairo Acceptance Test (First Gameplay PR After Deploy #0)**
+  - Enforce early lane commitment, narrower dodgeable contact/blast envelopes (fixing continuous `playerX` tracking and oversized `bloater` blast radius), and telegraphed Slam/Charge lane attacks per §2D.
+  - Ship an automated harness test proving **stationary player loses Cairo** and **moving player clears Cairo**.
+- **[Instinct] PR 2D (`feat/last-stand-cairo-vertical-slice`) — Cairo Outskirts Vertical Slice + Death/Retry Loop (Adapter-Decoupled)**
+  - Build the **Death & Retry Loop** spec: `< 1s` instant free retry, `60%` coin retention on defeat, dual Defeat CTA (`Instant Retry` + `Upgrade Squad`).
+  - Wire audio/VFX/telemetry via thin local adapters (`src/game/sound.ts` and fallback hooks) so **`PR 2D` ships independently even if Stream A (`PR 2A`/`2B`) is still in flight**; once `HubAudioEngine` and `vfx.ts` are on `main`, a small follow-up step wires them cleanly with zero rewrite.
   - Polish **City 1: Cairo Outskirts** with `Marcus` (Hero 1) to hit the **1–2 attempts** target with crisp daylight dust lighting, zero foot-sliding, punchy shooting/reload feel, and readable tactical gates.
 
-> **Milestone Deploy #1 — Cairo Vertical Slice Gate (After Wave 2):** Antigravity deploys `main` to Cloud Run → Project Owner plays **Cairo Outskirts** on mobile and signs off that **1 city + 1 hero + real SFX + Death/Retry** genuinely feels fun before we scale to 5 cities and 5 heroes.
+> **Milestone Deploy #1 — Cairo Vertical Slice Gate (After Wave 2):** Antigravity deploys `main` to Cloud Run → Project Owner plays **Cairo Outskirts** on mobile and signs off that **1 city + 1 hero + real movement loop + Death/Retry** genuinely feels fun before we scale to 5 cities and 5 heroes.
 
 ---
 
@@ -148,6 +159,7 @@ To prevent merge conflicts during parallel execution, every wave enforces strict
     - Supports smooth pan/zoom or continent focus, glowing liberation route lines between checkpoints, pulsing red infected beacons, green liberated checkmarks, and a boss skull marker on regional capitals.
     - Full AR/EN localization and zero 3D GPU overhead.
 - **[Instinct] PR 3B (`feat/last-stand-5-heroes-attachments-gates`) — 5-Hero Roster, Start-With-1 Economy, 2 Attachment Slots & Hybrid Gates**
+  - Rebase and incorporate existing `origin/feat/last-stand-hero-slots` (`dfcb8a3`: pure `squadRoster.ts`, 6 unit tests, `src/firebase.ts`, and tightly scoped 3-edit `firestore.rules`) cleanly onto `main` at the start of Wave 3 rather than beforehand.
   - Add a **5th specialist hero** (e.g., Pyro/Cryo or Demolitions specialist) to `src/game/data.ts` alongside `Marcus`, `Elena`, `Tarek`, and `Sara`.
   - Replace temporary `+2 / x2 Squad` clone-spawning with a persistent **5-Hero Squad** formation:
     - Players start with **1 unlocked Hero (`Marcus`)** and unlock the other **4 Heroes in any order** using earned Coins.
