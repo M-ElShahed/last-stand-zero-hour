@@ -649,6 +649,12 @@ export class GameEngine {
     this.heroRig.root.position.set(0, 0, PLAYER_Z);
     this.combatGroup.add(this.heroRig.root);
 
+    // Every rig carries its own muzzle light, and the renderer does not count a light that sits
+    // under a hidden rig. Activating a squadmate therefore changed the scene's light count, and
+    // every lit material in the scene had to recompile - a stall of about a second, on the frame
+    // the player took a +SQUAD gate. Hoist the lights out of the rigs so the count never changes.
+    this.hoistMuzzleLight(this.heroRig);
+
     // Pre-allocate all 3 Squadmates & common Zombie rigs ONCE at run start
     // and pre-compile WebGL shaders so +SQUAD gates have ZERO mid-combat stutter!
     for (let s = 0; s < 3; s++) {
@@ -656,6 +662,7 @@ export class GameEngine {
       sq.root.position.set(0, 0, PLAYER_Z + 1.4);
       sq.root.visible = true;
       this.combatGroup.add(sq.root);
+      this.hoistMuzzleLight(sq);
       this.squadPool.push(sq);
     }
 
@@ -692,6 +699,21 @@ export class GameEngine {
     }
 
     this.emitHud();
+  }
+
+  /**
+   * Move a rig's muzzle light up to the combat group, so hiding the rig does not change the
+   * number of lights in the scene. A hidden rig's light is not counted by the renderer, so
+   * activating a squadmate used to change the light count and force every lit material in the
+   * scene to recompile - the stall the player felt on the frame a +SQUAD gate was collected.
+   * fireFromRig() keeps the light's position in sync while it is lit.
+   */
+  private hoistMuzzleLight(rig: HumanoidRig): void {
+    const light = rig.muzzleLight;
+    light.removeFromParent();
+    light.intensity = 0;
+    light.position.set(0, 1.5, PLAYER_Z);
+    this.combatGroup.add(light);
   }
 
   public selectPerk(id: PerkId): void {
@@ -1578,6 +1600,7 @@ export class GameEngine {
 
     rig.recoilOffset = 1.0;
     rig.muzzleFlash.visible = true;
+    rig.muzzleLight.position.copy(muzzleWorld);
     rig.muzzleFlash.rotation.z = Math.random() * Math.PI;
     rig.muzzleLight.intensity = isSquad ? 1.5 : 3.6;
     this.muzzleFlashTimer = 0.045;
