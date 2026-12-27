@@ -19,6 +19,8 @@ export interface GameCardSummary {
 export interface GameCatalogEntry {
   id: CatalogGameId;
   playable: boolean;
+  featured?: boolean;
+  isBeta?: boolean;
   badgeEn: string;
   badgeAr: string;
   titleEn: string;

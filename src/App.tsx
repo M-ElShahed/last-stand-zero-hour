@@ -29,6 +29,7 @@ import {
 import { sound } from './game/sound';
 import { addBreadcrumb } from './telemetry';
 import { AdGamesHub } from './platform/AdGamesHub';
+import { isGamePlayable } from './platform/registry';
 import {
   computePlatformLevel,
   type BugReportContext,
@@ -351,6 +352,7 @@ export default function App() {
   };
 
   const handleSelectGame = (id: PlayableGameId) => {
+    if (!isGamePlayable(id)) return;
     addBreadcrumb(`nav:game:${id}`);
     sound.unlock();
     setShowAuth(false);
@@ -403,37 +405,37 @@ export default function App() {
         />
       )}
 
-      {activeGame === 'last-stand' && (
+      {activeGame === 'last-stand' && isGamePlayable('last-stand') && (
         <Suspense key="game-last-stand" fallback={loadingFallback}>
           <LastStandGame key="ls-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
-      {activeGame === 'crowd-clash' && (
+      {activeGame === 'crowd-clash' && isGamePlayable('crowd-clash') && (
         <Suspense key="game-crowd-clash" fallback={loadingFallback}>
           <CrowdClashGame key="cc-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
-      {activeGame === 'hero-tower-math' && (
+      {activeGame === 'hero-tower-math' && isGamePlayable('hero-tower-math') && (
         <Suspense key="game-hero-tower-math" fallback={loadingFallback}>
           <HeroTowerMathGame key="htm-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
-      {activeGame === 'crownfall' && (
+      {activeGame === 'crownfall' && isGamePlayable('crownfall') && (
         <Suspense key="game-crownfall" fallback={loadingFallback}>
           <CrownfallGame key="cf-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
-      {activeGame === 'pull-the-pin' && (
+      {activeGame === 'pull-the-pin' && isGamePlayable('pull-the-pin') && (
         <Suspense key="game-pull-the-pin" fallback={loadingFallback}>
           <PullThePinGame key="ptp-instance" {...sharedGameProps} />
         </Suspense>
       )}
 
-      {activeGame === 'bridge-sniper' && (
+      {activeGame === 'bridge-sniper' && isGamePlayable('bridge-sniper') && (
         <Suspense key="game-bridge-sniper" fallback={loadingFallback}>
           <BridgeSniperGame key="bs-instance" {...sharedGameProps} />
         </Suspense>
