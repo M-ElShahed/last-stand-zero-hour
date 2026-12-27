@@ -80,6 +80,14 @@ import {
 import { sound } from '../../game/sound';
 import { modelStore } from '../../game/modelLoader';
 import { getGraphicsTier, setGraphicsTier, type GraphicsTier } from '../../platform/graphicsSettings';
+import {
+  formatMegabytes,
+  isAssetPackCached,
+  preloadAssetPack,
+  registerAssetCache,
+  supportsAssetCache,
+  type AssetCacheProgress,
+} from '../../platform/assetCache';
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 
@@ -398,6 +406,32 @@ export default function LastStandGame(props: GameShellProps) {
     () => getHeroById(tab === 'heroes' && previewHeroId ? previewHeroId : profile.selectedHeroId),
     [tab, previewHeroId, profile.selectedHeroId]
   );
+  // First-visit asset download. A repeat visit must never see this overlay: if the pack is already
+  // in Cache Storage the whole thing is skipped, no flash, no progress bar, nothing.
+  const [assetProgress, setAssetProgress] = useState<AssetCacheProgress | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void registerAssetCache();
+    (async () => {
+      // No Cache Storage (plain HTTP, private mode, an old browser): there is nothing to cache, so
+      // there is nothing to show either. Without this the overlay flashed for a download that was
+      // never going to happen.
+      if (!supportsAssetCache()) return;
+      if (await isAssetPackCached()) return;
+      if (!alive) return;
+      setAssetProgress({ loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 });
+      const finalProgress = await preloadAssetPack((progress) => {
+        if (alive) setAssetProgress(progress);
+      });
+      // Always clear, even if the manifest came back empty: an overlay that cannot finish is worse
+      // than no overlay at all.
+      if (alive) setAssetProgress(null);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // A hero's slot reads as loading until its own model is ready, then the model appears settled.
   const [heroReady, setHeroReady] = useState<boolean>(() => !!modelStore.heroes[showcasedHero.id]);
   useEffect(() => {
@@ -785,6 +819,35 @@ export default function LastStandGame(props: GameShellProps) {
     <div className="app-shell ls-shell">
       {/* 3D WebGL Canvas */}
       <div ref={canvasHostRef} className="canvas-layer" />
+
+      {/* First-visit download. Shown only when models are actually missing from the device cache. */}
+      {assetProgress && (
+        <div className="ls-asset-download">
+          <div className="ls-asset-download-card">
+            <div className="ls-asset-download-title">
+              {isAr ? 'جارٍ تنزيل موارد اللعبة' : 'Downloading Game Assets'}
+            </div>
+            <div className="ls-asset-download-bar">
+              <div
+                className="ls-asset-download-fill"
+                style={{
+                  width: `${
+                    assetProgress.totalBytes > 0
+                      ? Math.min(100, Math.round((assetProgress.loadedBytes / assetProgress.totalBytes) * 100))
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+            <div className="ls-asset-download-count">
+              {formatMegabytes(assetProgress.loadedBytes)} / {formatMegabytes(assetProgress.totalBytes)} MB
+            </div>
+            <div className="ls-asset-download-note">
+              {isAr ? 'مرة واحدة فقط، بعدها تُفتح اللعبة فوراً' : 'One time only. After this the game opens instantly.'}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Hero slot: a loading state until the model is ready, so nothing pops into place */}
       {!inCombat && !heroReady && (

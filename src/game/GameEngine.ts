@@ -31,6 +31,7 @@ import {
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
+import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
@@ -510,6 +511,8 @@ export class GameEngine {
     this.pixelRatioCeiling = this.graphics.dprCap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.shadowMap.enabled = this.graphics.shadows;
+    this.renderer.shadowMap.type = this.graphics.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.needsUpdate = true;
     this.sunLight.shadow.mapSize.set(this.graphics.shadowMapSize, this.graphics.shadowMapSize);
     this.sunLight.shadow.map?.dispose();
     this.sunLight.shadow.map = null as unknown as THREE.WebGLRenderTarget;
@@ -1432,55 +1435,58 @@ export class GameEngine {
     sound.haptic(28);
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.35);
 
-    const ringMat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-    });
-    const ring = new THREE.Mesh(this.shockwaveGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(pos.x, 0.15, pos.z);
-    if (!this.particleRoom()) {
-      ringMat.dispose();
-      return;
-    }
-    this.combatGroup.add(ring);
-    this.particles.push({
-      mesh: ring,
-      vel: new THREE.Vector3(0, 0, 0),
-      life: 0.32,
-      maxLife: 0.32,
-      scaleRate: radius * 3.4,
-      gravity: 0,
-    });
-
-    for (let i = 0; i < 16; i++) {
-      const pMat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? color : 0xfef08a,
+    // Visuals only when the tier's particle budget has room. Nothing is constructed when it does
+    // not: no material, no mesh, no leak. The damage loop below always runs, because a full particle
+    // budget silently disarming grenades, barrels and the air strike is a bug a player feels and
+    // cannot explain.
+    if (this.particleRoom()) {
+      const ringMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
       });
-      const pMesh = new THREE.Mesh(this.particleGeo, pMat);
-      pMesh.position.set(pos.x, 0.8, pos.z);
-      pMesh.scale.setScalar(1.1 + Math.random() * 1.1);
-      this.combatGroup.add(pMesh);
-      const angle = Math.random() * Math.PI * 2;
-      const spd = 3 + Math.random() * 8;
+      const ring = new THREE.Mesh(this.shockwaveGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, 0.15, pos.z);
+      this.combatGroup.add(ring);
       this.particles.push({
-        mesh: pMesh,
-        vel: new THREE.Vector3(Math.cos(angle) * spd, 4 + Math.random() * 6, Math.sin(angle) * spd),
-        life: 0.45 + Math.random() * 0.25,
-        maxLife: 0.7,
-        scaleRate: -1.8,
-        gravity: 16,
+        mesh: ring,
+        vel: new THREE.Vector3(0, 0, 0),
+        life: 0.32,
+        maxLife: 0.32,
+        scaleRate: radius * 3.4,
+        gravity: 0,
       });
+
+      for (let i = 0; i < 16; i++) {
+        if (!this.particleRoom()) break;
+        const pMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? color : 0xfef08a,
+        });
+        const pMesh = new THREE.Mesh(this.particleGeo, pMat);
+        pMesh.position.set(pos.x, 0.8, pos.z);
+        pMesh.scale.setScalar(1.1 + Math.random() * 1.1);
+        this.combatGroup.add(pMesh);
+        const angle = Math.random() * Math.PI * 2;
+        const spd = 3 + Math.random() * 8;
+        this.particles.push({
+          mesh: pMesh,
+          vel: new THREE.Vector3(Math.cos(angle) * spd, 4 + Math.random() * 6, Math.sin(angle) * spd),
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          scaleRate: -1.8,
+          gravity: 16,
+        });
+      }
     }
 
-    // Explosions ignore Riot Shields completely!
+    // Explosions ignore Riot Shields completely. This loop sits outside every particle guard on
+    // purpose: the particle budget is a rendering decision and must never decide damage.
     for (const z of this.zombies) {
       if (z.dying) continue;
-      const dx = z.rig.root.position.x - pos.x;
-      const dz = z.rig.root.position.z - pos.z;
-      if (dx * dx + dz * dz <= (radius + z.radius) * (radius + z.radius)) {
+      const target = { x: z.rig.root.position.x, z: z.rig.root.position.z, radius: z.radius };
+      if (explosionHits(target, pos, radius)) {
         this.damageZombie(z, damage, true, 1.1, true, fromBarrel);
       }
     }
@@ -1488,6 +1494,7 @@ export class GameEngine {
 
   private spawnHitParticles(pos: THREE.Vector3, color: number, count = 5): void {
     for (let i = 0; i < count; i++) {
+      if (!this.particleRoom()) break;
       const mesh = new THREE.Mesh(this.particleGeo, new THREE.MeshBasicMaterial({ color }));
       mesh.position.copy(pos);
       mesh.scale.setScalar(0.55 + Math.random() * 0.45);

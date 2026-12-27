@@ -1,0 +1,85 @@
+{
+  "version": "004ba7dc779f",
+  "generatedAt": "2026-12-27T09:13:04.736Z",
+  "totalBytes": 3820032,
+  "coreBytes": 1451104,
+  "assets": [
+    {
+      "path": "/models/soldier.glb",
+      "url": "/models/soldier.glb?v=a1e602459ea2e957",
+      "hash": "a1e602459ea2e957",
+      "bytes": 556484,
+      "core": true
+    },
+    {
+      "path": "/models/hero_elena_hd.glb",
+      "url": "/models/hero_elena_hd.glb?v=a43990702d22eb87",
+      "hash": "a43990702d22eb87",
+      "bytes": 642708,
+      "core": false
+    },
+    {
+      "path": "/models/hero_sara.glb",
+      "url": "/models/hero_sara.glb?v=9209826487fd2224",
+      "hash": "9209826487fd2224",
+      "bytes": 472968,
+      "core": false
+    },
+    {
+      "path": "/models/hero_tarek.glb",
+      "url": "/models/hero_tarek.glb?v=e86eeaf6e4ded3b8",
+      "hash": "e86eeaf6e4ded3b8",
+      "bytes": 463496,
+      "core": false
+    },
+    {
+      "path": "/models/sara_anims.glb",
+      "url": "/models/sara_anims.glb?v=92cd972c67472846",
+      "hash": "92cd972c67472846",
+      "bytes": 176968,
+      "core": false
+    },
+    {
+      "path": "/models/zombie.glb",
+      "url": "/models/zombie.glb?v=ecc5e821726a9608",
+      "hash": "ecc5e821726a9608",
+      "bytes": 496640,
+      "core": true
+    },
+    {
+      "path": "/models/zombie_basic.glb",
+      "url": "/models/zombie_basic.glb?v=a2fa387caf217319",
+      "hash": "a2fa387caf217319",
+      "bytes": 397980,
+      "core": true
+    },
+    {
+      "path": "/models/zombie_runner.glb",
+      "url": "/models/zombie_runner.glb?v=86cc0fc73ac6d044",
+      "hash": "86cc0fc73ac6d044",
+      "bytes": 88428,
+      "core": false
+    },
+    {
+      "path": "/models/zombie_bloater.glb",
+      "url": "/models/zombie_bloater.glb?v=7e2eda675a2c73b3",
+      "hash": "7e2eda675a2c73b3",
+      "bytes": 401012,
+      "core": false
+    },
+    {
+      "path": "/models/rpm_idle.glb",
+      "url": "/models/rpm_idle.glb?v=4ac270310823ac6c",
+      "hash": "4ac270310823ac6c",
+      "bytes": 91496,
+      "core": false
+    },
+    {
+      "path": "/models/rpm_run.glb",
+      "url": "/models/rpm_run.glb?v=674ea002954799eb",
+      "hash": "674ea002954799eb",
+      "bytes": 31852,
+      "core": false
+    }
+  ]
+}
