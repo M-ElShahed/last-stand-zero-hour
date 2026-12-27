@@ -387,6 +387,8 @@ export class GameEngine {
   private muzzleFlashTimer = 0;
   private shakeIntensity = 0;
   private slowMoTimer = 0;
+  /** Very short freeze on a kill, so the hit lands before the body starts to move. */
+  private hitStopTimer = 0;
 
   private dragging = false;
   private lastPointerX = 0;
@@ -638,6 +640,7 @@ export class GameEngine {
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
+    this.hitStopTimer = 0;
 
     this.buildRoadSegments();
     this.heroRig = createHeroRig(
@@ -1509,7 +1512,15 @@ export class GameEngine {
         z.chargeBeam = undefined;
       }
       z.dying = true;
-      z.deathTimer = 0.62;
+      z.deathTimer = 0.95;
+      // A kill gets a beat of stillness before the body moves: the hit lands, then the fall.
+      this.hitStopTimer = Math.max(this.hitStopTimer, z.type === 'boss' ? 0.085 : 0.045);
+      // The body is driven backwards off its feet rather than tossed into the air, so the fall
+      // reads as a body going down and not as debris. It lies flat, then fades where it fell.
+      z.rig.hitMeshes.forEach((m) => {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat && 'transparent' in mat) mat.transparent = true;
+      });
       // Dust on the ground where it drops, plus a small camera punch, so a kill is felt rather
       // than just noticed. Grey, like the reference's impact dust, not a coloured burst.
       this.spawnHitParticles(
@@ -1519,11 +1530,11 @@ export class GameEngine {
       );
       this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
       z.deathVel.set(
-        (Math.random() - 0.5) * 3.2,
-        2.5 + Math.random() * 1.6,
-        -(2.6 + Math.min(2.0, knockback * 1.5))
+        (Math.random() - 0.5) * 1.4,
+        0.8 + Math.random() * 0.5,
+        -(1.4 + Math.min(1.2, knockback * 1.1))
       );
-      z.deathSpin.set(-6.5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+      z.deathSpin.set(-11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
       this.kills += 1;
       if (this.activePerks.has('vampiric') && this.kills % 5 === 0 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + 4);
@@ -1595,7 +1606,10 @@ export class GameEngine {
     // A shot should light the frame for a moment. The flash was a thin sliver at 0.045s.
     const flashScale = 1.25 + Math.random() * 0.45;
     rig.muzzleFlash.scale.set(flashScale, flashScale, 2.9);
-    rig.muzzleLight.intensity = isSquad ? 1.5 : 3.6;
+    // The flash light sits inside the shooter's own model, so at 3.6 it turned the survivor into
+    // a flat yellow silhouette on every shot. It is here to kiss the muzzle and the road, not to
+    // light the man holding the gun.
+    rig.muzzleLight.intensity = isSquad ? 0.55 : 1.15;
     this.muzzleFlashTimer = 0.07;
 
     if (!isSquad) {
@@ -1841,6 +1855,10 @@ export class GameEngine {
     if (this.slowMoTimer > 0) {
       this.slowMoTimer -= rawDt;
       dt = rawDt * 0.28;
+    }
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= rawDt;
+      dt = Math.min(dt, rawDt * 0.08);
     }
     this.elapsed += dt;
 
@@ -2414,6 +2432,14 @@ export class GameEngine {
         }
         z.rig.root.rotation.x += z.deathSpin.x * dt;
         z.rig.root.rotation.z += z.deathSpin.z * dt;
+        // Fade out where it fell instead of vanishing on a frame boundary.
+        const fade = Math.min(1, Math.max(0, z.deathTimer / 0.45));
+        if (fade < 1) {
+          z.rig.hitMeshes.forEach((m) => {
+            const mat = m.material as THREE.MeshStandardMaterial;
+            if (mat) mat.opacity = fade;
+          });
+        }
         if (z.deathTimer <= 0) {
           this.releaseZombie(z);
           this.zombies.splice(i, 1);

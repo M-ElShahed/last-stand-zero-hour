@@ -1048,6 +1048,7 @@ export function resetZombieRig(rig: ZombieRig): void {
   rig.hitMeshes.forEach((m, idx) => {
     const mat = m.material as THREE.MeshStandardMaterial;
     if (mat.emissive) mat.emissive.setHex(rig.originalEmissives[idx] || 0);
+    if (mat && 'opacity' in mat) mat.opacity = 1;
   });
 }
 
