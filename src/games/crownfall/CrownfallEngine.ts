@@ -2338,7 +2338,6 @@ export class CrownfallEngine {
       this.wavePauseTimer += dt;
       if (this.wavePauseTimer >= 1.6) {
         this.wavePauseTimer = 0;
-        if (this.wave % 2 === 1) this.offerPerks();
         this.beginWave(this.wave + 1);
       }
     }
