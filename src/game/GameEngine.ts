@@ -412,6 +412,11 @@ export class GameEngine {
     }
   ) {
     this.container = container;
+    // The balance harness resolves the live engine through this, not through a closure captured
+    // at run start: a React remount would leave a closure pointing at a disposed instance.
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __lsEngine?: unknown }).__lsEngine = this;
+    }
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onFloatingText = callbacks.onFloatingText;
     this.onRunEnd = callbacks.onRunEnd;
@@ -699,23 +704,26 @@ export class GameEngine {
     // when the page is loaded with __LS_BALANCE__ set. It exists so difficulty can be measured as
     // a distribution across stage runs instead of guessed at from a hand-played session.
     if (typeof window !== 'undefined' && (window as unknown as { __LS_BALANCE__?: boolean }).__LS_BALANCE__) {
-      (window as unknown as { __lsState?: () => unknown }).__lsState = () => ({
-        hp: this.hp,
-        maxHp: this.maxHp,
-        kills: this.kills,
-        x: this.playerX,
-        runTime: this.runTime,
-        runEnded: this.runEnded,
-        destroyed: this.destroyed,
-        paused: this.paused,
-        rafId: this.rafId,
-        gates: this.gates.map((g) => ({ x: g.x, z: g.z, kind: g.kind, value: g.value })),
-        zombies: this.zombies.filter((z) => !z.dying).map((z) => ({
+      const snapshot = (engine: GameEngine) => ({
+        hp: engine.hp,
+        maxHp: engine.maxHp,
+        kills: engine.kills,
+        x: engine.playerX,
+        runTime: engine.runTime,
+        runEnded: engine.runEnded,
+        destroyed: engine.destroyed,
+        paused: engine.paused,
+        gates: engine.gates.map((g) => ({ x: g.x, z: g.z, kind: g.kind, value: g.value })),
+        zombies: engine.zombies.filter((z) => !z.dying).map((z) => ({
           x: z.rig.root.position.x,
           z: z.rig.root.position.z,
           type: z.type,
         })),
       });
+      (window as unknown as { __lsState?: () => unknown }).__lsState = () => {
+        const live = (window as unknown as { __lsEngine?: GameEngine }).__lsEngine;
+        return live ? snapshot(live) : null;
+      };
     }
   }
 
@@ -2897,6 +2905,9 @@ export class GameEngine {
 
   public dispose(): void {
     this.destroyed = true;
+    if (typeof window !== 'undefined' && (window as unknown as { __lsEngine?: unknown }).__lsEngine === this) {
+      (window as unknown as { __lsEngine?: unknown }).__lsEngine = undefined;
+    }
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
     this.clearCombatWorld();
