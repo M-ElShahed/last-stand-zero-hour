@@ -714,11 +714,18 @@ export class CrownfallEngine {
     this.unsubModels = crownfallModels.subscribe(() => {
       if (this.destroyed) return;
       if (this.mode === 'lobby' && this.currentHero && this.currentWeapon) {
-        if (!this.lobbyHeroRig?.usesGlb && crownfallModels.heroes[this.currentHero.id]) {
+        const visualReady = crownfallModels.isHeroVisualReady(this.currentHero.id, this.currentWeapon.id);
+        if ((!this.lobbyHeroRig?.usesGlb || !this.lobbyHeroRig?.usesGlbWeapon) && visualReady) {
           this.showLobbyHero(this.currentHero, this.currentWeapon);
         }
       } else if (this.mode === 'combat') {
-        if (this.kingRig && !this.kingRig.usesGlb && this.currentHero && this.currentWeapon && crownfallModels.heroes[this.currentHero.id]) {
+        if (
+          this.kingRig &&
+          (!this.kingRig.usesGlb || !this.kingRig.usesGlbWeapon) &&
+          this.currentHero &&
+          this.currentWeapon &&
+          crownfallModels.isHeroVisualReady(this.currentHero.id, this.currentWeapon.id)
+        ) {
           this.rebuildKingRig();
         }
         if (this.hqModelSlot && !this.hqUsesGlb && crownfallModels.buildings.castle) {
@@ -726,10 +733,15 @@ export class CrownfallEngine {
         }
       }
     });
-    crownfallModels.preloadCore('arthur');
 
     this.lastTime = performance.now();
     this.loop(this.lastTime);
+  }
+
+  public refreshLobbyHero(): void {
+    if (!this.destroyed && this.mode === 'lobby' && this.currentHero && this.currentWeapon) {
+      this.showLobbyHero(this.currentHero, this.currentWeapon);
+    }
   }
 
   private buildLobbyBackdrop(): void {
@@ -813,6 +825,9 @@ export class CrownfallEngine {
     this.onJoystickUpdate?.(null);
     sound.setMusicMode('lobby');
     void crownfallModels.ensureHero(hero.id);
+    if (hero.id !== 'arthur' && hero.id !== 'lyra') {
+      void crownfallModels.ensureWeapon(crownfallModels.weaponKeyFor(weapon.id));
+    }
 
     if (this.lobbyHeroRig) {
       this.disposeCombatTree(this.lobbyHeroRig.root);
@@ -823,6 +838,10 @@ export class CrownfallEngine {
     const rig = createMedievalHeroRig(hero, weapon);
     rig.root.position.set(0, 0.02, 0);
     rig.root.rotation.y = this.lobbyRotation;
+    // Hide the procedural stand-in until the real KayKit hero and weapon GLBs are ready so nothing pops.
+    if (!crownfallModels.isHeroVisualReady(hero.id, weapon.id)) {
+      rig.root.visible = false;
+    }
     this.lobbyGroup.add(rig.root);
     this.lobbyHeroRig = rig;
 

@@ -15,6 +15,7 @@ export interface MedievalHeroRig {
   arrowMesh: THREE.Mesh;
   drawTimer: number;
   usesGlb?: boolean;
+  usesGlbWeapon?: boolean;
   mixer?: THREE.AnimationMixer;
   actions?: {
     idle?: THREE.AnimationAction;
@@ -200,6 +201,8 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
     );
     let arrowMesh: THREE.Mesh = dummyArrow;
 
+    let usesGlbWeapon = isHoodedRanger;
+
     if (!isHoodedRanger) {
       const wepKey = useTwoHandedXbow ? 'crossbow_2h' : 'crossbow_1h';
       const wepScale = weapon.id === 'ballista_dragon' ? 1.18 : 1.05;
@@ -207,6 +210,7 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
       if (xbow) {
         xbow.position.set(0, 0, 0);
         bowGroup.add(xbow);
+        usesGlbWeapon = true;
       } else {
         const built = buildMedievalWeapon(weapon);
         built.group.scale.setScalar(0.95);
@@ -283,6 +287,7 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
       arrowMesh,
       drawTimer: 0,
       usesGlb: true,
+      usesGlbWeapon,
       mixer,
       actions,
       activeAnim: 'idle',

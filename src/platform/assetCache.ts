@@ -1,14 +1,10 @@
 /**
- * Persistent asset cache for Last Stand.
+ * Persistent asset cache across AdGames 3D titles.
  *
- * Models are ~3.6 MB for the set. On a phone that is a visible wait the first time and nothing at
- * all afterwards, so the rule is: download once into Cache Storage, then serve from the device.
- *
- * Two things this must never do:
- *  - show the download overlay when everything is already cached (a repeat visit must be instant),
- *  - let an old cache survive a deploy. The cache name comes from the manifest version, which is a
- *    hash of the model contents, so a new build installs a new cache and the service worker deletes
- *    the old ones on activate.
+ * Models are downloaded once into Cache Storage and served from the device afterwards.
+ * Two guarantees apply across all games:
+ *  - Re-entering a game after hitting Back never restarts an already-running or completed download.
+ *  - Cache names derive from the content-hashed manifest version, so deploys replace stale caches.
  */
 
 export interface AssetManifestEntry {
@@ -39,13 +35,32 @@ export interface AssetCacheProgress {
   totalFiles: number;
 }
 
+export type AssetPackTarget = { kind: 'eager' } | { kind: 'lazy'; prefix: string };
+
+interface InflightDownload {
+  promise: Promise<AssetCacheProgress>;
+  latest: AssetCacheProgress;
+  listeners: Set<(progress: AssetCacheProgress) => void>;
+}
+
 const CACHE_PREFIX = 'ls-assets-';
 const MANIFEST_URL = '/asset-manifest.json';
 
 let manifestPromise: Promise<AssetManifest | null> | null = null;
+let swRegistrationPromise: Promise<void> | null = null;
+const inflightDownloads = new Map<string, InflightDownload>();
+const completedPacks = new Set<string>();
 
 export function supportsAssetCache(): boolean {
   return typeof window !== 'undefined' && typeof caches !== 'undefined';
+}
+
+export function packKeyFor(target: AssetPackTarget): string {
+  return target.kind === 'eager' ? 'eager' : `lazy:${target.prefix}`;
+}
+
+export function isPackMarkedReady(target: AssetPackTarget): boolean {
+  return completedPacks.has(packKeyFor(target));
 }
 
 export function loadAssetManifest(): Promise<AssetManifest | null> {
@@ -61,19 +76,23 @@ function cacheNameFor(manifest: AssetManifest | null): string {
   return manifest?.version ? `${CACHE_PREFIX}${manifest.version}` : `${CACHE_PREFIX}dev`;
 }
 
-/** Registers the service worker. Safe to call more than once; a failure is not fatal. */
-export async function registerAssetCache(): Promise<void> {
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  try {
-    await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-    const manifest = await loadAssetManifest();
-    if (manifest?.version) {
-      const registration = await navigator.serviceWorker.ready;
-      registration.active?.postMessage({ type: 'set-cache-version', version: manifest.version });
+/** Registers the service worker once per session. Failure is never fatal. */
+export function registerAssetCache(): Promise<void> {
+  if (swRegistrationPromise) return swRegistrationPromise;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return Promise.resolve();
+  swRegistrationPromise = (async () => {
+    try {
+      await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      const manifest = await loadAssetManifest();
+      if (manifest?.version) {
+        const registration = await navigator.serviceWorker.ready;
+        registration.active?.postMessage({ type: 'set-cache-version', version: manifest.version });
+      }
+    } catch {
+      /* a missing worker only costs the offline cache, never the game */
     }
-  } catch {
-    /* a missing worker only costs the offline cache, never the game */
-  }
+  })();
+  return swRegistrationPromise;
 }
 
 /** The entries the start-up pack downloads: everything that is not lazy. */
@@ -86,12 +105,19 @@ export function lazyAssetsUnder(manifest: AssetManifest, pathPrefix: string): As
   return manifest.assets.filter((asset) => asset.lazy && asset.path.startsWith(pathPrefix));
 }
 
-async function readCachedPaths(manifest: AssetManifest): Promise<Set<string>> {
+export function entriesForPack(manifest: AssetManifest, target: AssetPackTarget): AssetManifestEntry[] {
+  return target.kind === 'eager' ? eagerAssets(manifest) : lazyAssetsUnder(manifest, target.prefix);
+}
+
+async function readCachedPaths(
+  manifest: AssetManifest,
+  entries: AssetManifestEntry[] = manifest.assets
+): Promise<Set<string>> {
   const cached = new Set<string>();
-  if (!supportsAssetCache()) return cached;
+  if (!supportsAssetCache() || entries.length === 0) return cached;
   const cache = await caches.open(cacheNameFor(manifest));
   await Promise.all(
-    manifest.assets.map(async (asset) => {
+    entries.map(async (asset) => {
       const hit = await cache.match(asset.path);
       if (hit) cached.add(asset.path);
     })
@@ -99,43 +125,108 @@ async function readCachedPaths(manifest: AssetManifest): Promise<Set<string>> {
   return cached;
 }
 
-/** True when every model in the start-up pack is already on the device. */
-export async function isAssetPackCached(): Promise<boolean> {
+/** True when every requested asset in the pack is already stored in Cache Storage. */
+export async function arePackAssetsCached(target: AssetPackTarget): Promise<boolean> {
+  const key = packKeyFor(target);
+  if (completedPacks.has(key)) return true;
   const manifest = await loadAssetManifest();
-  if (!manifest || manifest.assets.length === 0) return true;
+  if (!manifest || manifest.assets.length === 0) {
+    completedPacks.add(key);
+    return true;
+  }
+  const entries = entriesForPack(manifest, target);
+  if (entries.length === 0) {
+    completedPacks.add(key);
+    return true;
+  }
   if (!supportsAssetCache()) return false;
-  const cached = await readCachedPaths(manifest);
-  return eagerAssets(manifest).every((asset) => cached.has(asset.path));
+  const cached = await readCachedPaths(manifest, entries);
+  const allPresent = entries.every((asset) => cached.has(asset.path));
+  if (allPresent) completedPacks.add(key);
+  return allPresent;
+}
+
+/** True when every model in the default start-up pack is already on the device. */
+export function isAssetPackCached(): Promise<boolean> {
+  return arePackAssetsCached({ kind: 'eager' });
+}
+
+/** True when every lazy model under `pathPrefix` is already cached on the device. */
+export function isLazyGroupCached(pathPrefix: string): Promise<boolean> {
+  return arePackAssetsCached({ kind: 'lazy', prefix: pathPrefix });
 }
 
 /**
- * Downloads whatever is missing into Cache Storage, reporting bytes as they arrive so the overlay can
- * show real progress rather than a spinner that means nothing.
+ * Downloads missing assets for `target`, deduplicating concurrent callers for the same pack key so
+ * navigating Back and re-entering attaches to the active download instead of restarting it.
  */
-export async function preloadAssetPack(
+export function preloadPack(
+  target: AssetPackTarget,
   onProgress?: (progress: AssetCacheProgress) => void
 ): Promise<AssetCacheProgress> {
-  const manifest = await loadAssetManifest();
-  const empty: AssetCacheProgress = { loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 };
-  if (!manifest) return empty;
-  // The start-up pack is the eager set only: Crownfall's models are lazy, so they must not appear in
-  // the progress total or be downloaded in front of a Last Stand session.
-  return downloadAssets(manifest, eagerAssets(manifest), onProgress);
+  const key = packKeyFor(target);
+  const existing = inflightDownloads.get(key);
+  if (existing) {
+    if (onProgress) {
+      existing.listeners.add(onProgress);
+      onProgress(existing.latest);
+    }
+    return existing.promise.finally(() => {
+      if (onProgress) existing.listeners.delete(onProgress);
+    });
+  }
+
+  const listeners = new Set<(progress: AssetCacheProgress) => void>();
+  if (onProgress) listeners.add(onProgress);
+
+  const state: InflightDownload = {
+    promise: Promise.resolve({ loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 }),
+    latest: { loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 },
+    listeners,
+  };
+
+  state.promise = (async () => {
+    const manifest = await loadAssetManifest();
+    const empty: AssetCacheProgress = { loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 };
+    if (!manifest) {
+      completedPacks.add(key);
+      return empty;
+    }
+    const result = await downloadAssets(manifest, entriesForPack(manifest, target), (progress) => {
+      state.latest = progress;
+      for (const listener of state.listeners) listener(progress);
+    });
+    completedPacks.add(key);
+    return result;
+  })().finally(() => {
+    inflightDownloads.delete(key);
+    state.listeners.clear();
+  });
+
+  inflightDownloads.set(key, state);
+  return state.promise;
 }
 
-/**
- * Downloads the lazy assets under a path prefix, for a game that wants its models warmed before it
- * starts. Crownfall's loading screen is the intended caller; until then the service worker caches
- * them on first request anyway, so nothing depends on this being called.
- */
-export async function preloadLazyGroup(
+/** Downloads missing eager start-up pack entries into Cache Storage. */
+export function preloadAssetPack(
+  onProgress?: (progress: AssetCacheProgress) => void
+): Promise<AssetCacheProgress> {
+  return preloadPack({ kind: 'eager' }, onProgress);
+}
+
+/** Downloads missing lazy assets under `pathPrefix` into Cache Storage. */
+export function preloadLazyGroup(
   pathPrefix: string,
   onProgress?: (progress: AssetCacheProgress) => void
 ): Promise<AssetCacheProgress> {
-  const manifest = await loadAssetManifest();
-  const empty: AssetCacheProgress = { loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 };
-  if (!manifest) return empty;
-  return downloadAssets(manifest, lazyAssetsUnder(manifest, pathPrefix), onProgress);
+  return preloadPack({ kind: 'lazy', prefix: pathPrefix }, onProgress);
+}
+
+function contentTypeForPath(assetPath: string): string {
+  if (assetPath.endsWith('.png')) return 'image/png';
+  if (assetPath.endsWith('.bin')) return 'application/octet-stream';
+  if (assetPath.endsWith('.gltf')) return 'model/gltf+json';
+  return 'model/gltf-binary';
 }
 
 async function downloadAssets(
@@ -149,10 +240,14 @@ async function downloadAssets(
   let loadedFiles = 0;
   const report = () => onProgress?.({ loadedBytes, totalBytes, loadedFiles, totalFiles });
 
-  if (!supportsAssetCache()) return { loadedBytes: totalBytes, totalBytes, loadedFiles: totalFiles, totalFiles };
+  if (entries.length === 0 || !supportsAssetCache()) {
+    const done = { loadedBytes: totalBytes, totalBytes, loadedFiles: totalFiles, totalFiles };
+    onProgress?.(done);
+    return done;
+  }
 
   const cache = await caches.open(cacheNameFor(manifest));
-  const cached = await readCachedPaths(manifest);
+  const cached = await readCachedPaths(manifest, entries);
 
   for (const asset of entries) {
     if (cached.has(asset.path)) {
@@ -162,11 +257,8 @@ async function downloadAssets(
       continue;
     }
     try {
-      // Fetch the plain path, not the versioned URL: the service worker keys its cache by the plain
-      // path, so fetching the versioned URL stored every model twice - once under each key.
-      const res = await fetch(asset.path, { cache: 'reload' });
+      const res = await fetch(asset.url || asset.path);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      // Stream so the number on screen is bytes actually received, not files guessed at.
       const reader = res.body?.getReader();
       const chunks: BlobPart[] = [];
       if (reader) {
@@ -184,22 +276,12 @@ async function downloadAssets(
         chunks.push(blob);
         loadedBytes += blob.size;
       }
-      // The lazy group carries .gltf, .bin and .png side-cars as well as .glb, so the stored type
-      // follows the extension instead of assuming a binary glTF.
-      const contentType = asset.path.endsWith('.png')
-        ? 'image/png'
-        : asset.path.endsWith('.bin')
-          ? 'application/octet-stream'
-          : asset.path.endsWith('.gltf')
-            ? 'model/gltf+json'
-            : 'model/gltf-binary';
       await cache.put(asset.path, new Response(new Blob(chunks), {
-        headers: { 'Content-Type': contentType },
+        headers: { 'Content-Type': contentTypeForPath(asset.path) },
       }));
       loadedFiles += 1;
       report();
     } catch {
-      // A missing file is not worth blocking the game for: the loader falls back to a plain fetch.
       loadedFiles += 1;
       loadedBytes += asset.bytes;
       report();
