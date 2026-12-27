@@ -703,6 +703,13 @@ export function animateHeroRig(
 const ENEMY_VALUE_LIFT = 1.18;
 const ENEMY_EMISSIVE_LIFT = 1.5;
 
+/** Palette experiment: pale flesh, dark cool gear, no glow. */
+const ENEMY_FLESH = new THREE.Color(0xd2d8d6);
+const ENEMY_FLESH_MIX = 0.35;
+const ENEMY_CLOTH = new THREE.Color(0x39434f);
+const ENEMY_CLOTH_MIX = 0.65;
+const ENEMY_FLESH_LUMA = 0.34;
+
 export function createZombieRig(type: ZombieArchetype): ZombieRig {
   const root = new THREE.Group();
   const hitMeshes: THREE.Mesh[] = [];
@@ -801,11 +808,21 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           // Enemies are small, fast and mostly seen against mid-grey asphalt. The tint multiply
           // alone left them reading as dark blobs at phone size, so lift their value a little and
           // let the archetype glow carry further. Both are free: no extra draw calls, no new art.
-          mat.color.multiplyScalar(ENEMY_VALUE_LIFT);
-          mat.envMapIntensity = 0.95;
+          mat.color.multiplyScalar(1.0);
+          // Reference palette (Last Human: Final Stand): the enemy reads by value, not hue.
+          // Flesh goes near-white, clothing and gear go dark and cool, and the glow is removed
+          // entirely - so the silhouette is the brightest thing on the road instead of a tinted
+          // shape competing with the neon gates.
+          const lum = mat.color.r * 0.299 + mat.color.g * 0.587 + mat.color.b * 0.114;
+          if (lum > ENEMY_FLESH_LUMA) {
+            mat.color.lerp(ENEMY_FLESH, ENEMY_FLESH_MIX);
+          } else {
+            mat.color.lerp(ENEMY_CLOTH, ENEMY_CLOTH_MIX);
+          }
+          mat.envMapIntensity = 0.55;
           if (emissiveHex) {
-            mat.emissive = new THREE.Color(emissiveHex);
-            mat.emissiveIntensity = emissiveInt * ENEMY_EMISSIVE_LIFT;
+            mat.emissive = new THREE.Color(0x000000);
+            mat.emissiveIntensity = 0;
           }
           mesh.material = mat;
           register(mesh);
