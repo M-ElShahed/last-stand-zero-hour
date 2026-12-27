@@ -817,6 +817,11 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
 
   // One body for every archetype: scale, props and animation carry the difference, not the skin.
   const cloned = modelStore.cloneZombie();
+  // Props are sized against the height the model is normalised to, not against numbers carried over
+  // from the variant that used to be loaded. The enemy model is a single skinned mesh whose geometry
+  // box measures 0.02 units, so a Box3 tells you nothing about the body: the normalised height is
+  // the one measurement that survives a model swap.
+  const bodyHeight = modelStore.zombie?.height ?? 1.86;
   if (cloned) {
     const { model, animations } = cloned;
     const modelPivot = new THREE.Group();
@@ -852,9 +857,11 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         emissive: 0xdc2626,
         emissiveIntensity: 2.0,
       });
-      [-0.36, 0.36].forEach((hx) => {
-        const spike = register(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.45, 6), hornMat.clone()));
-        spike.position.set(hx, 1.52, 0.14);
+      [-1, 1].forEach((hx) => {
+        const spike = register(
+          new THREE.Mesh(new THREE.ConeGeometry(bodyHeight * 0.05, bodyHeight * 0.12, 6), hornMat.clone())
+        );
+        spike.position.set(bodyHeight * 0.11 * hx, bodyHeight * 0.84, bodyHeight * 0.06);
         spike.rotation.x = 0.65;
         modelPivot.add(spike);
       });
@@ -869,22 +876,24 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         metalness: 0.85,
         roughness: 0.22,
       });
-      riotShield = register(new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.32, 0.12), shieldMat));
-      riotShield.position.set(0, 1.08, 0.56);
+      riotShield = register(
+        new THREE.Mesh(new THREE.BoxGeometry(bodyHeight * 0.44, bodyHeight * 0.5, bodyHeight * 0.05), shieldMat)
+      );
+      riotShield.position.set(0, bodyHeight * 0.56, bodyHeight * 0.2);
       modelPivot.add(riotShield);
 
       const bar = new THREE.Mesh(
         new THREE.BoxGeometry(0.7, 0.14, 0.16),
         new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
       );
-      bar.position.set(0, 1.4, 0.56);
+      bar.position.set(0, bodyHeight * 0.74, bodyHeight * 0.21);
       modelPivot.add(bar);
     }
 
     if (type === 'bloater') {
       const sac = register(
         new THREE.Mesh(
-          new THREE.SphereGeometry(0.32, 10, 8),
+          new THREE.SphereGeometry(bodyHeight * 0.13, 10, 8),
           new THREE.MeshStandardMaterial({
             color: 0xd9f99d,
             emissive: 0xa3e635,
@@ -892,15 +901,15 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           })
         )
       );
-      sac.position.set(0, 1.08, 0.28);
+      sac.position.set(0, bodyHeight * 0.52, bodyHeight * 0.11);
       modelPivot.add(sac);
     }
 
     if (type === 'runner') {
       const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
-      [-0.08, 0.08].forEach((ex) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeMat);
-        eye.position.set(ex, 1.56, 0.22);
+      [-1, 1].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(bodyHeight * 0.02, 6, 6), eyeMat);
+        eye.position.set(bodyHeight * 0.045 * ex, bodyHeight * 0.86, bodyHeight * 0.1);
         modelPivot.add(eye);
       });
     }
@@ -912,8 +921,10 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         emissiveIntensity: 2.2,
       });
       [-1, 1].forEach((px) => {
-        const pod = register(new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), podMat.clone()));
-        pod.position.set(px, 1.42, 0.06);
+        const pod = register(
+          new THREE.Mesh(new THREE.SphereGeometry(bodyHeight * 0.08, 8, 8), podMat.clone())
+        );
+        pod.position.set(bodyHeight * 0.14 * px, bodyHeight * 0.74, bodyHeight * 0.08);
         modelPivot.add(pod);
       });
     }
@@ -924,9 +935,14 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         metalness: 0.78,
         roughness: 0.3,
       });
-      [-0.44, 0.44].forEach((px) => {
-        const pauldron = register(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.42), armorMat.clone()));
-        pauldron.position.set(px, 1.45, 0.02);
+      [-1, 1].forEach((px) => {
+        const pauldron = register(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(bodyHeight * 0.14, bodyHeight * 0.12, bodyHeight * 0.16),
+            armorMat.clone()
+          )
+        );
+        pauldron.position.set(bodyHeight * 0.22 * px, bodyHeight * 0.78, 0);
         modelPivot.add(pauldron);
       });
     }
@@ -942,7 +958,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           })
         )
       );
-      core.position.set(0, 1.25, 0.38);
+      core.position.set(0, bodyHeight * 0.6, bodyHeight * 0.14);
       modelPivot.add(core);
 
       const bossArmorMat = new THREE.MeshStandardMaterial({
@@ -952,9 +968,14 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         metalness: 0.85,
         roughness: 0.25,
       });
-      [-0.5, 0.5].forEach((px) => {
-        const pauldron = register(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.48), bossArmorMat.clone()));
-        pauldron.position.set(px, 1.5, 0.04);
+      [-1, 1].forEach((px) => {
+        const pauldron = register(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(bodyHeight * 0.16, bodyHeight * 0.14, bodyHeight * 0.18),
+            bossArmorMat.clone()
+          )
+        );
+        pauldron.position.set(bodyHeight * 0.24 * px, bodyHeight * 0.8, 0);
         modelPivot.add(pauldron);
       });
 
@@ -963,9 +984,11 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         emissive: 0xef4444,
         emissiveIntensity: 2.4,
       });
-      [-0.22, 0.22].forEach((hx) => {
-        const horn = register(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 6), hornMat.clone()));
-        horn.position.set(hx, 1.88, 0.06);
+      [-1, 1].forEach((hx) => {
+        const horn = register(
+          new THREE.Mesh(new THREE.ConeGeometry(bodyHeight * 0.04, bodyHeight * 0.12, 6), hornMat.clone())
+        );
+        horn.position.set(bodyHeight * 0.08 * hx, bodyHeight * 0.92, bodyHeight * 0.04);
         horn.rotation.z = hx < 0 ? 0.35 : -0.35;
         modelPivot.add(horn);
       });

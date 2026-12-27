@@ -10,6 +10,8 @@ export interface LoadedModelAsset {
   normScale: number;
   yOffset: number;
   facingRotY: number;
+  /** The height the model is normalised to, so props can be sized against the body they sit on. */
+  height: number;
 }
 
 interface HeroAssetConfig {
@@ -185,6 +187,7 @@ class ModelAssetStore {
       normScale,
       yOffset,
       facingRotY,
+      height: targetHeight,
     };
   }
 
