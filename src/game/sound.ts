@@ -1,3 +1,9 @@
+import {
+  hubAudio,
+  LAST_STAND_AUDIO_MANIFEST,
+  LAST_STAND_AUDIO_PACK_ID,
+} from '../shared/audio';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -7,12 +13,34 @@ class SoundEngine {
   /** Offline renders schedule every event at `currentTime + scheduleOffset`, so the exact same
    *  synthesis path can be bounced to a file for review instead of a re-creation of it. */
   private scheduleOffset = 0;
+  private isOfflineRender = false;
+  private packRegistered = false;
+  private preloadStarted = false;
   private roomSend: GainNode | null = null;
   private roomDelay: DelayNode | null = null;
   public muted = false;
 
+  private ensurePackRegistered(): void {
+    if (this.packRegistered) return;
+    hubAudio.registerPack(LAST_STAND_AUDIO_PACK_ID, LAST_STAND_AUDIO_MANIFEST);
+    this.packRegistered = true;
+  }
+
   public unlock(): void {
+    this.ensurePackRegistered();
+    hubAudio.setMuted(this.muted);
     if (this.muted) return;
+    hubAudio.unlock();
+    if (!this.preloadStarted) {
+      this.preloadStarted = true;
+      void hubAudio.preloadPack(LAST_STAND_AUDIO_PACK_ID).then((loaded) => {
+        if (loaded > 0 && !this.muted && (this.musicMode === 'combat' || this.musicMode === 'boss')) {
+          if (hubAudio.playAmbience('ls_ambience_street')) {
+            this.stopMusicLoop();
+          }
+        }
+      });
+    }
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
@@ -81,7 +109,19 @@ class SoundEngine {
   }
 
   public playShot(type: 'ar' | 'smg' | 'shotgun' | 'sniper'): void {
-    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    if (this.muted) return;
+    if (!this.isOfflineRender) {
+      const id =
+        type === 'smg'
+          ? 'ls_shot_smg'
+          : type === 'shotgun'
+            ? 'ls_shot_shotgun'
+            : type === 'sniper'
+              ? 'ls_shot_sniper'
+              : 'ls_shot_ar';
+      if (hubAudio.playSfx(id)) return;
+    }
+    if (!this.ctx || !this.noiseBuffer) return;
     const now = this.now();
     const pitchJitter = 0.94 + Math.random() * 0.12;
 
@@ -164,8 +204,16 @@ class SoundEngine {
     }
   }
 
-  public playHit(crit: boolean): void {
-    if (this.muted || !this.ctx) return;
+  public playHit(crit: boolean, armored = false): void {
+    if (this.muted) return;
+    if (!this.isOfflineRender) {
+      const played = hubAudio.playSfx(armored ? 'ls_hit_armor' : 'ls_hit_flesh', {
+        pitchScale: crit ? 1.16 : 1.0,
+        gainScale: crit ? 1.15 : 0.9,
+      });
+      if (played) return;
+    }
+    if (!this.ctx) return;
     const now = this.now();
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -180,8 +228,25 @@ class SoundEngine {
     osc.stop(now + 0.065);
   }
 
+  public playZombieDeath(): void {
+    if (this.muted || this.isOfflineRender) return;
+    hubAudio.playSfx('ls_zombie_death');
+  }
+
+  public playReload(finished: boolean): void {
+    if (this.muted || this.isOfflineRender) return;
+    hubAudio.playSfx(finished ? 'ls_reload_done' : 'ls_reload_start');
+  }
+
+  public playUiClick(): void {
+    if (this.muted || this.isOfflineRender) return;
+    hubAudio.playSfx('ls_ui_click');
+  }
+
   public playExplosion(): void {
-    if (this.muted || !this.ctx || !this.noiseBuffer) return;
+    if (this.muted) return;
+    if (!this.isOfflineRender && hubAudio.playSfx('ls_explosion')) return;
+    if (!this.ctx || !this.noiseBuffer) return;
     const now = this.now();
 
     const src = this.ctx.createBufferSource();
@@ -215,7 +280,9 @@ class SoundEngine {
   }
 
   public playGateBuff(positive: boolean): void {
-    if (this.muted || !this.ctx) return;
+    if (this.muted) return;
+    if (!this.isOfflineRender && hubAudio.playSfx(positive ? 'ls_gate_good' : 'ls_gate_bad')) return;
+    if (!this.ctx) return;
     const now = this.now();
     const notes = positive ? [523.25, 659.25, 783.99] : [260, 185];
     notes.forEach((freq, i) => {
@@ -276,8 +343,17 @@ class SoundEngine {
 
   public setMuted(val: boolean): void {
     this.muted = val;
-    if (val) this.stopMusicLoop();
-    else if (this.musicMode !== 'none') this.startMusicLoop();
+    hubAudio.setMuted(val);
+    if (val) {
+      this.stopMusicLoop();
+      hubAudio.stopAmbience();
+    } else if (this.musicMode !== 'none') {
+      if ((this.musicMode === 'combat' || this.musicMode === 'boss') && hubAudio.playAmbience('ls_ambience_street')) {
+        this.stopMusicLoop();
+      } else {
+        this.startMusicLoop();
+      }
+    }
   }
 
   public setMusicMode(mode: 'none' | 'lobby' | 'combat' | 'boss'): void {
@@ -285,6 +361,13 @@ class SoundEngine {
     this.musicMode = mode;
     this.musicStep = 0;
     this.stopMusicLoop();
+    if (mode === 'combat' || mode === 'boss') {
+      if (!this.muted && hubAudio.playAmbience('ls_ambience_street')) {
+        return;
+      }
+    } else {
+      hubAudio.stopAmbience();
+    }
     if (mode !== 'none' && !this.muted) {
       this.startMusicLoop();
     }
@@ -366,6 +449,7 @@ class SoundEngine {
 
     this.ctx = offline as unknown as AudioContext;
     this.muted = false;
+    this.isOfflineRender = true;
     this.buildBus();
     this.buildNoiseBuffer();
 
@@ -395,6 +479,7 @@ class SoundEngine {
     this.roomDelay = prevDelay;
     this.noiseBuffer = prevNoise;
     this.muted = prevMuted;
+    this.isOfflineRender = false;
 
     return this.encodeWav(buffer);
   }
