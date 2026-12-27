@@ -35,9 +35,20 @@ const LAST_STAND_MODELS = [
 /** The core set a first session cannot start without: one hero plus the base enemies. */
 const CORE_SET = ['soldier.glb', 'zombie.glb', 'zombie_basic.glb'];
 
+/**
+ * Crownfall's models. These are listed in the manifest but never precached: 17.9 MB of tower defence
+ * models must not sit in front of a first Last Stand session. They are cached lazily the first time
+ * the game asks for one (see the fetch handler in public/sw.js), and they are in the manifest so the
+ * manifest version moves when they change - that is what stops a deploy serving an old model out of
+ * an old cache.
+ */
+const CROWNFALL_DIR = path.join(modelsDir, 'crownfall');
+const CROWNFALL_EXTENSIONS = ['.glb', '.gltf', '.bin', '.png'];
+
 const assets = [];
 let totalBytes = 0;
 let coreBytes = 0;
+let lazyBytes = 0;
 
 for (const name of LAST_STAND_MODELS) {
   const file = path.join(modelsDir, name);
@@ -56,13 +67,42 @@ for (const name of LAST_STAND_MODELS) {
     hash,
     bytes,
     core: CORE_SET.includes(name),
+    lazy: false,
+  });
+}
+
+const crownfallFiles = fs.existsSync(CROWNFALL_DIR)
+  ? fs
+      .readdirSync(CROWNFALL_DIR)
+      .filter((name) => CROWNFALL_EXTENSIONS.includes(path.extname(name).toLowerCase()))
+      .sort()
+  : [];
+
+for (const name of crownfallFiles) {
+  const file = path.join(CROWNFALL_DIR, name);
+  const buf = fs.readFileSync(file);
+  const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
+  const bytes = buf.byteLength;
+  totalBytes += bytes;
+  lazyBytes += bytes;
+  assets.push({
+    path: `/models/crownfall/${name}`,
+    url: `/models/crownfall/${name}?v=${hash}`,
+    hash,
+    bytes,
+    core: false,
+    lazy: true,
   });
 }
 
 const manifest = {
+  // A hash of every asset, crownfall included, so a change to a Crownfall model moves the version
+  // and therefore the cache name.
   version: crypto.createHash('sha256').update(assets.map((a) => a.hash).join('')).digest('hex').slice(0, 12),
   generatedAt: new Date().toISOString(),
   totalBytes,
+  eagerBytes: totalBytes - lazyBytes,
+  lazyBytes,
   coreBytes,
   assets,
 };
@@ -70,5 +110,6 @@ const manifest = {
 fs.writeFileSync(outFile, `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(
   `asset-manifest.json: ${assets.length} models, ${(totalBytes / 1024 / 1024).toFixed(2)} MB ` +
-    `(core ${(coreBytes / 1024 / 1024).toFixed(2)} MB), version ${manifest.version}`
+    `(eager ${(manifest.eagerBytes / 1024 / 1024).toFixed(2)} MB, core ${(coreBytes / 1024 / 1024).toFixed(2)} MB, ` +
+    `lazy crownfall ${(lazyBytes / 1024 / 1024).toFixed(2)} MB), version ${manifest.version}`
 );
