@@ -63,6 +63,7 @@ import {
   getCfWeaponById,
   type CfMissionDef,
 } from './data';
+import { towerHitsAir, type CfRangedTowerKind } from './CrownfallTactics';
 import {
   CrownfallEngine,
   type CrownfallFloatEvent,
@@ -1171,19 +1172,32 @@ export default function CrownfallGame({
             <div className="cf-tower-strip cf-arsenal interactive" onPointerDown={(e) => e.stopPropagation()}>
               {combatStage.towerRoster.map((kind) => {
                 const item = CF_TOWER_INFO[kind];
+                const isAirCounter = towerHitsAir(kind as CfRangedTowerKind);
+                const isArmorCounter = kind === 'cannon' || kind === 'ballista';
                 return (
                   <div key={kind} className="cf-tower-pill locked">
                     <span>{item.icon}</span>
                     <span>{isAr ? item.ar : item.en}</span>
+                    <span className="cf-role-badges">
+                      {isAirCounter && <span className="cf-role-badge air">🦇 {isAr ? 'جوي' : 'AIR'}</span>}
+                      {isArmorCounter && <span className="cf-role-badge armor">🛡️ {isAr ? 'دروع' : 'ARMOR'}</span>}
+                    </span>
                   </div>
                 );
               })}
-              {combatStage.airWaves && (
-                <div className="cf-tower-pill air" title={isAr ? 'هذه المرحلة فيها طيران' : 'This level sends flyers'}>
-                  <span>🦇</span>
-                  <span>{isAr ? 'طيران' : 'AIR'}</span>
-                </div>
-              )}
+              {(() => {
+                const hasAirThreat = Boolean(combatStage.airWaves);
+                const hasArmorThreat =
+                  combatStage.towerRoster.includes('cannon') || combatStage.towerRoster.includes('ballista');
+                if (!hasAirThreat && !hasArmorThreat) return null;
+                return (
+                  <div className="cf-threat-strip" aria-label={isAr ? 'تهديدات الموجة' : 'Wave threats'}>
+                    <span className="cf-threat-label">{isAr ? 'التهديد القادم' : 'NEXT WAVE'}</span>
+                    {hasAirThreat && <span className="cf-threat-badge air">🦇 {isAr ? 'جوي' : 'AIR'}</span>}
+                    {hasArmorThreat && <span className="cf-threat-badge armor">🛡️ {isAr ? 'مدرّع' : 'ARMOR'}</span>}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Live Stand-on-Pad Auto-Build Progress Bar */}
