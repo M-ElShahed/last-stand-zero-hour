@@ -58,42 +58,71 @@ class ModelAssetStore {
   private heroPromises: Partial<Record<HeroId, Promise<void>>> = {};
   private loadingPromise: Promise<void> | null = null;
 
+  /** Which hero the pedestal is showing. Set before loading so the player never waits for a hero
+   *  they did not pick. */
+  private primaryHeroId: HeroId = 'marcus';
+
+  public setPrimaryHero(heroId: HeroId): void {
+    if (!this.loadingPromise) this.primaryHeroId = heroId;
+  }
+
+  /**
+   * Loads the selected hero first and resolves as soon as it is ready, then stages everything else
+   * one model per idle slot. Two rules came out of the lobby report: a player must never wait for a
+   * hero he did not pick, and two GLTF parses must never land in the same frame, because each one
+   * blocks the main thread long enough to drop a frame on a phone.
+   */
   public loadAll(onPrimaryHeroLoaded?: () => void): Promise<void> {
-    if (this.heroes.marcus && onPrimaryHeroLoaded) {
+    if (this.heroes[this.primaryHeroId] && onPrimaryHeroLoaded) {
       onPrimaryHeroLoaded();
     }
     if (this.loadingPromise) return this.loadingPromise;
 
-    // Load every model the first screen can show in one wave. The roster used to fill in
-    // behind the lobby on a 250ms stagger, so each hero parsed while the player was already
-    // swiping: that is the "models appear one at a time, with a stutter between them" report.
-    this.loadingPromise = Promise.all([
-      this.ensureHeroLoaded('marcus'),
-      this.loadNormalized('/models/zombie.glb', 1.86, 0).then((a) => {
-        this.zombie = a;
-      }),
-      this.loadNormalized('/models/zombie_basic.glb', 1.86, 0).then((a) => {
-        this.zombies.basic = a;
-      }),
-      this.loadNormalized('/models/zombie_runner.glb', 1.86, 0).then((a) => {
-        this.zombies.runner = a;
-      }),
-      this.loadNormalized('/models/zombie_bloater.glb', 1.86, 0).then((a) => {
-        this.zombies.bloater = a;
-      }),
-      this.ensureHeroLoaded('elena'),
-      this.ensureHeroLoaded('tarek'),
-      this.ensureHeroLoaded('sara'),
-    ])
-      .then(() => {
-        this.ready = true;
-        if (onPrimaryHeroLoaded) onPrimaryHeroLoaded();
-      })
-      .catch((err) => {
-        console.warn('3D GLB preload failed, falling back to procedural rigs:', err);
-      });
+    const primary = this.primaryHeroId;
+    const others = (Object.keys(HERO_ASSET_CONFIGS) as HeroId[]).filter((h) => h !== primary);
+
+    this.loadingPromise = (async () => {
+      await this.ensureHeroLoaded(primary);
+      this.ready = true;
+      if (onPrimaryHeroLoaded) onPrimaryHeroLoaded();
+      void this.stageRemaining(others);
+    })();
 
     return this.loadingPromise;
+  }
+
+  /** One model per idle slot, with a frame between each, so the parse cost is spread out. */
+  private async stageRemaining(heroes: HeroId[]): Promise<void> {
+    const steps: Array<() => Promise<void>> = [
+      () => this.loadNormalized('/models/zombie.glb', 1.86, 0).then((a) => { this.zombie = a; }),
+      ...heroes.map((h) => () => this.ensureHeroLoaded(h)),
+      () => this.loadNormalized('/models/zombie_basic.glb', 1.86, 0).then((a) => { this.zombies.basic = a; }),
+      () => this.loadNormalized('/models/zombie_runner.glb', 1.86, 0).then((a) => { this.zombies.runner = a; }),
+      () => this.loadNormalized('/models/zombie_bloater.glb', 1.86, 0).then((a) => { this.zombies.bloater = a; }),
+    ];
+    for (const step of steps) {
+      await this.nextIdle();
+      try {
+        await step();
+      } catch (err) {
+        console.warn('Model skipped, keeping the procedural rig for it:', err);
+      }
+      await this.nextFrame();
+    }
+  }
+
+  private nextIdle(): Promise<void> {
+    return new Promise((resolve) => {
+      const w = window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (w.requestIdleCallback) w.requestIdleCallback(() => resolve(), { timeout: 900 });
+      else window.setTimeout(resolve, 120);
+    });
+  }
+
+  private nextFrame(): Promise<void> {
+    return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
   }
 
   public ensureHeroLoaded(heroId: HeroId): Promise<void> {

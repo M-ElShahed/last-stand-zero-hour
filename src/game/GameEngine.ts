@@ -232,6 +232,7 @@ const COMBAT_CAMERA = {
 
 /** How long the aim reticle's hit marker stays lit after a bullet connects. */
 const HIT_FLASH_SEC = 0.16;
+
 const ROAD_SPEED = 4.2;
 
 function disposeTransientTree(
@@ -479,12 +480,6 @@ export class GameEngine {
     this.setupLobbyEnvironment();
     this.bindInputs();
 
-    // Preload real rigged 3D Soldier & Zombie GLBs and swap into lobby as soon as Soldier resolves
-    modelStore.loadAll(() => {
-      if (!this.destroyed && this.mode === 'lobby' && this.lobbyHeroDef && this.lobbyWeaponDef) {
-        this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
-      }
-    });
 
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
@@ -495,6 +490,13 @@ export class GameEngine {
     this.lobbyGroup.add(stage.group);
     this.lobbyTechRing = stage.ringMesh;
     this.lobbyAccentStrips = stage.accentStrips;
+  }
+
+  /** Re-draws the pedestal hero. Called when the selected hero's model finishes loading. */
+  public refreshLobbyHero(): void {
+    if (!this.destroyed && this.mode === 'lobby' && this.lobbyHeroDef && this.lobbyWeaponDef) {
+      this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
+    }
   }
 
   public showLobbyHero(hero: HeroDef, weapon: WeaponDef): void {
@@ -533,6 +535,11 @@ export class GameEngine {
     }
     this.lobbyHeroRig = createHeroRig(hero, weapon, false, false);
     this.lobbyHeroRig.root.rotation.y = Math.PI + this.lobbySpinOffset + 0.18;
+    // Nothing is shown for a hero until its own model is ready. No stand-in, no silhouette: a
+    // placeholder that snaps into the real model is the pop the lobby report was about.
+    if (!modelStore.heroes[hero.id]) {
+      this.lobbyHeroRig.root.visible = false;
+    }
     this.lobbyGroup.add(this.lobbyHeroRig.root);
 
     // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
