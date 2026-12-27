@@ -44,7 +44,7 @@ export function calculateTacticalProfile(input: TacticalProfileInput): TacticalP
 
   return {
     pressure,
-    spawnInterval: clamp(1.9 - pressure * 0.82, 0.92, 1.9),
+    spawnInterval: clamp(1.6 - pressure * 1.0, 0.62, 1.6),
     clusterSize: clamp(2 + Math.floor(pressure * 3), 2, 5),
     maxAlive: clamp(18 + Math.round(pressure * 14), 18, 32),
   };

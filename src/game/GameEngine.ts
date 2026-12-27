@@ -935,7 +935,9 @@ export class GameEngine {
     const totalHpScale = stageScale * waveScale;
     const speedScale = stage ? stage.zombieSpeedScale : 1;
 
-    // High-stakes melee damage scaled to 22-30% of normal max HP so 3-4 breaches = loss!
+    // Melee damage ramps with the stage instead of landing at full weight on stage 1: one breach
+    // costs ~11% of max HP in stage 1 and reaches the intended 22-42% band by stage 15.
+    const breachRamp = 0.5 + 0.5 * Math.min(1, ((stage ? stage.stage : 1) - 1) / 14);
     let baseHp = 72;
     let ownWalkSpeed = 3.0;
     let damage = Math.round(this.normalMaxHp * 0.23);
@@ -979,6 +981,7 @@ export class GameEngine {
       radius = 1.7;
     }
 
+    damage = Math.round(damage * breachRamp);
     const maxHp = Math.round(baseHp * totalHpScale);
     const entity: ZombieEntity = {
       id: this.nextEntityId++,
@@ -2002,7 +2005,9 @@ export class GameEngine {
             const lane = (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.55);
             this.spawnZombie(type, lane, -39 - Math.random() * 6);
           }
-          this.nextSpawnTimer = tactical.spawnInterval;
+          // Charge the cadence per zombie, not per cluster: a cluster of 5 every 0.92s fed the lane
+          // ~5.4 enemies a second while the best weapons kill under 1, which is unwinnable by play.
+          this.nextSpawnTimer = tactical.spawnInterval * cluster;
         } else if (shouldSpawnMore) {
           // Do not bank a negative timer while the alive-enemy ceiling is reached.
           this.nextSpawnTimer = tactical.spawnInterval;
