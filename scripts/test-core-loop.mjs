@@ -150,3 +150,25 @@ test('Last Stand audio manifest points only to verified existing files under 1.5
   assert.ok(totalBytes < 1.5 * 1024 * 1024, `total audio pack (${totalBytes} B) must stay under 1.5 MB`);
 });
 
+test('deriveAfricaMapProgress syncs city status, stars, and boss selection from campaign profile', async () => {
+  const worldProg = await loadTs('../src/shared/map/worldProgress.ts');
+  const fresh = worldProg.deriveAfricaMapProgress(1, {}, 1);
+  assert.equal(fresh.cityStatuses.cairo, 'active');
+  assert.equal(fresh.cityStatuses.alexandria, 'locked');
+  assert.equal(fresh.selectedCityId, 'cairo');
+  assert.equal(fresh.liberatedCount, 0);
+
+  const mid = worldProg.deriveAfricaMapProgress(3, { s1: 3, s2: 2 }, 3);
+  assert.equal(mid.cityStatuses.cairo, 'liberated');
+  assert.equal(mid.cityStatuses.alexandria, 'liberated');
+  assert.equal(mid.cityStatuses.khartoum, 'active');
+  assert.equal(mid.cityStatuses.johannesburg, 'locked');
+  assert.equal(mid.cityStars.cairo, 3);
+  assert.equal(mid.cityStars.alexandria, 2);
+  assert.equal(mid.liberatedCount, 2);
+
+  const bossStage = worldProg.deriveAfricaMapProgress(5, { s1: 3, s2: 3, s3: 2, s4: 2 }, 5);
+  assert.equal(bossStage.cityStatuses.johannesburg, 'active');
+  assert.equal(bossStage.selectedCityId, 'johannesburg');
+});
+

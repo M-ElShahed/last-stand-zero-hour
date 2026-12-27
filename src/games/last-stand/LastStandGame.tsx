@@ -29,6 +29,8 @@ import {
 } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { WorldMap } from '../../shared/map/WorldMap';
+import { deriveAfricaMapProgress } from '../../shared/map/worldProgress';
 import {
   addBreadcrumb,
   trackCityClear,
@@ -123,6 +125,7 @@ export default function LastStandGame(props: GameShellProps) {
   const [selectedChapter, setSelectedChapter] = useState<number>(1);
   const [selectedStage, setSelectedStage] = useState<number>(1);
   const [hardcoreMode, setHardcoreMode] = useState<boolean>(false);
+  const [showWorldMap, setShowWorldMap] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
   const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
   const [previewWeaponId, setPreviewWeaponId] = useState<WeaponId | null>(null);
@@ -1076,6 +1079,19 @@ export default function LastStandGame(props: GameShellProps) {
                     >
                       <Skull size={13} />
                       <span>{hardcoreMode ? '1.5× ON' : isAr ? 'صعب 1.5×' : 'HC 1.5×'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`hc-toggle ${showWorldMap ? 'on' : ''}`}
+                      onClick={() => {
+                        sound.playUiClick();
+                        setShowWorldMap(true);
+                      }}
+                      title={isAr ? 'خريطة أفريقيا التفاعلية وزعماء الفصول' : 'Interactive Africa Liberation Map & Bosses'}
+                    >
+                      <Globe size={13} />
+                      <span>{isAr ? 'الخريطة' : 'Map'}</span>
                     </button>
                   </div>
 
@@ -2327,6 +2343,83 @@ export default function LastStandGame(props: GameShellProps) {
           onClose={() => setShowLeaderboard(false)}
         />
       )}
+
+      {showWorldMap && !inCombat && (() => {
+        const africaProgress = deriveAfricaMapProgress(
+          profile.highestStage,
+          profile.stageStars,
+          selectedStage
+        );
+        const activeTheme = CHAPTERS[Math.max(0, Math.min(CHAPTERS.length - 1, selectedChapter - 1))];
+        return (
+          <div className="modal-backdrop interactive" onClick={() => setShowWorldMap(false)}>
+            <div
+              className="modal-box"
+              style={{ maxWidth: 440, textAlign: 'start', maxHeight: '90vh', overflowY: 'auto' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 900, color: '#f8fafc' }}>
+                    {isAr ? '🌍 خريطة التحرير — أفريقيا' : '🌍 Africa Liberation Map'}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 700, marginTop: 2 }}>
+                    {isAr
+                      ? `مدن محررة: ${africaProgress.liberatedCount}/${africaProgress.totalAfricaCities}`
+                      : `Cities Liberated: ${africaProgress.liberatedCount}/${africaProgress.totalAfricaCities}`}
+                  </div>
+                </div>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: '#fca5a5',
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    border: '1px solid rgba(248, 113, 113, 0.35)',
+                    borderRadius: 999,
+                    padding: '4px 9px',
+                  }}
+                >
+                  💀 {isAr ? activeTheme.bossNameAr : activeTheme.bossNameEn}
+                </span>
+              </div>
+
+              <WorldMap
+                initialFocus="africa"
+                cityStatuses={africaProgress.cityStatuses}
+                cityStars={africaProgress.cityStars}
+                selectedCityId={africaProgress.selectedCityId}
+                isAr={isAr}
+                onSelectCity={(city) => {
+                  if (city.stageNumber && city.stageNumber <= profile.highestStage) {
+                    sound.playUiClick();
+                    setSelectedStage(city.stageNumber);
+                    setSelectedChapter(Math.ceil(city.stageNumber / 5));
+                  }
+                }}
+                onLaunchCity={(city) => {
+                  sound.playUiClick();
+                  if (city.stageNumber) {
+                    setSelectedStage(city.stageNumber);
+                    setSelectedChapter(Math.ceil(city.stageNumber / 5));
+                    setShowWorldMap(false);
+                    startMission('campaign', city.stageNumber);
+                  }
+                }}
+              />
+
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ width: '100%', marginTop: 10 }}
+                onClick={() => setShowWorldMap(false)}
+              >
+                {isAr ? 'إغلاق الخريطة' : 'Close Map'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
