@@ -2101,7 +2101,9 @@ export class GameEngine {
           for (let i = 0; i < cluster; i++) {
             const type = chooseTacticalEnemy(stage.stage, this.wave, Math.random()) as ZombieArchetype;
             const lane = (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.55);
-            this.spawnZombie(type, lane, -39 - Math.random() * 6);
+            // Closer than the old -39 to -45: at 3 units a second that was 15 seconds of walking
+            // before an enemy could touch the player, which the auto-fire used to delete in full.
+            this.spawnZombie(type, lane, -27 - Math.random() * 5);
           }
           // Charge the cadence per zombie, not per cluster: a cluster of 5 every 0.92s fed the lane
           // ~5.4 enemies a second while the best weapons kill under 1, which is unwinnable by play.
