@@ -695,8 +695,6 @@ export class GameEngine {
     }
 
     this.emitHud();
-
-
   }
 
   public selectPerk(id: PerkId): void {

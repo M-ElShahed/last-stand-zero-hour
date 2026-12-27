@@ -263,23 +263,32 @@ export function createHeroRig(
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
-          const nameLower = (mesh.name + ' ' + (mat.name || '')).toLowerCase();
+          // The visor decision has to key off the MESH name. The soldier's body mesh shares a
+          // material named Vanguard_VisorMat with the visor itself, so matching on the material
+          // name gave the whole body the visor's emissive - the survivor rendered as a flat
+          // glowing amber silhouette with no shading in it.
+          const meshName = (mesh.name || '').toLowerCase();
 
           if (hero.id === 'marcus' || isSquadmate) {
-            if (nameLower.includes('visor')) {
+            if (meshName.includes('visor')) {
               mat.emissive = visorColor.clone();
               mat.emissiveIntensity = isSquadmate ? 1.0 : 2.1;
               mat.roughness = 0.12;
               mat.metalness = 0.92;
               mat.envMapIntensity = 1.6;
             } else {
-              mat.color.multiply(new THREE.Color(isSquadmate ? 0xa4beb2 : 0xebf0e2));
-              mat.roughness = Math.min(0.75, (mat.roughness ?? 0.55) * 0.9);
-              mat.envMapIntensity = 1.25;
+              // The survivor is lit by a 2.2-intensity warm sun at 1.24 exposure, so anything
+              // near-white clips to the light's own hue and loses its form. Keep the body pale
+              // but mid-light, and make sure it carries no emissive of its own.
+              if (mat.emissive) mat.emissive.setHex(0x000000);
+              mat.emissiveIntensity = 1;
+              mat.color.multiply(new THREE.Color(isSquadmate ? 0xb8c4ba : 0xd2dbcf));
+              mat.roughness = Math.min(0.9, (mat.roughness ?? 0.55) * 1.1);
+              mat.envMapIntensity = 1.0;
             }
           } else if (hero.id === 'tarek') {
             // Heavy Cyber-Exo Trooper: dark titanium chassis + glowing crimson armor plates
-            if (nameLower.includes('joint') || nameLower.includes('001')) {
+            if (meshName.includes('joint') || meshName.includes('001')) {
               mat.color = new THREE.Color(0x1e2430);
               mat.emissive = new THREE.Color(0x991b1b);
               mat.emissiveIntensity = 0.75;
