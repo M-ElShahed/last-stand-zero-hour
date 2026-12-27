@@ -7,6 +7,12 @@
  *
  * Deliberately narrow: this worker only handles /models/ and /assets/. Navigation and the HTML
  * shell are left to the network so a deploy is picked up immediately.
+ *
+ * What gets precached is the manifest's core set: one hero and the base enemies, about 1.4 MB, which
+ * is what a first Last Stand session cannot start without. Everything else, Crownfall's 18 MB of
+ * models included, is cached lazily on first request - putting that in front of a first session
+ * would be a download the player never asked for. Lazy entries are still in the manifest, so their
+ * content hashes feed the manifest version, and a changed model still lands in a fresh cache.
  */
 const CACHE_PREFIX = 'ls-assets-';
 const CACHE_NAME_FALLBACK = `${CACHE_PREFIX}dev`;
@@ -88,11 +94,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(cacheName);
-      const hit = await cache.match(request, { ignoreSearch: false });
+      // A versioned URL (?v=hash) and the plain path are the same file. Matching with the search
+      // ignored and storing under the plain path means one entry per model, so a versioned request
+      // can never download and store a second copy of something already cached.
+      const hit = await cache.match(request, { ignoreSearch: true });
       if (hit) return hit;
       const response = await fetch(request);
       if (response && response.ok) {
-        cache.put(request, response.clone()).catch(() => {});
+        cache.put(new Request(`${url.origin}${url.pathname}`), response.clone()).catch(() => {});
       }
       return response;
     })()

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CfHeroId } from '../../firebase';
 
@@ -69,6 +70,10 @@ class CrownfallModelStore {
 
   private inflight = new Map<string, Promise<void>>();
   private listeners = new Set<() => void>();
+
+  constructor() {
+    this.loader.setMeshoptDecoder(MeshoptDecoder);
+  }
 
   public subscribe(fn: () => void): () => void {
     this.listeners.add(fn);

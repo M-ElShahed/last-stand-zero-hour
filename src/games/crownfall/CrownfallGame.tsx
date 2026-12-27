@@ -1185,13 +1185,19 @@ export default function CrownfallGame({
                   </div>
                 );
               })}
-              <div className="cf-threat-strip" aria-label={isAr ? 'تهديدات الموجة' : 'Wave threats'}>
-                <span className="cf-threat-label">{isAr ? 'التهديد القادم' : 'NEXT WAVE'}</span>
-                {combatStage.airWaves && <span className="cf-threat-badge air">🦇 {isAr ? 'جوي' : 'AIR'}</span>}
-                {(combatStage.towerRoster.includes('cannon') || combatStage.towerRoster.includes('ballista')) && (
-                  <span className="cf-threat-badge armor">🛡️ {isAr ? 'مدرّع' : 'ARMOR'}</span>
-                )}
-              </div>
+              {(() => {
+                const hasAirThreat = Boolean(combatStage.airWaves);
+                const hasArmorThreat =
+                  combatStage.towerRoster.includes('cannon') || combatStage.towerRoster.includes('ballista');
+                if (!hasAirThreat && !hasArmorThreat) return null;
+                return (
+                  <div className="cf-threat-strip" aria-label={isAr ? 'تهديدات الموجة' : 'Wave threats'}>
+                    <span className="cf-threat-label">{isAr ? 'التهديد القادم' : 'NEXT WAVE'}</span>
+                    {hasAirThreat && <span className="cf-threat-badge air">🦇 {isAr ? 'جوي' : 'AIR'}</span>}
+                    {hasArmorThreat && <span className="cf-threat-badge armor">🛡️ {isAr ? 'مدرّع' : 'ARMOR'}</span>}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Live Stand-on-Pad Auto-Build Progress Bar */}

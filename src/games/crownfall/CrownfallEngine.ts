@@ -549,6 +549,13 @@ export class CrownfallEngine {
   private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
   private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
   private readonly coinGeometry = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10);
+  private readonly flyerShadowGeometry = new THREE.CircleGeometry(0.82, 24);
+  private readonly flyerShadowMaterial = new THREE.MeshBasicMaterial({
+    color: 0x101316,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
   private readonly coinMaterial = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
     emissive: 0xd97706,
@@ -894,7 +901,9 @@ export class CrownfallEngine {
   }
 
   private frameCombatCamera(): void {
-    const isPortraitPhone = window.innerWidth <= 600 && window.innerHeight > window.innerWidth;
+    const viewW = Math.max(this.container.clientWidth || window.innerWidth, 1);
+    const viewH = Math.max(this.container.clientHeight || window.innerHeight, 1);
+    const isPortraitPhone = viewW <= 600 && viewH > viewW;
     if (!isPortraitPhone) {
       this.camera.fov = 46;
       this.camera.position.set(this.mapLayout.keep.x * 0.6, 13.6, 17.6);
@@ -903,22 +912,25 @@ export class CrownfallEngine {
       return;
     }
 
-    // Fit the complete build-pad field on narrow screens. The pad bounds differ by layout,
-    // so derive the aim point from the selected stage instead of cropping outer pads.
-    const xs = this.mapLayout.pads.map((pad) => pad.x);
-    const zs = this.mapLayout.pads.map((pad) => pad.z);
+    // Fit the complete build-pad field (plus Keep) on narrow portrait screens using
+    // container dimensions and a moderate FOV so the kingdom stays crisp and readable.
+    const xs = [...this.mapLayout.pads.map((pad) => pad.x), this.mapLayout.keep.x];
+    const zs = [...this.mapLayout.pads.map((pad) => pad.z), this.mapLayout.keep.z];
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minZ = Math.min(...zs);
     const maxZ = Math.max(...zs);
     const centerX = (minX + maxX) * 0.5;
     const centerZ = (minZ + maxZ) * 0.5;
-    const horizontalSpan = maxX - minX + 3.2;
-    const distance = Math.max(30, horizontalSpan / (2 * Math.tan(32 * Math.PI / 180) * this.camera.aspect));
-    const cameraHeight = Math.max(18, distance * 0.6);
+    const fov = 52;
+    const halfRad = (fov * 0.5 * Math.PI) / 180;
+    const horizontalSpan = maxX - minX + 2.2;
+    const distForWidth = horizontalSpan / (2 * Math.tan(halfRad) * Math.max(this.camera.aspect, 0.35));
+    const distance = Math.max(20.5, Math.min(30, distForWidth));
+    const cameraHeight = Math.max(13.2, distance * 0.62);
     const cameraDepth = Math.sqrt(Math.max(1, distance * distance - cameraHeight * cameraHeight));
 
-    this.camera.fov = 64;
+    this.camera.fov = fov;
     this.camera.position.set(centerX, cameraHeight, centerZ + cameraDepth);
     this.camera.lookAt(centerX, 0.65, centerZ);
     this.camera.updateProjectionMatrix();
@@ -932,6 +944,7 @@ export class CrownfallEngine {
       ...this.vfxMaterials.values(),
       ...this.arrowMaterials.values(),
       this.coinMaterial,
+      this.flyerShadowMaterial,
     ]);
     const visit = (node: THREE.Object3D): void => {
       if (node.userData?.skipDispose) return;
@@ -943,7 +956,8 @@ export class CrownfallEngine {
         if (
           drawable.geometry !== this.particleGeometry &&
           drawable.geometry !== this.arrowGeometry &&
-          drawable.geometry !== this.coinGeometry
+          drawable.geometry !== this.coinGeometry &&
+          drawable.geometry !== this.flyerShadowGeometry
         ) {
           geometries.add(drawable.geometry);
         }
@@ -1574,10 +1588,7 @@ export class CrownfallEngine {
     rig.root.position.set(x, hoverY, z);
     let groundShadow: THREE.Mesh | null = null;
     if (air) {
-      groundShadow = new THREE.Mesh(
-        new THREE.CircleGeometry(0.82, 24),
-        new THREE.MeshBasicMaterial({ color: 0x101316, transparent: true, opacity: 0.34, depthWrite: false })
-      );
+      groundShadow = new THREE.Mesh(this.flyerShadowGeometry, this.flyerShadowMaterial);
       groundShadow.rotation.x = -Math.PI / 2;
       groundShadow.position.set(0, 0.04 - hoverY, 0);
       groundShadow.renderOrder = 1;
@@ -2473,7 +2484,9 @@ export class CrownfallEngine {
       // Flying raiders ride a slow hover above the road instead of standing on it.
       if (e.air) {
         e.rig.root.position.y = e.hoverY + Math.sin(nowSec * 2.4 + e.phase) * 0.22;
-        if (e.groundShadow) e.groundShadow.position.y = 0.04 - e.rig.root.position.y;
+        if (e.groundShadow) {
+          e.groundShadow.position.y = (0.04 - e.rig.root.position.y) / (e.rig.root.scale.y || 1);
+        }
       }
       const bossEnraged = e.kind === 'boss' && e.hp / e.maxHp < 0.5;
       if (e.rig.aura) {
@@ -2914,6 +2927,8 @@ export class CrownfallEngine {
     this.arrowGeometry.dispose();
     this.coinGeometry.dispose();
     this.coinMaterial.dispose();
+    this.flyerShadowGeometry.dispose();
+    this.flyerShadowMaterial.dispose();
     for (const material of this.vfxMaterials.values()) material.dispose();
     for (const material of this.arrowMaterials.values()) material.dispose();
     this.vfxMaterials.clear();
