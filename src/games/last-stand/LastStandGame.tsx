@@ -2183,41 +2183,68 @@ export default function LastStandGame(props: GameShellProps) {
               )}
 
               {lastResult.victory ? (
-                <div className="cta-row">
-                  {lastResult.mode === 'campaign' && lastResult.stageNumber < 15 ? (
+                <>
+                  <div className="cta-row">
+                    {lastResult.mode === 'campaign' && lastResult.stageNumber < 15 ? (
+                      <>
+                        <button
+                          className="btn-primary"
+                          onClick={() => {
+                            sound.playUiClick();
+                            const nextStage = lastResult.stageNumber + 1;
+                            setSelectedStage(nextStage);
+                            setSelectedChapter(Math.ceil(nextStage / 5));
+                            startMission('campaign', nextStage);
+                          }}
+                        >
+                          {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          onClick={() => {
+                            sound.playUiClick();
+                            startMission('campaign', lastResult.stageNumber);
+                          }}
+                        >
+                          {isAr ? 'إعادة' : 'Retry'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className="btn-primary"
+                          onClick={() => {
+                            sound.playUiClick();
+                            startMission(lastResult.mode, lastResult.stageNumber);
+                          }}
+                        >
+                          {isAr ? 'إعادة المحاولة' : 'Play Again'}
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          onClick={() => {
+                            sound.playUiClick();
+                            exitToLobby();
+                          }}
+                        >
+                          {isAr ? 'القاعدة' : 'Base'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {lastResult.mode === 'campaign' && lastResult.stageNumber < 15 && (
                     <button
-                      className="btn-primary"
+                      className="btn-secondary"
+                      style={{ width: '100%', marginTop: 8, opacity: 0.85 }}
                       onClick={() => {
                         sound.playUiClick();
-                        const nextStage = lastResult.stageNumber + 1;
-                        setSelectedStage(nextStage);
-                        setSelectedChapter(Math.ceil(nextStage / 5));
-                        startMission('campaign', nextStage);
+                        exitToLobby();
                       }}
                     >
-                      {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
-                    </button>
-                  ) : (
-                    <button
-                      className="btn-primary"
-                      onClick={() => {
-                        sound.playUiClick();
-                        startMission(lastResult.mode, lastResult.stageNumber);
-                      }}
-                    >
-                      {isAr ? 'إعادة المحاولة' : 'Play Again'}
+                      {isAr ? 'القاعدة' : 'Base'}
                     </button>
                   )}
-                  <button
-                    className="btn-secondary"
-                    onClick={() => {
-                      sound.playUiClick();
-                      exitToLobby();
-                    }}
-                  >
-                    {isAr ? 'القاعدة' : 'Base'}
-                  </button>
-                </div>
+                </>
               ) : (
                 <>
                   <div className="cta-row">
@@ -2238,16 +2265,43 @@ export default function LastStandGame(props: GameShellProps) {
                       {isAr ? '🛡️ ترقية الفريق' : '🛡️ Upgrade Squad'}
                     </button>
                   </div>
-                  <button
-                    className="btn-secondary"
-                    style={{ width: '100%', marginTop: 8, opacity: 0.85 }}
-                    onClick={() => {
-                      sound.playUiClick();
-                      exitToLobby();
-                    }}
-                  >
-                    {isAr ? 'العودة للقاعدة' : 'Back to Base'}
-                  </button>
+                  {lastResult.mode === 'campaign' && lastResult.stageNumber < Math.min(15, profile.highestStage) ? (
+                    <div className="cta-row" style={{ marginTop: 8 }}>
+                      <button
+                        className="btn-secondary"
+                        onClick={() => {
+                          sound.playUiClick();
+                          const nextStage = lastResult.stageNumber + 1;
+                          setSelectedStage(nextStage);
+                          setSelectedChapter(Math.ceil(nextStage / 5));
+                          startMission('campaign', nextStage);
+                        }}
+                      >
+                        {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        style={{ opacity: 0.85 }}
+                        onClick={() => {
+                          sound.playUiClick();
+                          exitToLobby();
+                        }}
+                      >
+                        {isAr ? 'العودة للقاعدة' : 'Back to Base'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className="btn-secondary"
+                      style={{ width: '100%', marginTop: 8, opacity: 0.85 }}
+                      onClick={() => {
+                        sound.playUiClick();
+                        exitToLobby();
+                      }}
+                    >
+                      {isAr ? 'العودة للقاعدة' : 'Back to Base'}
+                    </button>
+                  )}
                 </>
               )}
             </div>

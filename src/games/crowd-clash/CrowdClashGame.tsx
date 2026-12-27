@@ -692,27 +692,58 @@ export default function CrowdClashGame({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               {result.victory ? (
-                <button
-                  type="button"
-                  className="cc-play-btn"
-                  onClick={() => reloadStage(Math.min(CROWD_STAGES.length, stage.id + 1))}
-                >
-                  <span>
-                    {stage.id < CROWD_STAGES.length
-                      ? isAr
-                        ? 'المرحلة التالية'
-                        : 'NEXT STAGE'
-                      : isAr
-                        ? 'إعادة المرحلة'
-                        : 'PLAY AGAIN'}
-                  </span>
-                  <ChevronRight size={18} />
-                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {stage.id < CROWD_STAGES.length ? (
+                    <>
+                      <button
+                        type="button"
+                        className="cc-play-btn"
+                        style={{ flex: 1 }}
+                        onClick={() => reloadStage(stage.id + 1)}
+                      >
+                        <span>{isAr ? 'المرحلة التالية' : 'NEXT STAGE'}</span>
+                        <ChevronRight size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className="cc-sec-btn"
+                        style={{ paddingInline: 14 }}
+                        onClick={() => reloadStage(stage.id)}
+                      >
+                        <RotateCcw size={15} />
+                        <span>{isAr ? 'إعادة' : 'RETRY'}</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cc-play-btn"
+                      style={{ flex: 1 }}
+                      onClick={() => reloadStage(stage.id)}
+                    >
+                      <RotateCcw size={16} />
+                      <span>{isAr ? 'إعادة المرحلة' : 'PLAY AGAIN'}</span>
+                    </button>
+                  )}
+                </div>
               ) : (
-                <button type="button" className="cc-play-btn" onClick={() => reloadStage(stage.id)}>
-                  <RotateCcw size={16} />
-                  <span>{isAr ? 'حاول مجدداً' : 'TRY AGAIN'}</span>
-                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="cc-play-btn" style={{ flex: 1 }} onClick={() => reloadStage(stage.id)}>
+                    <RotateCcw size={16} />
+                    <span>{isAr ? 'حاول مجدداً' : 'TRY AGAIN'}</span>
+                  </button>
+                  {stage.id < Math.min(CROWD_STAGES.length, save.highestStage) && (
+                    <button
+                      type="button"
+                      className="cc-sec-btn"
+                      style={{ paddingInline: 14 }}
+                      onClick={() => reloadStage(stage.id + 1)}
+                    >
+                      <span>{isAr ? 'التالية' : 'NEXT'}</span>
+                      <ChevronRight size={16} />
+                    </button>
+                  )}
+                </div>
               )}
 
               <div style={{ display: 'flex', gap: 8 }}>

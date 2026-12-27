@@ -479,11 +479,14 @@ export default function HeroTowerMathGame({
   resolveHazardRef.current = resolveHazard;
   finishRunRef.current = finishRun;
 
-  const startRun = useCallback(() => {
+  const startRun = useCallback((overrideStageId?: number | unknown) => {
     sound.unlock();
-    const start = stage.startPower + saveRef.current.upgrades.power * 5;
+    const targetStageId = typeof overrideStageId === 'number' ? overrideStageId : stageId;
+    if (targetStageId !== stageId) setStageId(targetStageId);
+    const targetStage = getStage(targetStageId);
+    const start = targetStage.startPower + saveRef.current.upgrades.power * 5;
     const initShield = saveRef.current.upgrades.shield;
-    const initPair = makeGatePair(start, stageId, 0);
+    const initPair = makeGatePair(start, targetStageId, 0);
 
     powerRef.current = start;
     shieldRef.current = initShield;
@@ -502,7 +505,7 @@ export default function HeroTowerMathGame({
     setResult(null);
     setPaused(false);
     setScreen('run');
-  }, [stage.startPower, stageId]);
+  }, [stageId]);
 
   // Mount 3D scene during run
   useEffect(() => {
@@ -955,20 +958,42 @@ export default function HeroTowerMathGame({
             <p style={{ color: '#fef08a', fontWeight: 900, fontSize: 18, margin: '4px 0 16px' }}>
               🪙 +{result.reward}
             </p>
+            <div className="htm-map-actions" style={{ marginBottom: 8 }}>
+              {result.victory && stageId < 30 ? (
+                <>
+                  <button type="button" className="htm-primary" onClick={() => startRun(stageId + 1)}>
+                    <span>{ar ? `الطابق ${stageId + 1}` : `NEXT FLOOR ${stageId + 1}`}</span>
+                  </button>
+                  <button type="button" className="htm-secondary" onClick={() => startRun(stageId)}>
+                    <RotateCcw size={15} />
+                    <span>{ar ? 'إعادة' : 'RETRY'}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="htm-primary" onClick={() => startRun(stageId)}>
+                    <RotateCcw size={15} />
+                    <span>{ar ? 'إعادة' : 'RETRY'}</span>
+                  </button>
+                  {stageId < Math.min(30, save.highestStage) && (
+                    <button type="button" className="htm-secondary" onClick={() => startRun(stageId + 1)}>
+                      <span>{ar ? `الطابق ${stageId + 1}` : `NEXT ${stageId + 1}`}</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
             <div className="htm-map-actions" style={{ marginBottom: 0 }}>
               <button
                 type="button"
-                className="htm-primary"
+                className="htm-secondary"
+                style={{ width: '100%' }}
                 onClick={() => {
                   setStageId(Math.min(30, stageId + (result.victory ? 1 : 0)));
                   setScreen('map');
                 }}
               >
-                <span>{ar ? 'متابعة' : 'CONTINUE'}</span>
-              </button>
-              <button type="button" className="htm-secondary" onClick={startRun}>
-                <RotateCcw size={15} />
-                <span>{ar ? 'إعادة' : 'RETRY'}</span>
+                <span>{ar ? 'الخريطة' : 'STAGE MAP'}</span>
               </button>
             </div>
           </section>

@@ -444,7 +444,8 @@ export default function PullThePinGame({
           rewardText={sim.outcome === 'won' ? `🪙 +${stage.reward}` : undefined}
           primaryLabel={sim.outcome === 'won' && stageId < PTP_STAGES.length ? (isAr ? 'المرحلة التالية' : 'NEXT STAGE') : (isAr ? 'إعادة' : 'RETRY')}
           onPrimary={() => startStage(sim.outcome === 'won' && stageId < PTP_STAGES.length ? stageId + 1 : stageId)}
-          onRetry={() => startStage(stageId)}
+          retryLabel={sim.outcome === 'lost' && stageId < Math.min(PTP_STAGES.length, save.highestStage) ? (isAr ? 'المرحلة التالية' : 'NEXT STAGE') : undefined}
+          onRetry={sim.outcome === 'won' ? () => startStage(stageId) : stageId < Math.min(PTP_STAGES.length, save.highestStage) ? () => startStage(stageId + 1) : undefined}
           onExit={() => setScreen('map')}
           exitLabel={isAr ? 'خريطة المراحل' : 'STAGE MAP'}
         />

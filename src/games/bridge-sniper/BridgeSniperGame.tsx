@@ -473,7 +473,8 @@ export default function BridgeSniperGame({
           rewardText={screen === 'won' ? `🪙 +${stage.reward}` : undefined}
           primaryLabel={screen === 'won' && stageId < BS_STAGES.length ? (isAr ? 'القطاع التالي' : 'NEXT SECTOR') : (isAr ? 'إعادة' : 'RETRY')}
           onPrimary={() => startStage(screen === 'won' && stageId < BS_STAGES.length ? stageId + 1 : stageId)}
-          onRetry={() => startStage(stageId)}
+          retryLabel={screen === 'lost' && stageId < Math.min(BS_STAGES.length, save.highestStage) ? (isAr ? 'القطاع التالي' : 'NEXT SECTOR') : undefined}
+          onRetry={screen === 'won' ? () => startStage(stageId) : stageId < Math.min(BS_STAGES.length, save.highestStage) ? () => startStage(stageId + 1) : undefined}
           onExit={() => setScreen('map')}
           exitLabel={isAr ? 'خريطة القطاعات' : 'SECTOR MAP'}
         />

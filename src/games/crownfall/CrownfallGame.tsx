@@ -1420,13 +1420,25 @@ export default function CrownfallGame({
             )}
             <div className="cta-row">
               {lastResult.victory && lastResult.mode === 'campaign' && lastResult.stageNumber < 15 ? (
-                <button className="btn-primary" style={{ flex: 1 }} onClick={() => startBattle('campaign', lastResult.stageNumber + 1)}>
-                  {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Stage ${lastResult.stageNumber + 1}`}
-                </button>
+                <>
+                  <button className="btn-primary" style={{ flex: 1 }} onClick={() => startBattle('campaign', lastResult.stageNumber + 1)}>
+                    {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
+                  </button>
+                  <button className="btn-secondary" style={{ flex: 1 }} onClick={() => startBattle(lastResult.mode, lastResult.stageNumber)}>
+                    {isAr ? 'إعادة' : 'Retry'}
+                  </button>
+                </>
               ) : (
-                <button className="btn-primary" style={{ flex: 1 }} onClick={() => startBattle(lastResult.mode, lastResult.stageNumber)}>
-                  {isAr ? 'إعادة المحاولة' : 'Retry'}
-                </button>
+                <>
+                  <button className="btn-primary" style={{ flex: 1 }} onClick={() => startBattle(lastResult.mode, lastResult.stageNumber)}>
+                    {isAr ? 'إعادة المحاولة' : 'Retry'}
+                  </button>
+                  {lastResult.mode === 'campaign' && lastResult.stageNumber < Math.min(15, profile.highestStage) && (
+                    <button className="btn-secondary" style={{ flex: 1 }} onClick={() => startBattle('campaign', lastResult.stageNumber + 1)}>
+                      {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
+                    </button>
+                  )}
+                </>
               )}
               <button className="btn-secondary" style={{ flex: 1 }} onClick={exitToLobby}>
                 {isAr ? 'القلعة' : 'Keep'}
