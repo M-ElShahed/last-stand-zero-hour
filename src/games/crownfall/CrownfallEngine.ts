@@ -532,6 +532,7 @@ export class CrownfallEngine {
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
+  private waveBanners: Array<{ sprite: THREE.Sprite; life: number; maxLife: number }> = [];
   private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
   private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
   private readonly coinGeometry = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10);
@@ -1468,6 +1469,7 @@ export class CrownfallEngine {
     const stage = this.currentStage!;
     this.waveEnemiesLeftToSpawn = 8 + stage.stage * 2 + waveNum * 5;
     this.spawnTimer = 0.6;
+    this.showWaveBanner(`WAVE ${waveNum}`, `${waveNum} / ${this.totalWaves} • HOLD THE KEEP`);
     this.emitFloating(new THREE.Vector3(0, 3.2, -6), `⚔️ WAVE ${waveNum}`, '#fbbf24', true);
 
     const isFinalWave = this.runMode === 'campaign' && waveNum === this.totalWaves && stage.hasBoss;
@@ -1889,6 +1891,36 @@ export class CrownfallEngine {
     });
   }
 
+  /** Big centred wave card. A wave arriving was the loudest thing in the game and had no visual. */
+  private showWaveBanner(title: string, sub: string): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 168;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = 'rgba(12, 18, 34, 0.86)';
+    ctx.fillRect(0, 16, 512, 136);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(8, 24, 496, 120);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 58px sans-serif';
+    ctx.fillText(title, 256, 70);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '800 26px sans-serif';
+    ctx.fillText(sub, 256, 118);
+    const tex = new THREE.CanvasTexture(canvas);
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0 })
+    );
+    sprite.scale.set(6.4, 2.1, 1);
+    sprite.position.set(0, 5.6, -1.5);
+    this.combatGroup.add(sprite);
+    this.waveBanners.push({ sprite, life: 1.9, maxLife: 1.9 });
+  }
+
   private emitFloating(worldPos: THREE.Vector3, text: string, color: string, big = false): void {
     const projected = worldPos.clone().project(this.camera);
     if (projected.z > 1) return;
@@ -2123,6 +2155,8 @@ export class CrownfallEngine {
                 color: stats.color,
               }
             );
+            // Muzzle pop at the tower so a firing tower is visible even when its arrow is off-screen.
+            this.spawnBurst(pad.x, 1.5, pad.z, stats.color, 4);
           }
         }
       }
@@ -2142,6 +2176,7 @@ export class CrownfallEngine {
           pad.millCd = 6.5;
           const gen = pad.level === 3 ? 13 : pad.level === 2 ? 8 : 4;
           this.battleCoins += gen;
+          this.spawnBurst(pad.x, 2.4, pad.z, 0xfde047, 5);
           this.emitFloating(new THREE.Vector3(pad.x, 2.6, pad.z), `+${gen} 🪙`, '#fde047', false);
         }
       }
@@ -2511,9 +2546,28 @@ export class CrownfallEngine {
       }
       if (dist < 1.15 || c.life <= 0) {
         this.battleCoins += c.value;
+        this.spawnBurst(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 0xfde047, 6);
         this.emitFloating(new THREE.Vector3(this.kingX, 2.3, this.kingZ), `+${c.value}🪙`, '#fde047', false);
         this.combatGroup.remove(c.mesh);
         this.coins.splice(i, 1);
+      }
+    }
+
+    // 8b. Wave banner cards: pop in over 0.15s, hold, fade out.
+    for (let i = this.waveBanners.length - 1; i >= 0; i--) {
+      const b = this.waveBanners[i];
+      b.life -= dt;
+      const age = b.maxLife - b.life;
+      const pop = Math.min(1, age / 0.15);
+      const fade = Math.min(1, Math.max(0, b.life / 0.45));
+      const mat = b.sprite.material as THREE.SpriteMaterial;
+      mat.opacity = fade;
+      b.sprite.scale.set(6.4 * (0.72 + pop * 0.28), 2.1 * (0.72 + pop * 0.28), 1);
+      if (b.life <= 0) {
+        this.combatGroup.remove(b.sprite);
+        mat.map?.dispose();
+        mat.dispose();
+        this.waveBanners.splice(i, 1);
       }
     }
 
