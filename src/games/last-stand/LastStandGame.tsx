@@ -29,7 +29,12 @@ import {
 } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
-import { addBreadcrumb } from '../../telemetry';
+import {
+  addBreadcrumb,
+  trackCityClear,
+  trackCityDeath,
+  trackCityStart,
+} from '../../telemetry';
 import {
   auth,
   formatSyncError,
@@ -248,6 +253,7 @@ export default function LastStandGame(props: GameShellProps) {
   }, [user]);
 
   const savingRef = useRef<boolean>(false);
+  const attemptCountsRef = useRef<Record<string, number>>({});
   const isArRef = useRef<boolean>(isAr);
   isArRef.current = isAr;
 
@@ -345,6 +351,26 @@ export default function LastStandGame(props: GameShellProps) {
           updatedAt: new Date().toISOString(),
         };
         setProfile(updated);
+        const cityKey = `${result.mode}_s${result.stageNumber}`;
+        const attemptCount = attemptCountsRef.current[cityKey] || 1;
+        if (result.victory) {
+          trackCityClear({
+            cityId: cityKey,
+            attemptCount,
+            durationSec: result.elapsedSec,
+            remainingHpPct: result.remainingHpPct,
+            coinsEarned: result.goldEarned,
+          });
+        } else {
+          trackCityDeath({
+            cityId: cityKey,
+            progressPct: result.progressPct,
+            causeOfDeath: result.causeOfDeath || 'breach',
+            heroCount: Math.max(1, result.bestSquad || 1),
+            durationSec: result.elapsedSec,
+            coinsRetained: result.goldEarned,
+          });
+        }
         props.onPlatformRunComplete?.('last-stand', result.victory ? 75 : 40);
         if (!auth.currentUser) {
           try {
@@ -453,8 +479,21 @@ export default function LastStandGame(props: GameShellProps) {
   const startMission = (mode: 'campaign' | 'endless', stageOverride?: number) => {
     if (!modelsReady) return;
     sound.unlock();
+    sound.playUiClick();
     const stageNum = stageOverride ?? selectedStage;
     const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
+    const cityKey = `${mode}_s${stageNum}`;
+    const attemptNumber = (attemptCountsRef.current[cityKey] || 0) + 1;
+    attemptCountsRef.current[cityKey] = attemptNumber;
+    const wLvl = profile.weaponLevels[currentWeapon.id] || 1;
+    trackCityStart({
+      cityId: cityKey,
+      attemptNumber,
+      heroCount: 1,
+      loadoutPower: Math.round(
+        getEffectiveWeaponDamage(currentWeapon, wLvl) * currentWeapon.fireRate * currentWeapon.pellets
+      ),
+    });
     addBreadcrumb(`startRun:${mode}:s${stageNum}`);
     setLastResult(null);
     setPaused(false);
@@ -1988,13 +2027,21 @@ export default function LastStandGame(props: GameShellProps) {
 
               <div className="stat-row" style={{ justifyContent: 'center', marginBottom: 14 }}>
                 <span className="stat-badge">💀 {lastResult.kills}</span>
+                {!lastResult.victory && (
+                  <span className="stat-badge" style={{ color: '#fda4af' }}>
+                    📍 {lastResult.progressPct}%
+                  </span>
+                )}
                 {lastResult.maxCombo >= 3 && (
                   <span className="stat-badge" style={{ color: '#fb923c' }}>
                     🔥 {lastResult.maxCombo}× Max
                   </span>
                 )}
                 <span className="stat-badge" style={{ color: '#fde047' }}>
-                  +{lastResult.goldEarned} {isAr ? 'ذهب' : 'Gold'}
+                  +{lastResult.goldEarned}{' '}
+                  {isAr
+                    ? lastResult.victory ? 'ذهب' : 'ذهب (60% محفوظ)'
+                    : lastResult.victory ? 'Gold' : 'Gold (60% Kept)'}
                 </span>
                 <span className="stat-badge" style={{ color: '#7dd3fc' }}>
                   +{lastResult.bpXpEarned} XP
@@ -2113,31 +2160,74 @@ export default function LastStandGame(props: GameShellProps) {
                 </button>
               )}
 
-              <div className="cta-row">
-                {lastResult.mode === 'campaign' && lastResult.victory && lastResult.stageNumber < 15 ? (
+              {lastResult.victory ? (
+                <div className="cta-row">
+                  {lastResult.mode === 'campaign' && lastResult.stageNumber < 15 ? (
+                    <button
+                      className="btn-primary"
+                      onClick={() => {
+                        sound.playUiClick();
+                        const nextStage = lastResult.stageNumber + 1;
+                        setSelectedStage(nextStage);
+                        setSelectedChapter(Math.ceil(nextStage / 5));
+                        startMission('campaign', nextStage);
+                      }}
+                    >
+                      {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
+                    </button>
+                  ) : (
+                    <button
+                      className="btn-primary"
+                      onClick={() => {
+                        sound.playUiClick();
+                        startMission(lastResult.mode, lastResult.stageNumber);
+                      }}
+                    >
+                      {isAr ? 'إعادة المحاولة' : 'Play Again'}
+                    </button>
+                  )}
                   <button
-                    className="btn-primary"
+                    className="btn-secondary"
                     onClick={() => {
-                      const nextStage = lastResult.stageNumber + 1;
-                      setSelectedStage(nextStage);
-                      setSelectedChapter(Math.ceil(nextStage / 5));
-                      startMission('campaign', nextStage);
+                      sound.playUiClick();
+                      exitToLobby();
                     }}
                   >
-                    {isAr ? `المرحلة ${lastResult.stageNumber + 1}` : `Next Stage ${lastResult.stageNumber + 1}`}
+                    {isAr ? 'القاعدة' : 'Base'}
                   </button>
-                ) : (
+                </div>
+              ) : (
+                <>
+                  <div className="cta-row">
+                    <button
+                      className="btn-primary"
+                      onClick={() => startMission(lastResult.mode, lastResult.stageNumber)}
+                    >
+                      {isAr ? '⚡ إعادة فورية' : '⚡ Instant Retry'}
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      onClick={() => {
+                        sound.playUiClick();
+                        exitToLobby();
+                        setTab(canUpgWeapon ? 'armory' : 'heroes');
+                      }}
+                    >
+                      {isAr ? '🛡️ ترقية الفريق' : '🛡️ Upgrade Squad'}
+                    </button>
+                  </div>
                   <button
-                    className="btn-primary"
-                    onClick={() => startMission(lastResult.mode, lastResult.stageNumber)}
+                    className="btn-secondary"
+                    style={{ width: '100%', marginTop: 8, opacity: 0.85 }}
+                    onClick={() => {
+                      sound.playUiClick();
+                      exitToLobby();
+                    }}
                   >
-                    {isAr ? 'إعادة المحاولة' : 'Retry'}
+                    {isAr ? 'العودة للقاعدة' : 'Back to Base'}
                   </button>
-                )}
-                <button className="btn-secondary" onClick={exitToLobby}>
-                  {isAr ? 'القاعدة' : 'Base'}
-                </button>
-              </div>
+                </>
+              )}
             </div>
           </div>
         );

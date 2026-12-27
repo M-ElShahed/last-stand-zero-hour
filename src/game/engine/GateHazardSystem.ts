@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTelegraphRing } from '../../shared/three/vfx';
 import type { AcidPoolEntity, HazardEntity } from './entityTypes';
 
 /**
@@ -25,16 +26,7 @@ export function spawnCircleHazard(
   color: number,
   leavesAcidPool: boolean
 ): void {
-  const mesh = new THREE.Mesh(
-    new THREE.RingGeometry(radius * 0.65, radius, 24),
-    new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.78,
-      side: THREE.DoubleSide,
-    })
-  );
-  mesh.rotation.x = -Math.PI / 2;
+  const mesh = createTelegraphRing(radius, color);
   mesh.position.set(x, 0.08, z);
   world.combatGroup.add(mesh);
   world.hazards.push({
