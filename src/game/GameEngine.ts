@@ -695,6 +695,28 @@ export class GameEngine {
     }
 
     this.emitHud();
+    // Balance harness (opt-in, zero cost in play): a read-only snapshot the headless bot reads
+    // when the page is loaded with __LS_BALANCE__ set. It exists so difficulty can be measured as
+    // a distribution across stage runs instead of guessed at from a hand-played session.
+    if (typeof window !== 'undefined' && (window as unknown as { __LS_BALANCE__?: boolean }).__LS_BALANCE__) {
+      (window as unknown as { __lsState?: () => unknown }).__lsState = () => ({
+        hp: this.hp,
+        maxHp: this.maxHp,
+        kills: this.kills,
+        x: this.playerX,
+        runTime: this.runTime,
+        runEnded: this.runEnded,
+        destroyed: this.destroyed,
+        paused: this.paused,
+        rafId: this.rafId,
+        gates: this.gates.map((g) => ({ x: g.x, z: g.z, kind: g.kind, value: g.value })),
+        zombies: this.zombies.filter((z) => !z.dying).map((z) => ({
+          x: z.rig.root.position.x,
+          z: z.rig.root.position.z,
+          type: z.type,
+        })),
+      });
+    }
   }
 
   public selectPerk(id: PerkId): void {
