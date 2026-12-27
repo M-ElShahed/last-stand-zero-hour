@@ -78,9 +78,9 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
     damage = Math.round(normalMaxHp * 0.25);
     radius = 0.6;
   } else if (type === 'charger') {
-    baseHp = 128;
-    ownWalkSpeed = 3.5;
-    damage = Math.round(normalMaxHp * 0.42);
+    baseHp = 195;
+    ownWalkSpeed = 4.6;
+    damage = Math.round(normalMaxHp * 0.36);
     radius = 0.85;
   } else if (type === 'spitter') {
     baseHp = 80;
@@ -110,7 +110,12 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
     radius = 1.7;
   }
 
-  damage = Math.round(damage * breachRamp);
+  // Telegraphed specials (charger/bloater/boss) hit hard enough in Stage 1 to punish standing
+  // still inside their red warning zone, while regular melee breaches still ramp by stage.
+  damage =
+    type === 'charger' || type === 'bloater' || type === 'boss'
+      ? damage
+      : Math.round(damage * breachRamp);
   const maxHp = Math.round(baseHp * totalHpScale);
   return {
     id,

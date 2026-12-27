@@ -10,10 +10,8 @@ import {
 import {
   allowedFiringHalfWidth,
   BLOATER_TRIGGER_DIST_Z,
-  CAIRO_LANE_RUSH_DAMAGE_RATIO,
-  CAIRO_LANE_RUSH_HALF_WIDTH,
-  CAIRO_LANE_RUSH_INTERVAL_SEC,
-  CAIRO_LANE_RUSH_TELEGRAPH_SEC,
+  CAIRO_CHARGER_AMBUSH_INTERVAL_SEC,
+  CAIRO_CHARGER_INITIAL_DELAY_SEC,
   computeZombieLaneStepX,
   isBloaterBlastHit,
   isChargerHit,
@@ -212,7 +210,7 @@ export class GameEngine {
   private wave = 1;
   private nextSpawnTimer = 0.6;
   private nextEventTimer = 1.6;
-  private nextLaneRushTimer = CAIRO_LANE_RUSH_INTERVAL_SEC;
+  private nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
   private firstGateSpawned = false;
   private surgeTriggered = false;
   private bossSpawned = false;
@@ -545,7 +543,7 @@ export class GameEngine {
     this.ammo = createAmmoState(this.ammoConfig);
     this.nextSpawnTimer = 0.65;
     this.nextEventTimer = 1.5;
-    this.nextLaneRushTimer = CAIRO_LANE_RUSH_INTERVAL_SEC;
+    this.nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
@@ -1925,17 +1923,14 @@ export class GameEngine {
         this.spawnTacticalEvent();
       }
 
-      if (!this.bossSpawned && (this.runMode === 'endless' || this.runTime < stage.durationSec - 3.5)) {
-        this.nextLaneRushTimer -= dt * enemyTimeScale;
-        if (this.nextLaneRushTimer <= 0) {
-          this.nextLaneRushTimer = CAIRO_LANE_RUSH_INTERVAL_SEC;
-          this.spawnLaneHazard(
-            this.playerX,
-            CAIRO_LANE_RUSH_HALF_WIDTH,
-            Math.round(this.normalMaxHp * CAIRO_LANE_RUSH_DAMAGE_RATIO),
-            CAIRO_LANE_RUSH_TELEGRAPH_SEC
-          );
-          this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 4), '⚠ DODGE LANE!', '#ef4444', true);
+      if (!this.bossSpawned && (this.runMode === 'endless' || this.runTime < stage.durationSec - 4.5)) {
+        this.nextChargerAmbushTimer -= dt * enemyTimeScale;
+        if (this.nextChargerAmbushTimer <= 0) {
+          this.nextChargerAmbushTimer = CAIRO_CHARGER_AMBUSH_INTERVAL_SEC;
+          const laneX = THREE.MathUtils.clamp(this.playerX, -LANE_HALF_WIDTH + 0.6, LANE_HALF_WIDTH - 0.6);
+          this.spawnZombie('runner', THREE.MathUtils.clamp(laneX - 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -20.5);
+          this.spawnZombie('walker', THREE.MathUtils.clamp(laneX + 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -21.5);
+          this.spawnZombie('charger', laneX, -23.5);
         }
       }
 
@@ -2322,7 +2317,7 @@ export class GameEngine {
         } else {
           // Full lane smash!
           if (Math.abs(this.playerX - hz.x) <= hz.radius) {
-            this.damagePlayer(hz.damage, { bypassGrace: true, label: 'BOSS SMASH!', wipeSquad: true });
+            this.damagePlayer(hz.damage, { bypassGrace: true, label: hz.label || 'BOSS SMASH!', wipeSquad: true });
           }
           this.spawnHitParticles(new THREE.Vector3(hz.x, 0.5, PLAYER_Z), 0xef4444, 14);
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);

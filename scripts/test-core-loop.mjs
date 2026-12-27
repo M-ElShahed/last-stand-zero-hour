@@ -68,19 +68,30 @@ test('firing corridor is strictly narrower than full road width at combat range'
   assert.ok(longHalf < mod.ROAD_LANE_HALF_WIDTH - 1.2, 'cannot snipe opposite outer lane from dead center');
 });
 
-test('Cairo Stage 1 deterministic simulation: stationary player loses while dodging player clears', () => {
-  const stationary = mod.simulateCairoRun('stationary');
-  const dodging = mod.simulateCairoRun('dodging');
+test('Cairo Stage 1 deterministic simulation: stationary player loses while dodging player clears (AR 24-mag & Shotgun 8-mag)', () => {
+  for (const weaponId of ['ar_m4', 'sg_m870']) {
+    const stationary = mod.simulateCairoRun('stationary', weaponId);
+    const dodging = mod.simulateCairoRun('dodging', weaponId);
 
-  assert.equal(stationary.victory, false, `expected stationary player to lose, got hp=${stationary.hpRemaining}`);
-  assert.ok(
-    stationary.rushHitsTaken + stationary.breaches >= 3,
-    `stationary player must fail from lane threats (rush=${stationary.rushHitsTaken}, breaches=${stationary.breaches})`
-  );
+    assert.equal(
+      stationary.victory,
+      false,
+      `[${weaponId}] expected stationary player to lose, got hp=${stationary.hpRemaining} at ${stationary.elapsedSec}s`
+    );
+    assert.ok(
+      stationary.chargerHitsTaken + stationary.breaches >= 3,
+      `[${weaponId}] stationary player fails from real charger/lane threats (chargers=${stationary.chargerHitsTaken}, breaches=${stationary.breaches})`
+    );
+    assert.ok(stationary.reloads >= 1, `[${weaponId}] stationary run encounters real magazine reloads`);
 
-  assert.equal(dodging.victory, true, `expected dodging player to win, died at ${dodging.elapsedSec}s`);
-  assert.ok(dodging.hpRemaining > 0, 'dodging player finishes Cairo with remaining HP');
-  assert.equal(dodging.rushHitsTaken, 0, 'dodging player avoids all telegraphed lane rushes');
+    assert.equal(
+      dodging.victory,
+      true,
+      `[${weaponId}] expected dodging player to win, died at ${dodging.elapsedSec}s (hp=${dodging.hpRemaining})`
+    );
+    assert.ok(dodging.hpRemaining > 0, `[${weaponId}] dodging player finishes Cairo alive`);
+    assert.equal(dodging.chargerHitsTaken, 0, `[${weaponId}] dodging player sidesteps every Charger beam`);
+  }
 });
 
 const telemetryMod = await loadTs('../src/telemetry.ts');

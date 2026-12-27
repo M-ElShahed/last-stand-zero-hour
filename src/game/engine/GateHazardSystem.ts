@@ -48,7 +48,8 @@ export function spawnLaneHazard(
   x: number,
   halfWidth: number,
   damage: number,
-  duration: number
+  duration: number,
+  label = 'BOSS SMASH!'
 ): void {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(halfWidth * 2, 26),
@@ -71,6 +72,7 @@ export function spawnLaneHazard(
     timer: duration,
     maxTimer: duration,
     damage,
+    label,
     detonated: false,
   });
 }

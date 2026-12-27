@@ -112,6 +112,7 @@ export interface HazardEntity {
   maxTimer: number;
   damage: number;
   leavesAcidPool?: boolean;
+  label?: string;
   detonated: boolean;
 }
 
