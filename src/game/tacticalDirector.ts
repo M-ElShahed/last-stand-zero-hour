@@ -44,10 +44,7 @@ export function calculateTacticalProfile(input: TacticalProfileInput): TacticalP
 
   return {
     pressure,
-    // Charged per zombie downstream, so this reads as enemies per second: 1.7 at stage 1 rising to
-    // 2.1 late. The player's auto-fire kills about 1.1 a second at level 1, so the lane now fills
-    // slowly and a stationary player is reached, while a moving one can still keep it clear.
-    spawnInterval: clamp(0.45 - pressure * 0.06, 0.36, 0.45),
+    spawnInterval: clamp(1.6 - pressure * 1.0, 0.62, 1.6),
     clusterSize: clamp(2 + Math.floor(pressure * 3), 2, 5),
     maxAlive: clamp(18 + Math.round(pressure * 14), 18, 32),
   };
