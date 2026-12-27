@@ -187,6 +187,76 @@
   cursor: default;
 }
 
+.cf-role-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.cf-role-badge,
+.cf-threat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 7px;
+  font-weight: 950;
+  line-height: 1;
+  letter-spacing: 0.15px;
+  white-space: nowrap;
+}
+
+.cf-role-badge.air,
+.cf-threat-badge.air {
+  color: #f9a8d4;
+  background: rgba(88, 28, 135, 0.8);
+}
+
+.cf-role-badge.armor,
+.cf-threat-badge.armor {
+  color: #fdba74;
+  background: rgba(124, 45, 18, 0.82);
+}
+
+.cf-threat-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 6px 1px;
+  border-top: 1px solid rgba(251, 191, 36, 0.2);
+}
+
+.cf-threat-label {
+  color: #cbd5e1;
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.65px;
+}
+
+.cf-threat-badge {
+  padding: 3px 7px;
+  font-size: 8px;
+}
+
+@media (max-width: 420px) {
+  .cf-tower-pill.locked {
+    font-size: 8px;
+  }
+
+  .cf-role-badge {
+    font-size: 6px;
+    padding-inline: 3px;
+  }
+}
+
 /* Stand-on-Pad Auto-Build Progress Toast */
 .cf-stand-progress {
   margin-top: 6px;
