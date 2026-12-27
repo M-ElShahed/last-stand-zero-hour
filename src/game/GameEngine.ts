@@ -30,6 +30,7 @@ import {
 } from './environment';
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
+import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
@@ -301,6 +302,7 @@ export class GameEngine {
   private lastTs = 0;
   private elapsed = 0;
   private pixelRatioCeiling = 1.5;
+  private graphics: GraphicsProfile = getGraphicsProfile();
   private qualitySampleTimer = 0;
   private averageFrameMs = 16.7;
 
@@ -431,18 +433,20 @@ export class GameEngine {
     const h = container.clientHeight || window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(COMBAT_CAMERA.fov, w / h, 0.2, 135);
 
+    const initialGraphics = getGraphicsProfile();
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: initialGraphics.antialias,
       powerPreference: 'high-performance',
       alpha: false,
     });
-    // Start with a device-aware pixel ratio; the render loop adapts it to sustained frame time.
-    const lowPowerDevice = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) || w < 600;
-    this.pixelRatioCeiling = lowPowerDevice ? 1.2 : 1.65;
+    // The graphics tier decides how much GPU this device is asked for; the render loop still trims
+    // pixel ratio below the ceiling when frames run long.
+    this.graphics = getGraphicsProfile();
+    this.pixelRatioCeiling = this.graphics.dprCap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.setSize(w, h);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = lowPowerDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = this.graphics.shadows;
+    this.renderer.shadowMap.type = this.graphics.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.24;
     container.innerHTML = '';
@@ -460,7 +464,7 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xffbe7b, 2.2);
     this.sunLight.position.set(10, 22, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(lowPowerDevice ? 512 : 1024, lowPowerDevice ? 512 : 1024);
+    this.sunLight.shadow.mapSize.set(this.graphics.shadowMapSize, this.graphics.shadowMapSize);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 65;
     const d = 18;
@@ -497,6 +501,22 @@ export class GameEngine {
     if (!this.destroyed && this.mode === 'lobby' && this.lobbyHeroDef && this.lobbyWeaponDef) {
       this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
     }
+  }
+
+  /** Re-applies the current graphics tier to a live renderer, so the lobby selector takes effect
+   *  without a reload: pixel ratio, shadows, shadow map size, fog and particle budget. */
+  public applyGraphicsTier(): void {
+    this.graphics = getGraphicsProfile();
+    this.pixelRatioCeiling = this.graphics.dprCap;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
+    this.renderer.shadowMap.enabled = this.graphics.shadows;
+    this.sunLight.shadow.mapSize.set(this.graphics.shadowMapSize, this.graphics.shadowMapSize);
+    this.sunLight.shadow.map?.dispose();
+    this.sunLight.shadow.map = null as unknown as THREE.WebGLRenderTarget;
+    if (this.scene.fog instanceof THREE.FogExp2 && this.currentChapter) {
+      this.scene.fog.density = this.currentChapter.fogDensity * this.graphics.fogScale;
+    }
+    this.renderer.compile(this.scene, this.camera);
   }
 
   public showLobbyHero(hero: HeroDef, weapon: WeaponDef): void {
@@ -597,7 +617,7 @@ export class GameEngine {
     this.scene.background = new THREE.Color(this.currentChapter.skyHex);
     this.scene.fog = new THREE.FogExp2(
       this.currentChapter.fogHex,
-      this.currentChapter.fogDensity
+      this.currentChapter.fogDensity * this.graphics.fogScale
     );
     this.ambientLight.color.setHex(this.currentChapter.ambientHex);
     this.ambientLight.intensity = this.currentChapter.ambientIntensity;
@@ -1396,6 +1416,11 @@ export class GameEngine {
     });
   }
 
+  /** True when the tier's particle budget has room, so a weak device never fills the scene. */
+  private particleRoom(): boolean {
+    return this.particles.length < this.graphics.particleBudget;
+  }
+
   private spawnExplosion(
     pos: THREE.Vector3,
     radius: number,
@@ -1416,6 +1441,10 @@ export class GameEngine {
     const ring = new THREE.Mesh(this.shockwaveGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(pos.x, 0.15, pos.z);
+    if (!this.particleRoom()) {
+      ringMat.dispose();
+      return;
+    }
     this.combatGroup.add(ring);
     this.particles.push({
       mesh: ring,
