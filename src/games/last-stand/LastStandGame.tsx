@@ -1896,13 +1896,9 @@ export default function LastStandGame(props: GameShellProps) {
           </div>
 
           <div className="combat-bottom">
-            <div className="drag-hint">
-              {isAr ? '◄ اسحب يمين وشمال للتحرك ►' : '◄ DRAG LEFT / RIGHT ►'}
-            </div>
-
             {/* Ammunition reads as a number and a bar, because it is the one resource the player has
                 to watch mid-fight. Red while reloading, amber on the last quarter of the magazine. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', marginBottom: 4 }}>
               <span
                 className="stat-badge"
                 style={{
@@ -1940,6 +1936,10 @@ export default function LastStandGame(props: GameShellProps) {
                   }}
                 />
               </div>
+            </div>
+
+            <div className="drag-hint">
+              {isAr ? '◄ اسحب يمين وشمال للتحرك ►' : '◄ DRAG LEFT / RIGHT ►'}
             </div>
 
             <div className="skill-stack interactive">
