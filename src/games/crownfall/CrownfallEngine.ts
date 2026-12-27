@@ -828,8 +828,8 @@ export class CrownfallEngine {
     this.beginWave(1);
     sound.setMusicMode('combat');
 
-    this.camera.position.set(0, 15.6, 19.8);
-    this.camera.lookAt(0, 0.5, -2.4);
+    this.camera.position.set(0, 13.6, 17.6);
+    this.camera.lookAt(0, 0.85, -3.6);
     this.emitHud();
   }
 
@@ -928,6 +928,9 @@ export class CrownfallEngine {
     const roadTex = makeCobbleTexture(kingdom.roadHex, maxAniso);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
+      // The cobble texture is a light warm beige, close in value to the grass and to pale
+      // enemies. Darkening and cooling it turns the lanes into the dark band enemies read against.
+      color: new THREE.Color(0x8b8f96),
       roughness: 0.82,
       metalness: 0.04,
     });
@@ -983,7 +986,7 @@ export class CrownfallEngine {
       [17.5, -7, 8.2, 3.4, 8.6],
       [-16.5, 7, 7.5, 2.8, 8.0],
       [16.5, 7.5, 7.2, 2.9, 7.8],
-      [0, -29.5, 16.0, 5.2, 6.8],
+      [0, -37.5, 15.0, 3.6, 6.2],
     ];
     for (const [hx, hz, sx, sy, sz] of hillSpecs) {
       const hill = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), hillMat);
@@ -1101,7 +1104,8 @@ export class CrownfallEngine {
 
     // 3D World-Space HQ Health Bar floating above the HQ building
     const hqHpBarGroup = new THREE.Group();
-    hqHpBarGroup.position.set(0, 5.8, 0);
+    hqHpBarGroup.position.set(0, 5.45, 0);
+    hqHpBarGroup.scale.setScalar(0.62);
 
     const hqBadgeCanvas = document.createElement('canvas');
     hqBadgeCanvas.width = 256;
@@ -1126,13 +1130,13 @@ export class CrownfallEngine {
     hqHpBarGroup.add(hqBadgeMesh);
 
     const hqBarBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 0.34),
+      new THREE.PlaneGeometry(2.9, 0.3),
       new THREE.MeshBasicMaterial({ color: 0x0f172a })
     );
     hqHpBarGroup.add(hqBarBg);
 
     const hqBarFill = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.26, 0.24),
+      new THREE.PlaneGeometry(2.76, 0.21),
       new THREE.MeshBasicMaterial({ color: 0x22c55e })
     );
     hqBarFill.position.z = 0.02;
@@ -1158,8 +1162,8 @@ export class CrownfallEngine {
       { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 4.7, z: -1.2, costs: [20, 40, 72] },
       { id: 'wall_c', slotEn: 'CENTER', slotAr: 'الوسط', kind: 'wall', x: 0, z: 1.5, costs: [24, 46, 80] },
       { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -4.6, z: 2.4, costs: [20, 42, 75] },
-      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -3.7, z: 5.2, costs: [26, 52, 88] },
-      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 3.7, z: 5.2, costs: [26, 52, 88] },
+      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -3.6, z: 3.9, costs: [26, 52, 88] },
+      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 3.6, z: 3.9, costs: [26, 52, 88] },
     ];
 
     for (const cfg of padConfigs) {
@@ -1241,10 +1245,13 @@ export class CrownfallEngine {
     const vis = this.getPadVisuals(displayKind);
     const labelTex = makePadLabelTexture(vis.icon, vis.title, `🪙 ${cfg.costs[0]}`, vis.color);
     const labelMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.1, 2.1),
+      new THREE.PlaneGeometry(1.75, 1.75),
       new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
     );
     labelMesh.rotation.x = -Math.PI / 2;
+    // Nudge the label toward the middle of the field. The outer pads sit where the perspective
+    // spreads fastest, so their labels used to run off the screen edge mid-word.
+    labelMesh.position.x = cfg.x < -4.4 ? 0.95 : cfg.x < -3 ? 0.6 : cfg.x > 4.4 ? -0.95 : cfg.x > 3 ? -0.6 : 0;
     group.add(labelMesh);
 
     // Affordability pulse ring around the coin square
@@ -2527,11 +2534,11 @@ export class CrownfallEngine {
 
     // Dynamic camera tracking centered on the King, lanes, and Royal HQ building
     const targetCamX = this.kingX * 0.82;
-    const targetCamZ = 19.8 + this.kingZ * 0.28;
+    const targetCamZ = 17.6 + this.kingZ * 0.28;
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, Math.min(1, dt * 7));
-    this.camera.position.y = 16.8;
+    this.camera.position.y = 13.6;
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, Math.min(1, dt * 6));
-    this.camera.lookAt(this.camera.position.x * 0.92, 0.5, this.kingZ * 0.36 - 1.6);
+    this.camera.lookAt(this.camera.position.x * 0.92, 0.85, this.kingZ * 0.36 - 3.6);
 
     this.hudTimer += dt;
     if (this.hudTimer >= 0.12) {
