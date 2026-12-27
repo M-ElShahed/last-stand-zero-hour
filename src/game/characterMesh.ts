@@ -64,6 +64,8 @@ export interface ZombieRig {
   isGlb: boolean;
   mixer?: THREE.AnimationMixer;
   modelPivot?: THREE.Group;
+  /** The model's own baked Death clip, when it ships one. */
+  deathAction?: THREE.AnimationAction;
 }
 
 const shadowDiscGeo = new THREE.CircleGeometry(0.6, 14);
@@ -168,10 +170,14 @@ function attachHeroCombatExtras(
   weaponMount.add(muzzlePoint);
 
   const flashGeo = new THREE.OctahedronGeometry(0.18, 0);
+  // Additive, so it reads as a burst of light rather than a solid pale shape hanging off the
+  // barrel: a still of the old flash showed an octagon, not a flash.
   const flashMat = new THREE.MeshBasicMaterial({
-    color: 0xffd27d,
+    color: 0xffe9b0,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const muzzleFlash = new THREE.Mesh(flashGeo, flashMat);
   muzzleFlash.scale.set(0.8, 0.8, 1.9);
@@ -229,6 +235,72 @@ function attachHeroCombatExtras(
   return { muzzlePoint, muzzleFlash, muzzleLight, flashlight, shieldMesh, droneGroup };
 }
 
+
+/**
+ * The survivor's model ships with a warm desert-camo texture, so no amount of multiplying his
+ * material colour makes him read cool - the map dominates. Re-tint the map once, into a pale
+ * cool ramp that keeps the luminance detail (so the model still has form) and drops the warm
+ * hue. Cached per source texture, so each map is processed once no matter how many rigs use it.
+ */
+const coolTintCache = new Map<string, THREE.Texture>();
+function coolTintedMap(tex: THREE.Texture): THREE.Texture {
+  const cached = coolTintCache.get(tex.uuid);
+  if (cached) return cached;
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return tex;
+  ctx.drawImage(img as CanvasImageSource, 0, 0);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = image.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+    px[i] = Math.min(255, lum * 0.78 + 46);
+    px[i + 1] = Math.min(255, lum * 0.86 + 52);
+    px[i + 2] = Math.min(255, lum * 0.92 + 62);
+  }
+  ctx.putImageData(image, 0, 0);
+  const out = tex.clone();
+  out.image = canvas;
+  out.needsUpdate = true;
+  coolTintCache.set(tex.uuid, out);
+  return out;
+}
+
+
+/** Same idea as the hero's re-tint, for the enemies: pale, low-saturation flesh so the street stays
+ *  the brightest thing and the enemies read by silhouette, not by hue. */
+const paleZombieCache = new Map<string, THREE.Texture>();
+function paleZombieMap(tex: THREE.Texture): THREE.Texture {
+  const cached = paleZombieCache.get(tex.uuid);
+  if (cached) return cached;
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return tex;
+  ctx.drawImage(img as CanvasImageSource, 0, 0);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = image.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+    px[i] = Math.min(255, lum * 0.9 + 52);
+    px[i + 1] = Math.min(255, lum * 0.9 + 50);
+    px[i + 2] = Math.min(255, lum * 0.86 + 48);
+  }
+  ctx.putImageData(image, 0, 0);
+  const out = tex.clone();
+  out.image = canvas;
+  out.needsUpdate = true;
+  paleZombieCache.set(tex.uuid, out);
+  return out;
+}
+
 export function createHeroRig(
   hero: HeroDef,
   weapon: WeaponDef,
@@ -263,23 +335,33 @@ export function createHeroRig(
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
-          const nameLower = (mesh.name + ' ' + (mat.name || '')).toLowerCase();
+          // The visor decision has to key off the MESH name. The soldier's body mesh shares a
+          // material named Vanguard_VisorMat with the visor itself, so matching on the material
+          // name gave the whole body the visor's emissive - the survivor rendered as a flat
+          // glowing amber silhouette with no shading in it.
+          const meshName = (mesh.name || '').toLowerCase();
 
           if (hero.id === 'marcus' || isSquadmate) {
-            if (nameLower.includes('visor')) {
+            if (meshName.includes('visor')) {
               mat.emissive = visorColor.clone();
               mat.emissiveIntensity = isSquadmate ? 1.0 : 2.1;
               mat.roughness = 0.12;
               mat.metalness = 0.92;
               mat.envMapIntensity = 1.6;
             } else {
-              mat.color.multiply(new THREE.Color(isSquadmate ? 0xa4beb2 : 0xebf0e2));
-              mat.roughness = Math.min(0.75, (mat.roughness ?? 0.55) * 0.9);
-              mat.envMapIntensity = 1.25;
+              // The survivor is lit by a 2.2-intensity warm sun at 1.24 exposure, so anything
+              // near-white clips to the light's own hue and loses its form. Keep the body pale
+              // but mid-light, and make sure it carries no emissive of its own.
+              if (mat.emissive) mat.emissive.setHex(0x000000);
+              mat.emissiveIntensity = 1;
+              if (mat.map) mat.map = coolTintedMap(mat.map);
+              mat.color.multiply(new THREE.Color(isSquadmate ? 0xd8e2e2 : 0xf0f5f7));
+              mat.roughness = Math.min(0.9, (mat.roughness ?? 0.55) * 1.1);
+              mat.envMapIntensity = 1.0;
             }
           } else if (hero.id === 'tarek') {
             // Heavy Cyber-Exo Trooper: dark titanium chassis + glowing crimson armor plates
-            if (nameLower.includes('joint') || nameLower.includes('001')) {
+            if (meshName.includes('joint') || meshName.includes('001')) {
               mat.color = new THREE.Color(0x1e2430);
               mat.emissive = new THREE.Color(0x991b1b);
               mat.emissiveIntensity = 0.75;
@@ -630,17 +712,23 @@ export function animateHeroRig(
     const desired = isRunning ? 'run' : 'idle';
     if (rig.activeAnim !== desired && rig.idleAction && rig.runAction) {
       rig.activeAnim = desired;
-      if (desired === 'run') {
-        rig.idleAction.stop();
-        rig.runAction.reset().setEffectiveTimeScale(1.12).play();
-      } else {
-        rig.runAction.stop();
-        rig.idleAction.reset().play();
-      }
+      // Crossfade instead of stopping one clip and starting the other: the hard cut popped on
+      // every start and stop, which is most of why the movement felt like a prototype.
+      const next = desired === 'run' ? rig.runAction : rig.idleAction;
+      const prev = desired === 'run' ? rig.idleAction : rig.runAction;
+      next.reset().setEffectiveTimeScale(desired === 'run' ? 1.12 : 1).play();
+      if (prev.isRunning()) prev.crossFadeTo(next, 0.15, false);
     }
     rig.mixer.update(dt);
 
     if (rig.modelPivot) {
+      // Weight: a runner leans into the run a touch, which reads as effort without touching the
+      // animation clip or the silhouette's width.
+      rig.modelPivot.rotation.x = THREE.MathUtils.lerp(
+        rig.modelPivot.rotation.x,
+        isRunning ? -0.05 : 0,
+        Math.min(1, dt * 10)
+      );
       rig.modelPivot.rotation.z = THREE.MathUtils.lerp(
         rig.modelPivot.rotation.z,
         isRunning ? THREE.MathUtils.clamp(-strafeVel * 0.022, -0.2, 0.2) : 0,
@@ -698,6 +786,17 @@ export function animateHeroRig(
     rig.droneGroup.position.z = Math.sin(time * 3.5) * 0.5;
   }
 }
+
+/** Readability tuning for enemies against the street (see the material pass in createZombieRig). */
+const ENEMY_VALUE_LIFT = 1.18;
+const ENEMY_EMISSIVE_LIFT = 1.5;
+
+/** Palette experiment: pale flesh, dark cool gear, no glow. */
+const ENEMY_FLESH = new THREE.Color(0xd2d8d6);
+const ENEMY_FLESH_MIX = 0.35;
+const ENEMY_CLOTH = new THREE.Color(0x39434f);
+const ENEMY_CLOTH_MIX = 0.65;
+const ENEMY_FLESH_LUMA = 0.34;
 
 export function createZombieRig(type: ZombieArchetype): ZombieRig {
   const root = new THREE.Group();
@@ -777,14 +876,25 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
   contactShadow.scale.setScalar(1.05);
   root.add(contactShadow);
 
-  const cloned = modelStore.cloneZombie();
+  // One body per archetype family, so a bloater and a runner are different silhouettes instead
+  // of the same model in two tints.
+  const variant: 'basic' | 'runner' | 'bloater' =
+    type === 'runner' || type === 'charger' || type === 'spitter'
+      ? 'runner'
+      : type === 'bloater' || type === 'brute' || type === 'boss'
+        ? 'bloater'
+        : 'basic';
+  const cloned = modelStore.cloneZombie(variant);
   if (cloned) {
     const { model, animations } = cloned;
     const modelPivot = new THREE.Group();
     modelPivot.add(model);
     root.add(modelPivot);
 
-    const tintColor = new THREE.Color(tintHex);
+    // The silhouette now does the archetype work, so the tint is a hint rather than a paint job:
+    // these models carry their own textures and a full-strength tint turned them cartoon orange
+    // and green against a pale, low-saturation street.
+    const tintColor = new THREE.Color(tintHex).lerp(new THREE.Color(0xffffff), 0.62);
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -793,11 +903,26 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
+          if (mat.map) mat.map = paleZombieMap(mat.map);
           mat.color.multiply(tintColor);
-          mat.envMapIntensity = 0.95;
+          // Enemies are small, fast and mostly seen against mid-grey asphalt. The tint multiply
+          // alone left them reading as dark blobs at phone size, so lift their value a little and
+          // let the archetype glow carry further. Both are free: no extra draw calls, no new art.
+          mat.color.multiplyScalar(1.0);
+          // Reference palette (Last Human: Final Stand): the enemy reads by value, not hue.
+          // Flesh goes near-white, clothing and gear go dark and cool, and the glow is removed
+          // entirely - so the silhouette is the brightest thing on the road instead of a tinted
+          // shape competing with the neon gates.
+          const lum = mat.color.r * 0.299 + mat.color.g * 0.587 + mat.color.b * 0.114;
+          if (lum > ENEMY_FLESH_LUMA) {
+            mat.color.lerp(ENEMY_FLESH, ENEMY_FLESH_MIX);
+          } else {
+            mat.color.lerp(ENEMY_CLOTH, ENEMY_CLOTH_MIX);
+          }
+          mat.envMapIntensity = 0.55;
           if (emissiveHex) {
-            mat.emissive = new THREE.Color(emissiveHex);
-            mat.emissiveIntensity = emissiveInt;
+            mat.emissive = new THREE.Color(0x000000);
+            mat.emissiveIntensity = 0;
           }
           mesh.material = mat;
           register(mesh);
@@ -983,6 +1108,11 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       action.play();
     }
 
+    // These models ship their own Death clip, so a kill plays the body's own collapse instead of
+    // only a rotation we invented.
+    const deathClip = animations.find((a) => a.name.toLowerCase().includes('death'));
+    const deathAction = deathClip ? mixer.clipAction(deathClip) : undefined;
+
     const dummy = new THREE.Group();
     return {
       root,
@@ -1000,6 +1130,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       isGlb: true,
       mixer,
       modelPivot,
+      deathAction,
     };
   }
 
@@ -1048,6 +1179,7 @@ export function resetZombieRig(rig: ZombieRig): void {
   rig.hitMeshes.forEach((m, idx) => {
     const mat = m.material as THREE.MeshStandardMaterial;
     if (mat.emissive) mat.emissive.setHex(rig.originalEmissives[idx] || 0);
+    if (mat && 'opacity' in mat) mat.opacity = 1;
   });
 }
 

@@ -224,10 +224,10 @@ const PLAYER_Z = 5.2;
  */
 const COMBAT_CAMERA = {
   fov: 45,
-  height: 7.4,
-  distanceBehind: 9.2,
-  lookAtY: 0.6,
-  lookAhead: 11.0,
+  height: 5.4,
+  distanceBehind: 6.2,
+  lookAtY: 0.45,
+  lookAhead: 7.8,
 } as const;
 
 /** How long the aim reticle's hit marker stays lit after a bullet connects. */
@@ -319,10 +319,10 @@ export class GameEngine {
   private squadPool: HumanoidRig[] = [];
   private zombiePool: Map<ZombieArchetype, ZombieRig[]> = new Map();
 
-  private bulletGeo = new THREE.BoxGeometry(0.085, 0.085, 1.08);
-  private bulletMatNormal = new THREE.MeshBasicMaterial({ color: 0xfff0a6 });
-  private bulletMatCrit = new THREE.MeshBasicMaterial({ color: 0xff6b35 });
-  private bulletMatExplosive = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+  private bulletGeo = new THREE.BoxGeometry(0.045, 0.045, 1.7);
+  private bulletMatNormal = new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  private bulletMatCrit = new THREE.MeshBasicMaterial({ color: 0xffa066, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  private bulletMatExplosive = new THREE.MeshBasicMaterial({ color: 0xff6b8a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
   private particleGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
   private shockwaveGeo = new THREE.RingGeometry(0.4, 0.9, 24);
 
@@ -387,6 +387,8 @@ export class GameEngine {
   private muzzleFlashTimer = 0;
   private shakeIntensity = 0;
   private slowMoTimer = 0;
+  /** Very short freeze on a kill, so the hit lands before the body starts to move. */
+  private hitStopTimer = 0;
 
   private dragging = false;
   private lastPointerX = 0;
@@ -410,6 +412,11 @@ export class GameEngine {
     }
   ) {
     this.container = container;
+    // The balance harness resolves the live engine through this, not through a closure captured
+    // at run start: a React remount would leave a closure pointing at a disposed instance.
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __lsEngine?: unknown }).__lsEngine = this;
+    }
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onFloatingText = callbacks.onFloatingText;
     this.onRunEnd = callbacks.onRunEnd;
@@ -638,6 +645,7 @@ export class GameEngine {
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
+    this.hitStopTimer = 0;
 
     this.buildRoadSegments();
     this.heroRig = createHeroRig(
@@ -649,6 +657,12 @@ export class GameEngine {
     this.heroRig.root.position.set(0, 0, PLAYER_Z);
     this.combatGroup.add(this.heroRig.root);
 
+    // Every rig carries its own muzzle light, and the renderer does not count a light that sits
+    // under a hidden rig. Activating a squadmate therefore changed the scene's light count, and
+    // every lit material in the scene had to recompile - a stall of about a second, on the frame
+    // the player took a +SQUAD gate. Hoist the lights out of the rigs so the count never changes.
+    this.hoistMuzzleLight(this.heroRig);
+
     // Pre-allocate all 3 Squadmates & common Zombie rigs ONCE at run start
     // and pre-compile WebGL shaders so +SQUAD gates have ZERO mid-combat stutter!
     for (let s = 0; s < 3; s++) {
@@ -656,6 +670,7 @@ export class GameEngine {
       sq.root.position.set(0, 0, PLAYER_Z + 1.4);
       sq.root.visible = true;
       this.combatGroup.add(sq.root);
+      this.hoistMuzzleLight(sq);
       this.squadPool.push(sq);
     }
 
@@ -692,6 +707,46 @@ export class GameEngine {
     }
 
     this.emitHud();
+    // Balance harness (opt-in, zero cost in play): a read-only snapshot the headless bot reads
+    // when the page is loaded with __LS_BALANCE__ set. It exists so difficulty can be measured as
+    // a distribution across stage runs instead of guessed at from a hand-played session.
+    if (typeof window !== 'undefined' && (window as unknown as { __LS_BALANCE__?: boolean }).__LS_BALANCE__) {
+      const snapshot = (engine: GameEngine) => ({
+        hp: engine.hp,
+        maxHp: engine.maxHp,
+        kills: engine.kills,
+        x: engine.playerX,
+        runTime: engine.runTime,
+        runEnded: engine.runEnded,
+        destroyed: engine.destroyed,
+        paused: engine.paused,
+        gates: engine.gates.map((g) => ({ x: g.x, z: g.z, kind: g.kind, value: g.value })),
+        zombies: engine.zombies.filter((z) => !z.dying).map((z) => ({
+          x: z.rig.root.position.x,
+          z: z.rig.root.position.z,
+          type: z.type,
+        })),
+      });
+      (window as unknown as { __lsState?: () => unknown }).__lsState = () => {
+        const live = (window as unknown as { __lsEngine?: GameEngine }).__lsEngine;
+        return live ? snapshot(live) : null;
+      };
+    }
+  }
+
+  /**
+   * Move a rig's muzzle light up to the combat group, so hiding the rig does not change the
+   * number of lights in the scene. A hidden rig's light is not counted by the renderer, so
+   * activating a squadmate used to change the light count and force every lit material in the
+   * scene to recompile - the stall the player felt on the frame a +SQUAD gate was collected.
+   * fireFromRig() keeps the light's position in sync while it is lit.
+   */
+  private hoistMuzzleLight(rig: HumanoidRig): void {
+    const light = rig.muzzleLight;
+    light.removeFromParent();
+    light.intensity = 0;
+    light.position.set(0, 1.5, PLAYER_Z);
+    this.combatGroup.add(light);
   }
 
   public selectPerk(id: PerkId): void {
@@ -935,7 +990,9 @@ export class GameEngine {
     const totalHpScale = stageScale * waveScale;
     const speedScale = stage ? stage.zombieSpeedScale : 1;
 
-    // High-stakes melee damage scaled to 22-30% of normal max HP so 3-4 breaches = loss!
+    // Melee damage ramps with the stage instead of landing at full weight on stage 1: one breach
+    // costs ~11% of max HP in stage 1 and reaches the intended 22-42% band by stage 15.
+    const breachRamp = 0.5 + 0.5 * Math.min(1, ((stage ? stage.stage : 1) - 1) / 14);
     let baseHp = 72;
     let ownWalkSpeed = 3.0;
     let damage = Math.round(this.normalMaxHp * 0.23);
@@ -979,6 +1036,7 @@ export class GameEngine {
       radius = 1.7;
     }
 
+    damage = Math.round(damage * breachRamp);
     const maxHp = Math.round(baseHp * totalHpScale);
     const entity: ZombieEntity = {
       id: this.nextEntityId++,
@@ -1105,10 +1163,13 @@ export class GameEngine {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
 
+    // Was 0.64: at 0.64 the road markings and the zombies behind the panel showed through and the
+    // label fought the background. 0.78 keeps the hologram feel but the panel now reads as a
+    // surface you are choosing between rather than a window.
     const panelMat = new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
-      opacity: 0.64,
+      opacity: 0.78,
       depthWrite: false,
       side: THREE.DoubleSide,
       toneMapped: false,
@@ -1250,8 +1311,8 @@ export class GameEngine {
         color: 0xdc2626,
         roughness: 0.45,
         metalness: 0.5,
-        emissive: 0x450a0a,
-        emissiveIntensity: 0.55,
+        emissive: 0x7f1d1d,
+        emissiveIntensity: 0.9,
       })
     );
     body.position.y = 0.68;
@@ -1286,8 +1347,8 @@ export class GameEngine {
         color: 0xb45309,
         roughness: 0.55,
         metalness: 0.35,
-        emissive: 0x78350f,
-        emissiveIntensity: 0.4,
+        emissive: 0x92400e,
+        emissiveIntensity: 0.62,
       })
     );
     box.position.y = 0.65;
@@ -1465,7 +1526,10 @@ export class GameEngine {
         '#38bdf8',
         false
       );
-    } else if (crit || z.type === 'boss' || Math.random() < 0.35) {
+    } else {
+      // The reference this pass is aimed at prints a number on every landed shot, not one in
+      // three: the number is the feedback. Cost is one DOM element per hit, which the floating
+      // text pool already handles.
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
         crit ? `${finalDmg}!` : `${finalDmg}`,
@@ -1504,13 +1568,31 @@ export class GameEngine {
         z.chargeBeam = undefined;
       }
       z.dying = true;
-      z.deathTimer = 0.62;
-      z.deathVel.set(
-        (Math.random() - 0.5) * 3.2,
-        2.5 + Math.random() * 1.6,
-        -(2.6 + Math.min(2.0, knockback * 1.5))
+      z.deathTimer = 0.95;
+      // A kill gets a beat of stillness before the body moves: the hit lands, then the fall.
+      this.hitStopTimer = Math.max(this.hitStopTimer, z.type === 'boss' ? 0.085 : 0.045);
+      // The body is driven backwards off its feet rather than tossed into the air, so the fall
+      // reads as a body going down and not as debris. It lies flat, then fades where it fell.
+      z.rig.hitMeshes.forEach((m) => {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat && 'transparent' in mat) mat.transparent = true;
+      });
+      // Dust on the ground where it drops, plus a small camera punch, so a kill is felt rather
+      // than just noticed. Grey, like the reference's impact dust, not a coloured burst.
+      this.spawnHitParticles(
+        new THREE.Vector3(z.rig.root.position.x, 0.55, z.rig.root.position.z),
+        0x9ca3af,
+        z.type === 'boss' ? 14 : 6
       );
-      z.deathSpin.set(-6.5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+      this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
+      // The model's own Death clip does the collapse; the rig only adds the shove off its feet.
+      z.rig.deathAction?.reset().play();
+      z.deathVel.set(
+        (Math.random() - 0.5) * 1.0,
+        0.4 + Math.random() * 0.3,
+        -(1.1 + Math.min(1.0, knockback * 1.0))
+      );
+      z.deathSpin.set(z.rig.deathAction ? -2.2 : -11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
       this.kills += 1;
       if (this.activePerks.has('vampiric') && this.kills % 5 === 0 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + 4);
@@ -1578,9 +1660,17 @@ export class GameEngine {
 
     rig.recoilOffset = 1.0;
     rig.muzzleFlash.visible = true;
+    rig.muzzleLight.position.copy(muzzleWorld);
     rig.muzzleFlash.rotation.z = Math.random() * Math.PI;
-    rig.muzzleLight.intensity = isSquad ? 1.5 : 3.6;
-    this.muzzleFlashTimer = 0.045;
+    // A shot should light the frame for a moment. The flash was a thin sliver at 0.045s.
+    const flashScale = 1.25 + Math.random() * 0.45;
+    // Narrow and long: a spike of light out of the barrel instead of a disc across it.
+    rig.muzzleFlash.scale.set(flashScale * 0.42, flashScale * 0.42, 3.6);
+    // The flash light sits inside the shooter's own model, so at 3.6 it turned the survivor into
+    // a flat yellow silhouette on every shot. It is here to kiss the muzzle and the road, not to
+    // light the man holding the gun.
+    rig.muzzleLight.intensity = isSquad ? 0.55 : 1.15;
+    this.muzzleFlashTimer = 0.05;
 
     if (!isSquad) {
       sound.playShot(weapon.soundType);
@@ -1826,6 +1916,10 @@ export class GameEngine {
       this.slowMoTimer -= rawDt;
       dt = rawDt * 0.28;
     }
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= rawDt;
+      dt = Math.min(dt, rawDt * 0.08);
+    }
     this.elapsed += dt;
 
     if (this.mode === 'lobby') {
@@ -2002,7 +2096,9 @@ export class GameEngine {
             const lane = (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.55);
             this.spawnZombie(type, lane, -39 - Math.random() * 6);
           }
-          this.nextSpawnTimer = tactical.spawnInterval;
+          // Charge the cadence per zombie, not per cluster: a cluster of 5 every 0.92s fed the lane
+          // ~5.4 enemies a second while the best weapons kill under 1, which is unwinnable by play.
+          this.nextSpawnTimer = tactical.spawnInterval * cluster;
         } else if (shouldSpawnMore) {
           // Do not bank a negative timer while the alive-enemy ceiling is reached.
           this.nextSpawnTimer = tactical.spawnInterval;
@@ -2389,6 +2485,7 @@ export class GameEngine {
 
       if (z.dying) {
         z.deathTimer -= dt;
+        z.rig.mixer?.update(dt);
         z.rig.root.position.addScaledVector(z.deathVel, dt);
         z.deathVel.y -= 16 * dt;
         if (z.rig.root.position.y < 0.1) {
@@ -2398,6 +2495,14 @@ export class GameEngine {
         }
         z.rig.root.rotation.x += z.deathSpin.x * dt;
         z.rig.root.rotation.z += z.deathSpin.z * dt;
+        // Fade out where it fell instead of vanishing on a frame boundary.
+        const fade = Math.min(1, Math.max(0, z.deathTimer / 0.45));
+        if (fade < 1) {
+          z.rig.hitMeshes.forEach((m) => {
+            const mat = m.material as THREE.MeshStandardMaterial;
+            if (mat) mat.opacity = fade;
+          });
+        }
         if (z.deathTimer <= 0) {
           this.releaseZombie(z);
           this.zombies.splice(i, 1);
@@ -2831,6 +2936,9 @@ export class GameEngine {
 
   public dispose(): void {
     this.destroyed = true;
+    if (typeof window !== 'undefined' && (window as unknown as { __lsEngine?: unknown }).__lsEngine === this) {
+      (window as unknown as { __lsEngine?: unknown }).__lsEngine = undefined;
+    }
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
     this.clearCombatWorld();

@@ -78,6 +78,7 @@ import {
   type RunResult,
 } from '../../game/GameEngine';
 import { sound } from '../../game/sound';
+import { modelStore } from '../../game/modelLoader';
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 
@@ -136,6 +137,10 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Combat UI state
   const [inCombat, setInCombat] = useState<boolean>(false);
+  // The stage is not playable until every hero and zombie model is parsed. Without this the
+  // lobby swapped in the first hero that arrived and the rest filled in behind it, one stutter
+  // at a time, while the player was already swiping the roster.
+  const [modelsReady, setModelsReady] = useState<boolean>(modelStore.ready);
   const [paused, setPaused] = useState<boolean>(false);
   const [hud, setHud] = useState<CombatHudSnapshot | null>(null);
   const [floats, setFloats] = useState<FloatingTextEvent[]>([]);
@@ -403,7 +408,19 @@ export default function LastStandGame(props: GameShellProps) {
     }
   }, [inCombat, showcasedHero, showcasedWeapon]);
 
+  useEffect(() => {
+    if (modelsReady) return;
+    let alive = true;
+    modelStore.loadAll().then(() => {
+      if (alive) setModelsReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [modelsReady]);
+
   const startMission = (mode: 'campaign' | 'endless', stageOverride?: number) => {
+    if (!modelsReady) return;
     sound.unlock();
     const stageNum = stageOverride ?? selectedStage;
     const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
@@ -1002,13 +1019,27 @@ export default function LastStandGame(props: GameShellProps) {
                   </div>
 
                   <div className="cta-row">
-                    <button className="btn-primary" onClick={() => startMission('campaign')}>
+                    <button
+                      className="btn-primary"
+                      onClick={() => startMission('campaign')}
+                      disabled={!modelsReady}
+                    >
                       <Play size={18} fill="currentColor" />
                       <span>
-                        {isAr ? `ابدأ المرحلة ${selectedStage}` : `PLAY STAGE ${selectedStage}`}
+                        {!modelsReady
+                          ? isAr
+                            ? 'جارٍ التحميل…'
+                            : 'LOADING…'
+                          : isAr
+                            ? `ابدأ المرحلة ${selectedStage}`
+                            : `PLAY STAGE ${selectedStage}`}
                       </span>
                     </button>
-                    <button className="btn-secondary" onClick={() => startMission('endless', 1)}>
+                    <button
+                      className="btn-secondary"
+                      onClick={() => startMission('endless', 1)}
+                      disabled={!modelsReady}
+                    >
                       <Flame size={16} />
                       <span>{isAr ? 'موجات' : 'Endless'}</span>
                     </button>
@@ -1545,14 +1576,26 @@ export default function LastStandGame(props: GameShellProps) {
                 </div>
               </div>
 
+              {/* A bare "×1" and "0" tell a new player nothing; the captions cost no extra height
+                  because they sit beside the icon, not under it. */}
               <div className="pill">
-                <Users size={13} color="#38bdf8" />
-                <span>×{hud.squadCount}</span>
+                <Users size={14} color="#38bdf8" />
+                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
+                  <span>×{hud.squadCount}</span>
+                  <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
+                    {isAr ? 'فريق' : 'SQUAD'}
+                  </span>
+                </span>
               </div>
 
               <div className="pill">
-                <Skull size={13} color="#f87171" />
-                <span>{hud.kills}</span>
+                <Skull size={14} color="#f87171" />
+                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
+                  <span>{hud.kills}</span>
+                  <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
+                    {isAr ? 'قتل' : 'KILLS'}
+                  </span>
+                </span>
               </div>
 
               <button
@@ -1567,8 +1610,8 @@ export default function LastStandGame(props: GameShellProps) {
               </button>
             </div>
 
-            {/* Stage Progress Bar */}
-            <div className="bar-wrap" style={{ height: 10 }}>
+            {/* Stage Progress Bar - secondary to HP, so it reads as thinner */}
+            <div className="bar-wrap" style={{ height: 6 }}>
               <div
                 className="bar-fill"
                 style={{
@@ -1583,9 +1626,9 @@ export default function LastStandGame(props: GameShellProps) {
             <div
               className="boss-bar"
               style={{
-                marginTop: 7,
-                marginBottom: 7,
-                padding: '8px 10px',
+                marginTop: 6,
+                marginBottom: 6,
+                padding: '6px 9px',
                 border: hud.objectiveComplete
                   ? '1px solid rgba(52, 211, 153, 0.7)'
                   : '1px solid rgba(125, 211, 252, 0.28)',
@@ -1594,7 +1637,7 @@ export default function LastStandGame(props: GameShellProps) {
                   : 'rgba(8, 26, 52, 0.62)',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 10.5, fontWeight: 900 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, fontWeight: 900, letterSpacing: '0.01em' }}>
                 <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#bae6fd' }}>
                   {isAr ? '🎯 الهدف الجانبي: ' + hud.objectiveTitleAr : '🎯 SIDE OBJECTIVE: ' + hud.objectiveTitleEn}
                 </span>

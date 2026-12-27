@@ -52,6 +52,8 @@ class ModelAssetStore {
   private loader = new GLTFLoader();
   public heroes: Partial<Record<HeroId, LoadedModelAsset>> = {};
   public zombie: LoadedModelAsset | null = null;
+  /** Quaternius zombie variants (CC0), one per archetype family: see public/models/QUATERNIUS-LICENSE.txt. */
+  public zombies: Partial<Record<'basic' | 'runner' | 'bloater', LoadedModelAsset>> = {};
   public ready = false;
   private heroPromises: Partial<Record<HeroId, Promise<void>>> = {};
   private loadingPromise: Promise<void> | null = null;
@@ -62,22 +64,30 @@ class ModelAssetStore {
     }
     if (this.loadingPromise) return this.loadingPromise;
 
+    // Load every model the first screen can show in one wave. The roster used to fill in
+    // behind the lobby on a 250ms stagger, so each hero parsed while the player was already
+    // swiping: that is the "models appear one at a time, with a stutter between them" report.
     this.loadingPromise = Promise.all([
-      this.ensureHeroLoaded('marcus').then(() => {
-        if (onPrimaryHeroLoaded) onPrimaryHeroLoaded();
-      }),
+      this.ensureHeroLoaded('marcus'),
       this.loadNormalized('/models/zombie.glb', 1.86, 0).then((a) => {
         this.zombie = a;
       }),
+      this.loadNormalized('/models/zombie_basic.glb', 1.86, 0).then((a) => {
+        this.zombies.basic = a;
+      }),
+      this.loadNormalized('/models/zombie_runner.glb', 1.86, 0).then((a) => {
+        this.zombies.runner = a;
+      }),
+      this.loadNormalized('/models/zombie_bloater.glb', 1.86, 0).then((a) => {
+        this.zombies.bloater = a;
+      }),
+      this.ensureHeroLoaded('elena'),
+      this.ensureHeroLoaded('tarek'),
+      this.ensureHeroLoaded('sara'),
     ])
       .then(() => {
         this.ready = true;
-        // Quietly prefetch the other 3 hero models in the background for instant roster previews
-        setTimeout(() => {
-          this.ensureHeroLoaded('elena').catch(() => {});
-          this.ensureHeroLoaded('tarek').catch(() => {});
-          this.ensureHeroLoaded('sara').catch(() => {});
-        }, 250);
+        if (onPrimaryHeroLoaded) onPrimaryHeroLoaded();
       })
       .catch((err) => {
         console.warn('3D GLB preload failed, falling back to procedural rigs:', err);
@@ -163,12 +173,15 @@ class ModelAssetStore {
     return { model: wrapper, animations: asset.animations, animTarget: inner };
   }
 
-  public cloneZombie(): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
-    if (!this.zombie) return null;
-    const model = cloneSkinned(this.zombie.scene);
-    model.scale.setScalar(this.zombie.normScale);
-    model.position.y = this.zombie.yOffset;
-    return { model, animations: this.zombie.animations };
+  public cloneZombie(
+    variant: 'basic' | 'runner' | 'bloater' = 'basic'
+  ): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
+    const asset = this.zombies[variant] || this.zombie;
+    if (!asset) return null;
+    const model = cloneSkinned(asset.scene);
+    model.scale.setScalar(asset.normScale);
+    model.position.y = asset.yOffset;
+    return { model, animations: asset.animations };
   }
 }
 
