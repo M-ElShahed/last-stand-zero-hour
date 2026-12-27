@@ -1527,12 +1527,14 @@ export class GameEngine {
         z.type === 'boss' ? 14 : 6
       );
       this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
+      // The model's own Death clip does the collapse; the rig only adds the shove off its feet.
+      z.rig.deathAction?.reset().play();
       z.deathVel.set(
-        (Math.random() - 0.5) * 1.4,
-        0.8 + Math.random() * 0.5,
-        -(1.4 + Math.min(1.2, knockback * 1.1))
+        (Math.random() - 0.5) * 1.0,
+        0.4 + Math.random() * 0.3,
+        -(1.1 + Math.min(1.0, knockback * 1.0))
       );
-      z.deathSpin.set(-11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
+      z.deathSpin.set(z.rig.deathAction ? -2.2 : -11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
       this.kills += 1;
       if (this.activePerks.has('vampiric') && this.kills % 5 === 0 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + 4);
@@ -2422,6 +2424,7 @@ export class GameEngine {
 
       if (z.dying) {
         z.deathTimer -= dt;
+        z.rig.mixer?.update(dt);
         z.rig.root.position.addScaledVector(z.deathVel, dt);
         z.deathVel.y -= 16 * dt;
         if (z.rig.root.position.y < 0.1) {

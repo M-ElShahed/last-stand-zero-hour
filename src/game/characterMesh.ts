@@ -64,6 +64,8 @@ export interface ZombieRig {
   isGlb: boolean;
   mixer?: THREE.AnimationMixer;
   modelPivot?: THREE.Group;
+  /** The model's own baked Death clip, when it ships one. */
+  deathAction?: THREE.AnimationAction;
 }
 
 const shadowDiscGeo = new THREE.CircleGeometry(0.6, 14);
@@ -265,6 +267,37 @@ function coolTintedMap(tex: THREE.Texture): THREE.Texture {
   out.image = canvas;
   out.needsUpdate = true;
   coolTintCache.set(tex.uuid, out);
+  return out;
+}
+
+
+/** Same idea as the hero's re-tint, for the enemies: pale, low-saturation flesh so the street stays
+ *  the brightest thing and the enemies read by silhouette, not by hue. */
+const paleZombieCache = new Map<string, THREE.Texture>();
+function paleZombieMap(tex: THREE.Texture): THREE.Texture {
+  const cached = paleZombieCache.get(tex.uuid);
+  if (cached) return cached;
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return tex;
+  ctx.drawImage(img as CanvasImageSource, 0, 0);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = image.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+    px[i] = Math.min(255, lum * 0.9 + 52);
+    px[i + 1] = Math.min(255, lum * 0.9 + 50);
+    px[i + 2] = Math.min(255, lum * 0.86 + 48);
+  }
+  ctx.putImageData(image, 0, 0);
+  const out = tex.clone();
+  out.image = canvas;
+  out.needsUpdate = true;
+  paleZombieCache.set(tex.uuid, out);
   return out;
 }
 
@@ -832,14 +865,25 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
   contactShadow.scale.setScalar(1.05);
   root.add(contactShadow);
 
-  const cloned = modelStore.cloneZombie();
+  // One body per archetype family, so a bloater and a runner are different silhouettes instead
+  // of the same model in two tints.
+  const variant: 'basic' | 'runner' | 'bloater' =
+    type === 'runner' || type === 'charger' || type === 'spitter'
+      ? 'runner'
+      : type === 'bloater' || type === 'brute' || type === 'boss'
+        ? 'bloater'
+        : 'basic';
+  const cloned = modelStore.cloneZombie(variant);
   if (cloned) {
     const { model, animations } = cloned;
     const modelPivot = new THREE.Group();
     modelPivot.add(model);
     root.add(modelPivot);
 
-    const tintColor = new THREE.Color(tintHex);
+    // The silhouette now does the archetype work, so the tint is a hint rather than a paint job:
+    // these models carry their own textures and a full-strength tint turned them cartoon orange
+    // and green against a pale, low-saturation street.
+    const tintColor = new THREE.Color(tintHex).lerp(new THREE.Color(0xffffff), 0.62);
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -848,6 +892,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
+          if (mat.map) mat.map = paleZombieMap(mat.map);
           mat.color.multiply(tintColor);
           mat.envMapIntensity = 0.95;
           if (emissiveHex) {
@@ -1038,6 +1083,11 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       action.play();
     }
 
+    // These models ship their own Death clip, so a kill plays the body's own collapse instead of
+    // only a rotation we invented.
+    const deathClip = animations.find((a) => a.name.toLowerCase().includes('death'));
+    const deathAction = deathClip ? mixer.clipAction(deathClip) : undefined;
+
     const dummy = new THREE.Group();
     return {
       root,
@@ -1055,6 +1105,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       isGlb: true,
       mixer,
       modelPivot,
+      deathAction,
     };
   }
 
