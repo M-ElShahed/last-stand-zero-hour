@@ -757,10 +757,6 @@ export function animateHeroRig(
   }
 }
 
-/** Readability tuning for enemies against the street (see the material pass in createZombieRig). */
-const ENEMY_VALUE_LIFT = 1.18;
-const ENEMY_EMISSIVE_LIFT = 1.5;
-
 export function createZombieRig(type: ZombieArchetype): ZombieRig {
   const root = new THREE.Group();
   const hitMeshes: THREE.Mesh[] = [];
@@ -817,11 +813,6 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
 
   // One body for every archetype: scale, props and animation carry the difference, not the skin.
   const cloned = modelStore.cloneZombie();
-  // Props are sized against the height the model is normalised to, not against numbers carried over
-  // from the variant that used to be loaded. The enemy model is a single skinned mesh whose geometry
-  // box measures 0.02 units, so a Box3 tells you nothing about the body: the normalised height is
-  // the one measurement that survives a model swap.
-  const bodyHeight = modelStore.zombie?.height ?? 1.86;
   if (cloned) {
     const { model, animations } = cloned;
     const modelPivot = new THREE.Group();
@@ -833,6 +824,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     // anything above a luma threshold - and together they made every enemy white and strange. All
     // three are gone: the archetype reads from its silhouette, its scale and its props, and the
     // skin is whatever the artist authored.
+    const bones: THREE.Object3D[] = [];
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -846,10 +838,70 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           register(mesh);
         }
       }
+      if ((obj as THREE.Bone).isBone || /spine|head|arm/i.test(obj.name)) bones.push(obj);
     });
 
-    // Props are fitted to the loaded model rather than to hand-typed offsets, so swapping the model
-    // again does not leave a shield floating in front of a chest that moved.
+    // The rig's bones live in centimetres under an Armature scaled 0.01, which is why every earlier
+    // attempt at fitting props in metres landed two orders of magnitude off. So props are parented
+    // to a bone, their geometry is authored in metres, and the scale and the forward offset are
+    // converted into that bone's own space at runtime. Nothing is hand-typed in skeleton units.
+    const boneByName = (pattern: RegExp): THREE.Object3D | null => {
+      for (const bone of bones) if (pattern.test(bone.name)) return bone;
+      return null;
+    };
+    const attachProp = (
+      bone: THREE.Object3D | null,
+      mesh: THREE.Mesh,
+      forwardMetres: number,
+      upMetres = 0,
+      sidewaysMetres = 0
+    ): void => {
+      if (!bone) return;
+      bone.updateWorldMatrix(true, false);
+      const worldScale = bone.getWorldScale(new THREE.Vector3()).x || 1;
+      mesh.scale.setScalar(1 / worldScale);
+      const toBoneSpace = new THREE.Vector3(sidewaysMetres, upMetres, forwardMetres)
+        .applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert())
+        .divideScalar(worldScale);
+      mesh.position.copy(toBoneSpace);
+      bone.add(mesh);
+      register(mesh);
+    };
+
+    // Shielder: a riot shield on the left forearm, the cue that explains the 75% frontal block.
+    if (type === 'shielder') {
+      const shield = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.62, 0.05),
+        new THREE.MeshStandardMaterial({
+          color: 0x1e3a5f,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.9,
+          metalness: 0.85,
+          roughness: 0.22,
+        })
+      );
+      attachProp(boneByName(/leftforearm|leftarm|left_forearm/i) || boneByName(/spine02|spine/i), shield, 0.18, 0.04, 0.08);
+    }
+
+    // Bloater: the sac, on the chest.
+    if (type === 'bloater') {
+      const sac = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd9f99d, emissive: 0xa3e635, emissiveIntensity: 1.2 })
+      );
+      attachProp(boneByName(/spine02|spine/i), sac, 0.12);
+    }
+
+    // Charger: horns on the head.
+    if (type === 'charger') {
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xdc2626, emissiveIntensity: 1.6 });
+      [-1, 1].forEach((side) => {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), hornMat.clone());
+        horn.rotation.x = 0.6;
+        attachProp(boneByName(/head/i), horn, 0.08, 0.06, side * 0.09);
+      });
+    }
+
     // The archetype props - riot shield, bloater sac, charger horns, runner eyes, spitter pods,
     // brute and boss pauldrons, the boss core - are NOT attached. They were sized for the Quaternius
     // variants that used to be loaded, and on zombie.glb they render beside and above the body
