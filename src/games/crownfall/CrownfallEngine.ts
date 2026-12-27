@@ -1150,16 +1150,16 @@ export class CrownfallEngine {
 
     // 10 Tactical Build Pads positioned cleanly outside enemy lane routes.
     const padConfigs: Array<{ id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[] }> = [
-      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -6.8, z: -10.5, costs: [30, 58, 95] },
-      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 6.8, z: -10.5, costs: [30, 58, 95] },
-      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -6.5, z: -5.6, costs: [26, 50, 85] },
-      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 6.5, z: -5.6, costs: [26, 50, 85] },
-      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -5.9, z: -1.2, costs: [20, 40, 72] },
-      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 5.9, z: -1.2, costs: [20, 40, 72] },
+      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -5.6, z: -10.5, costs: [30, 58, 95] },
+      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 5.6, z: -10.5, costs: [30, 58, 95] },
+      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -5.1, z: -5.6, costs: [26, 50, 85] },
+      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 5.1, z: -5.6, costs: [26, 50, 85] },
+      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -4.7, z: -1.2, costs: [20, 40, 72] },
+      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 4.7, z: -1.2, costs: [20, 40, 72] },
       { id: 'wall_c', slotEn: 'CENTER', slotAr: 'الوسط', kind: 'wall', x: 0, z: 1.5, costs: [24, 46, 80] },
-      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -6.2, z: 2.4, costs: [20, 42, 75] },
-      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -4.4, z: 5.2, costs: [26, 52, 88] },
-      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 4.4, z: 5.2, costs: [26, 52, 88] },
+      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -4.6, z: 2.4, costs: [20, 42, 75] },
+      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -3.7, z: 5.2, costs: [26, 52, 88] },
+      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 3.7, z: 5.2, costs: [26, 52, 88] },
     ];
 
     for (const cfg of padConfigs) {
@@ -1241,7 +1241,7 @@ export class CrownfallEngine {
     const vis = this.getPadVisuals(displayKind);
     const labelTex = makePadLabelTexture(vis.icon, vis.title, `🪙 ${cfg.costs[0]}`, vis.color);
     const labelMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.45, 2.45),
+      new THREE.PlaneGeometry(2.1, 2.1),
       new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
     );
     labelMesh.rotation.x = -Math.PI / 2;
