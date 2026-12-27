@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { CfHeroId } from '../../firebase';
+import type { CfHeroId, CfWeaponId } from '../../firebase';
 
 export type CfEnemyModelKey = 'minion' | 'warrior' | 'rogue' | 'mage';
 export type CfWeaponModelKey = 'crossbow_1h' | 'crossbow_2h' | 'sword_1h' | 'shield' | 'axe_1h' | 'staff';
@@ -68,11 +68,36 @@ class CrownfallModelStore {
   public weapons: Partial<Record<CfWeaponModelKey, CfLoadedAsset>> = {};
   public buildings: Partial<Record<CfBuildingModelKey, CfLoadedAsset>> = {};
 
+  public ready = false;
   private inflight = new Map<string, Promise<void>>();
   private listeners = new Set<() => void>();
+  private loadingPromise: Promise<void> | null = null;
+  private primaryHeroId: CfHeroId = 'arthur';
+  private primaryWeaponId: CfWeaponId = 'bow_royal';
 
   constructor() {
     this.loader.setMeshoptDecoder(MeshoptDecoder);
+  }
+
+  public weaponKeyFor(weaponId: CfWeaponId): CfWeaponModelKey {
+    return weaponId === 'ballista_dragon' || weaponId === 'warbow_tri' ? 'crossbow_2h' : 'crossbow_1h';
+  }
+
+  public isHeroVisualReady(heroId: CfHeroId, weaponId: CfWeaponId): boolean {
+    if (!this.heroes[heroId]) return false;
+    if (heroId === 'arthur' || heroId === 'lyra') return true;
+    return Boolean(this.weapons[this.weaponKeyFor(weaponId)]);
+  }
+
+  public setPrimaryLoadout(heroId: CfHeroId, weaponId: CfWeaponId): void {
+    this.primaryHeroId = heroId;
+    this.primaryWeaponId = weaponId;
+    if (this.loadingPromise && !this.isHeroVisualReady(heroId, weaponId)) {
+      void this.ensureHero(heroId);
+      if (heroId !== 'arthur' && heroId !== 'lyra') {
+        void this.ensureWeapon(this.weaponKeyFor(weaponId));
+      }
+    }
   }
 
   public subscribe(fn: () => void): () => void {
@@ -113,106 +138,159 @@ class CrownfallModelStore {
     };
   }
 
-  public ensureHero(id: CfHeroId): Promise<void> {
-    if (this.heroes[id]) return Promise.resolve();
-    const key = `hero:${id}`;
-    if (this.inflight.has(key)) return this.inflight.get(key)!;
-    const p = this.loadNormalized(HERO_URLS[id], 1.95)
+  private loadCachedAsset(
+    key: string,
+    hasValue: () => boolean,
+    url: string,
+    targetHeight: number,
+    onLoaded: (asset: CfLoadedAsset) => void,
+    errLabel: string
+  ): Promise<void> {
+    if (hasValue()) return Promise.resolve();
+    const pending = this.inflight.get(key);
+    if (pending) return pending;
+    const p = this.loadNormalized(url, targetHeight)
       .then((asset) => {
-        this.heroes[id] = asset;
+        onLoaded(asset);
         this.notify();
       })
       .catch((err) => {
-        console.warn(`[Crownfall] Failed to load hero model ${id}:`, err);
+        console.warn(`[Crownfall] Failed to load ${errLabel}:`, err);
+      })
+      .finally(() => {
+        this.inflight.delete(key);
       });
     this.inflight.set(key, p);
     return p;
+  }
+
+  public ensureHero(id: CfHeroId): Promise<void> {
+    return this.loadCachedAsset(
+      `hero:${id}`,
+      () => Boolean(this.heroes[id]),
+      HERO_URLS[id],
+      1.95,
+      (asset) => { this.heroes[id] = asset; },
+      `hero model ${id}`
+    );
   }
 
   public ensureAllyKnight(): Promise<void> {
-    if (this.allyKnight) return Promise.resolve();
-    const key = 'ally:knight';
-    if (this.inflight.has(key)) return this.inflight.get(key)!;
-    const p = this.loadNormalized(ALLY_KNIGHT_URL, 1.95)
-      .then((asset) => {
-        this.allyKnight = asset;
-        this.notify();
-      })
-      .catch((err) => {
-        console.warn('[Crownfall] Failed to load ally knight model:', err);
-      });
-    this.inflight.set(key, p);
-    return p;
+    return this.loadCachedAsset(
+      'ally:knight',
+      () => Boolean(this.allyKnight),
+      ALLY_KNIGHT_URL,
+      1.95,
+      (asset) => { this.allyKnight = asset; },
+      'ally knight model'
+    );
   }
 
   public ensureEnemy(keyName: CfEnemyModelKey): Promise<void> {
-    if (this.enemies[keyName]) return Promise.resolve();
-    const key = `enemy:${keyName}`;
-    if (this.inflight.has(key)) return this.inflight.get(key)!;
-    const p = this.loadNormalized(ENEMY_URLS[keyName], 1.82)
-      .then((asset) => {
-        this.enemies[keyName] = asset;
-        this.notify();
-      })
-      .catch((err) => {
-        console.warn(`[Crownfall] Failed to load enemy model ${keyName}:`, err);
-      });
-    this.inflight.set(key, p);
-    return p;
+    return this.loadCachedAsset(
+      `enemy:${keyName}`,
+      () => Boolean(this.enemies[keyName]),
+      ENEMY_URLS[keyName],
+      1.82,
+      (asset) => { this.enemies[keyName] = asset; },
+      `enemy model ${keyName}`
+    );
   }
 
   public ensureWeapon(keyName: CfWeaponModelKey): Promise<void> {
-    if (this.weapons[keyName]) return Promise.resolve();
-    const key = `weapon:${keyName}`;
-    if (this.inflight.has(key)) return this.inflight.get(key)!;
-    const p = this.loadNormalized(WEAPON_URLS[keyName], 1.0)
-      .then((asset) => {
-        this.weapons[keyName] = asset;
-        this.notify();
-      })
-      .catch((err) => {
-        console.warn(`[Crownfall] Failed to load weapon model ${keyName}:`, err);
-      });
-    this.inflight.set(key, p);
-    return p;
+    return this.loadCachedAsset(
+      `weapon:${keyName}`,
+      () => Boolean(this.weapons[keyName]),
+      WEAPON_URLS[keyName],
+      1.0,
+      (asset) => { this.weapons[keyName] = asset; },
+      `weapon model ${keyName}`
+    );
   }
 
   public ensureBuilding(keyName: CfBuildingModelKey): Promise<void> {
-    if (this.buildings[keyName]) return Promise.resolve();
-    const key = `building:${keyName}`;
-    if (this.inflight.has(key)) return this.inflight.get(key)!;
-    const p = this.loadNormalized(BUILDING_URLS[keyName], 2.5)
-      .then((asset) => {
-        this.buildings[keyName] = asset;
-        this.notify();
-      })
-      .catch((err) => {
-        console.warn(`[Crownfall] Failed to load building model ${keyName}:`, err);
-      });
-    this.inflight.set(key, p);
-    return p;
+    return this.loadCachedAsset(
+      `building:${keyName}`,
+      () => Boolean(this.buildings[keyName]),
+      BUILDING_URLS[keyName],
+      2.5,
+      (asset) => { this.buildings[keyName] = asset; },
+      `building model ${keyName}`
+    );
+  }
+
+  private nextIdle(): Promise<void> {
+    return new Promise((resolve) => {
+      const w = window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (w.requestIdleCallback) w.requestIdleCallback(() => resolve(), { timeout: 900 });
+      else window.setTimeout(resolve, 120);
+    });
+  }
+
+  private nextFrame(): Promise<void> {
+    return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+  }
+
+  /**
+   * Loads the player's selected hero + weapon + castle + base raider first so the lobby and
+   * opening combat wave never render procedural stand-ins, then stages remaining models one per
+   * idle slot to avoid frame drops.
+   */
+  public loadPriority(
+    heroId: CfHeroId,
+    weaponId: CfWeaponId,
+    onPrimaryReady?: () => void
+  ): Promise<void> {
+    this.setPrimaryLoadout(heroId, weaponId);
+    if (this.ready && this.isHeroVisualReady(heroId, weaponId)) {
+      onPrimaryReady?.();
+    }
+    if (this.loadingPromise) return this.loadingPromise;
+
+    const primaryWep = this.weaponKeyFor(this.primaryWeaponId);
+    const heroesToStage = (['arthur', 'lyra', 'magnus', 'selene'] as CfHeroId[]).filter(
+      (h) => h !== this.primaryHeroId
+    );
+    const weaponsToStage = (['crossbow_1h', 'crossbow_2h', 'sword_1h', 'shield', 'axe_1h', 'staff'] as CfWeaponModelKey[]).filter(
+      (w) => w !== primaryWep
+    );
+    const enemiesToStage = (['minion', 'warrior', 'rogue', 'mage'] as CfEnemyModelKey[]).filter(
+      (e) => e !== 'minion'
+    );
+    const buildingsToStage = (['tower_a', 'tower_b', 'tower_catapult', 'barracks', 'windmill', 'wall'] as CfBuildingModelKey[]);
+
+    this.loadingPromise = (async () => {
+      await Promise.all([
+        this.ensureHero(this.primaryHeroId),
+        this.ensureWeapon(primaryWep),
+        this.ensureBuilding('castle'),
+        this.ensureEnemy('minion'),
+      ]);
+      this.ready = true;
+      onPrimaryReady?.();
+      this.notify();
+
+      const steps: Array<() => Promise<void>> = [
+        ...heroesToStage.map((h) => () => this.ensureHero(h)),
+        () => this.ensureAllyKnight(),
+        ...weaponsToStage.map((w) => () => this.ensureWeapon(w)),
+        ...enemiesToStage.map((e) => () => this.ensureEnemy(e)),
+        ...buildingsToStage.map((b) => () => this.ensureBuilding(b)),
+      ];
+      for (const step of steps) {
+        await this.nextIdle();
+        await step();
+        await this.nextFrame();
+      }
+    })();
+
+    return this.loadingPromise;
   }
 
   public preloadCore(initialHero: CfHeroId = 'arthur'): void {
-    // Prioritize active hero + castle HQ + core enemy + weapons immediately
-    void this.ensureHero(initialHero);
-    void this.ensureBuilding('castle');
-    void this.ensureWeapon('crossbow_1h');
-    void this.ensureWeapon('crossbow_2h');
-    void this.ensureWeapon('sword_1h');
-    void this.ensureWeapon('shield');
-    void this.ensureWeapon('axe_1h');
-    void this.ensureWeapon('staff');
-
-    // Load remaining heroes, skeletons, and defense buildings right behind
-    setTimeout(() => {
-      (['arthur', 'lyra', 'magnus', 'selene'] as CfHeroId[]).forEach((h) => void this.ensureHero(h));
-      void this.ensureAllyKnight();
-      (['minion', 'warrior', 'rogue', 'mage'] as CfEnemyModelKey[]).forEach((e) => void this.ensureEnemy(e));
-      (['tower_a', 'tower_b', 'tower_catapult', 'barracks', 'windmill', 'wall'] as CfBuildingModelKey[]).forEach(
-        (b) => void this.ensureBuilding(b)
-      );
-    }, 120);
+    void this.loadPriority(initialHero, 'bow_royal');
   }
 
   public cloneHero(id: CfHeroId): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {

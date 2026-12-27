@@ -44,6 +44,8 @@ import {
 import { sound } from '../../game/sound';
 import { addBreadcrumb } from '../../telemetry';
 import type { GameShellProps } from '../../platform/types';
+import { AssetDownloadOverlay, SceneLoadingBadge, useAssetPreload } from '../../shared/ui';
+import { crownfallModels } from './crownfallModels';
 import {
   CF_DAILY_MISSIONS,
   CF_HEROES,
@@ -141,6 +143,8 @@ export default function CrownfallGame({
   });
 
   const [inCombat, setInCombat] = useState(false);
+  const [modelsReady, setModelsReady] = useState<boolean>(() => crownfallModels.ready);
+  const { cacheReady, assetProgress } = useAssetPreload({ kind: 'lazy', prefix: '/models/crownfall/' });
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<CrownfallHudSnapshot | null>(null);
   const [floats, setFloats] = useState<CrownfallFloatEvent[]>([]);
@@ -333,6 +337,31 @@ export default function CrownfallGame({
     [tab, previewWeaponId, profile.selectedWeaponId]
   );
 
+  const [heroReady, setHeroReady] = useState<boolean>(() =>
+    crownfallModels.isHeroVisualReady(showcasedHero.id, showcasedWeapon.id)
+  );
+  useEffect(() => {
+    const sync = () => {
+      setHeroReady(crownfallModels.isHeroVisualReady(showcasedHero.id, showcasedWeapon.id));
+    };
+    sync();
+    return crownfallModels.subscribe(sync);
+  }, [showcasedHero.id, showcasedWeapon.id]);
+
+  useEffect(() => {
+    if (!cacheReady) return;
+    if (modelsReady && crownfallModels.isHeroVisualReady(profile.selectedHeroId, profile.selectedWeaponId)) return;
+    let alive = true;
+    crownfallModels
+      .loadPriority(profile.selectedHeroId, profile.selectedWeaponId, () => engineRef.current?.refreshLobbyHero())
+      .then(() => {
+        if (alive) setModelsReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [cacheReady, modelsReady, profile.selectedHeroId, profile.selectedWeaponId]);
+
   useEffect(() => {
     if (!inCombat && engineRef.current) {
       engineRef.current.showLobbyHero(showcasedHero, showcasedWeapon);
@@ -340,6 +369,7 @@ export default function CrownfallGame({
   }, [inCombat, showcasedHero, showcasedWeapon]);
 
   const startBattle = (mode: 'campaign' | 'endless', stageOverride?: number) => {
+    if (!modelsReady) return;
     sound.unlock();
     const stageNum = stageOverride ?? selectedStage;
     const stageDef = CF_STAGES[Math.max(0, Math.min(CF_STAGES.length - 1, stageNum - 1))];
@@ -634,6 +664,8 @@ export default function CrownfallGame({
   return (
     <div className="app-shell cf-shell">
       <div ref={canvasHostRef} className="canvas-layer" />
+      <AssetDownloadOverlay progress={assetProgress} isAr={isAr} />
+      <SceneLoadingBadge visible={!inCombat && !heroReady} isAr={isAr} />
 
       {inCombat && joystick && (
         <div
@@ -836,11 +868,29 @@ export default function CrownfallGame({
                   </div>
 
                   <div className="cta-row">
-                    <button type="button" className="btn-primary" style={{ flex: 1.5 }} onClick={() => startBattle('campaign')}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ flex: 1.5 }}
+                      disabled={!modelsReady}
+                      onClick={() => startBattle('campaign')}
+                    >
                       <Play size={16} fill="currentColor" style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
-                      {isAr ? `دافع عن المرحلة ${selectedStage}` : `DEFEND STAGE ${selectedStage}`}
+                      {!modelsReady
+                        ? isAr
+                          ? 'جارٍ التحميل…'
+                          : 'LOADING…'
+                        : isAr
+                          ? `دافع عن المرحلة ${selectedStage}`
+                          : `DEFEND STAGE ${selectedStage}`}
                     </button>
-                    <button type="button" className="btn-secondary" style={{ flex: 1 }} onClick={() => startBattle('endless')}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ flex: 1 }}
+                      disabled={!modelsReady}
+                      onClick={() => startBattle('endless')}
+                    >
                       <Flame size={15} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} />
                       {isAr ? 'حصار لانهائي' : 'Endless'}
                     </button>

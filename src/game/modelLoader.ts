@@ -70,7 +70,10 @@ class ModelAssetStore {
   private primaryHeroId: HeroId = 'marcus';
 
   public setPrimaryHero(heroId: HeroId): void {
-    if (!this.loadingPromise) this.primaryHeroId = heroId;
+    this.primaryHeroId = heroId;
+    if (this.loadingPromise && !this.heroes[heroId]) {
+      void this.ensureHeroLoaded(heroId);
+    }
   }
 
   /**
@@ -153,6 +156,7 @@ class ModelAssetStore {
         this.heroes[heroId] = asset;
       })
       .catch((err) => {
+        delete this.heroPromises[heroId];
         console.warn(`Failed loading hero GLB for ${heroId}:`, err);
       });
 

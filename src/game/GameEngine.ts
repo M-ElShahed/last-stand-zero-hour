@@ -151,6 +151,7 @@ interface BulletEntity {
 
 interface GateEntity {
   id: number;
+  pairId?: number;
   group: THREE.Group;
   panelMesh: THREE.Mesh;
   topGlowMat: THREE.MeshBasicMaterial;
@@ -344,6 +345,7 @@ export class GameEngine {
   private zombies: ZombieEntity[] = [];
   private bullets: BulletEntity[] = [];
   private gates: GateEntity[] = [];
+  private nextGatePairId = 1;
   private barrels: BarrelEntity[] = [];
   private crates: CrateEntity[] = [];
   private particles: ParticleEntity[] = [];
@@ -1130,10 +1132,11 @@ export class GameEngine {
     if (!this.firstGateSpawned) {
       this.firstGateSpawned = true;
       this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 0.95);
+      const pairId = this.nextGatePairId++;
       // Left = Safe +10% DMG, Right = Greed deep-red SQUAD (-2 -> +2)
       const swap = Math.random() > 0.5;
-      this.createGate(swap ? 1.75 : -1.75, -34, 'damage', 10);
-      this.createGate(swap ? -1.75 : 1.75, -34, 'squad', -2);
+      this.createGate(swap ? 1.75 : -1.75, -34, 'damage', 10, pairId);
+      this.createGate(swap ? -1.75 : 1.75, -34, 'squad', -2, pairId);
       return;
     }
 
@@ -1160,8 +1163,9 @@ export class GameEngine {
               ? -5
               : -20;
 
-      this.createGate(swap ? 1.75 : -1.75, -41, safeKind, safeInit);
-      this.createGate(swap ? -1.75 : 1.75, -41, greedKind, greedInit);
+      const pairId = this.nextGatePairId++;
+      this.createGate(swap ? 1.75 : -1.75, -41, safeKind, safeInit, pairId);
+      this.createGate(swap ? -1.75 : 1.75, -41, greedKind, greedInit, pairId);
     } else if (eventKind === 'barrel') {
       const bx = (Math.random() * 2 - 1) * 2.4;
       this.createBarrel(bx, -39);
@@ -1178,7 +1182,8 @@ export class GameEngine {
     x: number,
     z: number,
     kind: GateEntity['kind'],
-    initialOverride?: number
+    initialOverride?: number,
+    pairId?: number
   ): void {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
@@ -1245,6 +1250,7 @@ export class GameEngine {
 
     const gate: GateEntity = {
       id: this.nextEntityId++,
+      pairId,
       group,
       panelMesh,
       topGlowMat,
@@ -2415,6 +2421,17 @@ export class GameEngine {
       // neither, and a gate costs a decision.
       if (!g.triggered && Math.abs(g.z - PLAYER_Z) < 0.85 && Math.abs(this.playerX - g.x) < g.width * 0.34) {
         g.triggered = true;
+        // Lock sibling gate(s) in the same pair immediately so a fast horizontal swipe cannot collect both.
+        if (g.pairId !== undefined) {
+          for (const sibling of this.gates) {
+            if (sibling !== g && sibling.pairId === g.pairId && !sibling.triggered) {
+              sibling.triggered = true;
+              sibling.topGlowMat.color.setHex(0x475569);
+              const sibMat = sibling.panelMesh.material;
+              if (sibMat instanceof THREE.MeshBasicMaterial) sibMat.opacity = 0.2;
+            }
+          }
+        }
         const pos = g.value >= 0;
         sound.playGateBuff(pos);
         sound.haptic(pos ? 15 : 35);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { markSkipDispose } from './dispose';
 
@@ -30,7 +31,11 @@ export interface ClonedGltfInstance {
  * Always clones safely with SkeletonUtils and protects cached GPU buffers via skipDispose.
  */
 class SharedGltfAssetStore {
-  private readonly loader = new GLTFLoader();
+  private readonly loader = (() => {
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+    return gltfLoader;
+  })();
   private readonly cache = new Map<string, NormalizedGltfAsset>();
   private readonly inflight = new Map<string, Promise<NormalizedGltfAsset | null>>();
 
