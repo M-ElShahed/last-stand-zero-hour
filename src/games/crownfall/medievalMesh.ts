@@ -36,6 +36,9 @@ export interface MedievalEnemyRig {
   aura?: THREE.Mesh;
   telegraph?: THREE.Mesh;
   hitMeshes: THREE.Mesh[];
+  /** Wing pivots for the procedural flying raider. */
+  leftWing?: THREE.Group;
+  rightWing?: THREE.Group;
   usesGlb?: boolean;
   mixer?: THREE.AnimationMixer;
   actions?: {
@@ -444,6 +447,65 @@ export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
     return m;
   };
 
+  // Flying raider: a procedural wyvern that hovers above the lane.
+  if (kind === 'flyer') {
+    const hideMat = new THREE.MeshStandardMaterial({ color: 0x3f2d5c, roughness: 0.72, emissive: 0x2a1b3d, emissiveIntensity: 0.3 });
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xc7b299, roughness: 0.6 });
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: 0x6b3f7a,
+      roughness: 0.66,
+      side: THREE.DoubleSide,
+      emissive: 0x3b1e4a,
+      emissiveIntensity: 0.45,
+    });
+
+    const body = reg(new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.7, 6, 10), hideMat));
+    body.rotation.x = Math.PI / 2;
+    root.add(body);
+
+    const head = reg(new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.58, 8), hideMat));
+    head.rotation.x = Math.PI / 2;
+    head.position.set(0, 0.1, 0.64);
+    root.add(head);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5252 });
+    [-0.11, 0.11].forEach((x) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), eyeMat);
+      eye.position.set(x, 0.2, 0.76);
+      root.add(eye);
+    });
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.8, 6), hideMat);
+    tail.rotation.x = -Math.PI / 2.2;
+    tail.position.set(0, 0.02, -0.64);
+    root.add(tail);
+
+    const makeWing = (side: number): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.24, 0.14, 0.04);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.1), boneMat);
+      arm.position.x = side * 0.46;
+      pivot.add(arm);
+      const membrane = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.9), wingMat);
+      membrane.position.set(side * 0.82, -0.12, -0.1);
+      membrane.rotation.y = side * 0.16;
+      pivot.add(membrane);
+      root.add(pivot);
+      return pivot;
+    };
+    const leftWing = makeWing(-1);
+    const rightWing = makeWing(1);
+
+    const bg = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.14), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+    bg.position.set(0, 1.02, 0);
+    root.add(bg);
+    const hpBar = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.1), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+    hpBar.position.set(0, 1.02, 0.01);
+    root.add(hpBar);
+
+    return { root, hpBar, hitMeshes, usesGlb: false, leftWing, rightWing };
+  }
+
   // Siege Ram keeps its dedicated wooden wheeled ram rig
   if (kind === 'ram') {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
@@ -647,6 +709,12 @@ export function animateMedievalEnemy(
     }
     rig.mixer.update(dt);
     return;
+  }
+
+  if (rig.leftWing && rig.rightWing) {
+    const flap = Math.sin(nowSec * 7.5 + phase) * 0.62;
+    rig.leftWing.rotation.z = 0.22 + flap;
+    rig.rightWing.rotation.z = -0.22 - flap;
   }
 
   if (state === 'move') {

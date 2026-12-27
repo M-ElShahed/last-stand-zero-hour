@@ -32,7 +32,10 @@ import {
   getRouteProgress,
   getRouteWaypoint,
   getWaveTuning,
+  isAirEnemy,
   isRangedTowerKind,
+  towerDamageMultiplier,
+  towerHitsAir,
   type CfEnemyKind,
   type CfRangedTowerKind,
   type CfRoutes,
@@ -71,7 +74,6 @@ export interface CrownfallHudSnapshot {
   rallyCooldown: number;
   repairCooldown: number;
   hqUnderAttack: boolean;
-  selectedBuildKind: CfBuildKind;
   standingPadLabel: string | null;
   standingPadProgress: number;
 }
@@ -144,6 +146,9 @@ interface CfEnemy {
   laneIndex: number;
   routeIndex: number;
   rig: MedievalEnemyRig;
+  /** Flying raiders hover above the road and only anti-air towers can engage them. */
+  air: boolean;
+  hoverY: number;
   telegraphTimer: number;
   hp: number;
   maxHp: number;
@@ -174,6 +179,7 @@ interface CfAlly {
 interface CfArrow {
   mesh: THREE.Mesh;
   vx: number;
+  vy: number;
   vz: number;
   dmg: number;
   crit: boolean;
@@ -183,6 +189,9 @@ interface CfArrow {
   slowDuration: number;
   splashRadius: number;
   trailTimer: number;
+  /** Tower that fired it (null for the King's bow) so armour and air rules apply per shot. */
+  towerKind: CfRangedTowerKind | null;
+  hitsAir: boolean;
 }
 
 interface CfCoin {
@@ -503,7 +512,6 @@ export class CrownfallEngine {
   private hqHpBarGroup: THREE.Group | null = null;
   private hqShakeTimer = 0;
   private hqUnderAttackSec = 0;
-  private selectedBuildKind: CfBuildKind = 'tower';
   private mapLayout: CfMapLayout = getCfMapLayout(1);
   private routes: CfRoutes = this.mapLayout.routes;
   private standingPadLabel: string | null = null;
@@ -642,8 +650,7 @@ export class CrownfallEngine {
         this.startRun({ ...(this.lastRunParams as object), stage: target } as Parameters<CrownfallEngine['startRun']>[0]);
         return true;
       };
-      w.__cfBuild = (padId: string, kind?: string) =>
-        this.buildAtPad(padId, (kind || 'tower') as CfBuildKind);
+      w.__cfBuild = (padId: string) => this.buildAtPad(padId);
       w.__cfStopLoop = () => {
         if (this.rafId) cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -1208,8 +1215,17 @@ export class CrownfallEngine {
     this.updateHqHpVisual();
 
     // Build pads come from the stage layout: two per lane plus the keep-side utility pads.
+    // The stage's roster decides which tower each ranged pad builds; the player never picks.
+    const roster = this.currentStage?.towerRoster?.length ? this.currentStage.towerRoster : (['tower'] as CfRangedTowerKind[]);
+    let rangedPadIndex = 0;
     for (const cfg of this.mapLayout.pads) {
-      this.createBuildPad({ ...cfg });
+      if (isRangedTowerKind(cfg.kind)) {
+        const kind = roster[rangedPadIndex % roster.length];
+        rangedPadIndex += 1;
+        this.createBuildPad({ ...cfg, kind });
+      } else {
+        this.createBuildPad({ ...cfg });
+      }
     }
   }
 
@@ -1257,16 +1273,6 @@ export class CrownfallEngine {
     mat.color.setHex(ratio > 0.6 ? 0x22c55e : ratio > 0.3 ? 0xf59e0b : 0xef4444);
   }
 
-  public setSelectedBuildKind(kind: CfBuildKind): void {
-    this.selectedBuildKind = kind;
-    for (const pad of this.pads) {
-      if (pad.level === 0 && isRangedTowerKind(pad.kind)) {
-        this.refreshPadVisuals(pad);
-      }
-    }
-    this.emitHud();
-  }
-
   private getPadVisuals(kind: PadKind): { icon: string; title: string; color: string } {
     if (kind === 'tower') return { icon: '🏹', title: 'ARCHER', color: '#38bdf8' };
     if (kind === 'ballista') return { icon: '🎯', title: 'BALLISTA', color: '#f97316' };
@@ -1283,7 +1289,7 @@ export class CrownfallEngine {
     const group = new THREE.Group();
     group.position.set(cfg.x, 0.04, cfg.z);
 
-    const displayKind = isRangedTowerKind(cfg.kind) ? this.selectedBuildKind : cfg.kind;
+    const displayKind = cfg.kind;
     const vis = this.getPadVisuals(displayKind);
     const labelTex = makePadLabelTexture(vis.icon, vis.title, `🪙 ${cfg.costs[0]}`, vis.color);
     const labelMesh = new THREE.Mesh(
@@ -1357,7 +1363,7 @@ export class CrownfallEngine {
   }
 
   private refreshPadVisuals(pad: BuildPad): void {
-    const displayKind = pad.level === 0 && isRangedTowerKind(pad.kind) ? this.selectedBuildKind : pad.kind;
+    const displayKind = pad.kind;
     const vis = this.getPadVisuals(displayKind);
     const nextCost = pad.level < pad.maxLevel ? `🪙 ${pad.costs[pad.level]}` : 'MAX ★';
     const nextTitle = pad.level === 0 ? vis.title : `${vis.title} Lv.${pad.level}`;
@@ -1532,10 +1538,12 @@ export class CrownfallEngine {
     const scale = tuning.hpMultiplier;
 
     const rig = createMedievalEnemyRig(kind);
-    rig.root.position.set(x, 0, z);
+    const air = isAirEnemy(kind);
+    const hoverY = air ? 2.15 : 0;
+    rig.root.position.set(x, hoverY, z);
     this.combatGroup.add(rig.root);
 
-    const baseHp = kind === 'boss' ? 980 : kind === 'tank' ? 360 : kind === 'ram' ? 260 : kind === 'shield' ? 135 : kind === 'healer' ? 115 : kind === 'assassin' ? 85 : kind === 'runner' ? 40 : 60;
+    const baseHp = kind === 'boss' ? 980 : kind === 'tank' ? 360 : kind === 'ram' ? 260 : kind === 'shield' ? 135 : kind === 'healer' ? 115 : kind === 'assassin' ? 85 : kind === 'flyer' ? 70 : kind === 'runner' ? 40 : 60;
     const hp = Math.round(baseHp * scale);
     const laneIndex = getRouteLaneIndex(this.routes, x);
     const routeIndex = z > -18 ? getNearestForwardWaypointIndex(this.routes, laneIndex, x, z) : 0;
@@ -1545,12 +1553,14 @@ export class CrownfallEngine {
       laneIndex,
       routeIndex,
       rig,
+      air,
+      hoverY,
       telegraphTimer: 0,
       hp,
       maxHp: hp,
-      speed: (kind === 'boss' ? 1.6 : kind === 'tank' ? 1.42 : kind === 'ram' ? 1.85 : kind === 'shield' ? 2.15 : kind === 'assassin' ? 3.7 : kind === 'runner' ? 4.35 : kind === 'healer' ? 2.05 : 2.9) * tuning.speedMultiplier * stage.enemySpeedScale,
-      dmg: Math.round((kind === 'boss' ? 33 : kind === 'tank' ? 23 : kind === 'ram' ? 25 : kind === 'assassin' ? 15 : kind === 'runner' ? 7 : kind === 'healer' ? 6 : 10) * tuning.damageMultiplier),
-      rewardCoins: kind === 'boss' ? 28 : kind === 'tank' ? 10 : kind === 'ram' ? 8 : kind === 'healer' ? 7 : kind === 'assassin' ? 6 : kind === 'shield' ? 4 : kind === 'runner' ? 2 : 3,
+      speed: (kind === 'boss' ? 1.6 : kind === 'tank' ? 1.42 : kind === 'ram' ? 1.85 : kind === 'shield' ? 2.15 : kind === 'assassin' ? 3.7 : kind === 'flyer' ? 3.1 : kind === 'runner' ? 4.35 : kind === 'healer' ? 2.05 : 2.9) * tuning.speedMultiplier * stage.enemySpeedScale,
+      dmg: Math.round((kind === 'boss' ? 33 : kind === 'tank' ? 23 : kind === 'ram' ? 25 : kind === 'assassin' ? 15 : kind === 'flyer' ? 12 : kind === 'runner' ? 7 : kind === 'healer' ? 6 : 10) * tuning.damageMultiplier),
+      rewardCoins: kind === 'boss' ? 28 : kind === 'tank' ? 10 : kind === 'ram' ? 8 : kind === 'healer' ? 7 : kind === 'assassin' ? 6 : kind === 'flyer' ? 6 : kind === 'shield' ? 4 : kind === 'runner' ? 2 : 3,
       attackCd: 0,
       hitFlash: 0,
       dying: false,
@@ -1632,10 +1642,21 @@ export class CrownfallEngine {
     pierce: number,
     isFire: boolean,
     spreadOffset = 0,
-    effect: { slowDuration?: number; splashRadius?: number; color?: number } = {}
+    effect: {
+      slowDuration?: number;
+      splashRadius?: number;
+      color?: number;
+      towerKind?: CfRangedTowerKind;
+      hitsAir?: boolean;
+      targetY?: number;
+    } = {}
   ): void {
     const angle = Math.atan2(targetX - originX, targetZ - originZ) + spreadOffset;
     const speed = 26;
+    const originY = 1.35;
+    const aimY = effect.targetY ?? originY;
+    const horizDist = Math.max(0.5, Math.hypot(targetX - originX, targetZ - originZ));
+    const vy = ((aimY - originY) / horizDist) * speed;
     const arrowColor = effect.color ?? (isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8);
     let arrowMaterial = this.arrowMaterials.get(arrowColor);
     if (!arrowMaterial) {
@@ -1643,13 +1664,14 @@ export class CrownfallEngine {
       this.arrowMaterials.set(arrowColor, arrowMaterial);
     }
     const mesh = new THREE.Mesh(this.arrowGeometry, arrowMaterial);
-    mesh.position.set(originX, 1.35, originZ);
+    mesh.position.set(originX, originY, originZ);
     mesh.rotation.y = angle;
     this.combatGroup.add(mesh);
 
     this.arrows.push({
       mesh,
       vx: Math.sin(angle) * speed,
+      vy,
       vz: Math.cos(angle) * speed,
       dmg,
       crit,
@@ -1659,6 +1681,8 @@ export class CrownfallEngine {
       slowDuration: effect?.slowDuration || 0,
       splashRadius: effect?.splashRadius || 0,
       trailTimer: 0,
+      towerKind: effect?.towerKind ?? null,
+      hitsAir: effect?.hitsAir ?? true,
     });
   }
 
@@ -1715,13 +1739,12 @@ export class CrownfallEngine {
     }
   }
 
-  public buildAtPad(padId: string, requestedKind: CfBuildKind = 'tower'): boolean {
+  public buildAtPad(padId: string): boolean {
     if (this.mode !== 'combat' || this.paused || this.runEnded) return false;
     const pad = this.pads.find((p) => p.id === padId);
     if (!pad || pad.level >= pad.maxLevel) return false;
     const cost = pad.costs[pad.level];
     if (this.battleCoins < cost) return false;
-    if (pad.level === 0 && pad.kind === 'tower') pad.kind = requestedKind;
     this.battleCoins -= cost;
     pad.level += 1;
     if (pad.kind === 'wall') {
@@ -2013,7 +2036,6 @@ export class CrownfallEngine {
       rallyCooldown: Number(this.rallyCooldown.toFixed(1)),
       repairCooldown: Number(this.repairCooldown.toFixed(1)),
       hqUnderAttack: this.hqUnderAttackSec > 0,
-      selectedBuildKind: this.selectedBuildKind,
       standingPadLabel: this.standingPadLabel,
       standingPadProgress: Number(this.standingPadProgress.toFixed(2)),
     });
@@ -2099,7 +2121,10 @@ export class CrownfallEngine {
             isCrit,
             this.currentWeapon.pierce,
             this.activePerks.has('incendiary'),
-            offset
+            offset,
+            {
+              targetY: nearest.air ? nearest.rig.root.position.y : undefined,
+            }
           );
         }
         if (mag <= 0.06) {
@@ -2133,7 +2158,7 @@ export class CrownfallEngine {
         pad.standProgress = Math.min(1, pad.standProgress + dt / 0.55);
         pad.progressRing.visible = true;
         pad.progressRing.scale.setScalar(Math.max(0.08, pad.standProgress));
-        const displayKind = pad.level === 0 && isRangedTowerKind(pad.kind) ? this.selectedBuildKind : pad.kind;
+        const displayKind = pad.kind;
         const vis = this.getPadVisuals(displayKind);
         activeStandingLabel = `${vis.icon} ${vis.title} (${pad.costs[pad.level]}🪙)`;
         activeStandingProgress = pad.standProgress;
@@ -2142,7 +2167,7 @@ export class CrownfallEngine {
           pad.standProgress = 0;
           pad.standCooldown = 0.65;
           pad.progressRing.visible = false;
-          this.buildAtPad(pad.id, this.selectedBuildKind);
+          this.buildAtPad(pad.id);
         }
       } else {
         if (pad.standProgress > 0) {
@@ -2165,6 +2190,7 @@ export class CrownfallEngine {
           let bestMetric = pad.targetMode === 'closest' ? Infinity : -1;
           for (const e of this.enemies) {
             if (e.dying) continue;
+            if (e.air && !towerHitsAir(pad.kind)) continue;
             const d2 = (e.rig.root.position.x - pad.x) ** 2 + (e.rig.root.position.z - pad.z) ** 2;
             if (d2 >= maxR2) continue;
             if (pad.targetMode === 'strongest') {
@@ -2201,6 +2227,9 @@ export class CrownfallEngine {
                 slowDuration: pad.kind === 'frost' ? 2.4 : 0,
                 splashRadius: pad.kind === 'mage' ? 2.2 : pad.kind === 'cannon' ? 2.8 : 0,
                 color: stats.color,
+                towerKind: pad.kind,
+                hitsAir: towerHitsAir(pad.kind),
+                targetY: target.air ? target.rig.root.position.y : undefined,
               }
             );
             // Muzzle pop at the tower so a firing tower is visible even when its arrow is off-screen.
@@ -2242,7 +2271,9 @@ export class CrownfallEngine {
         const lane = lanes[Math.floor(Math.random() * lanes.length)] || lanes[0];
         const sx = lane.entryX + (Math.random() - 0.5) * 1.4;
         const stageNum = this.currentStage?.stage || 1;
-        const kind = getEnemyKindForWave(stageNum, this.wave, Math.random(), this.runMode === 'endless');
+        const kind = getEnemyKindForWave(stageNum, this.wave, Math.random(), this.runMode === 'endless', {
+          air: Boolean(this.currentStage?.airWaves),
+        });
         this.spawnEnemy(kind, sx, -20 - Math.random() * 2);
       }
     } else if (this.enemies.length === 0 && !this.runEnded) {
@@ -2263,33 +2294,40 @@ export class CrownfallEngine {
       const a = this.arrows[i];
       a.life -= dt;
       a.mesh.position.x += a.vx * dt;
+      a.mesh.position.y += a.vy * dt;
       a.mesh.position.z += a.vz * dt;
       let remove = a.life <= 0;
       a.trailTimer -= dt;
       // Reserve headroom below the 120-particle cap so impact/crit bursts remain visible.
       if (a.trailTimer <= 0 && a.life > 0.08 && this.particles.length < 72) {
         const trailColor = (a.mesh.material as THREE.MeshBasicMaterial).color.getHex();
-        this.spawnBurst(a.mesh.position.x, 1.25, a.mesh.position.z, trailColor, 1);
+        this.spawnBurst(a.mesh.position.x, a.mesh.position.y, a.mesh.position.z, trailColor, 1);
         a.trailTimer = 0.065;
       }
       if (!remove) {
         for (const e of this.enemies) {
           if (e.dying || a.hitIds.has(e.id)) continue;
-          const hitR = e.kind === 'boss' ? 1.55 : e.kind === 'ram' ? 1.2 : 0.85;
+          if (e.air && !a.hitsAir) continue;
+          const hitR = e.kind === 'boss' ? 1.55 : e.kind === 'ram' ? 1.2 : e.air ? 1.15 : 0.85;
           const dx = a.mesh.position.x - e.rig.root.position.x;
           const dz = a.mesh.position.z - e.rig.root.position.z;
-          if (dx * dx + dz * dz < hitR * hitR) {
+          const dy = a.mesh.position.y - e.rig.root.position.y;
+          // Air targets sit above the road, so their hit volume is checked in 3D.
+          if (dx * dx + dz * dz + (e.air ? dy * dy : 0) < hitR * hitR) {
             a.hitIds.add(e.id);
-            this.damageEnemy(e, a.dmg, a.crit);
+            const towerMult = a.towerKind ? towerDamageMultiplier(a.towerKind, e.kind) : 1;
+            this.damageEnemy(e, Math.round(a.dmg * towerMult), a.crit);
             if (a.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, a.slowDuration);
             if (a.splashRadius > 0) {
               for (const nearby of this.enemies) {
                 if (nearby.dying || nearby.id === e.id || a.hitIds.has(nearby.id)) continue;
+                if (nearby.air !== e.air) continue;
                 const sx = nearby.rig.root.position.x - e.rig.root.position.x;
                 const sz = nearby.rig.root.position.z - e.rig.root.position.z;
                 if (sx * sx + sz * sz <= a.splashRadius * a.splashRadius) {
                   a.hitIds.add(nearby.id);
-                  this.damageEnemy(nearby, Math.round(a.dmg * 0.62), a.crit);
+                  const nearbyMult = a.towerKind ? towerDamageMultiplier(a.towerKind, nearby.kind) : 1;
+                  this.damageEnemy(nearby, Math.round(a.dmg * 0.62 * nearbyMult), a.crit);
                 }
               }
             }
@@ -2315,6 +2353,8 @@ export class CrownfallEngine {
       let bestD2 = 12 * 12;
       for (const e of this.enemies) {
         if (e.dying) continue;
+        // Royal knights are on foot; they cannot reach flying raiders.
+        if (e.air) continue;
         const d2 = (e.rig.root.position.x - ally.rig.root.position.x) ** 2 + (e.rig.root.position.z - ally.rig.root.position.z) ** 2;
         if (d2 < bestD2) {
           bestD2 = d2;
@@ -2387,6 +2427,10 @@ export class CrownfallEngine {
       e.rig.root.scale.setScalar(1 + hitPulse * 0.085);
       const ex = e.rig.root.position.x;
       const ez = e.rig.root.position.z;
+      // Flying raiders ride a slow hover above the road instead of standing on it.
+      if (e.air) {
+        e.rig.root.position.y = e.hoverY + Math.sin(nowSec * 2.4 + e.phase) * 0.22;
+      }
       const bossEnraged = e.kind === 'boss' && e.hp / e.maxHp < 0.5;
       if (e.rig.aura) {
         e.rig.aura.rotation.z += dt * (bossEnraged ? 2.8 : 0.9);
@@ -2461,7 +2505,7 @@ export class CrownfallEngine {
       // Check close allied knight first; fast assassins slip past knights to rush the HQ!
       let blockedByAlly: CfAlly | null = null;
       for (const ally of this.allies) {
-        if (e.kind !== 'assassin' && Math.hypot(ally.rig.root.position.x - ex, ally.rig.root.position.z - ez) < 1.35) {
+        if (e.kind !== 'assassin' && !e.air && Math.hypot(ally.rig.root.position.x - ex, ally.rig.root.position.z - ez) < 1.35) {
           blockedByAlly = ally;
           break;
         }
@@ -2476,8 +2520,8 @@ export class CrownfallEngine {
         continue;
       }
 
-      // Check central Barricade Wall (collision span matches the 3.6-wide wall mesh).
-      if (wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex - wallPad.x) < 1.85 && ez > wallPad.z - 1.2 && ez < wallPad.z + 0.4) {
+      // Check central Barricade Wall (collision span matches the 3.6-wide wall mesh). Flyers go over it.
+      if (!e.air && wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex - wallPad.x) < 1.85 && ez > wallPad.z - 1.2 && ez < wallPad.z + 0.4) {
         animateMedievalEnemy(e.rig, dt, 'attack', nowSec, e.phase);
         if (e.attackCd <= 0) {
           e.attackCd = 0.85;
@@ -2551,6 +2595,7 @@ export class CrownfallEngine {
       for (let j = i + 1; j < this.enemies.length; j++) {
         const b = this.enemies[j];
         if (b.dying) continue;
+        if (a.air !== b.air) continue;
         const dx = b.rig.root.position.x - a.rig.root.position.x;
         const dz = b.rig.root.position.z - a.rig.root.position.z;
         const dist = Math.hypot(dx, dz);

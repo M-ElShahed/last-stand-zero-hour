@@ -22,6 +22,7 @@ async function loadTsModule(entry, deps = []) {
 
 const tactics = await loadTsModule('CrownfallTactics');
 const maps = await loadTsModule('mapLayouts', ['CrownfallTactics']);
+const stageTowers = await loadTsModule('stageTowers', ['CrownfallTactics']);
 
 const CF_STAGE_COUNT = 15;
 
@@ -178,4 +179,49 @@ test('wave tuning increases pressure without invalid values', () => {
   assert.ok(late.spawnInterval < early.spawnInterval);
   assert.ok(early.spawnInterval > 0 && Number.isFinite(early.spawnInterval));
   assert.ok(late.damageMultiplier > 0 && Number.isFinite(late.damageMultiplier));
+});
+
+test('every level hands the player the towers its enemies demand', () => {
+  assert.equal(stageTowers.CF_STAGE_TOWERS.length, CF_STAGE_COUNT);
+  stageTowers.CF_STAGE_TOWERS.forEach((loadout, idx) => {
+    const stage = idx + 1;
+    assert.ok(loadout.roster.length >= 1, `stage ${stage} has an empty roster`);
+    assert.equal(new Set(loadout.roster).size, loadout.roster.length, `stage ${stage} repeats a tower`);
+    for (const kind of loadout.roster) {
+      assert.equal(tactics.isRangedTowerKind(kind), true, `stage ${stage} roster has a non-tower`);
+    }
+    if (loadout.airWaves) {
+      assert.ok(
+        loadout.roster.some((kind) => tactics.towerHitsAir(kind)),
+        `stage ${stage} sends flyers but ships no anti-air tower`
+      );
+    }
+    // Armoured tanks appear from stage 2 onward, so those levels must ship an anti-armour tower.
+    if (stage >= 2) {
+      assert.ok(
+        loadout.roster.some((kind) => tactics.towerDamageMultiplier(kind, 'tank') > 1),
+        `stage ${stage} sends tanks but ships no anti-armour tower`
+      );
+    }
+  });
+});
+
+test('air and armour rules make the level roster matter', () => {
+  assert.equal(tactics.towerHitsAir('cannon'), false);
+  assert.equal(tactics.towerHitsAir('ballista'), false);
+  assert.equal(tactics.towerHitsAir('watch'), true);
+  assert.equal(tactics.towerHitsAir('tower'), true);
+  assert.ok(tactics.towerDamageMultiplier('ballista', 'tank') > tactics.towerDamageMultiplier('tower', 'tank'));
+  assert.ok(tactics.towerDamageMultiplier('cannon', 'ram') > tactics.towerDamageMultiplier('frost', 'ram'));
+  assert.ok(tactics.towerDamageMultiplier('watch', 'flyer') > tactics.towerDamageMultiplier('mage', 'flyer'));
+  assert.equal(tactics.isAirEnemy('flyer'), true);
+  assert.equal(tactics.isArmoredEnemy('tank'), true);
+});
+
+test('air stages actually send flyers, ground stages never do', () => {
+  assert.equal(tactics.getEnemyKindForWave(3, 2, 0.99, false, { air: true }), 'flyer');
+  assert.notEqual(tactics.getEnemyKindForWave(3, 2, 0.99, false, { air: false }), 'flyer');
+  // Flyers only join from stage 3 and from wave 2, so a stage 1 opening wave stays ground-only.
+  assert.notEqual(tactics.getEnemyKindForWave(1, 1, 0.99, false, { air: true }), 'flyer');
+  assert.notEqual(tactics.getEnemyKindForWave(3, 1, 0.99, false, { air: true }), 'flyer');
 });
