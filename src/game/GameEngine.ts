@@ -35,6 +35,8 @@ import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
+import { ammoConfigFor, canFire, consumeRound, createAmmoState, startReload, tickAmmo, type AmmoConfig, type AmmoState } from './weaponAmmo';
+import { applyPlating, createPlating, platingPoolFor, type Plating } from './armorPlating';
 
 export interface FloatingTextEvent {
   id: number;
@@ -75,6 +77,12 @@ export interface CombatHudSnapshot {
   aimX: number;
   /** 1 right after a bullet connects, decaying to 0 over HIT_FLASH_SEC. */
   hitFlash: number;
+  /** Rounds left in the magazine, and its size, for the ammo readout. */
+  ammoInMagazine: number;
+  ammoMagazineSize: number;
+  ammoReloading: boolean;
+  /** Seconds left on the reload, one decimal, 0 when not reloading. */
+  ammoReloadSecLeft: number;
 }
 
 export interface RunResult {
@@ -122,6 +130,8 @@ interface ZombieEntity {
   bossAge?: number;
   bossEnraged?: boolean;
   bossPatternToggle?: number;
+  /** Armour plate in front of the health; only plated archetypes carry one. */
+  plating?: Plating;
   breached: boolean;
 }
 
@@ -385,6 +395,8 @@ export class GameEngine {
   private ultimateActiveSec = 0;
   private grenades = 1;
   private fireCooldown = 0;
+  private ammoConfig: AmmoConfig = ammoConfigFor('ar_m4');
+  private ammo: AmmoState = createAmmoState(ammoConfigFor('ar_m4'));
   private droneFireCooldown = 0;
   private airstrikeStrikesLeft = 0;
   private airstrikeTimer = 0;
@@ -670,6 +682,8 @@ export class GameEngine {
     this.ultimateActiveSec = 0;
     this.grenades = 1;
     this.fireCooldown = 0.18;
+    this.ammoConfig = ammoConfigFor(params.weapon.id);
+    this.ammo = createAmmoState(this.ammoConfig);
     this.nextSpawnTimer = 0.65;
     this.nextEventTimer = 1.5;
     this.airstrikeStrikesLeft = 0;
@@ -818,6 +832,13 @@ export class GameEngine {
 
   public setPaused(p: boolean): void {
     this.paused = p;
+  }
+
+  /** Manual reload. The player can reload early; the magazine is not the only way to make the hole. */
+  public reloadWeapon(): void {
+    if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    this.beginReload();
+    this.emitHud();
   }
 
   public triggerUltimate(): void {
@@ -1092,6 +1113,7 @@ export class GameEngine {
       bossAge: type === 'boss' ? 0 : undefined,
       bossEnraged: false,
       bossPatternToggle: 0,
+      plating: type === 'brute' ? createPlating(platingPoolFor(maxHp)) : undefined,
       breached: false,
     };
 
@@ -1536,6 +1558,31 @@ export class GameEngine {
       }
     }
 
+    // Armour plating eats most of a hit until it is broken. Explosions bypass it, as they already
+    // bypass a riot shield, so a bloater chain is the way through a plate without spending rounds.
+    let armorAbsorbed = 0;
+    if (z.plating && !ignoreShield) {
+      const plate = applyPlating(z.plating, effectiveDmg);
+      effectiveDmg = plate.through;
+      armorAbsorbed = plate.absorbed;
+      if (plate.broke) {
+        this.emitFloating(
+          new THREE.Vector3(z.rig.root.position.x, 2.1, z.rig.root.position.z),
+          'ARMOUR BROKEN',
+          '#94a3b8',
+          false
+        );
+        sound.haptic(14);
+      } else if (armorAbsorbed >= 1) {
+        this.emitFloating(
+          new THREE.Vector3(z.rig.root.position.x, 2.05, z.rig.root.position.z),
+          `ARMOUR ${Math.round(armorAbsorbed)}`,
+          '#94a3b8',
+          false
+        );
+      }
+    }
+
     const finalDmg = Math.max(1, Math.round(effectiveDmg));
     z.hp -= finalDmg;
     z.hitFlashTimer = 0.085;
@@ -1543,7 +1590,7 @@ export class GameEngine {
 
     z.rig.hitMeshes.forEach((m) => {
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.emissive) mat.emissive.setHex(blocked ? 0x38bdf8 : crit ? 0xffaa00 : 0xffffff);
+      if (mat.emissive) mat.emissive.setHex(blocked ? 0x38bdf8 : armorAbsorbed >= 1 ? 0x94a3b8 : crit ? 0xffaa00 : 0xffffff);
     });
 
     if (z.rig.hpBarFill) {
@@ -1688,6 +1735,26 @@ export class GameEngine {
       color,
       big,
     });
+  }
+
+  private beginReload(): void {
+    if (!startReload(this.ammo, this.ammoConfig)) return;
+    sound.playGateBuff(false);
+    sound.haptic(10);
+    this.emitHud();
+  }
+
+  private tickWeaponAmmo(dt: number): void {
+    if (this.runEnded) return;
+    const finished = tickAmmo(this.ammo, this.ammoConfig, dt);
+    if (!finished) return;
+    this.emitFloating(
+      new THREE.Vector3(this.playerX, 1.9, PLAYER_Z + 0.4),
+      'RELOADED',
+      '#a3e635',
+      false
+    );
+    this.emitHud();
   }
 
   private fireFromRig(rig: HumanoidRig, aimAngleY: number, isSquad: boolean): void {
@@ -1921,6 +1988,10 @@ export class GameEngine {
       objectiveEnabled: this.runMode === 'campaign',
       aimX,
       hitFlash: Math.min(1, this.hitFlashSec / HIT_FLASH_SEC),
+      ammoInMagazine: this.ammo.inMagazine,
+      ammoMagazineSize: this.ammoConfig.magazineSize,
+      ammoReloading: this.ammo.reloading,
+      ammoReloadSecLeft: Number(Math.max(0, this.ammo.reloadRemaining).toFixed(1)),
     });
   }
 
@@ -2195,15 +2266,21 @@ export class GameEngine {
     });
 
     // Auto-fire blocked only if player walked into a RED TRAP gate (weapon jammed 2s)!
+    this.tickWeaponAmmo(dt);
+
+    // Auto-fire, gated on the magazine. Unlimited rounds gave the player a fixed kill rate, so the
+    // lane either never filled or could never be recovered and where the fire went could not
+    // matter. The squad fires on the same trigger pull, so a squad is not a way around the magazine.
     if (!this.runEnded && targetObj && this.weaponJammedSec <= 0) {
       this.fireCooldown -= dt;
-      if (this.fireCooldown <= 0) {
+      if (this.fireCooldown <= 0 && consumeRound(this.ammo)) {
         const tarekBoost = this.currentHero.id === 'tarek' && this.ultimateActiveSec > 0 ? 2.6 : 1.0;
         const overdriveBoost = this.overdriveSec > 0 ? 1.9 : 1.0;
         const rof = this.currentWeapon.fireRate * this.fireRateMult * tarekBoost * overdriveBoost;
         this.fireCooldown = 1 / Math.max(1, rof);
         this.fireFromRig(this.heroRig, aimAngleY, false);
         this.squadRigs.forEach((sq) => this.fireFromRig(sq, aimAngleY, true));
+        if (this.ammo.inMagazine <= 0) this.beginReload();
       }
     }
 

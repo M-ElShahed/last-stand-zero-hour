@@ -158,6 +158,16 @@ export default function LastStandGame(props: GameShellProps) {
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
+
+  // R reloads. The gun reloads itself when the magazine runs dry, so this key is the early-reload
+  // decision - refilling before a surge instead of after it - not the only way to reload.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'r' || e.key === 'R') engineRef.current?.reloadWeapon();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const profileRef = useRef<PlayerProfileDoc>(profile);
   profileRef.current = profile;
 
@@ -1886,11 +1896,63 @@ export default function LastStandGame(props: GameShellProps) {
           </div>
 
           <div className="combat-bottom">
+            {/* Ammunition reads as a number and a bar, because it is the one resource the player has
+                to watch mid-fight. Red while reloading, amber on the last quarter of the magazine. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', marginBottom: 4 }}>
+              <span
+                className="stat-badge"
+                style={{
+                  background: hud.ammoReloading
+                    ? 'rgba(220,38,38,0.75)'
+                    : hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize) <= 0.25
+                      ? 'rgba(217,119,6,0.75)'
+                      : 'rgba(15,23,42,0.72)',
+                  color: '#f8fafc',
+                  fontWeight: 700,
+                }}
+              >
+                {hud.ammoReloading
+                  ? isAr
+                    ? `تلقيم ${hud.ammoReloadSecLeft}s`
+                    : `RELOADING ${hud.ammoReloadSecLeft}s`
+                  : isAr
+                    ? `ذخيرة ${hud.ammoInMagazine}/${hud.ammoMagazineSize}`
+                    : `${hud.ammoInMagazine}/${hud.ammoMagazineSize}`}
+              </span>
+              <div
+                style={{
+                  width: 64,
+                  height: 6,
+                  borderRadius: 3,
+                  background: 'rgba(15,23,42,0.7)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${Math.round((hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize)) * 100)}%`,
+                    height: '100%',
+                    background: hud.ammoReloading ? '#ef4444' : '#a3e635',
+                  }}
+                />
+              </div>
+            </div>
+
             <div className="drag-hint">
               {isAr ? '◄ اسحب يمين وشمال للتحرك ►' : '◄ DRAG LEFT / RIGHT ►'}
             </div>
 
             <div className="skill-stack interactive">
+              <button
+                className="skill-btn"
+                disabled={hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize}
+                onClick={() => engineRef.current?.reloadWeapon()}
+                style={{ opacity: hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize ? 0.45 : 1 }}
+              >
+                <span style={{ fontSize: 18, lineHeight: 1 }}>⟳</span>
+                <span>{isAr ? 'تلقيم' : 'RELOAD'}</span>
+              </button>
+
               <button
                 className="skill-btn"
                 disabled={hud.grenades <= 0}
