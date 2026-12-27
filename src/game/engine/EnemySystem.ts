@@ -3,6 +3,7 @@ import { createZombieRig, resetZombieRig, type ZombieArchetype, type ZombieRig }
 import { createPlating, platingPoolFor } from '../armorPlating';
 import { disposeTransientRoot } from './disposal';
 import type { ZombieEntity } from './entityTypes';
+import { LIBERATION_BOSS_BASE_HP } from '../bossPhases';
 
 /**
  * Enemy construction: the rig pool and the per-archetype stat table.
@@ -103,8 +104,9 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
     damage = Math.round(normalMaxHp * 0.32);
     radius = 1.05;
   } else if (type === 'boss') {
+    const isLiberation = Boolean(stage?.isChapterBoss && stage.stage === 5 && runMode === 'campaign');
     const bossMult = stage && !stage.isChapterBoss && runMode === 'campaign' ? 0.5 : 1.0;
-    baseHp = 920 * bossMult;
+    baseHp = isLiberation ? LIBERATION_BOSS_BASE_HP : 920 * bossMult;
     ownWalkSpeed = 1.75;
     damage = Math.round(normalMaxHp * 0.36);
     radius = 1.7;

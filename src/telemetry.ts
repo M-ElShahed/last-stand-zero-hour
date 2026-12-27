@@ -57,7 +57,20 @@ export interface CityClearEvent {
   coinsEarned: number;
 }
 
-export type GameplayTelemetryEvent = CityStartEvent | CityDeathEvent | CityClearEvent;
+export interface BossPhaseEvent {
+  type: 'boss_phase';
+  ts: number;
+  cityId: string;
+  phase: 1 | 2 | 3;
+  atSec: number;
+  hpRatio: number;
+}
+
+export type GameplayTelemetryEvent =
+  | CityStartEvent
+  | CityDeathEvent
+  | CityClearEvent
+  | BossPhaseEvent;
 
 const gameplayEvents: GameplayTelemetryEvent[] = [];
 
@@ -106,6 +119,19 @@ export function trackCityClear(payload: Omit<CityClearEvent, 'type' | 'ts'>): vo
     coinsEarned: Math.max(0, Math.round(payload.coinsEarned || 0)),
   });
   addBreadcrumb(`city:clear:${payload.cityId}#${payload.attemptCount}`);
+}
+
+export function trackBossPhase(payload: Omit<BossPhaseEvent, 'type' | 'ts'>): void {
+  const hpRatio = Math.max(0, Math.min(1, Number((payload.hpRatio || 0).toFixed(3))));
+  recordGameplayEvent({
+    type: 'boss_phase',
+    ts: Date.now(),
+    cityId: String(payload.cityId).slice(0, 40),
+    phase: payload.phase,
+    atSec: Number((payload.atSec || 0).toFixed(2)),
+    hpRatio,
+  });
+  addBreadcrumb(`boss:phase${payload.phase}:${payload.cityId}`);
 }
 
 export function getGameplayEvents(): GameplayTelemetryEvent[] {

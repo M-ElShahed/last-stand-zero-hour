@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
-import { FpsSampler, reportFpsSummary } from '../telemetry';
+import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
+import {
+  advanceBossPhaseTransition,
+  resolveBossPhase,
+  type BossKind,
+} from './bossPhases';
 import {
   CameraShakeController,
   GroundDecalPool,
@@ -10,6 +15,7 @@ import {
   ParticleBurstPool,
 } from '../shared/three/vfx';
 import {
+  AMBUSH_LANES,
   allowedFiringHalfWidth,
   AMBUSH_FRONTAL_ARMOR_FACTOR,
   BLOATER_TRIGGER_DIST_Z,
@@ -2592,10 +2598,58 @@ export class GameEngine {
         continue;
       }
 
-      // BOSS: holds clean frontal standoff (9.5u ahead) instead of sticking on top of the player!
+      // BOSS: holds clean frontal standoff (9.5u ahead) and executes HP-driven phases!
       if (z.type === 'boss') {
+        const bossKind: BossKind =
+          this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+        const hpRatio = Math.max(0, z.hp / Math.max(1, z.maxHp));
+        const activeCity = this.currentStage
+          ? findCityForCampaignStage(this.currentStage.stage)
+          : null;
+        const cityId = activeCity
+          ? activeCity.id
+          : `${this.runMode}_s${this.currentStage?.stage || 1}`;
+
+        if (z.bossPhase === undefined) {
+          z.bossPhase = 1;
+          z.bossBaseSpeed = z.speed;
+          trackBossPhase({ cityId, phase: 1, atSec: this.runTime, hpRatio });
+        }
+
+        const transition = advanceBossPhaseTransition(z.bossPhase, bossKind, hpRatio);
+        const phaseSpec = transition.nextSpec;
+        if (transition.transitionedPhases.length > 0) {
+          for (const p of transition.transitionedPhases) {
+            trackBossPhase({ cityId, phase: p, atSec: this.runTime, hpRatio });
+          }
+          z.bossPhase = phaseSpec.phase;
+          const baseSpd = z.bossBaseSpeed ?? z.speed;
+          z.speed = baseSpd * phaseSpec.moveSpeedMult * (z.bossEnraged ? 1.4 : 1);
+
+          // Spawn phase escort strictly off the player's current lane (never directly on top).
+          const playerLane = pickNearestAmbushLane(this.playerX);
+          if (phaseSpec.escort === 'runners') {
+            for (const lx of AMBUSH_LANES) {
+              if (lx !== playerLane) {
+                this.spawnZombie('runner', lx, -22);
+              }
+            }
+          } else if (phaseSpec.escort === 'shielder') {
+            const shieldLane = playerLane >= 0 ? -2.0 : 2.0;
+            this.spawnZombie('shielder', shieldLane, -22);
+          }
+
+          this.emitFloating(
+            new THREE.Vector3(0, 3.6, z.rig.root.position.z),
+            `⚠ PHASE ${phaseSpec.phase}!`,
+            phaseSpec.phase === 3 ? '#ef4444' : '#fbbf24',
+            true
+          );
+          sound.playUltimate();
+        }
+
         z.bossAge = (z.bossAge || 0) + dt;
-        if (!z.bossEnraged && z.bossAge >= 28) {
+        if (phaseSpec.ageEnrage && !z.bossEnraged && z.bossAge >= 28) {
           z.bossEnraged = true;
           z.speed *= 1.4;
           this.emitFloating(new THREE.Vector3(0, 3.6, z.rig.root.position.z), '🔥 BOSS ENRAGED!', '#ef4444', true);
@@ -2659,9 +2713,33 @@ export class GameEngine {
           this.emitFloating(new THREE.Vector3(targetX, 2.3, targetZ - 1.5), '☣ ACID INCOMING!', '#a3e635', true);
         }
       } else if (z.type === 'boss' && distZ > 2.5 && distZ < 30) {
+        const bossKind: BossKind =
+          this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+        const phaseSpec = resolveBossPhase(
+          bossKind,
+          Math.max(0, z.hp / Math.max(1, z.maxHp))
+        );
+
+        if (z.bossFollowUpTimer !== undefined && z.bossFollowUpTimer > 0) {
+          z.bossFollowUpTimer -= dt;
+          if (z.bossFollowUpTimer <= 0) {
+            z.bossFollowUpTimer = undefined;
+            const followX = z.bossFollowUpLaneX ?? 0;
+            this.spawnLaneHazard(followX, 1.05, Math.round(this.normalMaxHp * 0.36), phaseSpec.telegraphSec);
+            this.emitFloating(new THREE.Vector3(followX, 2.7, PLAYER_Z - 4), '⚠ DOUBLE SMASH!', '#ef4444', true);
+          }
+        }
+
         z.specialTimer -= dt;
         if (z.specialTimer <= 0) {
-          z.specialTimer = z.bossEnraged ? 1.95 : this.currentChapter.id === 2 ? 2.85 : 3.2;
+          z.specialTimer =
+            this.currentChapter.id === 1
+              ? phaseSpec.smashIntervalSec
+              : z.bossEnraged
+                ? 1.95
+                : this.currentChapter.id === 2
+                  ? 2.85
+                  : 3.2;
           z.bossPatternToggle = (z.bossPatternToggle || 0) + 1;
 
           if (this.currentChapter.id === 2) {
@@ -2684,24 +2762,30 @@ export class GameEngine {
             const safeIdx = (z.bossPatternToggle + 1) % 3;
             lanes.forEach((lx, idx) => {
               if (idx !== safeIdx) {
-                this.spawnLaneHazard(lx, 0.78, Math.round(this.normalMaxHp * 0.3), 0.95);
+                this.spawnLaneHazard(lx, 0.78, Math.round(this.normalMaxHp * 0.3), 1.25);
               }
             });
             this.emitFloating(new THREE.Vector3(0, 2.7, PLAYER_Z - 4), '⚠ ARMOR BARRAGE!', '#f97316', true);
-          } else if (z.bossPatternToggle % 2 === 1) {
-            // Brute Ravager: full-lane corridor smash.
-            this.spawnLaneHazard(this.playerX, 1.25, Math.round(this.normalMaxHp * 0.5), 1.05);
-            this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 4), '⚠ DODGE LANE!', '#ef4444', true);
           } else {
-            // Brute Ravager: two-lane smash leaves one safe pocket.
-            const lanes = [-2.2, 0, 2.2];
-            const safeIdx = Math.floor(Math.random() * 3);
-            lanes.forEach((lx, idx) => {
-              if (idx !== safeIdx) {
-                this.spawnCircleHazard(lx, PLAYER_Z, 1.55, Math.round(this.normalMaxHp * 0.36), 0xef4444, false);
-              }
-            });
-            this.emitFloating(new THREE.Vector3(0, 2.7, PLAYER_Z - 4), '⚠ SAFE LANE!', '#fbbf24', true);
+            // Liberation / Sector Boss: phase-driven lane smash (with optional 1.2s follow-up smash in Phase 3).
+            const targetLane = pickNearestAmbushLane(this.playerX);
+            this.spawnLaneHazard(
+              targetLane,
+              1.1,
+              Math.round(this.normalMaxHp * 0.36),
+              phaseSpec.telegraphSec
+            );
+            this.emitFloating(
+              new THREE.Vector3(targetLane, 2.7, PLAYER_Z - 4),
+              phaseSpec.smashLanesPerCycle === 2 ? '⚠ ENRAGE SMASH!' : '⚠ DODGE LANE!',
+              '#ef4444',
+              true
+            );
+            if (phaseSpec.smashLanesPerCycle === 2) {
+              const otherLanes = AMBUSH_LANES.filter((l) => l !== targetLane);
+              z.bossFollowUpLaneX = otherLanes[z.bossPatternToggle % otherLanes.length];
+              z.bossFollowUpTimer = 1.2;
+            }
           }
         }
       }

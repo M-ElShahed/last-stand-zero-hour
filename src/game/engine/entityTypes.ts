@@ -34,10 +34,14 @@ export interface ZombieEntity {
   chargeBeam?: THREE.Mesh;
   /** Ambush Chargers carry heavy frontal rush armor so stationary bursts cannot erase them head-on. */
   ambushArmored?: boolean;
-  // Boss enrage tracking
+  // Boss enrage & phase tracking
   bossAge?: number;
   bossEnraged?: boolean;
   bossPatternToggle?: number;
+  bossPhase?: 1 | 2 | 3;
+  bossBaseSpeed?: number;
+  bossFollowUpTimer?: number;
+  bossFollowUpLaneX?: number;
   /** Armour plate in front of the health; only plated archetypes carry one. */
   plating?: Plating;
   breached: boolean;

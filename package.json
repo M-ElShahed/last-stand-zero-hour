@@ -19,7 +19,8 @@
     "test:heroes": "node --test scripts/test-hero-roster.mjs",
     "test:attachments": "node --test scripts/test-attachments.mjs",
     "test:cities": "node --test scripts/test-cities.mjs",
-    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:cities",
+    "test:boss": "node --test scripts/test-boss-phases.mjs",
+    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:cities && npm run test:boss",
     "test:explosion": "node --test scripts/test-explosion-budget.mjs"
   },
   "dependencies": {
