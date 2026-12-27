@@ -25,19 +25,19 @@ import {
 import { crownfallModels, type CfBuildingModelKey } from './crownfallModels';
 import { sound } from '../../game/sound';
 import {
-  CF_ENEMY_ROUTES,
   getEnemyKindForWave,
   getNearestForwardWaypointIndex,
   getRouteEndIndex,
-  getRouteLane,
+  getRouteLaneIndex,
   getRouteProgress,
   getRouteWaypoint,
   getWaveTuning,
   isRangedTowerKind,
   type CfEnemyKind,
   type CfRangedTowerKind,
-  type CfRouteLane,
+  type CfRoutes,
 } from './CrownfallTactics';
+import { getCfMapLayout, type CfMapLayout } from './mapLayouts';
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -141,7 +141,7 @@ interface BuildPad {
 interface CfEnemy {
   id: number;
   kind: EnemyKind;
-  routeLane: CfRouteLane;
+  laneIndex: number;
   routeIndex: number;
   rig: MedievalEnemyRig;
   telegraphTimer: number;
@@ -504,6 +504,8 @@ export class CrownfallEngine {
   private hqShakeTimer = 0;
   private hqUnderAttackSec = 0;
   private selectedBuildKind: CfBuildKind = 'tower';
+  private mapLayout: CfMapLayout = getCfMapLayout(1);
+  private routes: CfRoutes = this.mapLayout.routes;
   private standingPadLabel: string | null = null;
   private standingPadProgress = 0;
   private unsubModels: (() => void) | null = null;
@@ -836,6 +838,9 @@ export class CrownfallEngine {
     this.combatGroup.visible = true;
 
     this.currentStage = params.stage;
+    // Each stage ships its own battlefield: lane count, lane curves and Keep position.
+    this.mapLayout = getCfMapLayout(params.stage.stage);
+    this.routes = this.mapLayout.routes;
     this.runMode = params.mode;
     this.hardcore = params.hardcore;
     this.alreadyCleared = Boolean(params.alreadyCleared);
@@ -876,8 +881,8 @@ export class CrownfallEngine {
     this.beginWave(1);
     sound.setMusicMode('combat');
 
-    this.camera.position.set(0, 13.6, 17.6);
-    this.camera.lookAt(0, 0.85, -3.6);
+    this.camera.position.set(this.mapLayout.keep.x * 0.6, 13.6, 17.6);
+    this.camera.lookAt(this.mapLayout.keep.x * 0.5, 0.85, -3.6);
     this.emitHud();
   }
 
@@ -960,7 +965,7 @@ export class CrownfallEngine {
     // Rich high-resolution textured meadow ground
     const groundTex = makeGrassTexture(kingdom.groundHex, maxAniso);
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(76, 86),
+      new THREE.PlaneGeometry(this.mapLayout.groundWidth, this.mapLayout.groundDepth),
       new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94, metalness: 0.02 })
     );
     ground.rotation.x = -Math.PI / 2;
@@ -983,25 +988,20 @@ export class CrownfallEngine {
       metalness: 0.04,
     });
 
-    const laneVisuals: Array<{ lane: CfRouteLane; width: number; color: number }> = [
-      { lane: 'left', width: 2.5, color: 0x60a5fa },
-      { lane: 'center', width: 3.4, color: 0xfbbf24 },
-      { lane: 'right', width: 2.5, color: 0xf472b6 },
-    ];
-    for (const item of laneVisuals) {
-      const pts = CF_ENEMY_ROUTES[item.lane].map(([x, z]) => new THREE.Vector3(x, 0, z));
+    for (const lane of this.mapLayout.lanes) {
+      const pts = lane.route.map(([x, z]) => new THREE.Vector3(x, 0, z));
       const curve = new THREE.CatmullRomCurve3(pts);
 
       // Soft wider earth/curb shoulder beneath the stone ribbon
-      const shoulder = buildRoadRibbonMesh(curve, item.width + 0.72, 32, 0.015, shoulderMat);
+      const shoulder = buildRoadRibbonMesh(curve, lane.width + 0.72, 32, 0.015, shoulderMat);
       this.combatGroup.add(shoulder);
 
       // Crisp rounded flagstone road ribbon
-      const ribbon = buildRoadRibbonMesh(curve, item.width, 32, 0.032, roadMat);
+      const ribbon = buildRoadRibbonMesh(curve, lane.width, 32, 0.032, roadMat);
       this.combatGroup.add(ribbon);
 
       // Clean ground-level directional rune pips instead of tall floating sticks
-      const pipMat = new THREE.MeshBasicMaterial({ color: item.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+      const pipMat = new THREE.MeshBasicMaterial({ color: lane.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
       const pipGeo = new THREE.RingGeometry(0.18, 0.28, 12);
       for (const t of [0.16, 0.34, 0.52, 0.7]) {
         const pt = curve.getPointAt(t);
@@ -1012,12 +1012,12 @@ export class CrownfallEngine {
       }
     }
 
-    // Cobblestone courtyard plaza where the three lanes converge in front of the Royal HQ
+    // Cobblestone courtyard plaza where the lanes converge in front of the Royal HQ
     const plaza = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.6, 6.0, 0.06, 28),
+      new THREE.CylinderGeometry(this.mapLayout.plazaRadius, this.mapLayout.plazaRadius + 0.4, 0.06, 28),
       roadMat
     );
-    plaza.position.set(0, 0.012, 9.6);
+    plaza.position.set(this.mapLayout.keep.x, 0.012, this.mapLayout.keep.z - 0.6);
     plaza.receiveShadow = true;
     this.combatGroup.add(plaza);
 
@@ -1027,15 +1027,7 @@ export class CrownfallEngine {
       roughness: 0.96,
       flatShading: true,
     });
-    const hillSpecs: Array<[number, number, number, number, number]> = [
-      [-15.5, -24, 9.5, 4.2, 7.5],
-      [15.5, -23, 9.2, 4.6, 7.8],
-      [-17.5, -8, 7.8, 3.2, 9.0],
-      [17.5, -7, 8.2, 3.4, 8.6],
-      [-16.5, 7, 7.5, 2.8, 8.0],
-      [16.5, 7.5, 7.2, 2.9, 7.8],
-      [0, -37.5, 15.0, 3.6, 6.2],
-    ];
+    const hillSpecs: ReadonlyArray<readonly [number, number, number, number, number]> = this.mapLayout.hills;
     for (const [hx, hz, sx, sy, sz] of hillSpecs) {
       const hill = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), hillMat);
       hill.position.set(hx, sy * 0.12, hz);
@@ -1047,7 +1039,10 @@ export class CrownfallEngine {
     // Stylized medieval pine trees along the borders with natural size & shade variation
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.9 });
     const leafBase = new THREE.Color(kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x334155 : 0x166534);
-    for (let i = 0; i < 18; i++) {
+    // Keep scenery outside the outermost lane of this stage's layout, so no map buries a road.
+    const laneExtent = this.mapLayout.lanes.reduce((m, lane) => Math.max(m, Math.abs(lane.entryX) + lane.width / 2), 0);
+    const dressingEdge = Math.max(laneExtent + 1.5, 8.6 + (this.mapLayout.laneCount - 3) * 1.4);
+    for (let i = 0; i < this.mapLayout.treeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const tree = new THREE.Group();
       const s = 0.85 + ((i * 7) % 5) * 0.12;
@@ -1068,7 +1063,7 @@ export class CrownfallEngine {
       cone2.castShadow = true;
       tree.add(cone2);
       tree.scale.setScalar(s);
-      tree.position.set(side * (9.2 + (i % 3) * 1.65), 0, -19 + i * 2.1);
+      tree.position.set(side * (dressingEdge + 0.5 + (i % 3) * 1.35), 0, -19 + i * 1.9);
       this.combatGroup.add(tree);
     }
 
@@ -1078,12 +1073,17 @@ export class CrownfallEngine {
     const shrubMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 2 ? 0x9a3412 : 0x3f7d3b, roughness: 1 });
     const stoneGeo = new THREE.DodecahedronGeometry(0.42, 0);
     const shrubGeo = new THREE.IcosahedronGeometry(0.58, 1);
-    const borderStonePositions: Array<[number, number, number, number]> = [
-      [-8.0, -17, 0.45, 0.8], [8.0, -16, 0.55, 1.1], [-8.7, -10, 0.35, 0.7],
-      [8.6, -8.5, 0.5, 0.9], [-9.0, -2.5, 0.42, 1.2], [9.0, -1.5, 0.38, 0.75],
-      [-8.2, 5.5, 0.5, 1.0], [8.1, 6.0, 0.48, 0.85], [-6.8, 9.0, 0.32, 0.7],
-      [6.9, 9.2, 0.36, 0.9],
-    ];
+    const borderStonePositions: Array<[number, number, number, number]> = [];
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const row = Math.floor(i / 2);
+      borderStonePositions.push([
+        Number((side * (dressingEdge - 0.9 + (row % 2) * 0.6)).toFixed(2)),
+        Number((-17 + row * 6.4 + (i % 3) * 0.8).toFixed(2)),
+        Number((0.32 + (i % 4) * 0.07).toFixed(2)),
+        Number((0.7 + (i % 3) * 0.2).toFixed(2)),
+      ]);
+    }
     for (const [x, z, scale, yaw] of borderStonePositions) {
       const stone = new THREE.Mesh(stoneGeo, rockMat);
       stone.position.set(x, scale * 0.48, z);
@@ -1094,11 +1094,16 @@ export class CrownfallEngine {
       this.combatGroup.add(stone);
     }
 
-    const shrubPositions: Array<[number, number, number]> = [
-      [-10.2, -14, 0.85], [10.1, -12.5, 0.95], [-10.5, -5.5, 0.72],
-      [10.4, -4.2, 0.8], [-9.8, 3.2, 0.92], [9.9, 3.8, 0.78],
-      [-7.8, 8.6, 0.65], [7.7, 8.8, 0.72],
-    ];
+    const shrubPositions: Array<[number, number, number]> = [];
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const row = Math.floor(i / 2);
+      shrubPositions.push([
+        Number((side * (dressingEdge - 1.9 + (row % 2) * 0.5)).toFixed(2)),
+        Number((-14 + row * 6.2 + (i % 3) * 0.7).toFixed(2)),
+        Number((0.65 + (i % 4) * 0.09).toFixed(2)),
+      ]);
+    }
     for (const [x, z, scale] of shrubPositions) {
       const shrub = new THREE.Mesh(shrubGeo, shrubMat);
       shrub.position.set(x, scale * 0.48, z);
@@ -1115,19 +1120,21 @@ export class CrownfallEngine {
       roughness: 0.72,
       side: THREE.DoubleSide,
     });
-    for (const x of [-8.7, 8.7]) {
+    for (const offset of [-1, 1]) {
+      const x = this.mapLayout.keep.x + offset * (dressingEdge - 0.4);
+      const z = this.mapLayout.keep.z - 3.0;
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 3.2, 6), bannerPoleMat);
-      pole.position.set(x, 1.6, 7.2);
+      pole.position.set(x, 1.6, z);
       pole.castShadow = true;
       const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.25), bannerMat);
-      flag.position.set(x + (x < 0 ? 0.42 : -0.42), 2.55, 7.2);
-      flag.rotation.y = x < 0 ? -0.12 : Math.PI + 0.12;
+      flag.position.set(x + (offset < 0 ? 0.42 : -0.42), 2.55, z);
+      flag.rotation.y = offset < 0 ? -0.12 : Math.PI + 0.12;
       this.combatGroup.add(pole, flag);
     }
 
-    // 3D Royal HQ Building at South end (z = 10.2, prominently visible so player defends it!)
+    // 3D Royal HQ Building at the layout's Keep position (it moves between stages now)
     const hqGroup = new THREE.Group();
-    hqGroup.position.set(0, 0, 10.2);
+    hqGroup.position.set(this.mapLayout.keep.x, 0, this.mapLayout.keep.z);
 
     // Grand stone bastion plinth + glowing defense perimeter ring around HQ
     const hqPlinth = new THREE.Mesh(
@@ -1200,22 +1207,9 @@ export class CrownfallEngine {
     this.populateHqModel();
     this.updateHqHpVisual();
 
-    // 10 Tactical Build Pads positioned cleanly outside enemy lane routes.
-    const padConfigs: Array<{ id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[] }> = [
-      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -5.6, z: -10.5, costs: [30, 58, 95] },
-      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 5.6, z: -10.5, costs: [30, 58, 95] },
-      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -5.1, z: -5.6, costs: [26, 50, 85] },
-      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 5.1, z: -5.6, costs: [26, 50, 85] },
-      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -4.7, z: -1.2, costs: [20, 40, 72] },
-      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 4.7, z: -1.2, costs: [20, 40, 72] },
-      { id: 'wall_c', slotEn: 'CENTER', slotAr: 'الوسط', kind: 'wall', x: 0, z: 1.5, costs: [24, 46, 80] },
-      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -4.6, z: 2.4, costs: [20, 42, 75] },
-      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -3.6, z: 3.9, costs: [26, 52, 88] },
-      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 3.6, z: 3.9, costs: [26, 52, 88] },
-    ];
-
-    for (const cfg of padConfigs) {
-      this.createBuildPad(cfg);
+    // Build pads come from the stage layout: two per lane plus the keep-side utility pads.
+    for (const cfg of this.mapLayout.pads) {
+      this.createBuildPad({ ...cfg });
     }
   }
 
@@ -1493,8 +1487,8 @@ export class CrownfallEngine {
 
   private spawnKing(hero: CfHeroDef, weapon: CfWeaponDef): void {
     const rig = createMedievalHeroRig(hero, weapon);
-    this.kingX = 0;
-    this.kingZ = 5.4;
+    this.kingX = this.mapLayout.keep.x;
+    this.kingZ = this.mapLayout.keep.z - 4.8;
     this.kingFacing = Math.PI;
     rig.root.position.set(this.kingX, 0, this.kingZ);
     rig.root.rotation.y = this.kingFacing;
@@ -1523,9 +1517,10 @@ export class CrownfallEngine {
     const isFinalWave = this.runMode === 'campaign' && waveNum === this.totalWaves && stage.hasBoss;
     const isEndlessBoss = this.runMode === 'endless' && waveNum % 3 === 0;
     if (isFinalWave || isEndlessBoss) {
-      this.spawnEnemy('boss', 0, -21);
+      const bossLane = this.mapLayout.lanes[Math.floor(this.mapLayout.laneCount / 2)] || this.mapLayout.lanes[0];
+      this.spawnEnemy('boss', bossLane.entryX, -21);
       const kingdom = getCfKingdomById(stage.chapterId);
-      this.emitFloating(new THREE.Vector3(0, 4.0, -14), `👑 ${kingdom.bossNameEn}`, '#ef4444', true);
+      this.emitFloating(new THREE.Vector3(bossLane.entryX, 4.0, -14), `👑 ${kingdom.bossNameEn}`, '#ef4444', true);
       sound.setMusicMode('boss');
       sound.haptic([45, 30, 70]);
     }
@@ -1542,12 +1537,12 @@ export class CrownfallEngine {
 
     const baseHp = kind === 'boss' ? 980 : kind === 'tank' ? 360 : kind === 'ram' ? 260 : kind === 'shield' ? 135 : kind === 'healer' ? 115 : kind === 'assassin' ? 85 : kind === 'runner' ? 40 : 60;
     const hp = Math.round(baseHp * scale);
-    const routeLane = getRouteLane(x);
-    const routeIndex = z > -18 ? getNearestForwardWaypointIndex(routeLane, x, z) : 0;
+    const laneIndex = getRouteLaneIndex(this.routes, x);
+    const routeIndex = z > -18 ? getNearestForwardWaypointIndex(this.routes, laneIndex, x, z) : 0;
     const enemy: CfEnemy = {
       id: this.nextId++,
       kind,
-      routeLane,
+      laneIndex,
       routeIndex,
       rig,
       telegraphTimer: 0,
@@ -2058,8 +2053,9 @@ export class CrownfallEngine {
       const nx = mx / Math.max(1, mag);
       const nz = mz / Math.max(1, mag);
       const spd = this.currentHero.moveSpeed;
-      this.kingX = THREE.MathUtils.clamp(this.kingX + nx * spd * dt, -7.8, 7.8);
-      this.kingZ = THREE.MathUtils.clamp(this.kingZ + nz * spd * dt, -11.5, 9.2);
+      const fieldHalfWidth = 7.8 + (this.mapLayout.laneCount - 3) * 0.9;
+      this.kingX = THREE.MathUtils.clamp(this.kingX + nx * spd * dt, -fieldHalfWidth, fieldHalfWidth);
+      this.kingZ = THREE.MathUtils.clamp(this.kingZ + nz * spd * dt, -11.5, this.mapLayout.keep.z - 1.2);
       this.kingFacing = Math.atan2(nx, nz);
     }
     this.kingRig.root.position.set(this.kingX, 0, this.kingZ);
@@ -2182,7 +2178,7 @@ export class CrownfallEngine {
                 target = e;
               }
             } else {
-              const progress = getRouteProgress(e.routeLane, e.routeIndex, e.rig.root.position.x, e.rig.root.position.z);
+              const progress = getRouteProgress(this.routes, e.laneIndex, e.routeIndex, e.rig.root.position.x, e.rig.root.position.z);
               if (!target || progress > bestMetric) {
                 bestMetric = progress;
                 target = e;
@@ -2242,8 +2238,9 @@ export class CrownfallEngine {
       if (this.spawnTimer <= 0) {
         this.spawnTimer = getWaveTuning(this.currentStage?.stage || 1, this.wave, this.hardcore).spawnInterval;
         this.waveEnemiesLeftToSpawn -= 1;
-        const lanePick = Math.random();
-        const sx = lanePick < 0.33 ? -5.0 + (Math.random() - 0.5) * 1.5 : lanePick < 0.66 ? 5.0 + (Math.random() - 0.5) * 1.5 : (Math.random() - 0.5) * 3.0;
+        const lanes = this.mapLayout.lanes;
+        const lane = lanes[Math.floor(Math.random() * lanes.length)] || lanes[0];
+        const sx = lane.entryX + (Math.random() - 0.5) * 1.4;
         const stageNum = this.currentStage?.stage || 1;
         const kind = getEnemyKindForWave(stageNum, this.wave, Math.random(), this.runMode === 'endless');
         this.spawnEnemy(kind, sx, -20 - Math.random() * 2);
@@ -2479,8 +2476,8 @@ export class CrownfallEngine {
         continue;
       }
 
-      // Check central Barricade Wall (collision span matches 3.6-wide wall mesh).
-      if (e.routeLane === 'center' && wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex) < 1.85 && ez > 0.3 && ez < 1.9) {
+      // Check central Barricade Wall (collision span matches the 3.6-wide wall mesh).
+      if (wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex - wallPad.x) < 1.85 && ez > wallPad.z - 1.2 && ez < wallPad.z + 0.4) {
         animateMedievalEnemy(e.rig, dt, 'attack', nowSec, e.phase);
         if (e.attackCd <= 0) {
           e.attackCd = 0.85;
@@ -2498,11 +2495,11 @@ export class CrownfallEngine {
       }
 
       // Follow lane route directly to the Royal HQ building!
-      const [tx, tz] = getRouteWaypoint(e.routeLane, e.routeIndex);
+      const [tx, tz] = getRouteWaypoint(this.routes, e.laneIndex, e.routeIndex);
       const dx = tx - ex;
       const dz = tz - ez;
       const dist = Math.hypot(dx, dz);
-      const routeEnd = e.routeIndex >= getRouteEndIndex(e.routeLane);
+      const routeEnd = e.routeIndex >= getRouteEndIndex(this.routes, e.laneIndex);
       if (!routeEnd && dist < 0.72) {
         e.routeIndex += 1;
         continue;
@@ -2516,7 +2513,7 @@ export class CrownfallEngine {
         animateMedievalEnemy(e.rig, dt, 'move', nowSec, e.phase);
       } else if (routeEnd) {
         // Enemy reached the Royal HQ perimeter — attack the HQ!
-        e.rig.root.rotation.y = Math.atan2(0 - ex, 10.2 - ez);
+        e.rig.root.rotation.y = Math.atan2(this.mapLayout.keep.x - ex, this.mapLayout.keep.z - ez);
         animateMedievalEnemy(e.rig, dt, 'attack', nowSec, e.phase);
         if (e.attackCd <= 0) {
           e.attackCd = 0.95;
@@ -2524,13 +2521,13 @@ export class CrownfallEngine {
           this.hqShakeTimer = 0.25;
           this.hqUnderAttackSec = 1.6;
           this.updateHqHpVisual();
-          this.spawnBurst(ex * 0.4, 1.5, 9.2, 0xf97316, 6);
+          this.spawnBurst(ex * 0.4, 1.5, this.mapLayout.keep.z - 1.0, 0xf97316, 6);
           sound.haptic(18);
-          this.emitFloating(new THREE.Vector3(0, 3.8, 9.6), `-${currentEnemyDamage} 🏰 HQ`, '#f87171', true);
+          this.emitFloating(new THREE.Vector3(this.mapLayout.keep.x, 3.8, this.mapLayout.keep.z - 0.6), `-${currentEnemyDamage} 🏰 HQ`, '#f87171', true);
           if (this.keepHp <= 0) {
             this.keepHp = 0;
             this.updateHqHpVisual();
-            this.spawnBurst(0, 2.2, 10.2, 0xef4444, 24);
+            this.spawnBurst(this.mapLayout.keep.x, 2.2, this.mapLayout.keep.z, 0xef4444, 24);
             sound.playExplosion();
             this.finishRun(false);
             return;
@@ -2640,8 +2637,10 @@ export class CrownfallEngine {
     }
 
     // Dynamic camera tracking centered on the King, lanes, and Royal HQ building
-    const targetCamX = this.kingX * 0.82;
-    const targetCamZ = 17.6 + this.kingZ * 0.28;
+    const keepX = this.mapLayout.keep.x;
+    const keepZ = this.mapLayout.keep.z;
+    const targetCamX = this.kingX * 0.82 + keepX * 0.3;
+    const targetCamZ = 17.6 + (keepZ - 10.2) + this.kingZ * 0.28;
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, Math.min(1, dt * 7));
     this.camera.position.y = 13.6;
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, Math.min(1, dt * 6));
