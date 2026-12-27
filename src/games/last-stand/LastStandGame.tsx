@@ -1545,14 +1545,26 @@ export default function LastStandGame(props: GameShellProps) {
                 </div>
               </div>
 
+              {/* A bare "×1" and "0" tell a new player nothing; the captions cost no extra height
+                  because they sit beside the icon, not under it. */}
               <div className="pill">
-                <Users size={13} color="#38bdf8" />
-                <span>×{hud.squadCount}</span>
+                <Users size={14} color="#38bdf8" />
+                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
+                  <span>×{hud.squadCount}</span>
+                  <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
+                    {isAr ? 'فريق' : 'SQUAD'}
+                  </span>
+                </span>
               </div>
 
               <div className="pill">
-                <Skull size={13} color="#f87171" />
-                <span>{hud.kills}</span>
+                <Skull size={14} color="#f87171" />
+                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
+                  <span>{hud.kills}</span>
+                  <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
+                    {isAr ? 'قتل' : 'KILLS'}
+                  </span>
+                </span>
               </div>
 
               <button
@@ -1567,8 +1579,8 @@ export default function LastStandGame(props: GameShellProps) {
               </button>
             </div>
 
-            {/* Stage Progress Bar */}
-            <div className="bar-wrap" style={{ height: 10 }}>
+            {/* Stage Progress Bar - secondary to HP, so it reads as thinner */}
+            <div className="bar-wrap" style={{ height: 6 }}>
               <div
                 className="bar-fill"
                 style={{
@@ -1583,9 +1595,9 @@ export default function LastStandGame(props: GameShellProps) {
             <div
               className="boss-bar"
               style={{
-                marginTop: 7,
-                marginBottom: 7,
-                padding: '8px 10px',
+                marginTop: 6,
+                marginBottom: 6,
+                padding: '6px 9px',
                 border: hud.objectiveComplete
                   ? '1px solid rgba(52, 211, 153, 0.7)'
                   : '1px solid rgba(125, 211, 252, 0.28)',
@@ -1594,7 +1606,7 @@ export default function LastStandGame(props: GameShellProps) {
                   : 'rgba(8, 26, 52, 0.62)',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 10.5, fontWeight: 900 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, fontWeight: 900, letterSpacing: '0.01em' }}>
                 <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#bae6fd' }}>
                   {isAr ? '🎯 الهدف الجانبي: ' + hud.objectiveTitleAr : '🎯 SIDE OBJECTIVE: ' + hud.objectiveTitleEn}
                 </span>

@@ -319,10 +319,10 @@ export class GameEngine {
   private squadPool: HumanoidRig[] = [];
   private zombiePool: Map<ZombieArchetype, ZombieRig[]> = new Map();
 
-  private bulletGeo = new THREE.BoxGeometry(0.085, 0.085, 1.08);
-  private bulletMatNormal = new THREE.MeshBasicMaterial({ color: 0xfff0a6 });
-  private bulletMatCrit = new THREE.MeshBasicMaterial({ color: 0xff6b35 });
-  private bulletMatExplosive = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+  private bulletGeo = new THREE.BoxGeometry(0.045, 0.045, 1.7);
+  private bulletMatNormal = new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  private bulletMatCrit = new THREE.MeshBasicMaterial({ color: 0xffa066, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  private bulletMatExplosive = new THREE.MeshBasicMaterial({ color: 0xff6b8a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
   private particleGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
   private shockwaveGeo = new THREE.RingGeometry(0.4, 0.9, 24);
 
@@ -387,6 +387,8 @@ export class GameEngine {
   private muzzleFlashTimer = 0;
   private shakeIntensity = 0;
   private slowMoTimer = 0;
+  /** Very short freeze on a kill, so the hit lands before the body starts to move. */
+  private hitStopTimer = 0;
 
   private dragging = false;
   private lastPointerX = 0;
@@ -410,6 +412,11 @@ export class GameEngine {
     }
   ) {
     this.container = container;
+    // The balance harness resolves the live engine through this, not through a closure captured
+    // at run start: a React remount would leave a closure pointing at a disposed instance.
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __lsEngine?: unknown }).__lsEngine = this;
+    }
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onFloatingText = callbacks.onFloatingText;
     this.onRunEnd = callbacks.onRunEnd;
@@ -638,6 +645,7 @@ export class GameEngine {
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
+    this.hitStopTimer = 0;
 
     this.buildRoadSegments();
     this.heroRig = createHeroRig(
@@ -692,6 +700,31 @@ export class GameEngine {
     }
 
     this.emitHud();
+    // Balance harness (opt-in, zero cost in play): a read-only snapshot the headless bot reads
+    // when the page is loaded with __LS_BALANCE__ set. It exists so difficulty can be measured as
+    // a distribution across stage runs instead of guessed at from a hand-played session.
+    if (typeof window !== 'undefined' && (window as unknown as { __LS_BALANCE__?: boolean }).__LS_BALANCE__) {
+      const snapshot = (engine: GameEngine) => ({
+        hp: engine.hp,
+        maxHp: engine.maxHp,
+        kills: engine.kills,
+        x: engine.playerX,
+        runTime: engine.runTime,
+        runEnded: engine.runEnded,
+        destroyed: engine.destroyed,
+        paused: engine.paused,
+        gates: engine.gates.map((g) => ({ x: g.x, z: g.z, kind: g.kind, value: g.value })),
+        zombies: engine.zombies.filter((z) => !z.dying).map((z) => ({
+          x: z.rig.root.position.x,
+          z: z.rig.root.position.z,
+          type: z.type,
+        })),
+      });
+      (window as unknown as { __lsState?: () => unknown }).__lsState = () => {
+        const live = (window as unknown as { __lsEngine?: GameEngine }).__lsEngine;
+        return live ? snapshot(live) : null;
+      };
+    }
   }
 
   public selectPerk(id: PerkId): void {
@@ -1468,7 +1501,10 @@ export class GameEngine {
         '#38bdf8',
         false
       );
-    } else if (crit || z.type === 'boss' || Math.random() < 0.35) {
+    } else {
+      // The reference this pass is aimed at prints a number on every landed shot, not one in
+      // three: the number is the feedback. Cost is one DOM element per hit, which the floating
+      // text pool already handles.
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
         crit ? `${finalDmg}!` : `${finalDmg}`,
@@ -1507,13 +1543,31 @@ export class GameEngine {
         z.chargeBeam = undefined;
       }
       z.dying = true;
-      z.deathTimer = 0.62;
-      z.deathVel.set(
-        (Math.random() - 0.5) * 3.2,
-        2.5 + Math.random() * 1.6,
-        -(2.6 + Math.min(2.0, knockback * 1.5))
+      z.deathTimer = 0.95;
+      // A kill gets a beat of stillness before the body moves: the hit lands, then the fall.
+      this.hitStopTimer = Math.max(this.hitStopTimer, z.type === 'boss' ? 0.085 : 0.045);
+      // The body is driven backwards off its feet rather than tossed into the air, so the fall
+      // reads as a body going down and not as debris. It lies flat, then fades where it fell.
+      z.rig.hitMeshes.forEach((m) => {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat && 'transparent' in mat) mat.transparent = true;
+      });
+      // Dust on the ground where it drops, plus a small camera punch, so a kill is felt rather
+      // than just noticed. Grey, like the reference's impact dust, not a coloured burst.
+      this.spawnHitParticles(
+        new THREE.Vector3(z.rig.root.position.x, 0.55, z.rig.root.position.z),
+        0x9ca3af,
+        z.type === 'boss' ? 14 : 6
       );
-      z.deathSpin.set(-6.5, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+      this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
+      // The model's own Death clip does the collapse; the rig only adds the shove off its feet.
+      z.rig.deathAction?.reset().play();
+      z.deathVel.set(
+        (Math.random() - 0.5) * 1.0,
+        0.4 + Math.random() * 0.3,
+        -(1.1 + Math.min(1.0, knockback * 1.0))
+      );
+      z.deathSpin.set(z.rig.deathAction ? -2.2 : -11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
       this.kills += 1;
       if (this.activePerks.has('vampiric') && this.kills % 5 === 0 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + 4);
@@ -1582,8 +1636,15 @@ export class GameEngine {
     rig.recoilOffset = 1.0;
     rig.muzzleFlash.visible = true;
     rig.muzzleFlash.rotation.z = Math.random() * Math.PI;
-    rig.muzzleLight.intensity = isSquad ? 1.5 : 3.6;
-    this.muzzleFlashTimer = 0.045;
+    // A shot should light the frame for a moment. The flash was a thin sliver at 0.045s.
+    const flashScale = 1.25 + Math.random() * 0.45;
+    // Narrow and long: a spike of light out of the barrel instead of a disc across it.
+    rig.muzzleFlash.scale.set(flashScale * 0.42, flashScale * 0.42, 3.6);
+    // The flash light sits inside the shooter's own model, so at 3.6 it turned the survivor into
+    // a flat yellow silhouette on every shot. It is here to kiss the muzzle and the road, not to
+    // light the man holding the gun.
+    rig.muzzleLight.intensity = isSquad ? 0.55 : 1.15;
+    this.muzzleFlashTimer = 0.05;
 
     if (!isSquad) {
       sound.playShot(weapon.soundType);
@@ -1828,6 +1889,10 @@ export class GameEngine {
     if (this.slowMoTimer > 0) {
       this.slowMoTimer -= rawDt;
       dt = rawDt * 0.28;
+    }
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= rawDt;
+      dt = Math.min(dt, rawDt * 0.08);
     }
     this.elapsed += dt;
 
@@ -2392,6 +2457,7 @@ export class GameEngine {
 
       if (z.dying) {
         z.deathTimer -= dt;
+        z.rig.mixer?.update(dt);
         z.rig.root.position.addScaledVector(z.deathVel, dt);
         z.deathVel.y -= 16 * dt;
         if (z.rig.root.position.y < 0.1) {
@@ -2401,6 +2467,14 @@ export class GameEngine {
         }
         z.rig.root.rotation.x += z.deathSpin.x * dt;
         z.rig.root.rotation.z += z.deathSpin.z * dt;
+        // Fade out where it fell instead of vanishing on a frame boundary.
+        const fade = Math.min(1, Math.max(0, z.deathTimer / 0.45));
+        if (fade < 1) {
+          z.rig.hitMeshes.forEach((m) => {
+            const mat = m.material as THREE.MeshStandardMaterial;
+            if (mat) mat.opacity = fade;
+          });
+        }
         if (z.deathTimer <= 0) {
           this.releaseZombie(z);
           this.zombies.splice(i, 1);
@@ -2834,6 +2908,9 @@ export class GameEngine {
 
   public dispose(): void {
     this.destroyed = true;
+    if (typeof window !== 'undefined' && (window as unknown as { __lsEngine?: unknown }).__lsEngine === this) {
+      (window as unknown as { __lsEngine?: unknown }).__lsEngine = undefined;
+    }
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
     this.clearCombatWorld();

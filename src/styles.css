@@ -85,7 +85,7 @@ body,
   background: rgba(15, 42, 78, 0.78);
   border: 1.5px solid rgba(224, 242, 254, 0.34);
   backdrop-filter: blur(10px);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
   color: #ffffff;
   box-shadow: 0 3px 10px rgba(7, 25, 52, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.22);
@@ -772,7 +772,7 @@ body,
 
 .bar-wrap {
   flex: 1;
-  height: 17px;
+  height: 22px;
   background: rgba(12, 30, 58, 0.86);
   border-radius: 999px;
   border: 1.5px solid rgba(224, 242, 254, 0.34);
@@ -792,9 +792,11 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 900;
-  text-shadow: 0 1px 3px #000;
+  letter-spacing: 0.02em;
+  /* HP is the one number a player has to read mid-fight, at a glance, without hunting for it. */
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
 .boss-bar {
