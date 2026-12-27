@@ -855,8 +855,8 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       forwardMetres: number,
       upMetres = 0,
       sidewaysMetres = 0
-    ): void => {
-      if (!bone) return;
+    ): THREE.Mesh | null => {
+      if (!bone) return null;
       bone.updateWorldMatrix(true, false);
       const worldScale = bone.getWorldScale(new THREE.Vector3()).x || 1;
       mesh.scale.setScalar(1 / worldScale);
@@ -866,7 +866,13 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       mesh.position.copy(toBoneSpace);
       bone.add(mesh);
       register(mesh);
+      return mesh;
     };
+
+    // The shielder's shield handle. It is the mesh attachProp puts on the left forearm, so the block
+    // behaviour and any future shield-break effect have something to point at; every other archetype
+    // leaves it undefined.
+    let riotShield: THREE.Mesh | undefined;
 
     // Shielder: a riot shield on the left forearm, the cue that explains the 75% frontal block.
     if (type === 'shielder') {
@@ -880,7 +886,9 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           roughness: 0.22,
         })
       );
-      attachProp(boneByName(/leftforearm|leftarm|left_forearm/i) || boneByName(/spine02|spine/i), shield, 0.18, 0.04, 0.08);
+      riotShield =
+        attachProp(boneByName(/leftforearm|leftarm|left_forearm/i) || boneByName(/spine02|spine/i), shield, 0.18, 0.04, 0.08) ??
+        undefined;
     }
 
     // Bloater: the sac, on the chest.
@@ -902,13 +910,6 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       });
     }
 
-    // The archetype props - riot shield, bloater sac, charger horns, runner eyes, spitter pods,
-    // brute and boss pauldrons, the boss core - are NOT attached. They were sized for the Quaternius
-    // variants that used to be loaded, and on zombie.glb they render beside and above the body
-    // instead of on it: a flat shield standing to the left of the chest, a sac floating off the
-    // shoulder, pauldrons above the head. They come back in a follow-up that anchors them to the
-    // skeleton's bones; until then the enemy reads by scale, silhouette and animation only.
-    let riotShield: THREE.Mesh | undefined;
 
     if (type === 'boss') {
       // The aura is a ground ring under the boss, not a body prop, so it was never part of the
