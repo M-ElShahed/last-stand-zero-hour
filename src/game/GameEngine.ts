@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/CameraRig';
+import { buildHudSnapshot } from './engine/HudBridge';
+import { placeSquadRigs } from './engine/SquadFormation';
 import type {
   AcidPoolEntity,
   BarrelEntity,
@@ -59,43 +61,8 @@ export interface FloatingTextEvent {
   big?: boolean;
 }
 
-export interface CombatHudSnapshot {
-  hp: number;
-  maxHp: number;
-  squadCount: number;
-  kills: number;
-  progress: number;
-  wave: number;
-  ultimateCharge: number;
-  ultimateActiveSec: number;
-  grenades: number;
-  bossName: string | null;
-  bossHp: number;
-  bossMaxHp: number;
-  bossEnraged: boolean;
-  bossEnrageLeft: number;
-  activeBuffs: string[];
-  overdriveSec: number;
-  weaponJammedSec: number;
-  hardcore: boolean;
-  combo: number;
-  objectiveTitleEn: string;
-  objectiveTitleAr: string;
-  objectiveProgress: number;
-  objectiveTarget: number;
-  objectiveComplete: boolean;
-  objectiveEnabled: boolean;
-  /** Screen x (0-100) of the point the hero's fire converges on, for the combat reticle. */
-  aimX: number;
-  /** 1 right after a bullet connects, decaying to 0 over HIT_FLASH_SEC. */
-  hitFlash: number;
-  /** Rounds left in the magazine, and its size, for the ammo readout. */
-  ammoInMagazine: number;
-  ammoMagazineSize: number;
-  ammoReloading: boolean;
-  /** Seconds left on the reload, one decimal, 0 when not reloading. */
-  ammoReloadSecLeft: number;
-}
+import type { CombatHudSnapshot } from './engine/HudBridge';
+export type { CombatHudSnapshot } from './engine/HudBridge';
 
 export interface RunResult {
   victory: boolean;
@@ -1809,68 +1776,39 @@ export class GameEngine {
   }
 
   private emitHud(): void {
-    const buffs: string[] = [];
-    if (this.fireRateMult > 1.05) buffs.push(`ROF +${Math.round((this.fireRateMult - 1) * 100)}%`);
-    if (this.fireRateMult < 0.95) buffs.push(`ROF ${Math.round((this.fireRateMult - 1) * 100)}%`);
-    if (this.damageMult > 1.05) buffs.push(`DMG +${Math.round((this.damageMult - 1) * 100)}%`);
-    if (this.damageMult < 0.95) buffs.push(`DMG ${Math.round((this.damageMult - 1) * 100)}%`);
-    if (this.explosiveAmmo) buffs.push('BLAST AMMO');
-
-    const progress =
-      this.runMode === 'endless'
-        ? (this.runTime % 20) / 20
-        : Math.min(1, this.runTime / (this.currentStage?.durationSec || 45));
-
-    const objective = getStageObjective(this.currentStage?.stage || 1);
-    const objectiveProgress = calculateObjectiveProgress(objective, {
-      kills: this.kills,
-      bestSquad: this.bestSquad,
-      elapsedSec: this.runTime,
-      bossKilled: this.bossKilledThisRun,
-      maxCombo: this.maxCombo,
-    });
-
-    const bossAge = this.bossEntity?.bossAge || 0;
-    const bossEnrageLeft = this.bossEntity ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
-
-    // Aim point: a little ahead of the hero on the lane, projected to screen space. The camera
-    // leans toward the hero, so this is not a plain linear map of playerX.
-    const aimPoint = new THREE.Vector3(this.playerX, 1.15, PLAYER_Z - 3.4).project(this.camera);
-    const aimX = THREE.MathUtils.clamp((aimPoint.x * 0.5 + 0.5) * 100, 2, 98);
-
-    this.onHudUpdate({
-      hp: Math.ceil(this.hp),
-      maxHp: this.maxHp,
-      squadCount: 1 + this.squadRigs.length,
-      kills: this.kills,
-      progress,
-      wave: this.wave,
-      ultimateCharge: Math.floor(this.ultimateCharge),
-      ultimateActiveSec: Number(this.ultimateActiveSec.toFixed(1)),
-      grenades: this.grenades,
-      bossName: this.bossEntity ? this.currentChapter.bossNameEn : null,
-      bossHp: this.bossEntity ? Math.max(0, Math.ceil(this.bossEntity.hp)) : 0,
-      bossMaxHp: this.bossEntity ? this.bossEntity.maxHp : 0,
-      bossEnraged: Boolean(this.bossEntity?.bossEnraged),
-      bossEnrageLeft,
-      activeBuffs: buffs,
-      overdriveSec: Number(this.overdriveSec.toFixed(1)),
-      weaponJammedSec: Number(this.weaponJammedSec.toFixed(1)),
-      hardcore: this.hardcore,
-      combo: this.combo,
-      objectiveTitleEn: objective.titleEn,
-      objectiveTitleAr: objective.titleAr,
-      objectiveProgress: objectiveProgress.value,
-      objectiveTarget: objectiveProgress.target,
-      objectiveComplete: objectiveProgress.complete,
-      objectiveEnabled: this.runMode === 'campaign',
-      aimX,
-      hitFlash: Math.min(1, this.hitFlashSec / HIT_FLASH_SEC),
-      ammoInMagazine: this.ammo.inMagazine,
-      ammoMagazineSize: this.ammoConfig.magazineSize,
-      ammoReloading: this.ammo.reloading,
-      ammoReloadSecLeft: Number(Math.max(0, this.ammo.reloadRemaining).toFixed(1)),
-    });
+    this.onHudUpdate(
+      buildHudSnapshot({
+        hp: this.hp,
+        maxHp: this.maxHp,
+        squadRigs: this.squadRigs,
+        kills: this.kills,
+        wave: this.wave,
+        ultimateCharge: this.ultimateCharge,
+        ultimateActiveSec: this.ultimateActiveSec,
+        grenades: this.grenades,
+        combo: this.combo,
+        hardcore: this.hardcore,
+        overdriveSec: this.overdriveSec,
+        weaponJammedSec: this.weaponJammedSec,
+        hitFlashSec: this.hitFlashSec,
+        fireRateMult: this.fireRateMult,
+        damageMult: this.damageMult,
+        explosiveAmmo: this.explosiveAmmo,
+        runMode: this.runMode,
+        runTime: this.runTime,
+        bestSquad: this.bestSquad,
+        bossKilledThisRun: this.bossKilledThisRun,
+        maxCombo: this.maxCombo,
+        currentStage: this.currentStage,
+        currentChapter: this.currentChapter,
+        bossEntity: this.bossEntity,
+        playerX: this.playerX,
+        playerZ: PLAYER_Z,
+        camera: this.camera,
+        ammo: this.ammo,
+        ammoConfig: this.ammoConfig,
+      })
+    );
   }
 
   private tick = (now: number): void => {
@@ -2128,17 +2066,15 @@ export class GameEngine {
 
     animateHeroRig(this.heroRig, this.elapsed, this.playerVelX, aimAngleY, !this.runEnded, dt);
 
-    const offsets = [
-      { x: -1.15, z: 1.2 },
-      { x: 1.15, z: 1.2 },
-      { x: 0, z: 2.2 },
-    ];
-    this.squadRigs.forEach((sq, idx) => {
-      const off = offsets[idx] || { x: 0, z: 2 };
-      const tx = THREE.MathUtils.clamp(this.playerX + off.x, -LANE_HALF_WIDTH, LANE_HALF_WIDTH);
-      sq.root.position.x = THREE.MathUtils.lerp(sq.root.position.x, tx, Math.min(1, dt * 10));
-      sq.root.position.z = PLAYER_Z + off.z;
-      animateHeroRig(sq, this.elapsed + idx * 0.4, this.playerVelX, aimAngleY, !this.runEnded, dt);
+    placeSquadRigs(this.squadRigs, {
+      playerX: this.playerX,
+      playerZ: PLAYER_Z,
+      elapsed: this.elapsed,
+      playerVelX: this.playerVelX,
+      aimAngleY,
+      running: !this.runEnded,
+      dt,
+      laneHalfWidth: LANE_HALF_WIDTH,
     });
 
     // Auto-fire blocked only if player walked into a RED TRAP gate (weapon jammed 2s)!
