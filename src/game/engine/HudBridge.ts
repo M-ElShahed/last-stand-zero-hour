@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import type { ChapterTheme } from '../data';
+import { getStageObjective, calculateObjectiveProgress } from '../stageObjectives';
+import type { AmmoConfig, AmmoState } from '../weaponAmmo';
+import type { HumanoidRig } from '../characterMesh';
+import type { ZombieEntity } from './entityTypes';
+
+/**
+ * The combat HUD snapshot and the one function that builds it.
+ *
+ * Moved out of GameEngine.ts by PR 1B. Every number, threshold and string is unchanged; the engine's
+ * fields arrive in one object instead of off `this`, which is what puts the renderer's whole contract
+ * in one file.
+ */
+
+export interface CombatHudSnapshot {
+  hp: number;
+  maxHp: number;
+  squadCount: number;
+  kills: number;
+  progress: number;
+  wave: number;
+  ultimateCharge: number;
+  ultimateActiveSec: number;
+  grenades: number;
+  bossName: string | null;
+  bossHp: number;
+  bossMaxHp: number;
+  bossEnraged: boolean;
+  bossEnrageLeft: number;
+  activeBuffs: string[];
+  overdriveSec: number;
+  weaponJammedSec: number;
+  hardcore: boolean;
+  combo: number;
+  objectiveTitleEn: string;
+  objectiveTitleAr: string;
+  objectiveProgress: number;
+  objectiveTarget: number;
+  objectiveComplete: boolean;
+  objectiveEnabled: boolean;
+  /** Screen x (0-100) of the point the hero's fire converges on, for the combat reticle. */
+  aimX: number;
+  /** 1 right after a bullet connects, decaying to 0 over HIT_FLASH_SEC. */
+  hitFlash: number;
+  /** Rounds left in the magazine, and its size, for the ammo readout. */
+  ammoInMagazine: number;
+  ammoMagazineSize: number;
+  ammoReloading: boolean;
+  /** Seconds left on the reload, one decimal, 0 when not reloading. */
+  ammoReloadSecLeft: number;
+}
+
+export interface HudSource {
+  hp: number;
+  maxHp: number;
+  squadRigs: HumanoidRig[];
+  kills: number;
+  wave: number;
+  ultimateCharge: number;
+  ultimateActiveSec: number;
+  grenades: number;
+  combo: number;
+  hardcore: boolean;
+  overdriveSec: number;
+  weaponJammedSec: number;
+  hitFlashSec: number;
+  fireRateMult: number;
+  damageMult: number;
+  explosiveAmmo: boolean;
+  runMode: 'campaign' | 'endless';
+  runTime: number;
+  bestSquad: number;
+  bossKilledThisRun: boolean;
+  maxCombo: number;
+  currentStage: { stage: number; durationSec: number } | null;
+  currentChapter: ChapterTheme;
+  bossEntity: ZombieEntity | null;
+  playerX: number;
+  playerZ: number;
+  camera: THREE.PerspectiveCamera;
+  ammo: AmmoState;
+  ammoConfig: AmmoConfig;
+}
+
+const HIT_FLASH_SEC = 0.16;
+
+export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
+  const buffs: string[] = [];
+  if (src.fireRateMult > 1.05) buffs.push(`ROF +${Math.round((src.fireRateMult - 1) * 100)}%`);
+  if (src.fireRateMult < 0.95) buffs.push(`ROF ${Math.round((src.fireRateMult - 1) * 100)}%`);
+  if (src.damageMult > 1.05) buffs.push(`DMG +${Math.round((src.damageMult - 1) * 100)}%`);
+  if (src.damageMult < 0.95) buffs.push(`DMG ${Math.round((src.damageMult - 1) * 100)}%`);
+  if (src.explosiveAmmo) buffs.push('BLAST AMMO');
+
+  const progress =
+    src.runMode === 'endless'
+      ? (src.runTime % 20) / 20
+      : Math.min(1, src.runTime / (src.currentStage?.durationSec || 45));
+
+  const objective = getStageObjective(src.currentStage?.stage || 1);
+  const objectiveProgress = calculateObjectiveProgress(objective, {
+    kills: src.kills,
+    bestSquad: src.bestSquad,
+    elapsedSec: src.runTime,
+    bossKilled: src.bossKilledThisRun,
+    maxCombo: src.maxCombo,
+  });
+
+  const bossAge = src.bossEntity?.bossAge || 0;
+  const bossEnrageLeft = src.bossEntity ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
+
+  // Aim point: a little ahead of the hero on the lane, projected to screen space. The camera
+  // leans toward the hero, so this is not a plain linear map of playerX.
+  const aimPoint = new THREE.Vector3(src.playerX, 1.15, src.playerZ - 3.4).project(src.camera);
+  const aimX = THREE.MathUtils.clamp((aimPoint.x * 0.5 + 0.5) * 100, 2, 98);
+
+  return {
+    hp: Math.ceil(src.hp),
+    maxHp: src.maxHp,
+    squadCount: 1 + src.squadRigs.length,
+    kills: src.kills,
+    progress,
+    wave: src.wave,
+    ultimateCharge: Math.floor(src.ultimateCharge),
+    ultimateActiveSec: Number(src.ultimateActiveSec.toFixed(1)),
+    grenades: src.grenades,
+    bossName: src.bossEntity ? src.currentChapter.bossNameEn : null,
+    bossHp: src.bossEntity ? Math.max(0, Math.ceil(src.bossEntity.hp)) : 0,
+    bossMaxHp: src.bossEntity ? src.bossEntity.maxHp : 0,
+    bossEnraged: Boolean(src.bossEntity?.bossEnraged),
+    bossEnrageLeft,
+    activeBuffs: buffs,
+    overdriveSec: Number(src.overdriveSec.toFixed(1)),
+    weaponJammedSec: Number(src.weaponJammedSec.toFixed(1)),
+    hardcore: src.hardcore,
+    combo: src.combo,
+    objectiveTitleEn: objective.titleEn,
+    objectiveTitleAr: objective.titleAr,
+    objectiveProgress: objectiveProgress.value,
+    objectiveTarget: objectiveProgress.target,
+    objectiveComplete: objectiveProgress.complete,
+    objectiveEnabled: src.runMode === 'campaign',
+    aimX,
+    hitFlash: Math.min(1, src.hitFlashSec / HIT_FLASH_SEC),
+    ammoInMagazine: src.ammo.inMagazine,
+    ammoMagazineSize: src.ammoConfig.magazineSize,
+    ammoReloading: src.ammo.reloading,
+    ammoReloadSecLeft: Number(Math.max(0, src.ammo.reloadRemaining).toFixed(1)),
+  };
+}
