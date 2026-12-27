@@ -1602,3 +1602,38 @@ body,
   .crowd-panel h1 { font-size:22px; }
   .crowd-stage-line { font-size:9px; }
 }
+
+
+/* Hero slot loading state: shown until the selected hero's model is ready */
+.ls-hero-loading {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  z-index: 6;
+  pointer-events: none;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #cbd5e1;
+  text-transform: uppercase;
+}
+
+.ls-hero-loading-ring {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(148, 163, 184, 0.25);
+  border-top-color: #fbbf24;
+  animation: ls-hero-spin 0.9s linear infinite;
+}
+
+@keyframes ls-hero-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

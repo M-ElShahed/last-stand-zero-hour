@@ -396,6 +396,23 @@ export default function LastStandGame(props: GameShellProps) {
     () => getHeroById(tab === 'heroes' && previewHeroId ? previewHeroId : profile.selectedHeroId),
     [tab, previewHeroId, profile.selectedHeroId]
   );
+  // A hero's slot reads as loading until its own model is ready, then the model appears settled.
+  const [heroReady, setHeroReady] = useState<boolean>(() => !!modelStore.heroes[showcasedHero.id]);
+  useEffect(() => {
+    if (modelStore.heroes[showcasedHero.id]) {
+      setHeroReady(true);
+      return;
+    }
+    setHeroReady(false);
+    const timer = window.setInterval(() => {
+      if (modelStore.heroes[showcasedHero.id]) {
+        setHeroReady(true);
+        window.clearInterval(timer);
+      }
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [showcasedHero.id]);
+
   const showcasedWeapon = useMemo(
     () => getWeaponById(tab === 'armory' && previewWeaponId ? previewWeaponId : profile.selectedWeaponId),
     [tab, previewWeaponId, profile.selectedWeaponId]
@@ -411,13 +428,17 @@ export default function LastStandGame(props: GameShellProps) {
   useEffect(() => {
     if (modelsReady) return;
     let alive = true;
-    modelStore.loadAll().then(() => {
-      if (alive) setModelsReady(true);
-    });
+    // The hero he has selected loads first: nobody should wait on a hero they are not going to play.
+    modelStore.setPrimaryHero(profile.selectedHeroId);
+    modelStore
+      .loadAll(() => engineRef.current?.refreshLobbyHero())
+      .then(() => {
+        if (alive) setModelsReady(true);
+      });
     return () => {
       alive = false;
     };
-  }, [modelsReady]);
+  }, [modelsReady, profile.selectedHeroId]);
 
   const startMission = (mode: 'campaign' | 'endless', stageOverride?: number) => {
     if (!modelsReady) return;
@@ -762,6 +783,14 @@ export default function LastStandGame(props: GameShellProps) {
     <div className="app-shell ls-shell">
       {/* 3D WebGL Canvas */}
       <div ref={canvasHostRef} className="canvas-layer" />
+
+      {/* Hero slot: a loading state until the model is ready, so nothing pops into place */}
+      {!inCombat && !heroReady && (
+        <div className="ls-hero-loading">
+          <span className="ls-hero-loading-ring" />
+          <span>{isAr ? 'جارٍ التحميل…' : 'LOADING…'}</span>
+        </div>
+      )}
 
       {/* Floating 3D-Projected Damage Numbers */}
       {inCombat && (

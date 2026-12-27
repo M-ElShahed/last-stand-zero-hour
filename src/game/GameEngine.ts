@@ -232,6 +232,7 @@ const COMBAT_CAMERA = {
 
 /** How long the aim reticle's hit marker stays lit after a bullet connects. */
 const HIT_FLASH_SEC = 0.16;
+
 const ROAD_SPEED = 4.2;
 
 function disposeTransientTree(
@@ -479,12 +480,6 @@ export class GameEngine {
     this.setupLobbyEnvironment();
     this.bindInputs();
 
-    // Preload real rigged 3D Soldier & Zombie GLBs and swap into lobby as soon as Soldier resolves
-    modelStore.loadAll(() => {
-      if (!this.destroyed && this.mode === 'lobby' && this.lobbyHeroDef && this.lobbyWeaponDef) {
-        this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
-      }
-    });
 
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
@@ -495,6 +490,13 @@ export class GameEngine {
     this.lobbyGroup.add(stage.group);
     this.lobbyTechRing = stage.ringMesh;
     this.lobbyAccentStrips = stage.accentStrips;
+  }
+
+  /** Re-draws the pedestal hero. Called when the selected hero's model finishes loading. */
+  public refreshLobbyHero(): void {
+    if (!this.destroyed && this.mode === 'lobby' && this.lobbyHeroDef && this.lobbyWeaponDef) {
+      this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
+    }
   }
 
   public showLobbyHero(hero: HeroDef, weapon: WeaponDef): void {
@@ -533,6 +535,11 @@ export class GameEngine {
     }
     this.lobbyHeroRig = createHeroRig(hero, weapon, false, false);
     this.lobbyHeroRig.root.rotation.y = Math.PI + this.lobbySpinOffset + 0.18;
+    // Nothing is shown for a hero until its own model is ready. No stand-in, no silhouette: a
+    // placeholder that snaps into the real model is the pop the lobby report was about.
+    if (!modelStore.heroes[hero.id]) {
+      this.lobbyHeroRig.root.visible = false;
+    }
     this.lobbyGroup.add(this.lobbyHeroRig.root);
 
     // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
@@ -2094,7 +2101,9 @@ export class GameEngine {
           for (let i = 0; i < cluster; i++) {
             const type = chooseTacticalEnemy(stage.stage, this.wave, Math.random()) as ZombieArchetype;
             const lane = (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.55);
-            this.spawnZombie(type, lane, -39 - Math.random() * 6);
+            // Closer than the old -39 to -45: at 3 units a second that was 15 seconds of walking
+            // before an enemy could touch the player, which the auto-fire used to delete in full.
+            this.spawnZombie(type, lane, -27 - Math.random() * 5);
           }
           // Charge the cadence per zombie, not per cluster: a cluster of 5 every 0.92s fed the lane
           // ~5.4 enemies a second while the best weapons kill under 1, which is unwinnable by play.
@@ -2288,7 +2297,11 @@ export class GameEngine {
         g.panelMesh.scale.setScalar(1 + g.pulse * 0.08);
       }
 
-      if (!g.triggered && Math.abs(g.z - PLAYER_Z) < 0.85 && Math.abs(this.playerX - g.x) < g.width * 0.52) {
+      // The two gates of a pair sit at x = +-1.75 with a 3.25 width. At 0.52 the capture zones
+      // reached to within 0.06 of the centre line, so standing in the middle collected a gate from
+      // every pair without choosing a side. 0.34 leaves a 1.3-wide dead zone: the middle takes
+      // neither, and a gate costs a decision.
+      if (!g.triggered && Math.abs(g.z - PLAYER_Z) < 0.85 && Math.abs(this.playerX - g.x) < g.width * 0.34) {
         g.triggered = true;
         const pos = g.value >= 0;
         sound.playGateBuff(pos);
