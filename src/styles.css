@@ -1355,8 +1355,9 @@ body,
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(ellipse 92% 42% at 50% -6%, rgba(56, 189, 248, 0.14), rgba(212, 168, 83, 0.07) 46%, transparent 74%),
-    linear-gradient(180deg, #111827 0%, #0b101b 55%, #080b13 100%);
+    radial-gradient(ellipse 88% 36% at 50% -4%, rgba(45, 212, 191, 0.14), transparent 65%),
+    radial-gradient(ellipse 70% 34% at 85% 28%, rgba(245, 158, 11, 0.09), transparent 70%),
+    linear-gradient(180deg, #070a11 0%, #05070c 52%, #030407 100%);
   color: #f3f4f6;
   overflow: hidden;
 }
@@ -1364,10 +1365,11 @@ body,
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgba(14, 20, 33, 0.86) !important;
-  border-bottom: 1px solid rgba(212, 168, 83, 0.14) !important;
-  backdrop-filter: blur(12px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  background: rgba(8, 12, 20, 0.72) !important;
+  border-bottom: 1px solid rgba(45, 212, 191, 0.16) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
 }
 .hub-topbar-actions {
   display: flex;
@@ -1380,12 +1382,13 @@ body,
   gap: 9px;
 }
 .hub-brand-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: #171c26;
-  border: 1px solid rgba(212, 168, 83, 0.35);
-  color: #d4a853;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(17, 25, 40, 0.75);
+  border: 1px solid rgba(45, 212, 191, 0.32);
+  color: #2dd4bf;
+  box-shadow: 0 0 14px rgba(45, 212, 191, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1407,27 +1410,29 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #151922;
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 27, 42, 0.65);
+  backdrop-filter: blur(10px);
   color: #e2e8f0;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }
 .hub-action-pill.signed {
-  border-color: rgba(212, 168, 83, 0.3);
-  color: #e6c67c;
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fcd34d;
 }
 .hub-icon-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: #151922;
-  color: #aeb7c5;
+  width: 31px;
+  height: 31px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(20, 27, 42, 0.65);
+  backdrop-filter: blur(10px);
+  color: #cbd5e1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1458,11 +1463,15 @@ body,
 
 /* Profile Strip */
 .hub-profile-card {
-  padding: 11px 13px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(25, 34, 52, 0.94) 0%, rgba(16, 22, 34, 0.96) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(19, 27, 43, 0.72) 0%, rgba(10, 14, 23, 0.78) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(45, 212, 191, 0.18);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
   margin-bottom: 16px;
 }
 .hub-profile-row {
@@ -1530,16 +1539,17 @@ body,
   color: #6b7485;
 }
 .hub-xp-track {
-  margin-top: 9px;
-  height: 4px;
+  margin-top: 10px;
+  height: 5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
-  overflow: hidden;
+  overflow: visible;
 }
 .hub-xp-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #b88b3a, #e2be72);
+  background: linear-gradient(90deg, #2dd4bf 0%, #f59e0b 100%);
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.55), 0 0 6px rgba(245, 158, 11, 0.35);
 }
 
 /* Section Headers */
@@ -1588,31 +1598,33 @@ body,
 .hub-meta-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  color: #b4bdc9;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #cbd5e1;
   font-size: 10.5px;
   font-weight: 700;
 }
 .hub-meta-chip.accent {
-  color: #e2be72;
-  border-color: rgba(212, 168, 83, 0.22);
-  background: rgba(212, 168, 83, 0.07);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.1);
 }
 
 /* Flagship Hero Banner */
 .hub-hero-card {
-  border-radius: 18px;
-  border: 1px solid rgba(212, 168, 83, 0.28);
+  border-radius: 20px;
+  border: 1px solid rgba(245, 158, 11, 0.32);
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(26, 35, 55, 0.96) 0%, rgba(16, 22, 34, 0.98) 100%);
+  background: linear-gradient(160deg, rgba(20, 28, 46, 0.72) 0%, rgba(10, 14, 23, 0.84) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   box-shadow:
-    0 16px 36px rgba(0, 0, 0, 0.48),
-    0 0 28px rgba(212, 168, 83, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    0 20px 44px rgba(0, 0, 0, 0.6),
+    0 0 32px rgba(45, 212, 191, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
   cursor: pointer;
   transition: transform 0.15s ease, border-color 0.15s ease;
 }
@@ -1644,9 +1656,9 @@ body,
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(11, 16, 27, 0.18) 0%,
-    rgba(14, 20, 33, 0.5) 56%,
-    rgba(22, 30, 47, 1) 100%
+    rgba(6, 9, 16, 0.12) 0%,
+    rgba(7, 10, 18, 0.62) 48%,
+    rgba(10, 14, 23, 0.98) 100%
   );
 }
 .hub-hero-top-pills {
@@ -1709,19 +1721,19 @@ body,
 .hub-hero-cta {
   width: 100%;
   margin-top: 13px;
-  padding: 11px 16px;
-  border-radius: 11px;
-  border: 1px solid rgba(255, 238, 189, 0.35);
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(254, 243, 199, 0.42);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  background: linear-gradient(180deg, #f0cc79 0%, #d4a853 56%, #b68632 100%);
-  color: #0b0e14;
+  gap: 8px;
+  background: linear-gradient(135deg, #fde68a 0%, #f59e0b 52%, #d97706 100%);
+  color: #090c12;
   font-size: 13.5px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  box-shadow: 0 6px 20px rgba(212, 168, 83, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  font-weight: 900;
+  letter-spacing: 0.55px;
+  box-shadow: 0 8px 26px rgba(245, 158, 11, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55);
   cursor: pointer;
   transition: filter 0.14s ease, transform 0.14s ease;
 }
@@ -1737,11 +1749,13 @@ body,
   gap: 10px;
 }
 .hub-game-card {
-  border-radius: 15px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  background: linear-gradient(180deg, rgba(24, 32, 49, 0.94) 0%, rgba(16, 21, 33, 0.96) 100%);
-  padding: 12px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  border: 1px solid rgba(45, 212, 191, 0.16);
+  background: linear-gradient(155deg, rgba(19, 27, 43, 0.72) 0%, rgba(10, 14, 23, 0.82) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 13px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
@@ -1826,10 +1840,12 @@ body,
   gap: 10px;
 }
 .hub-upcoming-card {
-  border-radius: 13px;
-  border: 1px solid rgba(148, 163, 184, 0.12);
-  background: linear-gradient(180deg, #151c2b 0%, #101521 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(155deg, rgba(17, 23, 37, 0.65) 0%, rgba(10, 13, 21, 0.78) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   overflow: hidden;
   user-select: none;
   cursor: not-allowed;

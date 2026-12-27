@@ -64,15 +64,36 @@ export interface ZombieRig {
   isGlb: boolean;
   mixer?: THREE.AnimationMixer;
   modelPivot?: THREE.Group;
+  contactShadow?: THREE.Mesh;
   /** The model's own baked Death clip, when it ships one. */
   deathAction?: THREE.AnimationAction;
 }
 
-const shadowDiscGeo = new THREE.CircleGeometry(0.6, 14);
+function createSoftShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
+  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.16)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const shadowTex = createSoftShadowTexture();
+const shadowDiscGeo = new THREE.PlaneGeometry(1.15, 1.15);
 const shadowDiscMat = new THREE.MeshBasicMaterial({
-  color: 0x000000,
+  color: 0xffffff,
+  map: shadowTex ?? undefined,
   transparent: true,
-  opacity: 0.45,
+  opacity: shadowTex ? 0.85 : 0.28,
   depthWrite: false,
 });
 
@@ -991,6 +1012,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       isGlb: true,
       mixer,
       modelPivot,
+      contactShadow,
       deathAction,
     };
   }
@@ -1023,6 +1045,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     rightLeg: dummy,
     hitMeshes,
     originalEmissives,
+    contactShadow,
     isGlb: false,
   };
 }
@@ -1031,6 +1054,9 @@ export function resetZombieRig(rig: ZombieRig): void {
   rig.root.visible = false;
   rig.root.position.set(0, 0, -60);
   rig.root.rotation.set(0, 0, 0);
+  if (rig.contactShadow) {
+    rig.contactShadow.visible = true;
+  }
   if (rig.modelPivot) {
     rig.modelPivot.rotation.set(0, 0, 0);
   }

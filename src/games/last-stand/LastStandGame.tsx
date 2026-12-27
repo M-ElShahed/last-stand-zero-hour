@@ -644,7 +644,7 @@ export default function LastStandGame(props: GameShellProps) {
       else next.gold += 450;
     }
     sound.unlock();
-    sound.playVictory();
+    sound.playClaimReward();
     persistProfile(next);
   };
 
@@ -673,7 +673,7 @@ export default function LastStandGame(props: GameShellProps) {
       }
     }
     sound.unlock();
-    sound.playVictory();
+    sound.playClaimReward();
     persistProfile(next);
   };
 
@@ -736,7 +736,7 @@ export default function LastStandGame(props: GameShellProps) {
     const nextDay = (effectiveDailyStreak % 7) + 1;
     const reward = DAILY_STREAK_REWARDS[nextDay - 1] || DAILY_STREAK_REWARDS[0];
     sound.unlock();
-    sound.playVictory();
+    sound.playClaimReward();
     persistProfile({
       ...profile,
       gold: profile.gold + reward.gold,
@@ -751,7 +751,7 @@ export default function LastStandGame(props: GameShellProps) {
     const claimed = isToday ? profile.dailyClaimedIds || [] : [];
     if (claimed.includes(m.id)) return;
     sound.unlock();
-    sound.playVictory();
+    sound.playClaimReward();
     persistProfile({
       ...profile,
       gold: profile.gold + m.rewardGold,
@@ -802,7 +802,7 @@ export default function LastStandGame(props: GameShellProps) {
     const claimed = profile.claimedMissions || [];
     if (claimed.includes(m.id)) return;
     sound.unlock();
-    sound.playVictory();
+    sound.playClaimReward();
     const next: PlayerProfileDoc = {
       ...profile,
       gold: profile.gold + m.rewardGold,
@@ -826,7 +826,7 @@ export default function LastStandGame(props: GameShellProps) {
       readyPerm.reduce((sum, m) => sum + m.rewardBpXp, 0) +
       readyDaily.reduce((sum, m) => sum + m.rewardBpXp, 0);
     sound.unlock();
-    sound.playVictory();
+    sound.playClaimReward();
     const next: PlayerProfileDoc = {
       ...profile,
       gold: profile.gold + addGold,

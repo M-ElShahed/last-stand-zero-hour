@@ -131,5 +131,8 @@ export interface GrenadeEntity {
   targetPos: THREE.Vector3;
   t: number;
   duration: number;
+  isAcidSpit?: boolean;
+  acidRadius?: number;
+  acidDamage?: number;
 }
 

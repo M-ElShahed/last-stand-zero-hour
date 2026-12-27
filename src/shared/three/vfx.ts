@@ -304,62 +304,91 @@ const DECAL_COLORS: Record<DecalKind, number> = {
 interface PooledDecal {
   active: boolean;
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  baseColor: number;
+  baseOpacity: number;
   age: number;
   life: number;
 }
 
+function createSoftSplatterTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const blobs = [
+    [32, 32, 18, 0.72],
+    [22, 28, 9, 0.48],
+    [42, 36, 10, 0.48],
+    [28, 42, 8, 0.4],
+    [38, 22, 7, 0.4],
+  ];
+  for (const [cx, cy, r, alpha] of blobs) {
+    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
+    grad.addColorStop(0, `rgba(255,255,255,${alpha})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
- * Ring-buffered ground decal pool for subtle battle aftermath (blood, scorch, acid).
+ * Ring-buffered soft-splatter ground decal pool (blood, scorch, acid) with smooth fade-out.
  */
 export class GroundDecalPool {
   public readonly group = new THREE.Group();
-  private readonly geometry: THREE.CircleGeometry;
-  private readonly materials: Record<DecalKind, THREE.MeshBasicMaterial>;
+  private readonly geometry: THREE.PlaneGeometry;
+  private readonly texture: THREE.CanvasTexture | null;
   private readonly pool: PooledDecal[] = [];
   private cursor = 0;
 
   constructor(maxDecals = 24) {
-    this.geometry = new THREE.CircleGeometry(0.55, 14);
-    this.materials = {
-      blood: new THREE.MeshBasicMaterial({
-        color: DECAL_COLORS.blood,
-        transparent: true,
-        opacity: 0.45,
-        depthWrite: false,
-      }),
-      scorch: new THREE.MeshBasicMaterial({
-        color: DECAL_COLORS.scorch,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-      }),
-      acid: new THREE.MeshBasicMaterial({
-        color: DECAL_COLORS.acid,
-        transparent: true,
-        opacity: 0.5,
-        depthWrite: false,
-      }),
-    };
+    this.geometry = new THREE.PlaneGeometry(1.05, 1.05);
+    this.texture = createSoftSplatterTexture();
 
     for (let i = 0; i < maxDecals; i++) {
-      const mesh = new THREE.Mesh(this.geometry, this.materials.scorch);
+      const mat = new THREE.MeshBasicMaterial({
+        color: DECAL_COLORS.scorch,
+        map: this.texture ?? undefined,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.geometry, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.y = 0.025;
       mesh.visible = false;
       this.group.add(mesh);
-      this.pool.push({ active: false, mesh, age: 0, life: 6 });
+      this.pool.push({
+        active: false,
+        mesh,
+        mat,
+        baseColor: DECAL_COLORS.scorch,
+        baseOpacity: 0.42,
+        age: 0,
+        life: 2.0,
+      });
     }
   }
 
-  public spawnDecal(x: number, z: number, kind: DecalKind, scale = 1, lifeSec = 6.5): void {
+  public spawnDecal(x: number, z: number, kind: DecalKind, scale = 1, lifeSec = 2.0): void {
     const d = this.pool[this.cursor];
     this.cursor = (this.cursor + 1) % this.pool.length;
     d.active = true;
     d.age = 0;
-    d.life = Math.max(1, lifeSec);
-    d.mesh.material = this.materials[kind];
+    d.life = Math.max(0.6, lifeSec);
+    d.baseColor = DECAL_COLORS[kind];
+    d.baseOpacity = kind === 'scorch' ? 0.5 : 0.38;
+    d.mat.color.setHex(d.baseColor);
+    d.mat.opacity = d.baseOpacity;
     d.mesh.position.set(x, 0.025, z);
-    d.mesh.scale.setScalar(scale * (0.85 + Math.random() * 0.3));
+    d.mesh.rotation.z = Math.random() * Math.PI * 2;
+    d.mesh.scale.setScalar(scale * (0.8 + Math.random() * 0.25));
     d.mesh.visible = true;
   }
 
@@ -372,6 +401,12 @@ export class GroundDecalPool {
       if (d.age >= d.life) {
         d.active = false;
         d.mesh.visible = false;
+        continue;
+      }
+      const progress = d.age / d.life;
+      if (progress > 0.45) {
+        const fade = Math.max(0, 1 - (progress - 0.45) / 0.55);
+        d.mat.opacity = d.baseOpacity * fade;
       }
     }
   }
@@ -386,6 +421,9 @@ export class GroundDecalPool {
   public dispose(): void {
     this.clear();
     this.geometry.dispose();
-    (Object.values(this.materials) as THREE.MeshBasicMaterial[]).forEach((m) => m.dispose());
+    this.texture?.dispose();
+    for (const d of this.pool) {
+      d.mat.dispose();
+    }
   }
 }

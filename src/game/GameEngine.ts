@@ -1270,7 +1270,11 @@ export class GameEngine {
     fromBarrel = false
   ): void {
     spawnExplosion(this.combatWorld(), pos, radius, damage, color, fromBarrel);
-    this.decalPool.spawnDecal(pos.x, pos.z, color === 0x84cc16 ? 'acid' : 'scorch', Math.min(2.1, radius * 0.34), 7.5);
+    if (color === 0x84cc16) {
+      this.spawnAcidPool(pos.x, pos.z, 1.45);
+    } else {
+      this.decalPool.spawnDecal(pos.x, pos.z, 'scorch', Math.min(1.9, radius * 0.32), 4.5);
+    }
     this.particlePool.spawnBurst({
       x: pos.x,
       y: 0.45,
@@ -1410,15 +1414,21 @@ export class GameEngine {
       }
       z.dying = true;
       z.deathTimer = 0.95;
+      if (z.rig.contactShadow) {
+        z.rig.contactShadow.visible = false;
+      }
       sound.playZombieDeath();
       // A kill gets a beat of stillness before the body moves: the hit lands, then the fall.
       this.vfxHitStop.trigger(z.type === 'boss' ? 0.085 : 0.042, 0.08);
-      this.decalPool.spawnDecal(
-        z.rig.root.position.x,
-        z.rig.root.position.z,
-        z.type === 'bloater' || z.type === 'spitter' ? 'acid' : 'blood',
-        z.type === 'boss' ? 1.8 : 0.95
-      );
+      if (z.type !== 'bloater' && z.type !== 'spitter') {
+        this.decalPool.spawnDecal(
+          z.rig.root.position.x,
+          z.rig.root.position.z,
+          'blood',
+          z.type === 'boss' ? 1.5 : 0.78,
+          1.8
+        );
+      }
       // The body is driven backwards off its feet rather than tossed into the air, so the fall
       // reads as a body going down and not as debris. It lies flat, then fades where it fell.
       z.rig.hitMeshes.forEach((m) => {
@@ -1603,7 +1613,7 @@ export class GameEngine {
 
   private damagePlayer(
     amount: number,
-    options?: { bypassGrace?: boolean; label?: string; drainUlt?: boolean; wipeSquad?: boolean }
+    options?: { bypassGrace?: boolean; label?: string; drainUlt?: boolean; wipeSquad?: boolean; directHp?: boolean }
   ): void {
     if (this.runEnded) return;
     if (!options?.bypassGrace && this.damageGraceTimer > 0) return;
@@ -1618,7 +1628,7 @@ export class GameEngine {
 
     if (options?.wipeSquad && this.squadRigs.length > 0 && !isShielded) {
       this.removeSquadmate(true);
-    } else if (this.squadRigs.length > 0 && !isShielded && !options?.bypassGrace && Math.random() < 0.42) {
+    } else if (!options?.directHp && this.squadRigs.length > 0 && !isShielded && !options?.bypassGrace && Math.random() < 0.42) {
       this.removeSquadmate(true);
       this.emitFloating(new THREE.Vector3(this.playerX, 2.3, PLAYER_Z), '-1 SQUAD', '#ef4444', true);
       sound.haptic(25);
@@ -2293,19 +2303,31 @@ export class GameEngine {
       }
     }
 
-    // Grenades
+    // Grenades & Spitter Acid Glob projectiles
     for (let i = this.grenadesInFlight.length - 1; i >= 0; i--) {
       const gr = this.grenadesInFlight[i];
       gr.t += dt / gr.duration;
       const p = Math.min(1, gr.t);
       gr.mesh.position.lerpVectors(gr.startPos, gr.targetPos, p);
-      gr.mesh.position.y += Math.sin(p * Math.PI) * 4.2;
+      gr.mesh.position.y += Math.sin(p * Math.PI) * (gr.isAcidSpit ? 2.6 : 4.2);
       gr.mesh.rotation.x += dt * 12;
       if (p >= 1) {
         this.combatGroup.remove(gr.mesh);
         disposeTransientRoot(gr.mesh);
-        const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 8.0;
-        this.spawnExplosion(gr.targetPos, 5.5, dmg, 0xf97316, true);
+        if (gr.isAcidSpit) {
+          const rad = gr.acidRadius ?? 1.45;
+          const dmg = gr.acidDamage ?? Math.round(this.normalMaxHp * 0.16);
+          const dx = this.playerX - gr.targetPos.x;
+          const dz = PLAYER_Z - gr.targetPos.z;
+          if (dx * dx + dz * dz <= rad * rad) {
+            this.damagePlayer(dmg, { bypassGrace: true, directHp: true, label: '☣ ACID HIT!' });
+          }
+          this.spawnAcidPool(gr.targetPos.x, gr.targetPos.z, rad);
+          this.particlePool.spawnBurst({ x: gr.targetPos.x, y: 0.35, z: gr.targetPos.z, kind: 'acid', count: 12, speed: 5.5 });
+        } else {
+          const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 8.0;
+          this.spawnExplosion(gr.targetPos, 5.5, dmg, 0xf97316, true);
+        }
         this.grenadesInFlight.splice(i, 1);
       }
     }
@@ -2348,17 +2370,31 @@ export class GameEngine {
       }
     }
 
-    // Persistent Spitter Acid Pools (4.0s hazard on road)
+    // Persistent Toxic Acid Pools (4.0s hazard on road with bubbling VFX & clear burn alert)
     for (let i = this.acidPools.length - 1; i >= 0; i--) {
       const pool = this.acidPools[i];
       pool.life -= dt;
       pool.tickTimer -= dt;
+      pool.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 7 + pool.x) * 0.08);
+      if (Math.random() < dt * 7) {
+        this.particlePool.spawnBurst({
+          x: pool.x + (Math.random() - 0.5) * pool.radius,
+          y: 0.15,
+          z: pool.z + (Math.random() - 0.5) * pool.radius,
+          kind: 'acid',
+          count: 2,
+          speed: 2.2,
+          lifeSec: 0.35,
+        });
+      }
       if (pool.tickTimer <= 0) {
-        pool.tickTimer = 0.5;
+        pool.tickTimer = 0.45;
         const dx = this.playerX - pool.x;
         const dz = PLAYER_Z - pool.z;
         if (dx * dx + dz * dz <= pool.radius * pool.radius) {
-          this.damagePlayer(10, { label: 'ACID!' });
+          this.hitFlashSec = HIT_FLASH_SEC;
+          sound.playGateBuff(false);
+          this.damagePlayer(10, { directHp: true, label: '☣ ACID BURN!' });
         }
       }
       if (pool.life <= 0) {
@@ -2542,12 +2578,30 @@ export class GameEngine {
         }
       }
 
-      // Spitter persistent acid pool & Boss alternating Lane Smash / Safe-Pocket Barrage!
+      // Spitter lobs a visible glowing green acid projectile onto a warned landing circle!
       if (z.type === 'spitter' && distZ > 3 && distZ < 28) {
         z.specialTimer -= dt;
         if (z.specialTimer <= 0) {
           z.specialTimer = 4.0;
-          this.spawnCircleHazard(this.playerX, PLAYER_Z, 1.45, Math.round(this.normalMaxHp * 0.16), 0x84cc16, true);
+          const targetX = this.playerX;
+          const targetZ = PLAYER_Z;
+          const orb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.28, 10, 10),
+            new THREE.MeshBasicMaterial({ color: 0xbef264, toneMapped: false })
+          );
+          orb.position.set(z.rig.root.position.x, 1.45, z.rig.root.position.z);
+          this.combatGroup.add(orb);
+          this.grenadesInFlight.push({
+            mesh: orb,
+            startPos: orb.position.clone(),
+            targetPos: new THREE.Vector3(targetX, 0.2, targetZ),
+            t: 0,
+            duration: 0.9,
+            isAcidSpit: true,
+            acidRadius: 1.45,
+            acidDamage: Math.round(this.normalMaxHp * 0.16),
+          });
+          this.emitFloating(new THREE.Vector3(targetX, 2.3, targetZ - 1.5), '☣ ACID INCOMING!', '#a3e635', true);
         }
       } else if (z.type === 'boss' && distZ > 2.5 && distZ < 30) {
         z.specialTimer -= dt;

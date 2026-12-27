@@ -206,10 +206,12 @@ class SoundEngine {
 
   public playHit(crit: boolean, armored = false): void {
     if (this.muted) return;
+    // Skip rapid normal flesh taps so AR bursts stay clean gunfire rather than metallic chatter.
+    if (!crit && !armored) return;
     if (!this.isOfflineRender) {
       const played = hubAudio.playSfx(armored ? 'ls_hit_armor' : 'ls_hit_flesh', {
-        pitchScale: crit ? 1.16 : 1.0,
-        gainScale: crit ? 1.15 : 0.9,
+        pitchScale: crit ? 1.06 : 0.94,
+        gainScale: armored ? 0.85 : 0.72,
       });
       if (played) return;
     }
@@ -241,6 +243,32 @@ class SoundEngine {
   public playUiClick(): void {
     if (this.muted || this.isOfflineRender) return;
     hubAudio.playSfx('ls_ui_click');
+  }
+
+  public playClaimReward(): void {
+    if (this.muted || this.isOfflineRender) return;
+    if (!this.ctx) {
+      this.unlock();
+    }
+    if (this.ctx) {
+      const now = this.now();
+      [783.99, 1046.5].forEach((freq, idx) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        const t = now + idx * 0.065;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.08, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        osc.connect(gain);
+        gain.connect(this.bus());
+        osc.start(t);
+        osc.stop(t + 0.15);
+      });
+      return;
+    }
+    hubAudio.playSfx('ls_ui_click', { pitchScale: 1.15 });
   }
 
   public playExplosion(): void {

@@ -79,16 +79,29 @@ export function spawnLaneHazard(
 
 export function spawnAcidPool(world: HazardWorld, x: number, z: number, radius: number): void {
   const mesh = new THREE.Mesh(
-    new THREE.CircleGeometry(radius, 20),
+    new THREE.CircleGeometry(radius, 22),
     new THREE.MeshBasicMaterial({
-      color: 0x84cc16,
+      color: 0x65a30d,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.62,
       side: THREE.DoubleSide,
+      depthWrite: false,
     })
   );
+  const border = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.84, radius * 1.02, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xbef264,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  border.position.z = 0.01;
+  mesh.add(border);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, 0.06, z);
+  mesh.position.set(x, 0.07, z);
   world.combatGroup.add(mesh);
   world.acidPools.push({
     mesh,
@@ -96,6 +109,6 @@ export function spawnAcidPool(world: HazardWorld, x: number, z: number, radius: 
     z,
     radius,
     life: 4.0,
-    tickTimer: 0.2,
+    tickTimer: 0.15,
   });
 }
