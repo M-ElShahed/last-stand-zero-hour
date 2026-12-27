@@ -1,3 +1,4 @@
+import { CITIES, findCityForCampaignStage } from './cities';
 import type {
   BattlePassTier,
   DailyMissionDef,
@@ -360,6 +361,24 @@ export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
   const stage = idx + 1;
   const chapterId = Math.ceil(stage / 5);
   const inChapter = ((stage - 1) % 5) + 1;
+  const city = findCityForCampaignStage(stage);
+  if (city) {
+    const isChapterBoss = city.boss === 'liberation';
+    return {
+      stage: city.stage,
+      chapterId: 1,
+      durationSec: city.durationSec,
+      zombieCount: city.zombieCount,
+      zombieHpScale: city.hpScale,
+      zombieSpeedScale: city.speedScale,
+      hasBoss: city.boss !== 'none',
+      isChapterBoss,
+      rewardGold: city.goldReward,
+      rewardBpXp: 90 + stage * 20,
+      titleAr: city.nameAr,
+      titleEn: city.nameEn,
+    };
+  }
   const isChapterBoss = inChapter === 5;
   const hasBoss = isChapterBoss || inChapter === 3;
   return {
@@ -381,6 +400,8 @@ export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
       : `Stage ${stage} — Sector ${inChapter}`,
   };
 });
+
+export { CITIES };
 
 export const BATTLE_PASS_TIERS: BattlePassTier[] = [
   { tier: 1, xpRequired: 250, rewardType: 'gold', rewardValue: 150, labelAr: '150 ذهب', labelEn: '150 Gold' },

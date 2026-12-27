@@ -121,7 +121,13 @@ test('every campaign objective has a user-facing bilingual title and a positive 
   assert.equal(titles.size, 15);
 });
 
-const encounterSource = await readFile(new URL('../src/game/stageEncounterDirector.ts', import.meta.url), 'utf8');
+let encounterSource = await readFile(new URL('../src/game/stageEncounterDirector.ts', import.meta.url), 'utf8');
+const citiesUrl = `data:text/javascript;base64,${Buffer.from(
+  ts.transpileModule(await readFile(new URL('../src/game/cities.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+).toString('base64')}`;
+encounterSource = encounterSource.replace(/['"]\.\/cities['"]/g, JSON.stringify(citiesUrl));
 const encounterJs = ts.transpileModule(encounterSource, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
 }).outputText;

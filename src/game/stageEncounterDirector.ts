@@ -1,3 +1,5 @@
+import { findCityForCampaignStage } from './cities';
+
 export interface StageEncounterProfile {
   eventIntervalMin: number;
   eventIntervalMax: number;
@@ -14,6 +16,16 @@ const CHAPTER_PROFILES: Record<number, StageEncounterProfile> = {
 
 export function getStageEncounterProfile(stage: number): StageEncounterProfile {
   const boundedStage = Math.min(15, Math.max(1, Math.floor(stage)));
+  const city = findCityForCampaignStage(boundedStage);
+  if (city) {
+    return {
+      eventIntervalMin: city.eventIntervalMin,
+      eventIntervalMax: city.eventIntervalMax,
+      gateChance: city.gateChance,
+      barrelChance: city.barrelChance,
+      crateChance: city.crateChance,
+    };
+  }
   const chapter = Math.ceil(boundedStage / 5);
   return CHAPTER_PROFILES[chapter] ?? CHAPTER_PROFILES[1];
 }

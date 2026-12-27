@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
 import { FpsSampler, reportFpsSummary } from '../telemetry';
@@ -499,10 +500,12 @@ export class GameEngine {
     this.currentWeaponLevel = params.weaponLevel;
     this.attachmentLevels = params.attachmentLevels || {};
     this.currentChapter = getChapterById(params.stage.chapterId);
+    const activeCity =
+      params.mode === 'campaign' ? findCityForCampaignStage(params.stage.stage) : null;
 
-    this.scene.background = new THREE.Color(this.currentChapter.skyHex);
+    this.scene.background = new THREE.Color(activeCity ? activeCity.skyHex : this.currentChapter.skyHex);
     this.scene.fog = new THREE.FogExp2(
-      this.currentChapter.fogHex,
+      activeCity ? activeCity.fogHex : this.currentChapter.fogHex,
       this.currentChapter.fogDensity * this.graphics.fogScale
     );
     this.ambientLight.color.setHex(this.currentChapter.ambientHex);
@@ -557,7 +560,9 @@ export class GameEngine {
     this.ammo = createAmmoState(this.ammoConfig);
     this.nextSpawnTimer = 0.65;
     this.nextEventTimer = 1.5;
-    this.nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
+    this.nextChargerAmbushTimer = activeCity
+      ? activeCity.ambushInitialDelaySec
+      : CAIRO_CHARGER_INITIAL_DELAY_SEC;
     this.airstrikeStrikesLeft = 0;
     this.thermobaricChargesLeft = 0;
     this.shakeIntensity = 0;
@@ -1992,7 +1997,11 @@ export class GameEngine {
       if (!this.bossSpawned && (this.runMode === 'endless' || this.runTime < stage.durationSec - 4.5)) {
         this.nextChargerAmbushTimer -= dt * enemyTimeScale;
         if (this.nextChargerAmbushTimer <= 0) {
-          this.nextChargerAmbushTimer = CAIRO_CHARGER_AMBUSH_INTERVAL_SEC;
+          const activeCity =
+            this.runMode === 'campaign' ? findCityForCampaignStage(stage.stage) : null;
+          this.nextChargerAmbushTimer = activeCity
+            ? activeCity.ambushIntervalSec
+            : CAIRO_CHARGER_AMBUSH_INTERVAL_SEC;
           // Target the nearest lane to the player so no stationary lane is an AFK blind spot, and
           // armor the full Ambush wave frontally so stationary shotgun bursts cannot erase
           // it head-on. Shifting one lane sideways dodges the telegraphed charge and opens a flank.

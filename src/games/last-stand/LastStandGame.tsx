@@ -84,6 +84,7 @@ import {
   purchaseAttachmentTier,
   type AttachmentSlot,
 } from '../../game/attachments';
+import { findCityForCampaignStage } from '../../game/cities';
 import {
   GameEngine,
   type CombatHudSnapshot,
@@ -385,7 +386,8 @@ export default function LastStandGame(props: GameShellProps) {
           updatedAt: new Date().toISOString(),
         };
         setProfile(updated);
-        const cityKey = `${result.mode}_s${result.stageNumber}`;
+        const resolvedCity = result.mode === 'campaign' ? findCityForCampaignStage(result.stageNumber) : null;
+        const cityKey = resolvedCity ? resolvedCity.id : `${result.mode}_s${result.stageNumber}`;
         const attemptCount = attemptCountsRef.current[cityKey] || 1;
         if (result.victory) {
           trackCityClear({
@@ -515,7 +517,8 @@ export default function LastStandGame(props: GameShellProps) {
     sound.playUiClick();
     const stageNum = stageOverride ?? selectedStage;
     const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
-    const cityKey = `${mode}_s${stageNum}`;
+    const resolvedCity = mode === 'campaign' ? findCityForCampaignStage(stageNum) : null;
+    const cityKey = resolvedCity ? resolvedCity.id : `${mode}_s${stageNum}`;
     const attemptNumber = (attemptCountsRef.current[cityKey] || 0) + 1;
     attemptCountsRef.current[cityKey] = attemptNumber;
     const wLvl = profile.weaponLevels[currentWeapon.id] || 1;
@@ -1086,7 +1089,7 @@ export default function LastStandGame(props: GameShellProps) {
                             }
                           }}
                         >
-                          {isAr ? `فصل ${ch.id}` : `Ch ${ch.id}`}
+                          {isAr ? (ch.id === 1 ? '🌍 أفريقيا' : `فصل ${ch.id}`) : ch.id === 1 ? '🌍 Africa' : `Ch ${ch.id}`}
                         </button>
                       ))}
                     </div>
@@ -1119,6 +1122,7 @@ export default function LastStandGame(props: GameShellProps) {
                     {chapterStages.map((st) => {
                       const unlocked = st.stage <= profile.highestStage;
                       const stars = profile.stageStars[`s${st.stage}`] || 0;
+                      const city = findCityForCampaignStage(st.stage);
                       return (
                         <button
                           key={st.stage}
@@ -1127,9 +1131,14 @@ export default function LastStandGame(props: GameShellProps) {
                             !unlocked ? 'locked' : ''
                           }`}
                           onClick={() => setSelectedStage(st.stage)}
+                          title={isAr ? st.titleAr : st.titleEn}
                         >
-                          <span className="stage-num">
-                            {st.hasBoss ? `💀${st.stage}` : st.stage}
+                          <span className="stage-num" style={{ fontSize: city ? 10 : undefined, lineHeight: 1.1 }}>
+                            {city
+                              ? `${st.hasBoss ? '💀' : ''}${isAr ? city.shortAr : city.shortEn}`
+                              : st.hasBoss
+                                ? `💀${st.stage}`
+                                : st.stage}
                           </span>
                           <div className="stage-stars">
                             {[1, 2, 3].map((n) => (
@@ -1181,9 +1190,13 @@ export default function LastStandGame(props: GameShellProps) {
                           ? isAr
                             ? 'جارٍ التحميل…'
                             : 'LOADING…'
-                          : isAr
-                            ? `ابدأ المرحلة ${selectedStage}`
-                            : `PLAY STAGE ${selectedStage}`}
+                          : (() => {
+                              const selCity = findCityForCampaignStage(selectedStage);
+                              if (selCity) {
+                                return isAr ? `انطلاق: ${selCity.shortAr}` : `DEPLOY: ${selCity.shortEn.toUpperCase()}`;
+                              }
+                              return isAr ? `ابدأ المرحلة ${selectedStage}` : `PLAY STAGE ${selectedStage}`;
+                            })()}
                       </span>
                     </button>
                     <button

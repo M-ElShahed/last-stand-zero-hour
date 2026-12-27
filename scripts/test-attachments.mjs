@@ -13,6 +13,14 @@ async function loadBundledTs(relPath) {
     const platUrl = `data:text/javascript;base64,${Buffer.from(platOut).toString('base64')}`;
     source = source.replace(/['"]\.\.\/shared\/data\/platformData['"]/g, JSON.stringify(platUrl));
   }
+  if (source.includes('./cities')) {
+    const citiesSrc = await readFile(new URL('../src/game/cities.ts', import.meta.url), 'utf8');
+    const citiesOut = ts.transpileModule(citiesSrc, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+    }).outputText;
+    const citiesUrl = `data:text/javascript;base64,${Buffer.from(citiesOut).toString('base64')}`;
+    source = source.replace(/['"]\.\/cities['"]/g, JSON.stringify(citiesUrl));
+  }
   const transpiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
@@ -30,7 +38,14 @@ const dataTranspiled = await (async () => {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
   const platUrl = `data:text/javascript;base64,${Buffer.from(platOut).toString('base64')}`;
-  s = s.replace(/['"]\.\.\/shared\/data\/platformData['"]/g, JSON.stringify(platUrl));
+  const citiesSrc = await readFile(new URL('../src/game/cities.ts', import.meta.url), 'utf8');
+  const citiesOut = ts.transpileModule(citiesSrc, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText;
+  const citiesUrl = `data:text/javascript;base64,${Buffer.from(citiesOut).toString('base64')}`;
+  s = s
+    .replace(/['"]\.\.\/shared\/data\/platformData['"]/g, JSON.stringify(platUrl))
+    .replace(/['"]\.\/cities['"]/g, JSON.stringify(citiesUrl));
   const out = ts.transpileModule(s, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
