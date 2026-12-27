@@ -123,7 +123,9 @@ export async function preloadAssetPack(
       continue;
     }
     try {
-      const res = await fetch(asset.url, { cache: 'reload' });
+      // Fetch the plain path, not the versioned URL: the service worker keys its cache by the plain
+      // path, so fetching the versioned URL stored every model twice - once under each key.
+      const res = await fetch(asset.path, { cache: 'reload' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       // Stream so the number on screen is bytes actually received, not files guessed at.
       const reader = res.body?.getReader();

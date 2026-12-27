@@ -29,15 +29,18 @@ self.addEventListener('install', (event) => {
       const manifest = await readManifest();
       if (manifest?.version) cacheName = `${CACHE_PREFIX}${manifest.version}`;
       const cache = await caches.open(cacheName);
-      const core = (manifest?.assets || []).filter((a) => a.core).map((a) => a.url || a.path);
+      const core = (manifest?.assets || []).filter((a) => a.core);
       if (core.length) {
-        // Best effort: a failed precache must never block activation, the app falls back to fetching.
+        // Fetch the versioned URL (that is what carries the hash and the immutable header) but store
+        // it under the plain path, because that is the key the app and assetCache.ts look up. The
+        // cache name is already versioned by the manifest, so a path key cannot go stale.
         await Promise.all(
-          core.map(async (url) => {
+          core.map(async (asset) => {
             try {
-              await cache.add(new Request(url, { cache: 'reload' }));
+              const response = await fetch(asset.url || asset.path, { cache: 'reload' });
+              if (response.ok) await cache.put(asset.path, response);
             } catch {
-              /* ignored */
+              /* best effort: a failed precache must never block activation */
             }
           })
         );

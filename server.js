@@ -354,7 +354,8 @@ app.use(
 
       // Anything whose name or URL carries a content hash can never go stale, so it can be cached
       // for a year. Vite already hashes /assets/*; models get a ?v=<hash> from the asset manifest.
-      const hashedAsset = filePath.includes(`${path.sep}assets${path.sep}`) && /-[A-Za-z0-9_]{8}\./.test(name);
+      const hashedAsset =
+        filePath.includes(`${path.sep}assets${path.sep}`) && /-[A-Za-z0-9_-]{8}\./.test(name);
       const versionedModel = filePath.includes(`${path.sep}models${path.sep}`) && /[?&]v=[0-9a-f]{8,}/.test(url);
       if (hashedAsset || versionedModel) {
         res.setHeader('Cache-Control', IMMUTABLE);

@@ -84,6 +84,7 @@ import {
   isAssetPackCached,
   preloadAssetPack,
   registerAssetCache,
+  supportsAssetCache,
   type AssetCacheProgress,
 } from '../../platform/assetCache';
 
@@ -410,13 +411,19 @@ export default function LastStandGame(props: GameShellProps) {
     let alive = true;
     void registerAssetCache();
     (async () => {
+      // No Cache Storage (plain HTTP, private mode, an old browser): there is nothing to cache, so
+      // there is nothing to show either. Without this the overlay flashed for a download that was
+      // never going to happen.
+      if (!supportsAssetCache()) return;
       if (await isAssetPackCached()) return;
       if (!alive) return;
       setAssetProgress({ loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 });
       const finalProgress = await preloadAssetPack((progress) => {
         if (alive) setAssetProgress(progress);
       });
-      if (alive && finalProgress.totalBytes > 0) setAssetProgress(null);
+      // Always clear, even if the manifest came back empty: an overlay that cannot finish is worse
+      // than no overlay at all.
+      if (alive) setAssetProgress(null);
     })();
     return () => {
       alive = false;
