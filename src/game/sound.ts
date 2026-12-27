@@ -1,6 +1,11 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  /** Master bus: everything goes through a compressor so stacked shots have body instead of
+   *  clipping, and a short room tail so the street sounds like a street and not a test tone. */
+  private comp: DynamicsCompressorNode | null = null;
+  private roomSend: GainNode | null = null;
+  private roomDelay: DelayNode | null = null;
   public muted = false;
 
   public unlock(): void {
@@ -10,6 +15,7 @@ class SoundEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.buildNoiseBuffer();
+      this.buildBus();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -26,6 +32,45 @@ class SoundEngine {
       data[i] = Math.random() * 2 - 1;
     }
     this.noiseBuffer = buffer;
+  }
+
+  private buildBus(): void {
+    if (!this.ctx) return;
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 14;
+    comp.ratio.value = 4.5;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.22;
+    comp.connect(this.bus());
+    this.comp = comp;
+
+    // A short slap off the buildings. One delay line, heavily filtered and quiet: enough to put
+    // the gunshots in a space, not enough to smear them.
+    const send = this.ctx.createGain();
+    send.gain.value = 0.16;
+    const delay = this.ctx.createDelay(0.5);
+    delay.delayTime.value = 0.085;
+    const feedback = this.ctx.createGain();
+    feedback.gain.value = 0.18;
+    const damp = this.ctx.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.value = 2400;
+    send.connect(delay);
+    delay.connect(damp);
+    damp.connect(feedback);
+    feedback.connect(delay);
+    damp.connect(comp);
+    this.roomSend = send;
+    this.roomDelay = delay;
+  }
+
+  private bus(): AudioNode {
+    return this.comp ?? this.ctx!.destination;
+  }
+
+  private room(): AudioNode | null {
+    return this.roomSend;
   }
 
   public playShot(type: 'ar' | 'smg' | 'shotgun' | 'sniper'): void {
@@ -71,7 +116,7 @@ class SoundEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     src.start(now);
     src.stop(now + duration);
 
@@ -86,9 +131,30 @@ class SoundEngine {
     oscGain.gain.exponentialRampToValueAtTime(0.001, now + duration * 0.9);
 
     osc.connect(oscGain);
-    oscGain.connect(this.ctx.destination);
+    oscGain.connect(this.bus());
     osc.start(now);
     osc.stop(now + duration);
+
+    // Body: a short sub under the crack. This is the part you feel rather than hear, and it is
+    // what separates a gunshot from a click.
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(74 * pitchJitter, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+    subGain.gain.setValueAtTime(vol * 0.5, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    sub.connect(subGain);
+    subGain.connect(this.bus());
+    sub.start(now);
+    sub.stop(now + 0.18);
+
+    // Send the crack into the room tail; the sub stays dry so it does not turn to mud.
+    const room = this.room();
+    if (room) {
+      gain.connect(room);
+      oscGain.connect(room);
+    }
   }
 
   public playHit(crit: boolean): void {
@@ -102,7 +168,7 @@ class SoundEngine {
     gain.gain.setValueAtTime(crit ? 0.11 : 0.045, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(now);
     osc.stop(now + 0.065);
   }
@@ -124,7 +190,7 @@ class SoundEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     src.start(now);
     src.stop(now + 0.52);
 
@@ -136,7 +202,7 @@ class SoundEngine {
     subGain.gain.setValueAtTime(0.3, now);
     subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
     sub.connect(subGain);
-    subGain.connect(this.ctx.destination);
+    subGain.connect(this.bus());
     sub.start(now);
     sub.stop(now + 0.46);
   }
@@ -155,7 +221,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.11, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.bus());
       osc.start(t);
       osc.stop(t + 0.15);
     });
@@ -173,7 +239,7 @@ class SoundEngine {
     gain.gain.setValueAtTime(0.16, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.bus());
     osc.start(now);
     osc.stop(now + 0.5);
   }
@@ -191,7 +257,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.14, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.bus());
       osc.start(t);
       osc.stop(t + 0.3);
     });
@@ -252,7 +318,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.bus());
       osc.start(now);
       osc.stop(now + dur + 0.02);
 
@@ -266,7 +332,7 @@ class SoundEngine {
         kGain.gain.setValueAtTime(0.075, now);
         kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
         kick.connect(kGain);
-        kGain.connect(this.ctx.destination);
+        kGain.connect(this.bus());
         kick.start(now);
         kick.stop(now + 0.13);
       }
