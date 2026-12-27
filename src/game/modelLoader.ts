@@ -10,6 +10,8 @@ export interface LoadedModelAsset {
   normScale: number;
   yOffset: number;
   facingRotY: number;
+  /** The height the model is normalised to, so props can be sized against the body they sit on. */
+  height: number;
 }
 
 interface HeroAssetConfig {
@@ -59,8 +61,6 @@ class ModelAssetStore {
   })();
   public heroes: Partial<Record<HeroId, LoadedModelAsset>> = {};
   public zombie: LoadedModelAsset | null = null;
-  /** Quaternius zombie variants (CC0), one per archetype family: see public/models/QUATERNIUS-LICENSE.txt. */
-  public zombies: Partial<Record<'basic' | 'runner' | 'bloater', LoadedModelAsset>> = {};
   public ready = false;
   private heroPromises: Partial<Record<HeroId, Promise<void>>> = {};
   private loadingPromise: Promise<void> | null = null;
@@ -103,9 +103,6 @@ class ModelAssetStore {
     const steps: Array<() => Promise<void>> = [
       () => this.loadNormalized('/models/zombie.glb', 1.86, 0).then((a) => { this.zombie = a; }),
       ...heroes.map((h) => () => this.ensureHeroLoaded(h)),
-      () => this.loadNormalized('/models/zombie_basic.glb', 1.86, 0).then((a) => { this.zombies.basic = a; }),
-      () => this.loadNormalized('/models/zombie_runner.glb', 1.86, 0).then((a) => { this.zombies.runner = a; }),
-      () => this.loadNormalized('/models/zombie_bloater.glb', 1.86, 0).then((a) => { this.zombies.bloater = a; }),
     ];
     for (const step of steps) {
       await this.nextIdle();
@@ -190,6 +187,7 @@ class ModelAssetStore {
       normScale,
       yOffset,
       facingRotY,
+      height: targetHeight,
     };
   }
 
@@ -209,10 +207,14 @@ class ModelAssetStore {
     return { model: wrapper, animations: asset.animations, animTarget: inner };
   }
 
-  public cloneZombie(
-    variant: 'basic' | 'runner' | 'bloater' = 'basic'
-  ): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
-    const asset = this.zombies[variant] || this.zombie;
+  /**
+   * One enemy body for every archetype. The Quaternius variants (zombie_basic/runner/bloater) were
+   * pulled in for silhouette variety, but they are three more models to download and they read as
+   * three different creatures in one lane; the original zombie.glb plus scale, props and animation
+   * is the body the game is built around.
+   */
+  public cloneZombie(): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
+    const asset = this.zombie;
     if (!asset) return null;
     const model = cloneSkinned(asset.scene);
     model.scale.setScalar(asset.normScale);

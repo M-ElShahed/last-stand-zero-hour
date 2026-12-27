@@ -231,13 +231,14 @@ const PLAYER_Z = 5.2;
 /**
  * Combat camera. One source of truth for the opening frame and the per-frame follow, so the
  * framing set in startRun can never be silently overwritten by the render loop.
- * Lower and closer than the old (9.2 / +10.6 / -11.5 / fov 48) setup, which left the hero a speck
- * with roughly 40% of a phone screen as empty asphalt.
+ * High enough to see the whole lane ahead and far enough back that the hero is not filling the
+ * bottom third of a phone screen: at 7.0 high and 8.2 behind, the player reads the road, the gates
+ * and the enemies together, which is what the lane commitment in the next PR depends on.
  */
 const COMBAT_CAMERA = {
-  fov: 45,
-  height: 5.4,
-  distanceBehind: 6.2,
+  fov: 46,
+  height: 7.0,
+  distanceBehind: 8.2,
   lookAtY: 0.45,
   lookAhead: 7.8,
 } as const;

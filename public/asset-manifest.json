@@ -1,10 +1,10 @@
 {
-  "version": "3f9657772a25",
-  "generatedAt": "2026-12-27T11:41:09.284Z",
-  "totalBytes": 23057524,
-  "eagerBytes": 3820032,
+  "version": "7d5475a23931",
+  "generatedAt": "2026-12-27T12:16:04.007Z",
+  "totalBytes": 22170104,
+  "eagerBytes": 2932612,
   "lazyBytes": 19237492,
-  "coreBytes": 1451104,
+  "coreBytes": 1053124,
   "assets": [
     {
       "path": "/models/soldier.glb",
@@ -52,30 +52,6 @@
       "hash": "ecc5e821726a9608",
       "bytes": 496640,
       "core": true,
-      "lazy": false
-    },
-    {
-      "path": "/models/zombie_basic.glb",
-      "url": "/models/zombie_basic.glb?v=a2fa387caf217319",
-      "hash": "a2fa387caf217319",
-      "bytes": 397980,
-      "core": true,
-      "lazy": false
-    },
-    {
-      "path": "/models/zombie_runner.glb",
-      "url": "/models/zombie_runner.glb?v=86cc0fc73ac6d044",
-      "hash": "86cc0fc73ac6d044",
-      "bytes": 88428,
-      "core": false,
-      "lazy": false
-    },
-    {
-      "path": "/models/zombie_bloater.glb",
-      "url": "/models/zombie_bloater.glb?v=7e2eda675a2c73b3",
-      "hash": "7e2eda675a2c73b3",
-      "bytes": 401012,
-      "core": false,
       "lazy": false
     },
     {

@@ -271,38 +271,6 @@ function coolTintedMap(tex: THREE.Texture): THREE.Texture {
 }
 
 
-/** Same idea as the hero's re-tint, for the enemies: pale, low-saturation flesh so the street stays
- *  the brightest thing and the enemies read by silhouette, not by hue. */
-const paleZombieCache = new Map<string, THREE.Texture>();
-function paleZombieMap(tex: THREE.Texture): THREE.Texture {
-  const cached = paleZombieCache.get(tex.uuid);
-  if (cached) return cached;
-  const img = tex.image as { width?: number; height?: number } | undefined;
-  if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
-  const canvas = document.createElement('canvas');
-  canvas.width = img.width;
-  canvas.height = img.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return tex;
-  ctx.drawImage(img as CanvasImageSource, 0, 0);
-  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const px = image.data;
-  for (let i = 0; i < px.length; i += 4) {
-    // This used to collapse every channel toward luminance and then add ~50, which crushed the
-    // texture into flat near-white: the "silly and white, not realistic" report. Keep 85% of the
-    // original pixel and lift it a little, cooling the shadows instead of bleaching them.
-    px[i] = Math.min(255, px[i] * 0.85 + 16);
-    px[i + 1] = Math.min(255, px[i + 1] * 0.85 + 18);
-    px[i + 2] = Math.min(255, px[i + 2] * 0.86 + 22);
-  }
-  ctx.putImageData(image, 0, 0);
-  const out = tex.clone();
-  out.image = canvas;
-  out.needsUpdate = true;
-  paleZombieCache.set(tex.uuid, out);
-  return out;
-}
-
 export function createHeroRig(
   hero: HeroDef,
   weapon: WeaponDef,
@@ -789,17 +757,6 @@ export function animateHeroRig(
   }
 }
 
-/** Readability tuning for enemies against the street (see the material pass in createZombieRig). */
-const ENEMY_VALUE_LIFT = 1.18;
-const ENEMY_EMISSIVE_LIFT = 1.5;
-
-/** Palette experiment: pale flesh, dark cool gear, no glow. */
-const ENEMY_FLESH = new THREE.Color(0xd2d8d6);
-const ENEMY_FLESH_MIX = 0.35;
-const ENEMY_CLOTH = new THREE.Color(0x39434f);
-const ENEMY_CLOTH_MIX = 0.65;
-const ENEMY_FLESH_LUMA = 0.34;
-
 export function createZombieRig(type: ZombieArchetype): ZombieRig {
   const root = new THREE.Group();
   const hitMeshes: THREE.Mesh[] = [];
@@ -815,59 +772,35 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
   let scaleX = 1.0;
   let scaleY = 1.0;
   let scaleZ = 1.0;
-  let tintHex = 0xffffff;
-  let emissiveHex = 0x000000;
-  let emissiveInt = 0;
 
   if (type === 'runner') {
     scaleX = 0.92;
     scaleY = 0.95;
     scaleZ = 0.92;
-    tintHex = 0xd97373;
-    emissiveHex = 0x3b0a0a;
-    emissiveInt = 0.35;
   } else if (type === 'charger') {
     scaleX = 1.24;
     scaleY = 1.18;
     scaleZ = 1.24;
-    tintHex = 0xe84a5f;
-    emissiveHex = 0x991b1b;
-    emissiveInt = 0.65;
   } else if (type === 'spitter') {
     scaleX = 1.02;
     scaleY = 1.04;
     scaleZ = 1.02;
-    tintHex = 0x86efac;
-    emissiveHex = 0x3f6212;
-    emissiveInt = 0.7;
   } else if (type === 'bloater') {
     scaleX = 1.48;
     scaleY = 1.16;
     scaleZ = 1.48;
-    tintHex = 0xbef264;
-    emissiveHex = 0x4d7c0f;
-    emissiveInt = 0.65;
   } else if (type === 'shielder') {
     scaleX = 1.18;
     scaleY = 1.2;
     scaleZ = 1.18;
-    tintHex = 0x93c5fd;
-    emissiveHex = 0x0c4a6e;
-    emissiveInt = 0.45;
   } else if (type === 'brute') {
     scaleX = 1.42;
     scaleY = 1.42;
     scaleZ = 1.42;
-    tintHex = 0x8f9aa8;
-    emissiveHex = 0x1e293b;
-    emissiveInt = 0.4;
   } else if (type === 'boss') {
     scaleX = 2.25;
     scaleY = 2.2;
     scaleZ = 2.25;
-    tintHex = 0xa85568;
-    emissiveHex = 0x7f1d1d;
-    emissiveInt = 0.85;
   }
 
   root.scale.set(scaleX, scaleY, scaleZ);
@@ -878,25 +811,20 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
   contactShadow.scale.setScalar(1.05);
   root.add(contactShadow);
 
-  // One body per archetype family, so a bloater and a runner are different silhouettes instead
-  // of the same model in two tints.
-  const variant: 'basic' | 'runner' | 'bloater' =
-    type === 'runner' || type === 'charger' || type === 'spitter'
-      ? 'runner'
-      : type === 'bloater' || type === 'brute' || type === 'boss'
-        ? 'bloater'
-        : 'basic';
-  const cloned = modelStore.cloneZombie(variant);
+  // One body for every archetype: scale, props and animation carry the difference, not the skin.
+  const cloned = modelStore.cloneZombie();
   if (cloned) {
     const { model, animations } = cloned;
     const modelPivot = new THREE.Group();
     modelPivot.add(model);
     root.add(modelPivot);
 
-    // The silhouette now does the archetype work, so the tint is a hint rather than a paint job:
-    // these models carry their own textures and a full-strength tint turned them cartoon orange
-    // and green against a pale, low-saturation street.
-    const tintColor = new THREE.Color(tintHex).lerp(new THREE.Color(0xffffff), 0.62);
+    // The model's own textures are the colour. Three passes had been layered on top of them - a
+    // pale texture rewrite, a tint mixed 62% toward white, and a flesh/cloth palette that bleached
+    // anything above a luma threshold - and together they made every enemy white and strange. All
+    // three are gone: the archetype reads from its silhouette, its scale and its props, and the
+    // skin is whatever the artist authored.
+    const bones: THREE.Object3D[] = [];
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -905,158 +833,87 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
-          if (mat.map) mat.map = paleZombieMap(mat.map);
-          mat.color.multiply(tintColor);
-          // Enemies are small, fast and mostly seen against mid-grey asphalt. The tint multiply
-          // alone left them reading as dark blobs at phone size, so lift their value a little and
-          // let the archetype glow carry further. Both are free: no extra draw calls, no new art.
-          mat.color.multiplyScalar(1.0);
-          // Reference palette (Last Human: Final Stand): the enemy reads by value, not hue.
-          // Flesh goes near-white, clothing and gear go dark and cool, and the glow is removed
-          // entirely - so the silhouette is the brightest thing on the road instead of a tinted
-          // shape competing with the neon gates.
-          const lum = mat.color.r * 0.299 + mat.color.g * 0.587 + mat.color.b * 0.114;
-          if (lum > ENEMY_FLESH_LUMA) {
-            mat.color.lerp(ENEMY_FLESH, ENEMY_FLESH_MIX);
-          } else {
-            mat.color.lerp(ENEMY_CLOTH, ENEMY_CLOTH_MIX);
-          }
           mat.envMapIntensity = 0.55;
-          if (emissiveHex) {
-            mat.emissive = new THREE.Color(0x000000);
-            mat.emissiveIntensity = 0;
-          }
           mesh.material = mat;
           register(mesh);
         }
       }
+      if ((obj as THREE.Bone).isBone || /spine|head|arm/i.test(obj.name)) bones.push(obj);
     });
 
-    // Attach archetype tactical silhouettes so every special enemy reads instantly
-    if (type === 'charger') {
-      const hornMat = new THREE.MeshStandardMaterial({
-        color: 0xff2244,
-        emissive: 0xdc2626,
-        emissiveIntensity: 2.0,
-      });
-      [-0.36, 0.36].forEach((hx) => {
-        const spike = register(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.45, 6), hornMat.clone()));
-        spike.position.set(hx, 1.52, 0.14);
-        spike.rotation.x = 0.65;
-        modelPivot.add(spike);
-      });
-    }
+    // The rig's bones live in centimetres under an Armature scaled 0.01, which is why every earlier
+    // attempt at fitting props in metres landed two orders of magnitude off. So props are parented
+    // to a bone, their geometry is authored in metres, and the scale and the forward offset are
+    // converted into that bone's own space at runtime. Nothing is hand-typed in skeleton units.
+    const boneByName = (pattern: RegExp): THREE.Object3D | null => {
+      for (const bone of bones) if (pattern.test(bone.name)) return bone;
+      return null;
+    };
+    const attachProp = (
+      bone: THREE.Object3D | null,
+      mesh: THREE.Mesh,
+      forwardMetres: number,
+      upMetres = 0,
+      sidewaysMetres = 0
+    ): THREE.Mesh | null => {
+      if (!bone) return null;
+      bone.updateWorldMatrix(true, false);
+      const worldScale = bone.getWorldScale(new THREE.Vector3()).x || 1;
+      mesh.scale.setScalar(1 / worldScale);
+      const toBoneSpace = new THREE.Vector3(sidewaysMetres, upMetres, forwardMetres)
+        .applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert())
+        .divideScalar(worldScale);
+      mesh.position.copy(toBoneSpace);
+      bone.add(mesh);
+      register(mesh);
+      return mesh;
+    };
 
+    // The shielder's shield handle. It is the mesh attachProp puts on the left forearm, so the block
+    // behaviour and any future shield-break effect have something to point at; every other archetype
+    // leaves it undefined.
     let riotShield: THREE.Mesh | undefined;
+
+    // Shielder: a riot shield on the left forearm, the cue that explains the 75% frontal block.
     if (type === 'shielder') {
-      const shieldMat = new THREE.MeshStandardMaterial({
-        color: 0x1e3a5f,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.9,
-        metalness: 0.85,
-        roughness: 0.22,
-      });
-      riotShield = register(new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.32, 0.12), shieldMat));
-      riotShield.position.set(0, 1.08, 0.56);
-      modelPivot.add(riotShield);
-
-      const bar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.14, 0.16),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      const shield = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.62, 0.05),
+        new THREE.MeshStandardMaterial({
+          color: 0x1e3a5f,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.9,
+          metalness: 0.85,
+          roughness: 0.22,
+        })
       );
-      bar.position.set(0, 1.4, 0.56);
-      modelPivot.add(bar);
+      riotShield =
+        attachProp(boneByName(/leftforearm|leftarm|left_forearm/i) || boneByName(/spine02|spine/i), shield, 0.18, 0.04, 0.08) ??
+        undefined;
     }
 
+    // Bloater: the sac, on the chest.
     if (type === 'bloater') {
-      const sac = register(
-        new THREE.Mesh(
-          new THREE.SphereGeometry(0.32, 10, 8),
-          new THREE.MeshStandardMaterial({
-            color: 0xd9f99d,
-            emissive: 0xa3e635,
-            emissiveIntensity: 1.9,
-          })
-        )
+      const sac = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd9f99d, emissive: 0xa3e635, emissiveIntensity: 1.2 })
       );
-      sac.position.set(0, 1.08, 0.28);
-      modelPivot.add(sac);
+      attachProp(boneByName(/spine02|spine/i), sac, 0.12);
     }
 
-    if (type === 'runner') {
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
-      [-0.08, 0.08].forEach((ex) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeMat);
-        eye.position.set(ex, 1.56, 0.22);
-        modelPivot.add(eye);
-      });
-    }
-
-    if (type === 'spitter') {
-      const podMat = new THREE.MeshStandardMaterial({
-        color: 0x84cc16,
-        emissive: 0x65a30d,
-        emissiveIntensity: 2.2,
-      });
-      [-0.3, 0.3].forEach((px) => {
-        const pod = register(new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), podMat.clone()));
-        pod.position.set(px, 1.42, 0.06);
-        modelPivot.add(pod);
+    // Charger: horns on the head.
+    if (type === 'charger') {
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xdc2626, emissiveIntensity: 1.6 });
+      [-1, 1].forEach((side) => {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), hornMat.clone());
+        horn.rotation.x = 0.6;
+        attachProp(boneByName(/head/i), horn, 0.08, 0.06, side * 0.09);
       });
     }
 
-    if (type === 'brute') {
-      const armorMat = new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        metalness: 0.78,
-        roughness: 0.3,
-      });
-      [-0.44, 0.44].forEach((px) => {
-        const pauldron = register(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.42), armorMat.clone()));
-        pauldron.position.set(px, 1.45, 0.02);
-        modelPivot.add(pauldron);
-      });
-    }
 
     if (type === 'boss') {
-      const core = register(
-        new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.26, 0),
-          new THREE.MeshStandardMaterial({
-            color: 0xff2244,
-            emissive: 0xff1133,
-            emissiveIntensity: 3.0,
-          })
-        )
-      );
-      core.position.set(0, 1.25, 0.38);
-      modelPivot.add(core);
-
-      const bossArmorMat = new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        emissive: 0x7f1d1d,
-        emissiveIntensity: 0.85,
-        metalness: 0.85,
-        roughness: 0.25,
-      });
-      [-0.5, 0.5].forEach((px) => {
-        const pauldron = register(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.48), bossArmorMat.clone()));
-        pauldron.position.set(px, 1.5, 0.04);
-        modelPivot.add(pauldron);
-      });
-
-      const hornMat = new THREE.MeshStandardMaterial({
-        color: 0xf97316,
-        emissive: 0xef4444,
-        emissiveIntensity: 2.4,
-      });
-      [-0.22, 0.22].forEach((hx) => {
-        const horn = register(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 6), hornMat.clone()));
-        horn.position.set(hx, 1.88, 0.06);
-        horn.rotation.z = hx < 0 ? 0.35 : -0.35;
-        modelPivot.add(horn);
-      });
-
+      // The aura is a ground ring under the boss, not a body prop, so it was never part of the
+      // misfit: it stays.
       const auraRing = new THREE.Mesh(
         new THREE.RingGeometry(1.15, 1.42, 24),
         new THREE.MeshBasicMaterial({
