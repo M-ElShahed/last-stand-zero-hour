@@ -1,5 +1,7 @@
 import type { CfHeroId, CfWeaponId } from '../../firebase';
 import type { BattlePassTier, DailyMissionDef, Lang, PerkDef } from '../../shared/data/platformData';
+import type { CfRangedTowerKind } from './CrownfallTactics';
+import { CF_STAGE_TOWERS } from './stageTowers';
 
 export type { CfHeroId, CfWeaponId, Lang };
 
@@ -66,6 +68,13 @@ export interface CfStageDef {
   rewardBpXp: number;
   titleAr: string;
   titleEn: string;
+  /**
+   * The towers this level hands the player. The player never picks from a menu any more:
+   * the stage decides, so a level that sends flyers always offers anti-air towers.
+   */
+  towerRoster: CfRangedTowerKind[];
+  /** Level sends flying raiders, which only air-capable towers engage well. */
+  airWaves: boolean;
 }
 
 export interface CfMissionDef {
@@ -275,6 +284,7 @@ export const CF_STAGES: CfStageDef[] = Array.from({ length: 15 }, (_, idx) => {
   const inChapter = ((stage - 1) % 5) + 1;
   const isChapterBoss = inChapter === 5;
   const hasBoss = isChapterBoss || inChapter === 3;
+  const loadout = CF_STAGE_TOWERS[idx] || CF_STAGE_TOWERS[0];
   return {
     stage,
     chapterId,
@@ -287,6 +297,8 @@ export const CF_STAGES: CfStageDef[] = Array.from({ length: 15 }, (_, idx) => {
     rewardBpXp: 90 + stage * 20,
     titleAr: isChapterBoss ? `المرحلة ${stage} — حصار الزعيم` : `المرحلة ${stage} — معركة ${inChapter}`,
     titleEn: isChapterBoss ? `Stage ${stage} — Boss Siege` : `Stage ${stage} — Outpost ${inChapter}`,
+    towerRoster: loadout.roster,
+    airWaves: loadout.airWaves,
   };
 });
 

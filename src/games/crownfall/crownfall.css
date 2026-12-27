@@ -168,6 +168,25 @@
   box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
 }
 
+/* Level-dictated arsenal: informational only, the player does not pick from it. */
+.cf-arsenal {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+}
+
+.cf-tower-pill.locked {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(180deg, rgba(69, 26, 3, 0.85), rgba(41, 18, 46, 0.92));
+  color: #fde68a;
+  cursor: default;
+}
+
+.cf-tower-pill.air {
+  border-color: rgba(244, 114, 182, 0.7);
+  background: linear-gradient(180deg, rgba(88, 28, 135, 0.85), rgba(41, 18, 46, 0.92));
+  color: #f9a8d4;
+  cursor: default;
+}
+
 /* Stand-on-Pad Auto-Build Progress Toast */
 .cf-stand-progress {
   margin-top: 6px;

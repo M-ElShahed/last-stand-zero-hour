@@ -76,14 +76,14 @@ import './crownfall.css';
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 const CF_GUEST_KEY = 'adgames_crownfall_guest_v1';
 
-const CF_BUILD_CHOICES: Array<{ id: CfBuildKind; icon: string; en: string; ar: string }> = [
-  { id: 'tower', icon: '🏹', en: 'Archer', ar: 'رامي' },
-  { id: 'ballista', icon: '🎯', en: 'Ballista', ar: 'منجنيق' },
-  { id: 'mage', icon: '🔮', en: 'Mage', ar: 'ساحر' },
-  { id: 'cannon', icon: '💣', en: 'Cannon', ar: 'مدفع' },
-  { id: 'frost', icon: '❄️', en: 'Frost', ar: 'جليد' },
-  { id: 'watch', icon: '⚡', en: 'Watch', ar: 'برق' },
-];
+const CF_TOWER_INFO: Record<CfBuildKind, { icon: string; en: string; ar: string }> = {
+  tower: { icon: '🏹', en: 'Archer', ar: 'رامي' },
+  ballista: { icon: '🎯', en: 'Ballista', ar: 'منجنيق' },
+  mage: { icon: '🔮', en: 'Mage', ar: 'ساحر' },
+  cannon: { icon: '💣', en: 'Cannon', ar: 'مدفع' },
+  frost: { icon: '❄️', en: 'Frost', ar: 'جليد' },
+  watch: { icon: '⚡', en: 'Watch', ar: 'برق' },
+};
 
 export function createInitialCrownfallProfile(uid = '', displayName = 'King'): CrownfallProfileDoc {
   return {
@@ -148,7 +148,6 @@ export default function CrownfallGame({
   const [floats, setFloats] = useState<CrownfallFloatEvent[]>([]);
   const [lastResult, setLastResult] = useState<CrownfallRunResult | null>(null);
   const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
-  const [selectedBuildKind, setSelectedBuildKind] = useState<CfBuildKind>('tower');
   const [joystick, setJoystick] = useState<CrownfallJoystickState | null>(null);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -156,6 +155,8 @@ export default function CrownfallGame({
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
+  // The stage being played decides the tower roster shown in the HUD strip.
+  const combatStage = CF_STAGES[Math.max(0, Math.min(CF_STAGES.length - 1, runMetaRef.current.stage - 1))];
 
   useEffect(() => {
     const ping = () => {
@@ -353,7 +354,6 @@ export default function CrownfallGame({
     setPerkChoices(null);
     runMetaRef.current = { mode, stage: stageNum };
     setInCombat(true);
-    engineRef.current?.setSelectedBuildKind(selectedBuildKind);
     engineRef.current?.startRun({
       stage: stageDef,
       mode,
@@ -1167,25 +1167,23 @@ export default function CrownfallGame({
               </div>
             )}
 
-            {/* Compact Tower Type Picker — tap a tower type, then simply stand on any coin pad to build! */}
-            <div className="cf-tower-strip interactive" onPointerDown={(e) => e.stopPropagation()}>
-              {CF_BUILD_CHOICES.map((item) => {
-                const active = selectedBuildKind === item.id;
+            {/* This level's towers. The stage decides the roster; the player only chooses where and when to build. */}
+            <div className="cf-tower-strip cf-arsenal interactive" onPointerDown={(e) => e.stopPropagation()}>
+              {combatStage.towerRoster.map((kind) => {
+                const item = CF_TOWER_INFO[kind];
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`cf-tower-pill ${active ? 'active' : ''}`}
-                    onClick={() => {
-                      setSelectedBuildKind(item.id);
-                      engineRef.current?.setSelectedBuildKind(item.id);
-                    }}
-                  >
+                  <div key={kind} className="cf-tower-pill locked">
                     <span>{item.icon}</span>
                     <span>{isAr ? item.ar : item.en}</span>
-                  </button>
+                  </div>
                 );
               })}
+              {combatStage.airWaves && (
+                <div className="cf-tower-pill air" title={isAr ? 'هذه المرحلة فيها طيران' : 'This level sends flyers'}>
+                  <span>🦇</span>
+                  <span>{isAr ? 'طيران' : 'AIR'}</span>
+                </div>
+              )}
             </div>
 
             {/* Live Stand-on-Pad Auto-Build Progress Bar */}

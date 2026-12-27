@@ -27,6 +27,16 @@ export function isRangedTowerKind(kind: string): kind is CfRangedTowerKind {
   return (CF_RANGED_TOWER_KINDS as readonly string[]).includes(kind);
 }
 
+/** Towers that can track flying raiders. Cannon and ballista are ground siege only. */
+export const CF_AIR_CAPABLE_TOWERS: readonly CfRangedTowerKind[] = ['tower', 'mage', 'frost', 'watch'] as const;
+
+export function towerHitsAir(kind: CfRangedTowerKind): boolean {
+  return (CF_AIR_CAPABLE_TOWERS as readonly string[]).includes(kind);
+}
+
+/** Towers built to crack armour. Archers, frost and watch only chip armoured targets. */
+export const CF_ARMOR_PIERCING_TOWERS: readonly CfRangedTowerKind[] = ['cannon', 'ballista'] as const;
+
 export type CfEnemyKind =
   | 'raider'
   | 'shield'
@@ -35,7 +45,37 @@ export type CfEnemyKind =
   | 'runner'
   | 'tank'
   | 'assassin'
-  | 'healer';
+  | 'healer'
+  | 'flyer';
+
+export function isAirEnemy(kind: CfEnemyKind): boolean {
+  return kind === 'flyer';
+}
+
+export function isArmoredEnemy(kind: CfEnemyKind): boolean {
+  return kind === 'tank' || kind === 'ram' || kind === 'boss';
+}
+
+/**
+ * Damage a given tower deals to a given enemy role. Armour soaks arrows, so a level that
+ * sends tanks only falls to the anti-armour towers that level hands the player.
+ */
+export function towerDamageMultiplier(tower: CfRangedTowerKind, enemy: CfEnemyKind): number {
+  if (isArmoredEnemy(enemy)) {
+    if (tower === 'ballista') return 1.9;
+    if (tower === 'cannon') return 1.55;
+    if (tower === 'mage') return 1.1;
+    return 0.6;
+  }
+  if (isAirEnemy(enemy)) {
+    // Air units are fast and lightly built; the anti-air towers are the efficient answer.
+    if (tower === 'watch') return 1.35;
+    if (tower === 'tower') return 1.15;
+    return 1.0;
+  }
+  if (enemy === 'shield' && (tower === 'cannon' || tower === 'mage')) return 1.25;
+  return 1.0;
+}
 
 /**
  * Default three-lane route set. Used as the stage-1 baseline and by tools that need a
@@ -172,16 +212,31 @@ export function getWaveTuning(stage: number, wave: number, hardcore: boolean) {
   };
 }
 
+export interface CfWaveCompositionOptions {
+  /** Stage sends flying raiders, so its roster must include anti-air towers. */
+  air?: boolean;
+}
+
+/**
+ * Deterministic composition selector so wave pressure can be tuned and tested
+ * without coupling enemy selection to Math.random().
+ *
+ * Uses explicit per-role probability shares that scale cleanly into Endless
+ * waves and avoid overwhelming Stage 1 Wave 1 with Runners. `opts.air` adds the
+ * flying role for stages whose layout is built around anti-air towers.
+ */
 export function getEnemyKindForWave(
   stage: number,
   wave: number,
   roll: number,
-  isEndless = false
+  isEndless = false,
+  opts: CfWaveCompositionOptions = {}
 ): CfEnemyKind {
   const r = Math.min(0.999999, Math.max(0, roll));
   const effectiveStage = isEndless ? Math.max(stage, 1 + Math.floor((wave - 1) / 2)) : stage;
   const lateWaveBoost = Math.min(0.05, Math.max(0, wave - 2) * 0.012);
 
+  const flyerShare = opts.air && effectiveStage >= 3 && wave >= 2 ? 0.14 + lateWaveBoost : 0;
   const healerShare = effectiveStage >= 3 && wave >= 2 ? 0.08 + lateWaveBoost : 0;
   const assassinShare = effectiveStage >= 2 && wave >= 2 ? 0.10 + lateWaveBoost : 0;
   const tankShare = effectiveStage >= 2 ? 0.12 : 0;
@@ -190,6 +245,7 @@ export function getEnemyKindForWave(
   const shieldShare = 0.18;
 
   let cursor = 1.0;
+  if (flyerShare > 0 && r >= (cursor -= flyerShare)) return 'flyer';
   if (healerShare > 0 && r >= (cursor -= healerShare)) return 'healer';
   if (assassinShare > 0 && r >= (cursor -= assassinShare)) return 'assassin';
   if (tankShare > 0 && r >= (cursor -= tankShare)) return 'tank';
