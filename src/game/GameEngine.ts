@@ -2151,7 +2151,6 @@ export class GameEngine {
       if (this.runMode === 'campaign' && !this.surgeTriggered && this.runTime >= stage.durationSec * 0.5) {
         this.surgeTriggered = true;
         this.emitFloating(new THREE.Vector3(0, 3.0, -14), '⚠ HORDE SURGE!', '#f59e0b', true);
-        this.offerPerkChoices();
         this.createBarrel((Math.random() - 0.5) * 2.2, -32);
         const surgeCount = 7 + Math.floor(stage.stage / 3);
         for (let i = 0; i < surgeCount; i++) {
@@ -2185,7 +2184,6 @@ export class GameEngine {
           sound.setMusicMode('boss');
           sound.haptic([40, 30, 60]);
         }
-        this.offerPerkChoices();
       }
 
       if (this.nextSpawnTimer <= 0) {
