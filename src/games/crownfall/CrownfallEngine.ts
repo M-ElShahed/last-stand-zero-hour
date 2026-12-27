@@ -179,6 +179,7 @@ interface CfAlly {
 interface CfArrow {
   mesh: THREE.Mesh;
   vx: number;
+  vy: number;
   vz: number;
   dmg: number;
   crit: boolean;
@@ -1647,10 +1648,15 @@ export class CrownfallEngine {
       color?: number;
       towerKind?: CfRangedTowerKind;
       hitsAir?: boolean;
+      targetY?: number;
     } = {}
   ): void {
     const angle = Math.atan2(targetX - originX, targetZ - originZ) + spreadOffset;
     const speed = 26;
+    const originY = 1.35;
+    const aimY = effect.targetY ?? originY;
+    const horizDist = Math.max(0.5, Math.hypot(targetX - originX, targetZ - originZ));
+    const vy = ((aimY - originY) / horizDist) * speed;
     const arrowColor = effect.color ?? (isFire ? 0xf97316 : crit ? 0xfef08a : 0x38bdf8);
     let arrowMaterial = this.arrowMaterials.get(arrowColor);
     if (!arrowMaterial) {
@@ -1658,13 +1664,14 @@ export class CrownfallEngine {
       this.arrowMaterials.set(arrowColor, arrowMaterial);
     }
     const mesh = new THREE.Mesh(this.arrowGeometry, arrowMaterial);
-    mesh.position.set(originX, 1.35, originZ);
+    mesh.position.set(originX, originY, originZ);
     mesh.rotation.y = angle;
     this.combatGroup.add(mesh);
 
     this.arrows.push({
       mesh,
       vx: Math.sin(angle) * speed,
+      vy,
       vz: Math.cos(angle) * speed,
       dmg,
       crit,
@@ -2114,7 +2121,10 @@ export class CrownfallEngine {
             isCrit,
             this.currentWeapon.pierce,
             this.activePerks.has('incendiary'),
-            offset
+            offset,
+            {
+              targetY: nearest.air ? nearest.rig.root.position.y : undefined,
+            }
           );
         }
         if (mag <= 0.06) {
@@ -2219,6 +2229,7 @@ export class CrownfallEngine {
                 color: stats.color,
                 towerKind: pad.kind,
                 hitsAir: towerHitsAir(pad.kind),
+                targetY: target.air ? target.rig.root.position.y : undefined,
               }
             );
             // Muzzle pop at the tower so a firing tower is visible even when its arrow is off-screen.
@@ -2283,20 +2294,21 @@ export class CrownfallEngine {
       const a = this.arrows[i];
       a.life -= dt;
       a.mesh.position.x += a.vx * dt;
+      a.mesh.position.y += a.vy * dt;
       a.mesh.position.z += a.vz * dt;
       let remove = a.life <= 0;
       a.trailTimer -= dt;
       // Reserve headroom below the 120-particle cap so impact/crit bursts remain visible.
       if (a.trailTimer <= 0 && a.life > 0.08 && this.particles.length < 72) {
         const trailColor = (a.mesh.material as THREE.MeshBasicMaterial).color.getHex();
-        this.spawnBurst(a.mesh.position.x, 1.25, a.mesh.position.z, trailColor, 1);
+        this.spawnBurst(a.mesh.position.x, a.mesh.position.y, a.mesh.position.z, trailColor, 1);
         a.trailTimer = 0.065;
       }
       if (!remove) {
         for (const e of this.enemies) {
           if (e.dying || a.hitIds.has(e.id)) continue;
           if (e.air && !a.hitsAir) continue;
-          const hitR = e.kind === 'boss' ? 1.55 : e.kind === 'ram' ? 1.2 : e.air ? 1.05 : 0.85;
+          const hitR = e.kind === 'boss' ? 1.55 : e.kind === 'ram' ? 1.2 : e.air ? 1.15 : 0.85;
           const dx = a.mesh.position.x - e.rig.root.position.x;
           const dz = a.mesh.position.z - e.rig.root.position.z;
           const dy = a.mesh.position.y - e.rig.root.position.y;
@@ -2314,7 +2326,8 @@ export class CrownfallEngine {
                 const sz = nearby.rig.root.position.z - e.rig.root.position.z;
                 if (sx * sx + sz * sz <= a.splashRadius * a.splashRadius) {
                   a.hitIds.add(nearby.id);
-                  this.damageEnemy(nearby, Math.round(a.dmg * 0.62 * towerMult), a.crit);
+                  const nearbyMult = a.towerKind ? towerDamageMultiplier(a.towerKind, nearby.kind) : 1;
+                  this.damageEnemy(nearby, Math.round(a.dmg * 0.62 * nearbyMult), a.crit);
                 }
               }
             }
