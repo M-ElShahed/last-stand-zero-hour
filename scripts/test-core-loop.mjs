@@ -82,3 +82,51 @@ test('Cairo Stage 1 deterministic simulation: stationary player loses while dodg
   assert.ok(dodging.hpRemaining > 0, 'dodging player finishes Cairo with remaining HP');
   assert.equal(dodging.rushHitsTaken, 0, 'dodging player avoids all telegraphed lane rushes');
 });
+
+const telemetryMod = await loadTs('../src/telemetry.ts');
+const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+
+test('gameplay & FPS telemetry record city lifecycle and p50/p10 frame stats cleanly', () => {
+  telemetryMod.clearGameplayEvents();
+  telemetryMod.trackCityStart({ cityId: 'campaign_s1', attemptNumber: 1, heroCount: 1, loadoutPower: 110 });
+  telemetryMod.trackCityDeath({
+    cityId: 'campaign_s1',
+    progressPct: 62,
+    causeOfDeath: 'DODGE LANE',
+    heroCount: 1,
+    durationSec: 29,
+    coinsRetained: 58,
+  });
+  telemetryMod.trackCityClear({
+    cityId: 'campaign_s1',
+    attemptCount: 2,
+    durationSec: 47,
+    remainingHpPct: 65,
+    coinsEarned: 132,
+  });
+
+  const events = telemetryMod.getGameplayEvents();
+  assert.equal(events.length, 3);
+  assert.equal(events[0].type, 'city_start');
+  assert.equal(events[1].type, 'city_death');
+  assert.equal(events[1].coinsRetained, 58);
+  assert.equal(events[2].type, 'city_clear');
+
+  const sampler = new telemetryMod.FpsSampler(20);
+  for (let i = 0; i < 10; i++) sampler.recordFrameDt(1 / 60);
+  for (let i = 0; i < 5; i++) sampler.recordFrameDt(1 / 30);
+  const summary = sampler.getSummary();
+  assert.equal(summary.sampleCount, 15);
+  assert.equal(summary.p50Fps, 60);
+  assert.equal(summary.p10Fps, 30);
+});
+
+test('defeat retains 60% stage gold while GameEngine wires VFX & FpsSampler cleanly', () => {
+  assert.ok(engineSource.includes('ParticleBurstPool'), 'GameEngine must wire ParticleBurstPool');
+  assert.ok(engineSource.includes('GroundDecalPool'), 'GameEngine must wire GroundDecalPool');
+  assert.ok(engineSource.includes('HitStopController'), 'GameEngine must wire HitStopController');
+  assert.ok(engineSource.includes('CameraShakeController'), 'GameEngine must wire CameraShakeController');
+  assert.ok(engineSource.includes('FpsSampler'), 'GameEngine must wire FpsSampler');
+  assert.ok(engineSource.includes('stage.rewardGold * replayMult * 0.6'), 'defeat must retain 60% of stage coins');
+});
+

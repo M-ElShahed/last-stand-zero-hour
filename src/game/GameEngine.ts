@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { pickTriggeredGate } from './gateCollision';
+import { FpsSampler, reportFpsSummary } from '../telemetry';
+import {
+  CameraShakeController,
+  GroundDecalPool,
+  HitStopController,
+  ParticleBurstPool,
+} from '../shared/three/vfx';
 import {
   allowedFiringHalfWidth,
   BLOATER_TRIGGER_DIST_Z,
@@ -105,6 +112,10 @@ export interface RunResult {
   waveReached: number;
   bossKilled: boolean;
   objectiveCompleted: boolean;
+  elapsedSec: number;
+  progressPct: number;
+  remainingHpPct: number;
+  causeOfDeath: string;
 }
 
 const LANE_HALF_WIDTH = 3.45;
@@ -224,8 +235,13 @@ export class GameEngine {
   private muzzleFlashTimer = 0;
   private shakeIntensity = 0;
   private slowMoTimer = 0;
-  /** Very short freeze on a kill, so the hit lands before the body starts to move. */
-  private hitStopTimer = 0;
+  private vfxHitStop = new HitStopController();
+  private vfxShake = new CameraShakeController({ decayPerSec: 3.0, maxOffset: 0.34, maxRoll: 0.028 });
+  private particlePool = new ParticleBurstPool(96);
+  private decalPool = new GroundDecalPool(24);
+  private fpsSampler = new FpsSampler(180);
+  private fpsReportTimer = 0;
+  private lastDamageSource = 'BREACH';
 
   private dragging = false;
   private lastPointerX = 0;
@@ -523,7 +539,15 @@ export class GameEngine {
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
-    this.hitStopTimer = 0;
+    this.vfxHitStop.reset();
+    this.vfxShake.reset();
+    this.particlePool.clear();
+    this.decalPool.clear();
+    this.fpsSampler.reset();
+    this.fpsReportTimer = 0;
+    this.lastDamageSource = 'BREACH';
+    this.combatGroup.add(this.particlePool.group);
+    this.combatGroup.add(this.decalPool.group);
 
     this.buildRoadSegments();
     this.heroRig = createHeroRig(
@@ -683,6 +707,7 @@ export class GameEngine {
     sound.haptic(35);
     this.ultimateCharge = 0;
     this.weaponJammedSec = 0; // Ultimate clears weapon jam!
+    this.vfxShake.addTrauma(0.32);
     this.shakeIntensity = 0.32;
 
     const id = this.currentHero.id;
@@ -789,6 +814,8 @@ export class GameEngine {
     while (this.combatGroup.children.length > 0) {
       this.combatGroup.remove(this.combatGroup.children[0]);
     }
+    this.particlePool.clear();
+    this.decalPool.clear();
     this.roadSegments = [];
     this.skyBackdrop = null;
     this.zombies = [];
@@ -1206,6 +1233,7 @@ export class GameEngine {
       zombies: this.zombies,
       particleRoom: () => this.particleRoom(),
       addShake: (amount: number) => {
+        this.vfxShake.addTrauma(amount);
         this.shakeIntensity = Math.max(this.shakeIntensity, amount);
       },
       damageZombie: (z, dmg, crit, knockback, ignoreShield, fromBarrel) =>
@@ -1221,6 +1249,15 @@ export class GameEngine {
     fromBarrel = false
   ): void {
     spawnExplosion(this.combatWorld(), pos, radius, damage, color, fromBarrel);
+    this.decalPool.spawnDecal(pos.x, pos.z, color === 0x84cc16 ? 'acid' : 'scorch', Math.min(2.1, radius * 0.34), 7.5);
+    this.particlePool.spawnBurst({
+      x: pos.x,
+      y: 0.45,
+      z: pos.z,
+      kind: color === 0x84cc16 ? 'acid' : 'spark',
+      count: 10,
+      speed: 6.8,
+    });
   }
 
   private spawnHitParticles(pos: THREE.Vector3, color: number, count = 5): void {
@@ -1294,11 +1331,13 @@ export class GameEngine {
       z.knockbackCd = 0.7;
     }
 
-    this.spawnHitParticles(
-      new THREE.Vector3(z.rig.root.position.x, 1.15, z.rig.root.position.z),
-      blocked ? 0x38bdf8 : z.type === 'spitter' || z.type === 'bloater' ? 0x84cc16 : 0xb91c1c,
-      crit ? 6 : 3
-    );
+    this.particlePool.spawnBurst({
+      x: z.rig.root.position.x,
+      y: 1.15,
+      z: z.rig.root.position.z,
+      kind: blocked ? 'armor' : armorAbsorbed >= 1 ? 'armor' : z.type === 'spitter' || z.type === 'bloater' ? 'acid' : crit ? 'spark' : 'blood',
+      count: crit ? 7 : 4,
+    });
 
     if (blocked && Math.random() < 0.45) {
       this.emitFloating(
@@ -1319,7 +1358,7 @@ export class GameEngine {
       );
     }
 
-    sound.playHit(crit && !blocked);
+    sound.playHit(crit && !blocked, armorAbsorbed >= 1 || blocked);
     if (crit && !blocked) sound.haptic(8);
     if (this.activePerks.has('incendiary') && !fromBarrel && z.hp > 0) {
       z.burnTimer = 2.0;
@@ -1350,8 +1389,15 @@ export class GameEngine {
       }
       z.dying = true;
       z.deathTimer = 0.95;
+      sound.playZombieDeath();
       // A kill gets a beat of stillness before the body moves: the hit lands, then the fall.
-      this.hitStopTimer = Math.max(this.hitStopTimer, z.type === 'boss' ? 0.085 : 0.045);
+      this.vfxHitStop.trigger(z.type === 'boss' ? 0.085 : 0.042, 0.08);
+      this.decalPool.spawnDecal(
+        z.rig.root.position.x,
+        z.rig.root.position.z,
+        z.type === 'bloater' || z.type === 'spitter' ? 'acid' : 'blood',
+        z.type === 'boss' ? 1.8 : 0.95
+      );
       // The body is driven backwards off its feet rather than tossed into the air, so the fall
       // reads as a body going down and not as debris. It lies flat, then fades where it fell.
       z.rig.hitMeshes.forEach((m) => {
@@ -1365,6 +1411,7 @@ export class GameEngine {
         0x9ca3af,
         z.type === 'boss' ? 14 : 6
       );
+      this.vfxShake.addTrauma(z.type === 'boss' ? 0.52 : 0.16);
       this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
       // The model's own Death clip does the collapse; the rig only adds the shove off its feet.
       z.rig.deathAction?.reset().play();
@@ -1430,7 +1477,7 @@ export class GameEngine {
 
   private beginReload(): void {
     if (!startReload(this.ammo, this.ammoConfig)) return;
-    sound.playGateBuff(false);
+    sound.playReload(false);
     sound.haptic(10);
     this.emitHud();
   }
@@ -1439,6 +1486,7 @@ export class GameEngine {
     if (this.runEnded) return;
     const finished = tickAmmo(this.ammo, this.ammoConfig, dt);
     if (!finished) return;
+    sound.playReload(true);
     this.emitFloating(
       new THREE.Vector3(this.playerX, 1.9, PLAYER_Z + 0.4),
       'RELOADED',
@@ -1475,6 +1523,16 @@ export class GameEngine {
 
     if (!isSquad) {
       sound.playShot(weapon.soundType);
+      this.particlePool.spawnBurst({
+        x: muzzleWorld.x,
+        y: muzzleWorld.y,
+        z: muzzleWorld.z,
+        kind: 'muzzle',
+        count: 3,
+        speed: 4.8,
+        lifeSec: 0.09,
+      });
+      this.vfxShake.addTrauma(weapon.soundType === 'shotgun' || weapon.soundType === 'sniper' ? 0.12 : 0.04);
       this.shakeIntensity = Math.max(
         this.shakeIntensity,
         weapon.soundType === 'shotgun' || weapon.soundType === 'sniper' ? 0.09 : 0.03
@@ -1547,6 +1605,8 @@ export class GameEngine {
     }
 
     this.hp = Math.max(0, this.hp - actual);
+    this.lastDamageSource = options?.label ? options.label.replace(/[!⚠]/g, '').trim() : 'BREACH';
+    this.vfxShake.addTrauma(0.28);
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
     sound.haptic(32);
     this.emitFloating(
@@ -1579,10 +1639,12 @@ export class GameEngine {
     const comboBonus = Math.min(60, Math.round(this.maxCombo * 1.2));
     const baseGold =
       this.runMode === 'endless'
-        ? Math.round(35 + this.kills * 1.6 + this.wave * 18)
+        ? victory
+          ? Math.round(35 + this.kills * 1.6 + this.wave * 18)
+          : Math.max(20, Math.round((35 + this.kills * 1.6 + this.wave * 18) * 0.6))
         : victory
           ? Math.round((stage.rewardGold + starsEarned * 15) * replayMult)
-          : Math.round(stage.rewardGold * 0.2 + this.kills * 0.8);
+          : Math.round(stage.rewardGold * replayMult * 0.6 + Math.min(18, this.kills * 0.45));
     const objective = getStageObjective(stage.stage);
     const objectiveComplete = this.runMode === 'campaign' && calculateObjectiveProgress(objective, {
       kills: this.kills,
@@ -1602,7 +1664,13 @@ export class GameEngine {
           : Math.round(stage.rewardBpXp * 0.28)) * hcMult
     );
 
+    reportFpsSummary(this.fpsSampler.getSummary());
     this.emitHud();
+    const progressPct =
+      this.runMode === 'campaign'
+        ? Math.min(100, Math.round((this.runTime / Math.max(1, stage.durationSec)) * 100))
+        : Math.min(100, this.wave * 10);
+    const remainingHpPct = Math.max(0, Math.round((this.hp / Math.max(1, this.maxHp)) * 100));
     this.onRunEnd({
       victory,
       stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
@@ -1617,6 +1685,10 @@ export class GameEngine {
       waveReached: this.wave,
       bossKilled: this.bossKilledThisRun,
       objectiveCompleted: objectiveComplete,
+      elapsedSec: Math.max(1, Math.round(this.runTime)),
+      progressPct,
+      remainingHpPct,
+      causeOfDeath: victory ? '' : this.lastDamageSource,
     });
     sound.setMusicMode('lobby');
   }
@@ -1692,9 +1764,8 @@ export class GameEngine {
       this.slowMoTimer -= rawDt;
       dt = rawDt * 0.28;
     }
-    if (this.hitStopTimer > 0) {
-      this.hitStopTimer -= rawDt;
-      dt = Math.min(dt, rawDt * 0.08);
+    if (this.vfxHitStop.isActive()) {
+      dt = Math.min(dt, this.vfxHitStop.step(rawDt));
     }
     this.elapsed += dt;
 
@@ -1709,6 +1780,15 @@ export class GameEngine {
       }
       this.renderer.render(this.scene, this.camera);
       return;
+    }
+
+    if (this.mode === 'combat' && !this.paused) {
+      this.fpsSampler.recordFrameDt(rawDt);
+      this.fpsReportTimer += rawDt;
+      if (this.fpsReportTimer >= 2.0) {
+        this.fpsReportTimer = 0;
+        reportFpsSummary(this.fpsSampler.getSummary());
+      }
     }
 
     this.updateCombat(dt);
@@ -2525,10 +2605,13 @@ export class GameEngine {
       }
     }
 
+    this.particlePool.update(dt);
+    this.decalPool.update(dt);
     this.hitFlashSec = Math.max(0, this.hitFlashSec - dt);
     this.shakeIntensity = THREE.MathUtils.lerp(this.shakeIntensity, 0, Math.min(1, dt * 12));
-    const sx = (Math.random() - 0.5) * this.shakeIntensity;
-    const sy = (Math.random() - 0.5) * this.shakeIntensity;
+    const vfxShake = this.vfxShake.step(dt);
+    const sx = (Math.random() - 0.5) * this.shakeIntensity + vfxShake.x;
+    const sy = (Math.random() - 0.5) * this.shakeIntensity + vfxShake.y;
     frameCombatCamera(this.camera, {
       playerX: this.playerX,
       playerZ: PLAYER_Z,
@@ -2716,6 +2799,8 @@ export class GameEngine {
       );
     }
     this.scene.environment?.dispose();
+    this.particlePool.dispose();
+    this.decalPool.dispose();
     this.renderer.dispose();
   }
 }
