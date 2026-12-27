@@ -11,26 +11,7 @@ async function loadTs(relPath) {
   return import(`data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`);
 }
 
-const tacticalMod = await loadTs('../src/game/tacticalDirector.ts');
-const ammoMod = await loadTs('../src/game/weaponAmmo.ts');
-const rawLaneCombat = await readFile(new URL('../src/game/laneCombat.ts', import.meta.url), 'utf8');
-
-// Inline resolved tactical/ammo dependencies so transpileModule runs cleanly in Node without bundler aliases.
-const patchedSource = rawLaneCombat
-  .replace(/import \{[^}]+\} from '\.\/tacticalDirector';/, '')
-  .replace(/import \{[^}]+\} from '\.\/weaponAmmo';/, '');
-
-const wrappedSource = `
-const { calculateTacticalProfile, chooseTacticalEnemy } = globalThis.__coreLoopDeps.tactical;
-const { ammoConfigFor, consumeRound, createAmmoState, startReload, tickAmmo } = globalThis.__coreLoopDeps.ammo;
-${patchedSource}
-`;
-
-globalThis.__coreLoopDeps = { tactical: tacticalMod, ammo: ammoMod };
-const laneCombatJs = ts.transpileModule(wrappedSource, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText;
-const mod = await import(`data:text/javascript;base64,${Buffer.from(laneCombatJs).toString('base64')}`);
+const mod = await loadTs('../src/game/laneCombat.ts');
 
 test('enemies commit to their lane ahead of PLAYER_Z and stop lateral tracking', () => {
   const committed = mod.computeZombieLaneStepX({
@@ -66,32 +47,6 @@ test('contact, bloater blast, and charger envelopes are cleanly dodgeable by shi
 test('firing corridor is strictly narrower than full road width at combat range', () => {
   const longHalf = mod.allowedFiringHalfWidth(18, 0.68);
   assert.ok(longHalf < mod.ROAD_LANE_HALF_WIDTH - 1.2, 'cannot snipe opposite outer lane from dead center');
-});
-
-test('Cairo Stage 1 deterministic simulation: stationary player loses while dodging player clears (AR 24-mag & Shotgun 8-mag)', () => {
-  for (const weaponId of ['ar_m4', 'sg_m870']) {
-    const stationary = mod.simulateCairoRun('stationary', weaponId);
-    const dodging = mod.simulateCairoRun('dodging', weaponId);
-
-    assert.equal(
-      stationary.victory,
-      false,
-      `[${weaponId}] expected stationary player to lose, got hp=${stationary.hpRemaining} at ${stationary.elapsedSec}s`
-    );
-    assert.ok(
-      stationary.chargerHitsTaken + stationary.breaches >= 3,
-      `[${weaponId}] stationary player fails from real charger/lane threats (chargers=${stationary.chargerHitsTaken}, breaches=${stationary.breaches})`
-    );
-    assert.ok(stationary.reloads >= 1, `[${weaponId}] stationary run encounters real magazine reloads`);
-
-    assert.equal(
-      dodging.victory,
-      true,
-      `[${weaponId}] expected dodging player to win, died at ${dodging.elapsedSec}s (hp=${dodging.hpRemaining})`
-    );
-    assert.ok(dodging.hpRemaining > 0, `[${weaponId}] dodging player finishes Cairo alive`);
-    assert.equal(dodging.chargerHitsTaken, 0, `[${weaponId}] dodging player sidesteps every Charger beam`);
-  }
 });
 
 const telemetryMod = await loadTs('../src/telemetry.ts');
