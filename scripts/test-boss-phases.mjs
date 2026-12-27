@@ -67,6 +67,60 @@ const dataMod = await loadTs('../src/game/data.ts');
 const attMod = await loadTs('../src/game/attachments.ts');
 const telemetryMod = await loadTs('../src/telemetry.ts');
 const hazardSource = await readFile(new URL('../src/game/engine/GateHazardSystem.ts', import.meta.url), 'utf8');
+const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+const hudSource = await readFile(new URL('../src/game/engine/HudBridge.ts', import.meta.url), 'utf8');
+const uiSource = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+
+function simulateLiberationBossFight(dps) {
+  const maxHp = bossMod.stage5LiberationBossMaxHp();
+  const dt = 0.05;
+  let hp = maxHp;
+  let phase = 1;
+  let phaseElapsedSec = 0;
+  let shielded = false;
+  let totalSec = 0;
+  const phaseStartAt = { 1: 0 };
+  const phaseDurations = {};
+  let everCapped = false;
+
+  while (hp > 0 && totalSec < 120) {
+    totalSec += dt;
+    phaseElapsedSec += dt;
+
+    const preSpec = bossMod.resolveBossPhase('liberation', Math.max(0, hp / maxHp));
+    if (shielded && phaseElapsedSec >= preSpec.smashIntervalSec) {
+      shielded = false;
+      if (preSpec.fromRatio > 0) {
+        hp = Math.min(hp, Math.floor(maxHp * preSpec.fromRatio));
+      }
+    }
+
+    const res = bossMod.applyBossDamageWithPhaseFloor({
+      kind: 'liberation',
+      phase,
+      currentHp: hp,
+      maxHp,
+      rawDamage: dps * dt,
+      phaseElapsedSec,
+    });
+    hp = res.nextHp;
+    if (res.capped) {
+      shielded = true;
+      everCapped = true;
+    }
+
+    const transition = bossMod.advanceBossPhaseTransition(phase, 'liberation', Math.max(0, hp / maxHp));
+    if (transition.transitionedPhases.length > 0) {
+      phaseDurations[phase] = totalSec - phaseStartAt[phase];
+      phase = transition.nextSpec.phase;
+      phaseStartAt[phase] = totalSec;
+      phaseElapsedSec = 0;
+      shielded = false;
+    }
+  }
+  phaseDurations[phase] = totalSec - phaseStartAt[phase];
+  return { totalSec, phaseDurations, phasesSeen: Object.keys(phaseStartAt).map(Number), everCapped };
+}
 
 test('liberation boss phases resolve contiguously across [0, 1] and disable age enrage', () => {
   assert.equal(bossMod.resolveBossPhase('liberation', 1.0).phase, 1);
@@ -114,4 +168,45 @@ test('hazard circle timer and boss_phase telemetry satisfy >= 1.2s telegraph and
   assert.equal(evs[0].type, 'boss_phase');
   assert.equal(evs[0].cityId, 'johannesburg');
   assert.equal(evs[0].phase, 2);
+});
+
+test('every weapon at T3 (and extreme burst) completes all 3 Liberation Boss smash cycles before kill', () => {
+  const t3 = { magazine: 3, tactical: 3 };
+  const minTotalCycleSec = bossMod.totalBossPhaseCycleSec('liberation');
+  assert.equal(minTotalCycleSec, 16.0);
+
+  for (const w of dataMod.WEAPONS) {
+    const ammo = attMod.getAmmoConfigWithAttachments(w.id, t3);
+    const dmg = attMod.getWeaponDamageWithAttachments(w, 1, t3);
+    const sustainedDps = (ammo.magazineSize * dmg * w.pellets) / (ammo.magazineSize / w.fireRate + ammo.reloadSec);
+    const sim = simulateLiberationBossFight(sustainedDps);
+
+    assert.deepEqual(sim.phasesSeen, [1, 2, 3], `${w.id} T3 (${sustainedDps.toFixed(1)} DPS) must see all 3 phases`);
+    assert.ok(
+      sim.totalSec + 1e-6 >= minTotalCycleSec,
+      `${w.id} T3 TTK (${sim.totalSec.toFixed(2)}s) must be >= total phase smash duration (${minTotalCycleSec}s)`
+    );
+    for (const spec of bossMod.BOSS_PHASES.liberation) {
+      assert.ok(
+        sim.phaseDurations[spec.phase] + 1e-6 >= spec.smashIntervalSec,
+        `${w.id} T3 Phase ${spec.phase} (${sim.phaseDurations[spec.phase].toFixed(2)}s) must run full smash cycle (${spec.smashIntervalSec}s)`
+      );
+    }
+    if (w.id.includes('shotgun')) {
+      assert.equal(sim.everCapped, true, 'Shotgun T3 must hit phase floor instead of sub-16s melt');
+    }
+  }
+
+  // Even a 10,000 DPS hyper-burst cannot skip any phase or shorten below 16.0s.
+  const hyper = simulateLiberationBossFight(10000);
+  assert.deepEqual(hyper.phasesSeen, [1, 2, 3]);
+  assert.ok(hyper.totalSec + 1e-6 >= minTotalCycleSec);
+});
+
+test('phase HP cap triggers visible phase banner, shield feedback, and immediate telegraph in engine & HUD', () => {
+  assert.ok(engineSource.includes('applyBossDamageWithPhaseFloor'), 'GameEngine must route boss damage through phase floor');
+  assert.ok(engineSource.includes('bossPhaseShielded = true'), 'GameEngine must flag shield state on cap');
+  assert.ok(engineSource.includes('bossBannerText'), 'GameEngine must set visible bossBannerText on phase shift/cap');
+  assert.ok(hudSource.includes('bossPhaseShielded') && hudSource.includes('bossBanner'), 'HudBridge must expose phase shield + banner');
+  assert.ok(uiSource.includes('hud.bossBanner') && uiSource.includes('hud.bossPhaseShielded'), 'LastStandGame HUD must show banner and shield state');
 });

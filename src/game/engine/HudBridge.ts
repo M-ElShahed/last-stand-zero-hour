@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ChapterTheme } from '../data';
+import { resolveBossPhase, BOSS_PHASES, type BossKind } from '../bossPhases';
 import { getStageObjective, calculateObjectiveProgress } from '../stageObjectives';
 import type { AmmoConfig, AmmoState } from '../weaponAmmo';
 import type { HumanoidRig } from '../characterMesh';
@@ -26,6 +27,11 @@ export interface CombatHudSnapshot {
   bossName: string | null;
   bossHp: number;
   bossMaxHp: number;
+  bossPhase: 1 | 2 | 3;
+  bossPhaseMax: 1 | 2 | 3;
+  bossPhaseShielded: boolean;
+  bossAgeEnrage: boolean;
+  bossBanner: string | null;
   bossEnraged: boolean;
   bossEnrageLeft: number;
   activeBuffs: string[];
@@ -73,9 +79,10 @@ export interface HudSource {
   bestSquad: number;
   bossKilledThisRun: boolean;
   maxCombo: number;
-  currentStage: { stage: number; durationSec: number } | null;
+  currentStage: { stage: number; durationSec: number; isChapterBoss?: boolean } | null;
   currentChapter: ChapterTheme;
   bossEntity: ZombieEntity | null;
+  bossBanner: string | null;
   playerX: number;
   playerZ: number;
   camera: THREE.PerspectiveCamera;
@@ -108,7 +115,12 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
   });
 
   const bossAge = src.bossEntity?.bossAge || 0;
-  const bossEnrageLeft = src.bossEntity ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
+  const bossKind: BossKind = src.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+  const bossPhaseSpec = src.bossEntity
+    ? resolveBossPhase(bossKind, Math.max(0, src.bossEntity.hp / Math.max(1, src.bossEntity.maxHp)))
+    : BOSS_PHASES[bossKind][0];
+  const bossPhaseMax = (BOSS_PHASES[bossKind][BOSS_PHASES[bossKind].length - 1]?.phase ?? 2) as 1 | 2 | 3;
+  const bossEnrageLeft = src.bossEntity && bossPhaseSpec.ageEnrage ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
 
   // Aim point: a little ahead of the hero on the lane, projected to screen space. The camera
   // leans toward the hero, so this is not a plain linear map of playerX.
@@ -128,6 +140,11 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     bossName: src.bossEntity ? src.currentChapter.bossNameEn : null,
     bossHp: src.bossEntity ? Math.max(0, Math.ceil(src.bossEntity.hp)) : 0,
     bossMaxHp: src.bossEntity ? src.bossEntity.maxHp : 0,
+    bossPhase: src.bossEntity?.bossPhase ?? bossPhaseSpec.phase,
+    bossPhaseMax,
+    bossPhaseShielded: Boolean(src.bossEntity?.bossPhaseShielded),
+    bossAgeEnrage: bossPhaseSpec.ageEnrage,
+    bossBanner: src.bossBanner,
     bossEnraged: Boolean(src.bossEntity?.bossEnraged),
     bossEnrageLeft,
     activeBuffs: buffs,

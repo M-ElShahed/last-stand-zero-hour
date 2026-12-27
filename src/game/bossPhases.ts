@@ -112,3 +112,76 @@ export function advanceBossPhaseTransition(
 export function stage5LiberationBossMaxHp(): number {
   return Math.round(LIBERATION_BOSS_BASE_HP * LIBERATION_BOSS_STAGE5_HP_SCALE);
 }
+
+export function totalBossPhaseCycleSec(kind: BossKind): number {
+  return BOSS_PHASES[kind].reduce((sum, spec) => sum + spec.smashIntervalSec, 0);
+}
+
+export interface BossPhaseFloorInfo {
+  locked: boolean;
+  floorHp: number;
+  spec: BossPhaseSpec;
+  nextPhase: 2 | 3 | null;
+}
+
+/**
+ * Prevents high-DPS / burst weapons from skipping a Liberation Boss phase before it
+ * completes one full smash cycle (`spec.smashIntervalSec`). While locked, HP is held
+ * just above the next phase boundary (or 1 HP in Phase 3) so the player experiences
+ * every phase and its telegraphed attacks cleanly.
+ */
+export function getBossPhaseFloorHp(
+  kind: BossKind,
+  phase: 1 | 2 | 3,
+  maxHp: number,
+  phaseElapsedSec: number
+): BossPhaseFloorInfo {
+  const specs = BOSS_PHASES[kind];
+  const spec = specs.find((s) => s.phase === phase) ?? specs[specs.length - 1];
+  if (kind !== 'liberation' || phaseElapsedSec >= spec.smashIntervalSec) {
+    return { locked: false, floorHp: 0, spec, nextPhase: null };
+  }
+  const safeMax = Math.max(1, maxHp);
+  const floorHp =
+    spec.fromRatio > 0
+      ? Math.min(safeMax, Math.floor(safeMax * spec.fromRatio) + 1)
+      : 1;
+  const nextPhase = phase === 1 ? 2 : phase === 2 ? 3 : null;
+  return { locked: true, floorHp, spec, nextPhase };
+}
+
+export interface BossDamageFloorResult {
+  nextHp: number;
+  appliedDamage: number;
+  capped: boolean;
+  floorInfo: BossPhaseFloorInfo;
+}
+
+export function applyBossDamageWithPhaseFloor(params: {
+  kind: BossKind;
+  phase: 1 | 2 | 3;
+  currentHp: number;
+  maxHp: number;
+  rawDamage: number;
+  phaseElapsedSec: number;
+}): BossDamageFloorResult {
+  const { kind, phase, currentHp, maxHp, rawDamage, phaseElapsedSec } = params;
+  const floorInfo = getBossPhaseFloorHp(kind, phase, maxHp, phaseElapsedSec);
+  const dmg = Math.max(0, rawDamage);
+  const unclampedHp = currentHp - dmg;
+  if (floorInfo.locked && unclampedHp <= floorInfo.floorHp) {
+    const nextHp = Math.min(currentHp, floorInfo.floorHp);
+    return {
+      nextHp,
+      appliedDamage: Math.max(0, currentHp - nextHp),
+      capped: true,
+      floorInfo,
+    };
+  }
+  return {
+    nextHp: unclampedHp,
+    appliedDamage: dmg,
+    capped: false,
+    floorInfo,
+  };
+}

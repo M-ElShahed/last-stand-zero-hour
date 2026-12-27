@@ -1938,28 +1938,53 @@ export default function LastStandGame(props: GameShellProps) {
             </div>
             )}
 
-            {/* Boss HP Bar + Enrage Timer */}
+            {/* Boss HP Bar + Phase Status */}
             {hud.bossName && hud.bossMaxHp > 0 && (
               <div className="boss-bar">
+                {hud.bossBanner && (
+                  <div
+                    style={{
+                      marginBottom: 5,
+                      padding: '4px 10px',
+                      borderRadius: 8,
+                      background: 'rgba(245, 158, 11, 0.22)',
+                      border: '1px solid rgba(251, 191, 36, 0.65)',
+                      color: '#fef3c7',
+                      fontSize: 12,
+                      fontWeight: 900,
+                      textAlign: 'center',
+                      letterSpacing: '0.03em',
+                    }}
+                  >
+                    {hud.bossBanner}
+                  </div>
+                )}
                 <div
                   style={{
                     fontSize: 11,
                     fontWeight: 900,
-                    color: '#fca5a5',
+                    color: hud.bossPhaseShielded ? '#fde68a' : '#fca5a5',
                     marginBottom: 4,
                     display: 'flex',
                     justifyContent: 'space-between',
+                    gap: 8,
                   }}
                 >
                   <span>
                     ⚠ {hud.bossName} — {hud.bossHp}/{hud.bossMaxHp}
                   </span>
-                  <span style={{ color: hud.bossEnraged ? '#f87171' : '#fbbf24' }}>
-                    {hud.bossEnraged
+                  <span style={{ color: hud.bossPhaseShielded ? '#fbbf24' : hud.bossEnraged ? '#f87171' : '#e2e8f0', whiteSpace: 'nowrap' }}>
+                    {hud.bossPhaseShielded
                       ? isAr
-                        ? '🔥 غاضب!'
-                        : '🔥 ENRAGED!'
-                      : `⏱ ${hud.bossEnrageLeft}s`}
+                        ? `🛡 درع الطور ${hud.bossPhase}/${hud.bossPhaseMax}`
+                        : `🛡 PHASE ${hud.bossPhase}/${hud.bossPhaseMax} SHIELD`
+                      : hud.bossAgeEnrage
+                        ? hud.bossEnraged
+                          ? isAr
+                            ? '🔥 غاضب!'
+                            : '🔥 ENRAGED!'
+                          : `P${hud.bossPhase}/${hud.bossPhaseMax} · ⏱ ${hud.bossEnrageLeft}s`
+                        : `PHASE ${hud.bossPhase}/${hud.bossPhaseMax}`}
                   </span>
                 </div>
                 <div className="bar-wrap" style={{ height: 11 }}>
@@ -1967,9 +1992,11 @@ export default function LastStandGame(props: GameShellProps) {
                     className="bar-fill"
                     style={{
                       width: `${(hud.bossHp / hud.bossMaxHp) * 100}%`,
-                      background: hud.bossEnraged
-                        ? 'linear-gradient(90deg, #dc2626, #f97316)'
-                        : 'linear-gradient(90deg, #991b1b, #ef4444)',
+                      background: hud.bossPhaseShielded
+                        ? 'linear-gradient(90deg, #d97706, #fbbf24)'
+                        : hud.bossEnraged
+                          ? 'linear-gradient(90deg, #dc2626, #f97316)'
+                          : 'linear-gradient(90deg, #991b1b, #ef4444)',
                     }}
                   />
                 </div>

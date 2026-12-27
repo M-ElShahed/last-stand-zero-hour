@@ -39,6 +39,9 @@ export interface ZombieEntity {
   bossEnraged?: boolean;
   bossPatternToggle?: number;
   bossPhase?: 1 | 2 | 3;
+  bossPhaseElapsed?: number;
+  bossPhaseShielded?: boolean;
+  bossPhaseAnnouncementShown?: boolean;
   bossBaseSpeed?: number;
   bossFollowUpTimer?: number;
   bossFollowUpLaneX?: number;

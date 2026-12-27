@@ -5,6 +5,7 @@ import { getHeroUltimateSpec } from './ultimates';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import {
   advanceBossPhaseTransition,
+  applyBossDamageWithPhaseFloor,
   resolveBossPhase,
   type BossKind,
 } from './bossPhases';
@@ -232,6 +233,8 @@ export class GameEngine {
   private surgeTriggered = false;
   private bossSpawned = false;
   private bossEntity: ZombieEntity | null = null;
+  private bossBannerText: string | null = null;
+  private bossBannerSec = 0;
   private runEnded = false;
 
   private fireRateMult = 1.0;
@@ -553,6 +556,8 @@ export class GameEngine {
     this.surgeTriggered = false;
     this.bossSpawned = false;
     this.bossEntity = null;
+    this.bossBannerText = null;
+    this.bossBannerSec = 0;
     this.fireRateMult = 1.0;
     this.damageMult = 1.0;
     this.explosiveAmmo = false;
@@ -1368,13 +1373,56 @@ export class GameEngine {
     }
 
     const finalDmg = Math.max(1, Math.round(effectiveDmg));
-    z.hp -= finalDmg;
+    let phaseCapped = false;
+    let phaseAppliedDmg = finalDmg;
+    if (z.type === 'boss') {
+      const bossKind: BossKind = this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+      const floored = applyBossDamageWithPhaseFloor({
+        kind: bossKind,
+        phase: z.bossPhase ?? 1,
+        currentHp: z.hp,
+        maxHp: z.maxHp,
+        rawDamage: finalDmg,
+        phaseElapsedSec: z.bossPhaseElapsed ?? 0,
+      });
+      z.hp = floored.nextHp;
+      phaseCapped = floored.capped;
+      phaseAppliedDmg = floored.appliedDamage;
+      if (floored.capped) {
+        z.bossPhaseShielded = true;
+        if (!z.bossPhaseAnnouncementShown) {
+          z.bossPhaseAnnouncementShown = true;
+          // Ensure a telegraphed smash + clear phase banner trigger the moment HP locks.
+          z.specialTimer = 0;
+          const nextPhaseNum = floored.floorInfo.nextPhase;
+          const msg = nextPhaseNum
+            ? `⚠ BOSS PHASE ${nextPhaseNum} · DODGE SMASH!`
+            : `⚠ BOSS PHASE ${z.bossPhase ?? 3} · FINAL SMASH!`;
+          this.bossBannerText = msg;
+          this.bossBannerSec = 2.6;
+          this.emitFloating(
+            new THREE.Vector3(0, 3.8, z.rig.root.position.z),
+            msg,
+            nextPhaseNum ? '#fbbf24' : '#ef4444',
+            true
+          );
+          sound.playUltimate();
+        }
+      }
+    } else {
+      z.hp -= finalDmg;
+    }
+    const shieldBlockedFull = phaseCapped && phaseAppliedDmg === 0;
     z.hitFlashTimer = 0.085;
-    z.flinch = blocked ? 0.25 : 1.0;
+    z.flinch = blocked || shieldBlockedFull ? 0.25 : 1.0;
 
     z.rig.hitMeshes.forEach((m) => {
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.emissive) mat.emissive.setHex(blocked ? 0x38bdf8 : armorAbsorbed >= 1 ? 0x94a3b8 : crit ? 0xffaa00 : 0xffffff);
+      if (mat.emissive) {
+        mat.emissive.setHex(
+          shieldBlockedFull ? 0xfbbf24 : blocked ? 0x38bdf8 : armorAbsorbed >= 1 ? 0x94a3b8 : crit ? 0xffaa00 : 0xffffff
+        );
+      }
     });
 
     if (z.rig.hpBarFill) {
@@ -1391,14 +1439,23 @@ export class GameEngine {
       x: z.rig.root.position.x,
       y: 1.15,
       z: z.rig.root.position.z,
-      kind: blocked ? 'armor' : armorAbsorbed >= 1 ? 'armor' : z.type === 'spitter' || z.type === 'bloater' ? 'acid' : crit ? 'spark' : 'blood',
+      kind: shieldBlockedFull || blocked || armorAbsorbed >= 1 ? 'armor' : z.type === 'spitter' || z.type === 'bloater' ? 'acid' : crit ? 'spark' : 'blood',
       count: crit ? 7 : 4,
     });
 
-    if (blocked && Math.random() < 0.45) {
+    if (shieldBlockedFull) {
+      if (Math.random() < 0.35) {
+        this.emitFloating(
+          new THREE.Vector3(z.rig.root.position.x, 3.2, z.rig.root.position.z),
+          '🛡 PHASE SHIELD',
+          '#fbbf24',
+          false
+        );
+      }
+    } else if (blocked && Math.random() < 0.45) {
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, 2.0, z.rig.root.position.z),
-        `SHIELD ${finalDmg}`,
+        `SHIELD ${phaseAppliedDmg}`,
         '#38bdf8',
         false
       );
@@ -1408,13 +1465,13 @@ export class GameEngine {
       // text pool already handles.
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
-        crit ? `${finalDmg}!` : `${finalDmg}`,
+        crit ? `${phaseAppliedDmg}!` : `${phaseAppliedDmg}`,
         crit ? '#fbbf24' : '#f8fafc',
         crit
       );
     }
 
-    sound.playHit(crit && !blocked, armorAbsorbed >= 1 || blocked);
+    sound.playHit(crit && !blocked && !shieldBlockedFull, armorAbsorbed >= 1 || blocked || shieldBlockedFull);
     if (crit && !blocked) sound.haptic(8);
     if (this.activePerks.has('incendiary') && !fromBarrel && z.hp > 0) {
       z.burnTimer = 2.0;
@@ -1506,6 +1563,8 @@ export class GameEngine {
       }
       if (z.type === 'boss') {
         this.bossKilledThisRun = true;
+        this.bossBannerText = null;
+        this.bossBannerSec = 0;
         this.slowMoTimer = 0.75;
         sound.haptic([50, 30, 80]);
         this.spawnExplosion(z.rig.root.position, 6.0, 200, 0xff2a55);
@@ -1782,6 +1841,7 @@ export class GameEngine {
         currentStage: this.currentStage,
         currentChapter: this.currentChapter,
         bossEntity: this.bossEntity,
+        bossBanner: this.bossBannerSec > 0 ? this.bossBannerText : null,
         playerX: this.playerX,
         playerZ: PLAYER_Z,
         camera: this.camera,
@@ -2463,6 +2523,11 @@ export class GameEngine {
       }
     }
 
+    if (this.bossBannerSec > 0) {
+      this.bossBannerSec = Math.max(0, this.bossBannerSec - dt);
+      if (this.bossBannerSec <= 0) this.bossBannerText = null;
+    }
+
     // Update Zombies
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
@@ -2472,7 +2537,21 @@ export class GameEngine {
       if (z.burnTimer && z.burnTimer > 0 && !z.dying) {
         z.burnTimer -= dt;
         const bDmg = (z.burnDps || 4) * dt;
-        z.hp -= bDmg;
+        if (z.type === 'boss') {
+          const bossKind: BossKind = this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+          const floored = applyBossDamageWithPhaseFloor({
+            kind: bossKind,
+            phase: z.bossPhase ?? 1,
+            currentHp: z.hp,
+            maxHp: z.maxHp,
+            rawDamage: bDmg,
+            phaseElapsedSec: z.bossPhaseElapsed ?? 0,
+          });
+          z.hp = floored.nextHp;
+          if (floored.capped) z.bossPhaseShielded = true;
+        } else {
+          z.hp -= bDmg;
+        }
         if (z.rig.hpBarFill) z.rig.hpBarFill.scale.x = Math.max(0.01, z.hp / z.maxHp);
         if (z.hp <= 0) {
           this.damageZombie(z, 1, false, 0, true, true);
@@ -2612,17 +2691,36 @@ export class GameEngine {
 
         if (z.bossPhase === undefined) {
           z.bossPhase = 1;
+          z.bossPhaseElapsed = 0;
+          z.bossPhaseShielded = false;
+          z.bossPhaseAnnouncementShown = false;
           z.bossBaseSpeed = z.speed;
           trackBossPhase({ cityId, phase: 1, atSec: this.runTime, hpRatio });
         }
 
-        const transition = advanceBossPhaseTransition(z.bossPhase, bossKind, hpRatio);
+        z.bossPhaseElapsed = (z.bossPhaseElapsed ?? 0) + dt;
+        const preSpec = resolveBossPhase(bossKind, hpRatio);
+        if (z.bossPhaseShielded && z.bossPhaseElapsed >= preSpec.smashIntervalSec) {
+          z.bossPhaseShielded = false;
+          z.bossPhaseAnnouncementShown = false;
+          if (preSpec.fromRatio > 0) {
+            // Once the phase smash cycle completes, drop past the phase boundary cleanly.
+            z.hp = Math.min(z.hp, Math.floor(z.maxHp * preSpec.fromRatio));
+            if (z.rig.hpBarFill) z.rig.hpBarFill.scale.x = Math.max(0.01, z.hp / z.maxHp);
+          }
+        }
+
+        const effectiveRatio = Math.max(0, z.hp / Math.max(1, z.maxHp));
+        const transition = advanceBossPhaseTransition(z.bossPhase, bossKind, effectiveRatio);
         const phaseSpec = transition.nextSpec;
         if (transition.transitionedPhases.length > 0) {
           for (const p of transition.transitionedPhases) {
-            trackBossPhase({ cityId, phase: p, atSec: this.runTime, hpRatio });
+            trackBossPhase({ cityId, phase: p, atSec: this.runTime, hpRatio: effectiveRatio });
           }
           z.bossPhase = phaseSpec.phase;
+          z.bossPhaseElapsed = 0;
+          z.bossPhaseShielded = false;
+          z.bossPhaseAnnouncementShown = false;
           const baseSpd = z.bossBaseSpeed ?? z.speed;
           z.speed = baseSpd * phaseSpec.moveSpeedMult * (z.bossEnraged ? 1.4 : 1);
 
@@ -2639,9 +2737,12 @@ export class GameEngine {
             this.spawnZombie('shielder', shieldLane, -22);
           }
 
+          const banner = `⚠ BOSS PHASE ${phaseSpec.phase}!`;
+          this.bossBannerText = banner;
+          this.bossBannerSec = 2.4;
           this.emitFloating(
             new THREE.Vector3(0, 3.6, z.rig.root.position.z),
-            `⚠ PHASE ${phaseSpec.phase}!`,
+            banner,
             phaseSpec.phase === 3 ? '#ef4444' : '#fbbf24',
             true
           );
@@ -2712,7 +2813,7 @@ export class GameEngine {
           });
           this.emitFloating(new THREE.Vector3(targetX, 2.3, targetZ - 1.5), '☣ ACID INCOMING!', '#a3e635', true);
         }
-      } else if (z.type === 'boss' && distZ > 2.5 && distZ < 30) {
+      } else if (z.type === 'boss' && distZ > 2.5 && (distZ < 30 || (z.bossPhaseShielded && distZ < 48))) {
         const bossKind: BossKind =
           this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
         const phaseSpec = resolveBossPhase(
