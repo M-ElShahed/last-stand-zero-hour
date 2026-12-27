@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 import { pickTriggeredGate } from './gateCollision';
+import {
+  allowedFiringHalfWidth,
+  BLOATER_TRIGGER_DIST_Z,
+  CAIRO_LANE_RUSH_DAMAGE_RATIO,
+  CAIRO_LANE_RUSH_HALF_WIDTH,
+  CAIRO_LANE_RUSH_INTERVAL_SEC,
+  CAIRO_LANE_RUSH_TELEGRAPH_SEC,
+  computeZombieLaneStepX,
+  isBloaterBlastHit,
+  isChargerHit,
+  isLaneBreachHit,
+} from './laneCombat';
 import { disposeTransientRoot, disposeTransientTree } from './engine/disposal';
 import { spawnExplosion, spawnHitParticles, type CombatWorld } from './engine/CombatSystem';
 import {
@@ -189,6 +201,7 @@ export class GameEngine {
   private wave = 1;
   private nextSpawnTimer = 0.6;
   private nextEventTimer = 1.6;
+  private nextLaneRushTimer = CAIRO_LANE_RUSH_INTERVAL_SEC;
   private firstGateSpawned = false;
   private surgeTriggered = false;
   private bossSpawned = false;
@@ -506,6 +519,7 @@ export class GameEngine {
     this.ammo = createAmmoState(this.ammoConfig);
     this.nextSpawnTimer = 0.65;
     this.nextEventTimer = 1.5;
+    this.nextLaneRushTimer = CAIRO_LANE_RUSH_INTERVAL_SEC;
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
@@ -1821,6 +1835,20 @@ export class GameEngine {
         this.spawnTacticalEvent();
       }
 
+      if (!this.bossSpawned && (this.runMode === 'endless' || this.runTime < stage.durationSec - 3.5)) {
+        this.nextLaneRushTimer -= dt * enemyTimeScale;
+        if (this.nextLaneRushTimer <= 0) {
+          this.nextLaneRushTimer = CAIRO_LANE_RUSH_INTERVAL_SEC;
+          this.spawnLaneHazard(
+            this.playerX,
+            CAIRO_LANE_RUSH_HALF_WIDTH,
+            Math.round(this.normalMaxHp * CAIRO_LANE_RUSH_DAMAGE_RATIO),
+            CAIRO_LANE_RUSH_TELEGRAPH_SEC
+          );
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z - 4), '⚠ DODGE LANE!', '#ef4444', true);
+        }
+      }
+
       this.nextSpawnTimer -= dt;
       const endlessWave = Math.floor(this.runTime / 20) + 1;
       if (this.runMode === 'endless' && endlessWave > this.wave) {
@@ -2336,7 +2364,7 @@ export class GameEngine {
           }
         } else if (z.chargeState === 'charging') {
           z.rig.root.position.z += 23.5 * moveDt;
-          if (Math.abs(PLAYER_Z - z.rig.root.position.z) < 1.2 && Math.abs(this.playerX - z.rig.root.position.x) < 1.2) {
+          if (isChargerHit(this.playerX, z.rig.root.position.x, PLAYER_Z - z.rig.root.position.z)) {
             this.damagePlayer(z.damage, { bypassGrace: true, label: 'CHARGER SMASH!', wipeSquad: true });
             z.chargeState = 'done';
           }
@@ -2358,8 +2386,8 @@ export class GameEngine {
       }
 
       // BLOATER suicide burst if allowed into close range!
-      if (z.type === 'bloater' && distZ < 2.6) {
-        if (Math.abs(this.playerX - z.rig.root.position.x) < 2.6) {
+      if (z.type === 'bloater' && distZ < BLOATER_TRIGGER_DIST_Z) {
+        if (isBloaterBlastHit(this.playerX, z.rig.root.position.x, distZ)) {
           this.damagePlayer(z.damage, { bypassGrace: true, label: 'TOXIC BLAST!', wipeSquad: true });
         }
         this.spawnExplosion(z.rig.root.position, 3.8, 120, 0x84cc16);
@@ -2385,16 +2413,19 @@ export class GameEngine {
         z.rig.root.position.x = THREE.MathUtils.clamp(z.rig.root.position.x, -LANE_HALF_WIDTH + 0.5, LANE_HALF_WIDTH - 0.5);
       } else {
         // Regular zombies NEVER stop and magnet-stick to you:
-        // They track gently while approaching, commit to their lane at 2.4u,
-        // deal ONE hard breach strike if they clip you, then pass cleanly behind!
+        // They drift gently only while far back, commit to their lane well ahead of PLAYER_Z,
+        // deal ONE narrow dodgeable breach strike if they clip you, then pass cleanly behind!
         z.rig.root.position.z += z.speed * moveDt;
-        if (distZ > 2.4) {
-          const trackStrength = z.type === 'runner' ? 1.85 : 0.85;
-          z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * trackStrength * moveDt;
-          z.rig.root.position.x = THREE.MathUtils.clamp(z.rig.root.position.x, -LANE_HALF_WIDTH, LANE_HALF_WIDTH);
-        }
+        z.rig.root.position.x = computeZombieLaneStepX({
+          currentX: z.rig.root.position.x,
+          playerX: this.playerX,
+          distZ,
+          type: z.type,
+          moveDt,
+          maxHalfWidth: LANE_HALF_WIDTH,
+        });
 
-        if (!z.breached && Math.abs(distZ) < 1.15 && Math.abs(dx) < z.radius + 0.85) {
+        if (!z.breached && isLaneBreachHit(this.playerX, z.rig.root.position.x, distZ, z.radius)) {
           z.breached = true;
           this.damagePlayer(z.damage, { label: 'BREACH!', drainUlt: true });
         }
@@ -2551,7 +2582,7 @@ export class GameEngine {
       if (dz < -0.5 || dz > this.currentWeapon.range) continue;
       const absDx = Math.abs(z.rig.root.position.x - this.playerX);
       if (useLaneCone) {
-        const allowedX = dz < 9 ? 3.5 : 2.55 + z.radius;
+        const allowedX = allowedFiringHalfWidth(dz, z.radius);
         if (absDx > allowedX) continue;
       }
       const score = dz + absDx * 1.4;
