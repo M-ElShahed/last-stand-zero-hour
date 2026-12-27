@@ -1,0 +1,262 @@
+import React, { useMemo, useState } from 'react';
+import { Lock, MapPin, Play, Skull, Star, CheckCircle2, Globe } from 'lucide-react';
+import { DEFAULT_WORLD_REGIONS, WORLD_VIEWBOX } from './worldData';
+import type { CityCheckpointDef, CityStatus, WorldMapProps, WorldRegionId } from './types';
+import './world-map.css';
+
+function buildRoutePath(cities: CityCheckpointDef[]): string {
+  if (cities.length < 2) return '';
+  const ordered = [...cities].sort((a, b) => a.order - b.order);
+  return ordered.map((c, idx) => `${idx === 0 ? 'M' : 'L'}${c.x},${c.y}`).join(' ');
+}
+
+export const WorldMap: React.FC<WorldMapProps> = ({
+  regions = DEFAULT_WORLD_REGIONS,
+  initialFocus = 'africa',
+  cityStatuses = {},
+  cityStars = {},
+  selectedCityId,
+  isAr = false,
+  onSelectCity,
+  onLaunchCity,
+  className = '',
+}) => {
+  const [focus, setFocus] = useState<WorldRegionId | 'world'>(initialFocus);
+  const [internalCityId, setInternalCityId] = useState<string | null>(() => {
+    const firstOpen = regions.find((r) => r.unlocked)?.cities[0];
+    return firstOpen?.id ?? null;
+  });
+
+  const activeCityId = selectedCityId !== undefined ? selectedCityId : internalCityId;
+
+  const focusedRegion = useMemo(
+    () => (focus === 'world' ? null : regions.find((r) => r.id === focus) ?? null),
+    [focus, regions],
+  );
+
+  const viewBox = focusedRegion ? focusedRegion.viewBox : WORLD_VIEWBOX;
+
+  const allCities = useMemo(() => regions.flatMap((r) => r.cities), [regions]);
+
+  const resolveStatus = (city: CityCheckpointDef): CityStatus => {
+    const explicit = cityStatuses[city.id];
+    if (explicit) return explicit;
+    const region = regions.find((r) => r.id === city.regionId);
+    if (!region?.unlocked) return 'locked';
+    return city.order === 1 ? 'active' : 'locked';
+  };
+
+  const selectedCity = useMemo(
+    () => allCities.find((c) => c.id === activeCityId) ?? null,
+    [allCities, activeCityId],
+  );
+
+  const selectedRegion = selectedCity
+    ? regions.find((r) => r.id === selectedCity.regionId) ?? null
+    : null;
+  const selectedStatus = selectedCity ? resolveStatus(selectedCity) : 'locked';
+  const selectedStars = selectedCity ? cityStars[selectedCity.id] ?? 0 : 0;
+
+  const handleCityTap = (city: CityCheckpointDef) => {
+    setInternalCityId(city.id);
+    if (focus === 'world') {
+      setFocus(city.regionId);
+    }
+    onSelectCity?.(city);
+  };
+
+  return (
+    <div className={`wm-root ${className}`} dir={isAr ? 'rtl' : 'ltr'}>
+      {/* Region Focus Bar */}
+      <div className="wm-tabs" role="tablist" aria-label={isAr ? 'مناطق العالم' : 'World regions'}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={focus === 'world'}
+          className={`wm-tab ${focus === 'world' ? 'active' : ''}`}
+          onClick={() => setFocus('world')}
+        >
+          <Globe size={13} />
+          <span>{isAr ? 'العالم' : 'World'}</span>
+        </button>
+        {regions.map((region) => (
+          <button
+            key={region.id}
+            type="button"
+            role="tab"
+            aria-selected={focus === region.id}
+            className={`wm-tab ${focus === region.id ? 'active' : ''} ${region.unlocked ? '' : 'locked'}`}
+            onClick={() => setFocus(region.id)}
+          >
+            {!region.unlocked && <Lock size={11} />}
+            <span>{isAr ? region.nameAr : region.nameEn}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Interactive 2D SVG Map */}
+      <div className="wm-stage">
+        <svg
+          className="wm-svg"
+          viewBox={viewBox}
+          preserveAspectRatio="xMidYMid meet"
+          role="img"
+          aria-label={isAr ? 'خريطة تحرير العالم' : 'World liberation map'}
+        >
+          <defs>
+            <pattern id="wm-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(148,163,184,0.08)" strokeWidth="0.8" />
+            </pattern>
+            <filter id="wm-glow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <rect x="0" y="0" width="1000" height="520" fill="url(#wm-grid)" />
+
+          {/* Continents */}
+          {regions.map((region) => {
+            const isFocused = focus === region.id;
+            return (
+              <g
+                key={region.id}
+                className={`wm-region ${region.unlocked ? 'unlocked' : 'locked'} ${isFocused ? 'focused' : ''}`}
+                onClick={() => {
+                  if (focus === 'world') setFocus(region.id);
+                }}
+              >
+                {region.paths.map((d, idx) => (
+                  <path key={idx} d={d} className="wm-land" />
+                ))}
+                {focus === 'world' && (
+                  <text x={region.labelX} y={region.labelY} className="wm-region-label" textAnchor="middle">
+                    {isAr ? region.nameAr : region.nameEn}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* Liberation Routes */}
+          {regions.map((region) => {
+            const d = buildRoutePath(region.cities);
+            if (!d) return null;
+            return (
+              <path
+                key={`route-${region.id}`}
+                d={d}
+                className={`wm-route ${region.unlocked ? 'unlocked' : 'locked'}`}
+              />
+            );
+          })}
+
+          {/* City Checkpoints */}
+          {allCities.map((city) => {
+            const status = resolveStatus(city);
+            const isSelected = city.id === activeCityId;
+            const r = city.isBoss ? 7.5 : focus === 'world' ? 4.8 : 6.2;
+            const showLabel = focus === city.regionId;
+            return (
+              <g
+                key={city.id}
+                className={`wm-node wm-node--${status} ${city.isBoss ? 'wm-node--boss' : ''} ${isSelected ? 'selected' : ''}`}
+                transform={`translate(${city.x}, ${city.y})`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleCityTap(city);
+                }}
+              >
+                {status === 'active' && <circle r={r + 5} className="wm-pulse" />}
+                {isSelected && <circle r={r + 3.5} className="wm-ring" />}
+                <circle
+                  r={r}
+                  className="wm-dot"
+                  filter={status === 'active' || status === 'liberated' ? 'url(#wm-glow)' : undefined}
+                />
+                {showLabel && (
+                  <text y={city.isBoss ? r + 11 : -r - 5} className="wm-city-label" textAnchor="middle">
+                    {isAr ? city.nameAr : city.nameEn}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+
+        {focusedRegion && !focusedRegion.unlocked && (
+          <div className="wm-region-lock-banner">
+            <Lock size={13} />
+            <span>
+              {isAr ? 'منطقة مقفولة — قادمة قريباً' : 'Locked region — coming soon'}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Selected City Card */}
+      {selectedCity && (
+        <div className="wm-card">
+          <div className="wm-card-main">
+            <div className="wm-card-title-row">
+              {selectedCity.isBoss ? (
+                <Skull size={15} className="wm-icon-boss" />
+              ) : selectedStatus === 'liberated' ? (
+                <CheckCircle2 size={15} className="wm-icon-ok" />
+              ) : selectedStatus === 'active' ? (
+                <MapPin size={15} className="wm-icon-active" />
+              ) : (
+                <Lock size={14} className="wm-icon-lock" />
+              )}
+              <span className="wm-card-title">{isAr ? selectedCity.nameAr : selectedCity.nameEn}</span>
+              {selectedRegion && (
+                <span className="wm-card-region">{isAr ? selectedRegion.nameAr : selectedRegion.nameEn}</span>
+              )}
+            </div>
+            {(selectedCity.taglineEn || selectedCity.taglineAr) && (
+              <div className="wm-card-sub">
+                {isAr ? selectedCity.taglineAr ?? selectedCity.taglineEn : selectedCity.taglineEn ?? selectedCity.taglineAr}
+              </div>
+            )}
+            {selectedStatus === 'liberated' && (
+              <div className="wm-card-stars" aria-label={`${selectedStars} / 3`}>
+                {[1, 2, 3].map((n) => (
+                  <Star
+                    key={n}
+                    size={12}
+                    fill={n <= selectedStars ? '#eab308' : 'none'}
+                    stroke={n <= selectedStars ? '#eab308' : '#475569'}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {onLaunchCity && (
+            <button
+              type="button"
+              className={`wm-cta ${selectedStatus === 'locked' ? 'disabled' : ''}`}
+              disabled={selectedStatus === 'locked'}
+              onClick={() => onLaunchCity(selectedCity)}
+            >
+              {selectedStatus === 'locked' ? (
+                <>
+                  <Lock size={14} />
+                  <span>{isAr ? 'مقفول' : 'Locked'}</span>
+                </>
+              ) : (
+                <>
+                  <Play size={14} />
+                  <span>{selectedStatus === 'liberated' ? (isAr ? 'إعادة' : 'Replay') : isAr ? 'تحرير' : 'Deploy'}</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
