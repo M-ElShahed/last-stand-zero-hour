@@ -6,6 +6,7 @@ import {
   getCfEffectiveWeaponDmg,
   getCfKingdomById,
   type CfHeroDef,
+  CF_STAGES,
   type CfStageDef,
   type CfWeaponDef,
 } from './data';
@@ -487,6 +488,7 @@ export class CrownfallEngine {
   private alreadyCleared = false;
 
   private currentStage: CfStageDef | null = null;
+  private lastRunParams: Record<string, unknown> | null = null;
   private currentHero: CfHeroDef | null = null;
   private currentHeroLevel = 1;
   private currentWeapon: CfWeaponDef | null = null;
@@ -608,6 +610,41 @@ export class CrownfallEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
+
+    // Balance harness (opt-in, zero cost in play): step the simulation at a fixed timestep so
+    // wave pacing and keep damage can be measured. In a browser the loop clamps dt to 50ms, so a
+    // software-rendered capture runs the game many times slower than wall time and nothing can be
+    // timed from it.
+    if (typeof window !== 'undefined' && (window as unknown as { __CF_BALANCE__?: boolean }).__CF_BALANCE__) {
+      const w = window as unknown as Record<string, unknown>;
+      w.__cfStep = (dt: number, steps: number) => {
+        for (let i = 0; i < steps; i++) this.stepCombat(dt, performance.now() / 1000);
+      };
+      w.__cfState = () => ({
+        keepHp: this.keepHp,
+        keepMaxHp: this.keepMaxHp,
+        wave: this.wave,
+        totalWaves: this.totalWaves,
+        kills: this.kills,
+        coins: this.battleCoins,
+        enemies: this.enemies.filter((e) => !e.dying).length,
+        leftToSpawn: this.waveEnemiesLeftToSpawn,
+        runEnded: this.runEnded,
+        towers: this.pads.filter((p) => p.kind !== 'wall' && p.level > 0).length,
+        allies: this.allies.length,
+      });
+      w.__cfStartStage = (stageNumber: number) => {
+        if (!this.lastRunParams) return false;
+        const target = CF_STAGES[Math.max(0, Math.min(CF_STAGES.length - 1, stageNumber - 1))];
+        this.startRun({ ...(this.lastRunParams as object), stage: target } as Parameters<CrownfallEngine['startRun']>[0]);
+        return true;
+      };
+      w.__cfStopLoop = () => {
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+        this.renderer.render = () => {};
+      };
+    }
 
     const el = this.renderer.domElement;
     el.style.touchAction = 'none';
@@ -786,6 +823,7 @@ export class CrownfallEngine {
     weaponLevel: number;
     alreadyCleared?: boolean;
   }): void {
+    this.lastRunParams = params as unknown as Record<string, unknown>;
     sound.unlock();
     this.clearCombat();
     this.mode = 'combat';
