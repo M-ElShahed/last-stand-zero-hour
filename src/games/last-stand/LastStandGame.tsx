@@ -29,7 +29,6 @@ import {
 } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
-import { PerkPickerModal } from '../../components/PerkPickerModal';
 import { addBreadcrumb } from '../../telemetry';
 import {
   auth,
@@ -67,8 +66,6 @@ import {
   type HeroId,
   type DailyMissionDef,
   type MissionDef,
-  type PerkDef,
-  type PerkId,
   type WeaponId,
 } from '../../game/data';
 import {
@@ -174,7 +171,6 @@ export default function LastStandGame(props: GameShellProps) {
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
-  const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
 
@@ -321,7 +317,6 @@ export default function LastStandGame(props: GameShellProps) {
           setFloats((prev) => prev.filter((item) => item.id !== evt.id));
         }, 720);
       },
-      onPerkChoices: (choices) => setPerkChoices(choices),
       onRunEnd: (result) => {
         setLastResult(result);
         const cur = profileRef.current;
@@ -368,7 +363,6 @@ export default function LastStandGame(props: GameShellProps) {
           }
         }
 
-        setPerkChoices(null);
         // Auto-save to cloud immediately if already signed in
         if (auth.currentUser) {
           const uid = auth.currentUser.uid;
@@ -518,12 +512,6 @@ export default function LastStandGame(props: GameShellProps) {
   const toggleMute = () => {
     sound.setMuted(!muted);
     setMuted(!muted);
-  };
-
-  const handleSelectPerk = (id: PerkId) => {
-    addBreadcrumb(`perk:${id}`);
-    setPerkChoices(null);
-    engineRef.current?.selectPerk(id);
   };
 
   const handleSignInClick = () => {
@@ -2215,10 +2203,6 @@ export default function LastStandGame(props: GameShellProps) {
           </div>
         );
       })()}
-
-      {inCombat && perkChoices && !lastResult && (
-        <PerkPickerModal choices={perkChoices} isAr={isAr} onSelect={handleSelectPerk} />
-      )}
 
       {showDaily && (
         <DailyStreakModal

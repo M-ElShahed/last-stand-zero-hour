@@ -24,7 +24,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
-import { PerkPickerModal } from '../../components/PerkPickerModal';
 import {
   auth,
   formatSyncError,
@@ -41,8 +40,6 @@ import {
 import {
   getTodayDateKey,
   type DailyMissionDef,
-  type PerkDef,
-  type PerkId,
 } from '../../shared/data/platformData';
 import { sound } from '../../game/sound';
 import { addBreadcrumb } from '../../telemetry';
@@ -148,7 +145,6 @@ export default function CrownfallGame({
   const [hud, setHud] = useState<CrownfallHudSnapshot | null>(null);
   const [floats, setFloats] = useState<CrownfallFloatEvent[]>([]);
   const [lastResult, setLastResult] = useState<CrownfallRunResult | null>(null);
-  const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
   const [joystick, setJoystick] = useState<CrownfallJoystickState | null>(null);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -243,14 +239,12 @@ export default function CrownfallGame({
     const engine = new CrownfallEngine(canvasHostRef.current, {
       onHudUpdate: (snap) => setHud(snap),
       onJoystickUpdate: (joy) => setJoystick(joy),
-      onPerkChoices: (choices) => setPerkChoices(choices),
       onFloatingText: (evt) => {
         setFloats((prev) => [...prev.slice(-14), evt]);
         setTimeout(() => setFloats((prev) => prev.filter((item) => item.id !== evt.id)), 720);
       },
       onRunEnd: (result) => {
         setLastResult(result);
-        setPerkChoices(null);
         const cur = profileRef.current;
         const todayKey = getTodayDateKey();
         const nextStars = { ...cur.stageStars };
@@ -352,7 +346,6 @@ export default function CrownfallGame({
     addBreadcrumb(`crownfall:start:${mode}:s${stageNum}`);
     setLastResult(null);
     setPaused(false);
-    setPerkChoices(null);
     runMetaRef.current = { mode, stage: stageNum };
     setInCombat(true);
     engineRef.current?.startRun({
@@ -371,7 +364,6 @@ export default function CrownfallGame({
     setInCombat(false);
     setPaused(false);
     setLastResult(null);
-    setPerkChoices(null);
     engineRef.current?.showLobbyHero(currentHero, currentWeapon);
   };
 
@@ -1276,7 +1268,7 @@ export default function CrownfallGame({
       )}
 
       {/* PAUSE MODAL */}
-      {inCombat && paused && !perkChoices && !lastResult && (
+      {inCombat && paused && !lastResult && (
         <div className="modal-backdrop interactive">
           <div className="modal-box">
             <h3 style={{ margin: '0 0 12px' }}>{isAr ? 'اللعبة متوقفة' : 'Battle Paused'}</h3>
@@ -1394,18 +1386,6 @@ export default function CrownfallGame({
             </div>
           </div>
         </div>
-      )}
-
-      {inCombat && perkChoices && !lastResult && (
-        <PerkPickerModal
-          choices={perkChoices}
-          isAr={isAr}
-          onSelect={(id: PerkId) => {
-            addBreadcrumb(`crownfall:perk:${id}`);
-            setPerkChoices(null);
-            engineRef.current?.selectPerk(id);
-          }}
-        />
       )}
 
       {showLeaderboard && (
