@@ -848,7 +848,13 @@ export class CrownfallEngine {
     this.scene.background = new THREE.Color(kingdom.skyHex);
     this.scene.fog = new THREE.FogExp2(kingdom.skyHex, 0.008);
 
-    const baseKeep = Math.round((210 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 1.0) * (params.hardcore ? 0.65 : 1));
+    // The keep grows with the stage. It used to be flat at ~330-350 while wave 1 grew from 15 to 43
+    // enemies and enemy health multiplied 1.13 per stage, so stage 5 onward was lost inside wave 1
+    // no matter how the coins were spent (measured, see the balance harness commits).
+    const stageKeepBonus = (params.stage.stage - 1) * 45;
+    const baseKeep = Math.round(
+      (210 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 1.0 + stageKeepBonus) * (params.hardcore ? 0.65 : 1)
+    );
     this.keepMaxHp = baseKeep;
     this.keepHp = baseKeep;
     this.battleCoins = params.stage.startingCoins;
@@ -1597,7 +1603,11 @@ export class CrownfallEngine {
       watch: { range: 11.5, cooldown: 0.44 - lv * 0.035, damage: 7 + lv * 3.5, stageBonus: 1.1, pierce: 1, color: 0xfde047 },
     };
     const p = { ...(profiles[kind] || profiles.tower) };
-    let damage = p.damage + stageNum * p.stageBonus;
+    // Tower damage used to grow only linearly with the stage (+2.2 per stage for an archer) while
+    // enemy health compounds at 1.13 per stage, so by stage 15 a tower hit landed for about a
+    // fortieth of what it did on stage 1 relative to enemy health. Compounding here keeps the
+    // kill rate roughly constant and leaves the rising difficulty to wave size and composition.
+    let damage = (p.damage + stageNum * p.stageBonus) * Math.pow(1.09, stageNum - 1);
     if (upgradePath === 'power') {
       damage *= 1.32;
       p.cooldown *= 1.12;
