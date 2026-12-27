@@ -850,149 +850,17 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
 
     // Props are fitted to the loaded model rather than to hand-typed offsets, so swapping the model
     // again does not leave a shield floating in front of a chest that moved.
-    // Attach archetype tactical silhouettes so every special enemy reads instantly
-    if (type === 'charger') {
-      const hornMat = new THREE.MeshStandardMaterial({
-        color: 0xff2244,
-        emissive: 0xdc2626,
-        emissiveIntensity: 2.0,
-      });
-      [-1, 1].forEach((hx) => {
-        const spike = register(
-          new THREE.Mesh(new THREE.ConeGeometry(bodyHeight * 0.05, bodyHeight * 0.12, 6), hornMat.clone())
-        );
-        spike.position.set(bodyHeight * 0.11 * hx, bodyHeight * 0.84, bodyHeight * 0.06);
-        spike.rotation.x = 0.65;
-        modelPivot.add(spike);
-      });
-    }
-
+    // The archetype props - riot shield, bloater sac, charger horns, runner eyes, spitter pods,
+    // brute and boss pauldrons, the boss core - are NOT attached. They were sized for the Quaternius
+    // variants that used to be loaded, and on zombie.glb they render beside and above the body
+    // instead of on it: a flat shield standing to the left of the chest, a sac floating off the
+    // shoulder, pauldrons above the head. They come back in a follow-up that anchors them to the
+    // skeleton's bones; until then the enemy reads by scale, silhouette and animation only.
     let riotShield: THREE.Mesh | undefined;
-    if (type === 'shielder') {
-      const shieldMat = new THREE.MeshStandardMaterial({
-        color: 0x1e3a5f,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.9,
-        metalness: 0.85,
-        roughness: 0.22,
-      });
-      riotShield = register(
-        new THREE.Mesh(new THREE.BoxGeometry(bodyHeight * 0.44, bodyHeight * 0.5, bodyHeight * 0.05), shieldMat)
-      );
-      riotShield.position.set(0, bodyHeight * 0.56, bodyHeight * 0.2);
-      modelPivot.add(riotShield);
-
-      const bar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.14, 0.16),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
-      );
-      bar.position.set(0, bodyHeight * 0.74, bodyHeight * 0.21);
-      modelPivot.add(bar);
-    }
-
-    if (type === 'bloater') {
-      const sac = register(
-        new THREE.Mesh(
-          new THREE.SphereGeometry(bodyHeight * 0.13, 10, 8),
-          new THREE.MeshStandardMaterial({
-            color: 0xd9f99d,
-            emissive: 0xa3e635,
-            emissiveIntensity: 1.9,
-          })
-        )
-      );
-      sac.position.set(0, bodyHeight * 0.52, bodyHeight * 0.11);
-      modelPivot.add(sac);
-    }
-
-    if (type === 'runner') {
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
-      [-1, 1].forEach((ex) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(bodyHeight * 0.02, 6, 6), eyeMat);
-        eye.position.set(bodyHeight * 0.045 * ex, bodyHeight * 0.86, bodyHeight * 0.1);
-        modelPivot.add(eye);
-      });
-    }
-
-    if (type === 'spitter') {
-      const podMat = new THREE.MeshStandardMaterial({
-        color: 0x84cc16,
-        emissive: 0x65a30d,
-        emissiveIntensity: 2.2,
-      });
-      [-1, 1].forEach((px) => {
-        const pod = register(
-          new THREE.Mesh(new THREE.SphereGeometry(bodyHeight * 0.08, 8, 8), podMat.clone())
-        );
-        pod.position.set(bodyHeight * 0.14 * px, bodyHeight * 0.74, bodyHeight * 0.08);
-        modelPivot.add(pod);
-      });
-    }
-
-    if (type === 'brute') {
-      const armorMat = new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        metalness: 0.78,
-        roughness: 0.3,
-      });
-      [-1, 1].forEach((px) => {
-        const pauldron = register(
-          new THREE.Mesh(
-            new THREE.BoxGeometry(bodyHeight * 0.14, bodyHeight * 0.12, bodyHeight * 0.16),
-            armorMat.clone()
-          )
-        );
-        pauldron.position.set(bodyHeight * 0.22 * px, bodyHeight * 0.78, 0);
-        modelPivot.add(pauldron);
-      });
-    }
 
     if (type === 'boss') {
-      const core = register(
-        new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.26, 0),
-          new THREE.MeshStandardMaterial({
-            color: 0xff2244,
-            emissive: 0xff1133,
-            emissiveIntensity: 3.0,
-          })
-        )
-      );
-      core.position.set(0, bodyHeight * 0.6, bodyHeight * 0.14);
-      modelPivot.add(core);
-
-      const bossArmorMat = new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        emissive: 0x7f1d1d,
-        emissiveIntensity: 0.85,
-        metalness: 0.85,
-        roughness: 0.25,
-      });
-      [-1, 1].forEach((px) => {
-        const pauldron = register(
-          new THREE.Mesh(
-            new THREE.BoxGeometry(bodyHeight * 0.16, bodyHeight * 0.14, bodyHeight * 0.18),
-            bossArmorMat.clone()
-          )
-        );
-        pauldron.position.set(bodyHeight * 0.24 * px, bodyHeight * 0.8, 0);
-        modelPivot.add(pauldron);
-      });
-
-      const hornMat = new THREE.MeshStandardMaterial({
-        color: 0xf97316,
-        emissive: 0xef4444,
-        emissiveIntensity: 2.4,
-      });
-      [-1, 1].forEach((hx) => {
-        const horn = register(
-          new THREE.Mesh(new THREE.ConeGeometry(bodyHeight * 0.04, bodyHeight * 0.12, 6), hornMat.clone())
-        );
-        horn.position.set(bodyHeight * 0.08 * hx, bodyHeight * 0.92, bodyHeight * 0.04);
-        horn.rotation.z = hx < 0 ? 0.35 : -0.35;
-        modelPivot.add(horn);
-      });
-
+      // The aura is a ground ring under the boss, not a body prop, so it was never part of the
+      // misfit: it stays.
       const auraRing = new THREE.Mesh(
         new THREE.RingGeometry(1.15, 1.42, 24),
         new THREE.MeshBasicMaterial({
