@@ -13,7 +13,7 @@ import {
   getYesterdayDateKey,
 } from '../shared/data/platformData';
 
-export type HeroId = 'marcus' | 'elena' | 'tarek' | 'sara';
+export type HeroId = 'marcus' | 'elena' | 'tarek' | 'sara' | 'nour';
 export type WeaponId = 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
 export {
   DAILY_STREAK_REWARDS,
@@ -193,6 +193,28 @@ export const HEROES: HeroDef[] = [
     armorColor: 0x132026,
     skinTone: 0xd9a682,
     visorColor: 0x10b981,
+  },
+  {
+    id: 'nour',
+    nameAr: 'نور المتفجرات',
+    nameEn: 'Demolitions Nour',
+    roleAr: 'تفجيرات',
+    roleEn: 'Demolitions',
+    ultimateAr: 'موجة حرارية',
+    ultimateEn: 'Thermobaric Sweep',
+    ultimateDescAr: '3 شحنات حرارية (كل 1.4ث) بضرر 90 ونصف قطر 2.2 مع حرق 35% لمدة ثانيتين',
+    ultimateDescEn: '3 thermobaric charges 1.4s apart (90 dmg, 2.2u radius) igniting 35% burn for 2s',
+    baseHp: 145,
+    damageBonus: 1.05,
+    critBonus: 0.1,
+    moveSpeed: 10.8,
+    unlockCost: 5200,
+    unlockStage: 11,
+    accentColor: '#f97316',
+    suitColor: 0x3b2a20,
+    armorColor: 0x1c1917,
+    skinTone: 0xd9a682,
+    visorColor: 0xf97316,
   },
 ];
 

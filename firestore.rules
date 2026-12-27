@@ -284,7 +284,7 @@ service cloud.firestore {
     // Engineered to stay well below Firestore's 1,000 evaluated-expression limit
     // even when all 29 fields, all maps, and all mission/daily arrays are populated.
     function isValidPlayerProfile(data, userId) {
-      let heroes = ['marcus', 'elena', 'tarek', 'sara'];
+      let heroes = ['marcus', 'elena', 'tarek', 'sara', 'nour'];
       let weapons = ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'];
       let levels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
       let cm = data.get('claimedMissions', []);
@@ -309,7 +309,7 @@ service cloud.firestore {
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
         // unlockedHeroes hasOnly(heroes) + hasAll(['marcus', selectedHeroId]) implies valid selectedHeroId & size >= 1.
-        && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 4
+        && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 5
         && data.unlockedHeroes.hasOnly(heroes) && data.unlockedHeroes.hasAll(['marcus', data.selectedHeroId])
         && data.unlockedWeapons is list && data.unlockedWeapons.size() <= 4
         && data.unlockedWeapons.hasOnly(weapons) && data.unlockedWeapons.hasAll(['ar_m4', data.selectedWeaponId])
@@ -368,7 +368,7 @@ service cloud.firestore {
         && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
-        && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 4
+        && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 5
         && data.unlockedHeroes.hasOnly(heroes) && data.unlockedHeroes.hasAll(['arthur', data.selectedHeroId])
         && data.unlockedWeapons is list && data.unlockedWeapons.size() <= 4
         && data.unlockedWeapons.hasOnly(weapons) && data.unlockedWeapons.hasAll(['bow_royal', data.selectedWeaponId])

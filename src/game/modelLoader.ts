@@ -44,6 +44,12 @@ const HERO_ASSET_CONFIGS: Record<HeroId, HeroAssetConfig> = {
     facingRotY: Math.PI, // Michelle natively faces +Z -> rotate to -Z
     externalAnimUrls: ['/models/sara_anims.glb'],
   },
+  nour: {
+    url: '/models/hero_sara.glb',
+    targetHeight: 1.84,
+    facingRotY: Math.PI,
+    externalAnimUrls: ['/models/sara_anims.glb'],
+  },
 };
 
 function makeRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {

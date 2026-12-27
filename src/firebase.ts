@@ -191,7 +191,7 @@ export interface PlayerProfileDoc {
   totalStars: number;
   totalKills: number;
   endlessBestWave: number;
-  selectedHeroId: 'marcus' | 'elena' | 'tarek' | 'sara';
+  selectedHeroId: 'marcus' | 'elena' | 'tarek' | 'sara' | 'nour';
   selectedWeaponId: 'ar_m4' | 'smg_mp5' | 'sg_m870' | 'sr_m24';
   unlockedHeroes: string[];
   unlockedWeapons: string[];

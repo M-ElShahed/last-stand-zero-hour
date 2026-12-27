@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pickTriggeredGate } from './gateCollision';
+import { getHeroUltimateSpec } from './ultimates';
 import { FpsSampler, reportFpsSummary } from '../telemetry';
 import {
   CameraShakeController,
@@ -237,6 +238,8 @@ export class GameEngine {
   private droneFireCooldown = 0;
   private airstrikeStrikesLeft = 0;
   private airstrikeTimer = 0;
+  private thermobaricChargesLeft = 0;
+  private thermobaricTimer = 0;
   private muzzleFlashTimer = 0;
   private shakeIntensity = 0;
   private slowMoTimer = 0;
@@ -552,6 +555,7 @@ export class GameEngine {
     this.nextEventTimer = 1.5;
     this.nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
     this.airstrikeStrikesLeft = 0;
+    this.thermobaricChargesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
     this.vfxHitStop.reset();
@@ -726,25 +730,31 @@ export class GameEngine {
     this.shakeIntensity = 0.32;
 
     const id = this.currentHero.id;
+    const spec = getHeroUltimateSpec(id);
     if (id === 'marcus') {
-      this.ultimateActiveSec = 3.5;
+      this.ultimateActiveSec = spec.durationSec;
       this.airstrikeStrikesLeft = 6;
       this.airstrikeTimer = 0.05;
       this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'AIRSTRIKE!', '#f59e0b', true);
     } else if (id === 'elena') {
-      this.ultimateActiveSec = 6.0;
+      this.ultimateActiveSec = spec.durationSec;
       this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BULLET TIME!', '#38bdf8', true);
     } else if (id === 'tarek') {
-      this.ultimateActiveSec = 6.0;
+      this.ultimateActiveSec = spec.durationSec;
       if (this.heroRig?.shieldMesh) this.heroRig.shieldMesh.visible = true;
       this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'OVERDRIVE SHIELD!', '#ef4444', true);
     } else if (id === 'sara') {
-      this.ultimateActiveSec = 7.5;
+      this.ultimateActiveSec = spec.durationSec;
       const healAmt = Math.round(this.maxHp * 0.45);
       this.hp = Math.min(this.maxHp, this.hp + healAmt);
       this.addSquadmate();
       if (this.heroRig?.droneGroup) this.heroRig.droneGroup.visible = true;
       this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${healAmt} HP & DRONE!`, '#10b981', true);
+    } else if (id === 'nour') {
+      this.ultimateActiveSec = spec.durationSec;
+      this.thermobaricChargesLeft = 3;
+      this.thermobaricTimer = 0.05;
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'THERMOBARIC!', '#f97316', true);
     }
     this.emitHud();
   }
@@ -1859,14 +1869,38 @@ export class GameEngine {
         this.airstrikeTimer -= dt;
         if (this.airstrikeTimer <= 0) {
           this.airstrikeStrikesLeft -= 1;
-          this.airstrikeTimer = 0.28;
+          this.airstrikeTimer = 0.35;
           const strikePos = new THREE.Vector3(
             (Math.random() - 0.5) * 5.6,
             0.2,
             PLAYER_Z - 7 - Math.random() * 20
           );
-          const dmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 6.5;
-          this.spawnExplosion(strikePos, 4.6, dmg, 0xf59e0b);
+          this.spawnExplosion(strikePos, 2.0, 55, 0xf59e0b);
+        }
+      }
+
+      if (this.thermobaricChargesLeft > 0) {
+        this.thermobaricTimer -= dt;
+        if (this.thermobaricTimer <= 0) {
+          this.thermobaricChargesLeft -= 1;
+          this.thermobaricTimer = 1.4;
+          const living = this.zombies.filter((z) => !z.dying);
+          const focusPos =
+            living.length > 0
+              ? living[Math.floor(Math.random() * Math.min(living.length, 3))].rig.root.position
+              : new THREE.Vector3(this.playerX, 0.2, PLAYER_Z - 11);
+          const strikePos = new THREE.Vector3(focusPos.x, 0.2, Math.min(PLAYER_Z - 3.5, focusPos.z));
+          this.spawnExplosion(strikePos, 2.2, 90, 0xf97316);
+          const radiusSq = 2.2 * 2.2;
+          for (const z of this.zombies) {
+            if (z.dying) continue;
+            const dxB = z.rig.root.position.x - strikePos.x;
+            const dzB = z.rig.root.position.z - strikePos.z;
+            if (dxB * dxB + dzB * dzB <= radiusSq) {
+              z.burnTimer = Math.max(z.burnTimer || 0, 2.0);
+              z.burnDps = Math.max(z.burnDps || 0, (90 * 0.35) / 2);
+            }
+          }
         }
       }
 
@@ -1885,11 +1919,10 @@ export class GameEngine {
       if (this.currentHero.id === 'sara' && this.ultimateActiveSec > 0) {
         this.droneFireCooldown -= dt;
         if (this.droneFireCooldown <= 0) {
-          this.droneFireCooldown = 0.24;
+          this.droneFireCooldown = 0.25;
           const nearest = this.findNearestTarget(false);
           if (nearest) {
-            const dDmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 1.1;
-            this.damageZombie(nearest, dDmg, true, 0, true);
+            this.damageZombie(nearest, 7.5, true, 0, true);
           }
         }
       }

@@ -16,7 +16,8 @@
     "test:ammo": "node --test scripts/test-weapon-ammo.mjs",
     "test:assets": "node --test scripts/test-asset-cache.mjs",
     "test:core-loop": "node --test scripts/test-core-loop.mjs",
-    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop",
+    "test:heroes": "node --test scripts/test-hero-roster.mjs",
+    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop && npm run test:heroes",
     "test:explosion": "node --test scripts/test-explosion-budget.mjs"
   },
   "dependencies": {

@@ -1211,7 +1211,9 @@ export default function LastStandGame(props: GameShellProps) {
                                     ? 'إيلينا'
                                     : item.id === 'tarek'
                                       ? 'طارق'
-                                      : 'سارة'
+                                      : item.id === 'sara'
+                                        ? 'سارة'
+                                        : 'نور'
                                 : item.nameEn.split(' ').pop()}
                             </span>
                             <span className="roster-state">
@@ -1970,10 +1972,20 @@ export default function LastStandGame(props: GameShellProps) {
               <button
                 className={`skill-btn ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
                 disabled={hud.ultimateCharge < 100}
+                title={isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
                 onClick={() => engineRef.current?.triggerUltimate()}
               >
                 <Zap size={22} color={hud.ultimateCharge >= 100 ? '#fff' : '#fbbf24'} />
-                <span>{hud.ultimateCharge >= 100 ? (isAr ? 'جاهز!' : 'ULT') : `${hud.ultimateCharge}%`}</span>
+                <span style={{ fontSize: 10, lineHeight: 1.05, textAlign: 'center' }}>
+                  {hud.ultimateCharge >= 100
+                    ? isAr
+                      ? currentHero.ultimateAr
+                      : currentHero.ultimateEn
+                    : `${hud.ultimateCharge}%`}
+                </span>
+                <span style={{ fontSize: 8.5, opacity: 0.85, maxWidth: 64, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
+                </span>
               </button>
             </div>
           </div>
