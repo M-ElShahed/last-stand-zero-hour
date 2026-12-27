@@ -9,25 +9,27 @@ async function loadTypeScript(path) {
   return import(`data:text/javascript;base64,${Buffer.from(output).toString('base64')}`);
 }
 
-const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+// The explosion lives in the combat module since PR 1B moved it out of GameEngine. Same assertions,
+// pointed at the file the code is in.
+const engineSource = await readFile(new URL('../src/game/engine/CombatSystem.ts', import.meta.url), 'utf8');
 const math = await loadTypeScript('../src/game/combatMath.ts');
 
 function spawnExplosionBody() {
-  const start = engineSource.indexOf('private spawnExplosion(');
+  const start = engineSource.indexOf('export function spawnExplosion(');
   assert.ok(start > -1, 'spawnExplosion not found');
-  const end = engineSource.indexOf('private spawnHitParticles(', start);
+  const end = engineSource.indexOf('export function spawnHitParticles(', start);
   assert.ok(end > start, 'spawnHitParticles not found after spawnExplosion');
   return engineSource.slice(start, end);
 }
 
 test('a full particle budget cannot disarm an explosion', () => {
   const body = spawnExplosionBody();
-  const damageLoop = body.indexOf('for (const z of this.zombies)');
+  const damageLoop = body.indexOf('for (const z of world.zombies)');
   assert.ok(damageLoop > -1, 'the explosion damage loop must exist');
 
   // The bug this guards: an early return on the particle budget above the damage loop, so a full
   // budget silently made grenades, barrels and the air strike harmless.
-  const earlyReturn = /if \(!this\.particleRoom\(\)\) \{[^}]*return;/.test(body);
+  const earlyReturn = /if \(!world\.particleRoom\(\)\) \{[^}]*return;/.test(body);
   assert.equal(earlyReturn, false, 'spawnExplosion must not return early on the particle budget');
 
   // Every budget check must sit above the damage loop, i.e. it may gate visuals only.
@@ -37,7 +39,7 @@ test('a full particle budget cannot disarm an explosion', () => {
     index = body.indexOf('particleRoom()', index + 1);
   }
 
-  assert.ok(body.slice(damageLoop).includes('this.damageZombie('), 'the damage loop must call damageZombie');
+  assert.ok(body.slice(damageLoop).includes('world.damageZombie('), 'the damage loop must call damageZombie');
 });
 
 test('explosion reach includes the target radius and excludes what is out of range', () => {
