@@ -79,11 +79,23 @@ Every PR opened by **Instinct** or **Manus** MUST satisfy all of the following b
 
 ---
 
-### Phase 2 — Last Stand Gameplay Depth (Wave 3 & Wave 4, Stream A — Instinct)
-*Goal: Every second of combat presents a meaningful tactical decision and satisfying impact.*
+### Phase 2 — Last Stand Gameplay Depth (Stream A — Instinct)
+*Goal: Transform Last Stand into a crisp, high-retention 5-Hero Squad Shooter with punchy tactical gates, cohesive zombie visuals, and meaningful coin progression.*
 
-- **Wave 3A (`feat/last-stand-tactical-gates`):** Shootable/convertible gates, temporary power-weapon gates (Flamethrower / Minigun / Freeze Rounds), and risk/reward trade-off gates.
-- **Wave 3B (`feat/last-stand-enemy-counters`):** Distinct counterplay per zombie archetype (Bloater chain explosions on death, Shielded flanking/pierce, Runner spread counter) + telegraphed boss attacks (Slam / Charge).
+- **PR 2.5 / Immediate Visual Fix (`polish/last-stand-camera-zombies-shields`):**
+  - Pull combat camera back to a balanced framing (`height: ~7.0`, `distanceBehind: ~8.2`, `fov: 46`) so road, gates, and incoming zombies read clearly on mobile portrait (`390x844`) without shrinking the squad.
+  - Revert zombie body models to the cleaner original `zombie.glb` (removing the washed-out `paleZombieMap` bleaching pass) while preserving clean archetype readability.
+  - Re-fit `riotShield`, `charger` horns, and `bloater` sac geometry/positions/scales to accurately match `zombie.glb`'s proportions.
+- **Wave 3A (`feat/last-stand-hero-slots`) — 5-Hero Squad Slots & Coin Unlock Economy:**
+  - Replace temporary `+2 / x2 Squad` clone-spawning with a persistent **5-Hero Squad** roster (5 formation slots; players start with 1–2 unlocked heroes and unlock/buy additional heroes up to 5 slots using earned Coins in the lobby).
+  - Render the player's chosen 1–5 heroes in a clean 3D squad formation (fixed draw-call budget, crisp mobile performance).
+  - Persist unlocked heroes & 5-slot loadout cleanly (designate a single scoped shared-file update to `src/firebase.ts` / `firestore.rules` if cloud persistence requires schema extension, with zero concurrent edits from Stream B).
+- **Wave 3B (`feat/last-stand-hero-skills-gates`) — Distinct Hero Skills + Hybrid Tactical Gates:**
+  - Give each hero a distinct active/passive tactical skill (e.g., Tank Shield, Sniper Pierce, Cryo Freeze, AoE Grenade/Flamethrower, Medic/Support Drone).
+  - Convert road gates from `+Squad` into high-impact **Hybrid Tactical Gates**: Squad Buff gates (`+Fire Rate`, `+Crit`, `Pierce`, `Freeze Rounds`), **Skill Overdrive / Charge** gates, temporary power-weapon gates, and **shootable/convertible risk-reward gates**.
+- **Wave 3C (`feat/last-stand-enemy-counters-models`) — Cohesive Multi-Zombie Models & Enemy Counters:**
+  - Curate and integrate 3–4 art-consistent zombie `.glb` models matching the realistic/semi-realistic style of `zombie.glb` and our heroes (Walker, Sprinter, Heavy Brute, Boss), visually verified and compressed (WebP → Meshopt) with properly fitted shields/attachments.
+  - Distinct counterplay per zombie archetype (Bloater chain explosions on death, Shielded flanking/pierce, Runner spread counter) + telegraphed boss attacks (`Slam` / `Charge`).
 - **Wave 4A (`feat/last-stand-chapter-biomes`):** 5 distinct chapter environments (Highway, Metro Tunnel, Airport, Rainy Port, Military Base) with interactive obstacles (explosive barrels, road-splitting wrecks).
 - **Wave 4B (`polish/last-stand-combat-juice`):** Subtle hit-stop on crits/boss kills, distinct weapon recoil & audio profiles, and red-line danger proximity indicator.
 
