@@ -631,6 +631,7 @@ export class CrownfallEngine {
         leftToSpawn: this.waveEnemiesLeftToSpawn,
         runEnded: this.runEnded,
         towers: this.pads.filter((p) => p.kind !== 'wall' && p.level > 0).length,
+        pads: this.pads.map((p) => ({ id: p.id, kind: p.kind, level: p.level, cost: p.level < p.maxLevel ? p.costs[p.level] : null })),
         allies: this.allies.length,
       });
       w.__cfStartStage = (stageNumber: number) => {
@@ -639,6 +640,8 @@ export class CrownfallEngine {
         this.startRun({ ...(this.lastRunParams as object), stage: target } as Parameters<CrownfallEngine['startRun']>[0]);
         return true;
       };
+      w.__cfBuild = (padId: string, kind?: string) =>
+        this.buildAtPad(padId, (kind || 'tower') as CfBuildKind);
       w.__cfStopLoop = () => {
         if (this.rafId) cancelAnimationFrame(this.rafId);
         this.rafId = 0;
