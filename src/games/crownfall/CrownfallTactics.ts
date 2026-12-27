@@ -3,10 +3,15 @@
  *
  * Shared, deterministic rules for lane navigation, route progress, and wave pressure.
  * Kept separate from rendering so the combat rules can be tested independently.
+ *
+ * Routes are no longer a single fixed three-lane table: every stage supplies its own
+ * layout (see mapLayouts.ts) and the helpers here take that route set as a parameter.
  */
 
-export type CfRouteLane = 'left' | 'center' | 'right';
 export type CfWaypoint = readonly [x: number, z: number];
+/** One route per lane; lane index is the position in this array. */
+export type CfRoutes = ReadonlyArray<ReadonlyArray<CfWaypoint>>;
+
 export type CfRangedTowerKind = 'tower' | 'ballista' | 'mage' | 'cannon' | 'frost' | 'watch';
 
 export const CF_RANGED_TOWER_KINDS: readonly CfRangedTowerKind[] = [
@@ -22,8 +27,22 @@ export function isRangedTowerKind(kind: string): kind is CfRangedTowerKind {
   return (CF_RANGED_TOWER_KINDS as readonly string[]).includes(kind);
 }
 
-export const CF_ENEMY_ROUTES: Record<CfRouteLane, readonly CfWaypoint[]> = {
-  left: [
+export type CfEnemyKind =
+  | 'raider'
+  | 'shield'
+  | 'ram'
+  | 'boss'
+  | 'runner'
+  | 'tank'
+  | 'assassin'
+  | 'healer';
+
+/**
+ * Default three-lane route set. Used as the stage-1 baseline and by tools that need a
+ * plain route table; live stages read their own layout from mapLayouts.ts.
+ */
+export const CF_ENEMY_ROUTES: CfRoutes = [
+  [
     [-5.0, -21.0],
     [-5.0, -13.0],
     [-4.6, -7.0],
@@ -32,7 +51,7 @@ export const CF_ENEMY_ROUTES: Record<CfRouteLane, readonly CfWaypoint[]> = {
     [-0.8, 7.8],
     [0, 8.6],
   ],
-  center: [
+  [
     [0, -21.0],
     [0, -13.0],
     [0, -7.0],
@@ -42,7 +61,7 @@ export const CF_ENEMY_ROUTES: Record<CfRouteLane, readonly CfWaypoint[]> = {
     [0, 7.8],
     [0, 8.6],
   ],
-  right: [
+  [
     [5.0, -21.0],
     [5.0, -13.0],
     [4.6, -7.0],
@@ -51,21 +70,37 @@ export const CF_ENEMY_ROUTES: Record<CfRouteLane, readonly CfWaypoint[]> = {
     [0.8, 7.8],
     [0, 8.6],
   ],
-};
+];
 
-export function getRouteLane(spawnX: number): CfRouteLane {
-  if (spawnX < -2) return 'left';
-  if (spawnX > 2) return 'right';
-  return 'center';
+function laneRoute(routes: CfRoutes, lane: number): ReadonlyArray<CfWaypoint> {
+  const idx = Math.min(Math.max(0, Math.floor(lane)), Math.max(0, routes.length - 1));
+  return routes[idx] || [];
 }
 
-export function getRouteEndIndex(lane: CfRouteLane): number {
-  return CF_ENEMY_ROUTES[lane].length - 1;
+export function getRouteEndIndex(routes: CfRoutes, lane: number): number {
+  return Math.max(0, laneRoute(routes, lane).length - 1);
 }
 
-export function getRouteWaypoint(lane: CfRouteLane, index: number): CfWaypoint {
-  const route = CF_ENEMY_ROUTES[lane];
+export function getRouteWaypoint(routes: CfRoutes, lane: number, index: number): CfWaypoint {
+  const route = laneRoute(routes, lane);
+  if (route.length === 0) return [0, 0];
   return route[Math.min(Math.max(0, index), route.length - 1)];
+}
+
+/** Lane whose entry is closest to a given spawn X (mid-field spawns, boss reinforcements). */
+export function getRouteLaneIndex(routes: CfRoutes, spawnX: number): number {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < routes.length; i++) {
+    const entry = routes[i][0];
+    if (!entry) continue;
+    const d = Math.abs(entry[0] - spawnX);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
 }
 
 /**
@@ -74,9 +109,10 @@ export function getRouteWaypoint(lane: CfRouteLane, index: number): CfWaypoint {
  * (e.g. Boss reinforcements or Assassins returning to lane march) from turning
  * backward toward the spawn edge.
  */
-export function getNearestForwardWaypointIndex(lane: CfRouteLane, x: number, z: number): number {
-  const route = CF_ENEMY_ROUTES[lane];
+export function getNearestForwardWaypointIndex(routes: CfRoutes, lane: number, x: number, z: number): number {
+  const route = laneRoute(routes, lane);
   const end = route.length - 1;
+  if (end <= 0) return 0;
   for (let i = 0; i <= end; i++) {
     if (route[i][1] >= z - 0.5) {
       return i;
@@ -101,8 +137,14 @@ export function getNearestForwardWaypointIndex(lane: CfRouteLane, x: number, z: 
  * compares enemies fairly across lanes with different waypoint counts and
  * within the same road segment.
  */
-export function getRouteProgress(lane: CfRouteLane, routeIndex: number, x: number, z: number): number {
-  const route = CF_ENEMY_ROUTES[lane];
+export function getRouteProgress(
+  routes: CfRoutes,
+  lane: number,
+  routeIndex: number,
+  x: number,
+  z: number
+): number {
+  const route = laneRoute(routes, lane);
   const end = route.length - 1;
   if (end <= 0) return 1;
   const clampedIdx = Math.min(Math.max(0, routeIndex), end);
@@ -130,15 +172,6 @@ export function getWaveTuning(stage: number, wave: number, hardcore: boolean) {
   };
 }
 
-export type CfEnemyKind = 'raider' | 'shield' | 'ram' | 'boss' | 'runner' | 'tank' | 'assassin' | 'healer';
-
-/**
- * Deterministic composition selector so wave pressure can be tuned and tested
- * without coupling enemy selection to Math.random().
- *
- * Uses explicit per-role probability shares that scale cleanly into Endless
- * waves and avoid overwhelming Stage 1 Wave 1 with Runners.
- */
 export function getEnemyKindForWave(
   stage: number,
   wave: number,
