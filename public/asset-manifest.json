@@ -1,7 +1,9 @@
 {
-  "version": "004ba7dc779f",
-  "generatedAt": "2026-12-27T09:13:04.736Z",
-  "totalBytes": 3820032,
+  "version": "3f9657772a25",
+  "generatedAt": "2026-12-27T11:41:09.284Z",
+  "totalBytes": 23057524,
+  "eagerBytes": 3820032,
+  "lazyBytes": 19237492,
   "coreBytes": 1451104,
   "assets": [
     {
@@ -9,77 +11,408 @@
       "url": "/models/soldier.glb?v=a1e602459ea2e957",
       "hash": "a1e602459ea2e957",
       "bytes": 556484,
-      "core": true
+      "core": true,
+      "lazy": false
     },
     {
       "path": "/models/hero_elena_hd.glb",
       "url": "/models/hero_elena_hd.glb?v=a43990702d22eb87",
       "hash": "a43990702d22eb87",
       "bytes": 642708,
-      "core": false
+      "core": false,
+      "lazy": false
     },
     {
       "path": "/models/hero_sara.glb",
       "url": "/models/hero_sara.glb?v=9209826487fd2224",
       "hash": "9209826487fd2224",
       "bytes": 472968,
-      "core": false
+      "core": false,
+      "lazy": false
     },
     {
       "path": "/models/hero_tarek.glb",
       "url": "/models/hero_tarek.glb?v=e86eeaf6e4ded3b8",
       "hash": "e86eeaf6e4ded3b8",
       "bytes": 463496,
-      "core": false
+      "core": false,
+      "lazy": false
     },
     {
       "path": "/models/sara_anims.glb",
       "url": "/models/sara_anims.glb?v=92cd972c67472846",
       "hash": "92cd972c67472846",
       "bytes": 176968,
-      "core": false
+      "core": false,
+      "lazy": false
     },
     {
       "path": "/models/zombie.glb",
       "url": "/models/zombie.glb?v=ecc5e821726a9608",
       "hash": "ecc5e821726a9608",
       "bytes": 496640,
-      "core": true
+      "core": true,
+      "lazy": false
     },
     {
       "path": "/models/zombie_basic.glb",
       "url": "/models/zombie_basic.glb?v=a2fa387caf217319",
       "hash": "a2fa387caf217319",
       "bytes": 397980,
-      "core": true
+      "core": true,
+      "lazy": false
     },
     {
       "path": "/models/zombie_runner.glb",
       "url": "/models/zombie_runner.glb?v=86cc0fc73ac6d044",
       "hash": "86cc0fc73ac6d044",
       "bytes": 88428,
-      "core": false
+      "core": false,
+      "lazy": false
     },
     {
       "path": "/models/zombie_bloater.glb",
       "url": "/models/zombie_bloater.glb?v=7e2eda675a2c73b3",
       "hash": "7e2eda675a2c73b3",
       "bytes": 401012,
-      "core": false
+      "core": false,
+      "lazy": false
     },
     {
       "path": "/models/rpm_idle.glb",
       "url": "/models/rpm_idle.glb?v=4ac270310823ac6c",
       "hash": "4ac270310823ac6c",
       "bytes": 91496,
-      "core": false
+      "core": false,
+      "lazy": false
     },
     {
       "path": "/models/rpm_run.glb",
       "url": "/models/rpm_run.glb?v=674ea002954799eb",
       "hash": "674ea002954799eb",
       "bytes": 31852,
-      "core": false
+      "core": false,
+      "lazy": false
+    },
+    {
+      "path": "/models/crownfall/Barbarian.glb",
+      "url": "/models/crownfall/Barbarian.glb?v=f8abd9ecb9f38281",
+      "hash": "f8abd9ecb9f38281",
+      "bytes": 1842444,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/Knight.glb",
+      "url": "/models/crownfall/Knight.glb?v=915f3a6e5bbb0a9e",
+      "hash": "915f3a6e5bbb0a9e",
+      "bytes": 1856824,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/Mage.glb",
+      "url": "/models/crownfall/Mage.glb?v=6dff8a87695bf37e",
+      "hash": "6dff8a87695bf37e",
+      "bytes": 1836788,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/Rogue_Hooded.glb",
+      "url": "/models/crownfall/Rogue_Hooded.glb?v=07ab622d42837e51",
+      "hash": "07ab622d42837e51",
+      "bytes": 1836904,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/Skeleton_Mage.glb",
+      "url": "/models/crownfall/Skeleton_Mage.glb?v=c8f6ff3b0d9262bd",
+      "hash": "c8f6ff3b0d9262bd",
+      "bytes": 2607680,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/Skeleton_Minion.glb",
+      "url": "/models/crownfall/Skeleton_Minion.glb?v=3d7259f086c18e53",
+      "hash": "3d7259f086c18e53",
+      "bytes": 2621028,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/Skeleton_Rogue.glb",
+      "url": "/models/crownfall/Skeleton_Rogue.glb?v=de3cd30fc072b194",
+      "hash": "de3cd30fc072b194",
+      "bytes": 2626136,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/Skeleton_Warrior.glb",
+      "url": "/models/crownfall/Skeleton_Warrior.glb?v=cc7eca91e8d1e203",
+      "hash": "cc7eca91e8d1e203",
+      "bytes": 2638016,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/axe_1handed.bin",
+      "url": "/models/crownfall/axe_1handed.bin?v=0e3e5f009e070650",
+      "hash": "0e3e5f009e070650",
+      "bytes": 12524,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/axe_1handed.gltf",
+      "url": "/models/crownfall/axe_1handed.gltf?v=dbe0ba59abcae66a",
+      "hash": "dbe0ba59abcae66a",
+      "bytes": 3087,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/barbarian_texture.png",
+      "url": "/models/crownfall/barbarian_texture.png?v=7329b2ff9709e8d5",
+      "hash": "7329b2ff9709e8d5",
+      "bytes": 15089,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_barracks_blue.bin",
+      "url": "/models/crownfall/building_barracks_blue.bin?v=e3613795eeb9a636",
+      "hash": "e3613795eeb9a636",
+      "bytes": 229676,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_barracks_blue.gltf",
+      "url": "/models/crownfall/building_barracks_blue.gltf?v=a4f3aaa7ebb33cf0",
+      "hash": "a4f3aaa7ebb33cf0",
+      "bytes": 3078,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_castle_blue.bin",
+      "url": "/models/crownfall/building_castle_blue.bin?v=519004b02fe38eea",
+      "hash": "519004b02fe38eea",
+      "bytes": 317732,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_castle_blue.gltf",
+      "url": "/models/crownfall/building_castle_blue.gltf?v=f23ede8641122d22",
+      "hash": "f23ede8641122d22",
+      "bytes": 3072,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_tower_A_blue.bin",
+      "url": "/models/crownfall/building_tower_A_blue.bin?v=5feb3e59e0a48d3b",
+      "hash": "5feb3e59e0a48d3b",
+      "bytes": 112860,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_tower_A_blue.gltf",
+      "url": "/models/crownfall/building_tower_A_blue.gltf?v=792eee30a2c4524a",
+      "hash": "792eee30a2c4524a",
+      "bytes": 5047,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_tower_B_blue.bin",
+      "url": "/models/crownfall/building_tower_B_blue.bin?v=3b01d5ece1aa3a8f",
+      "hash": "3b01d5ece1aa3a8f",
+      "bytes": 130956,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_tower_B_blue.gltf",
+      "url": "/models/crownfall/building_tower_B_blue.gltf?v=41c06933eec6ddcd",
+      "hash": "41c06933eec6ddcd",
+      "bytes": 5048,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_tower_catapult_blue.bin",
+      "url": "/models/crownfall/building_tower_catapult_blue.bin?v=d82e0c0670fb6c74",
+      "hash": "d82e0c0670fb6c74",
+      "bytes": 145184,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_tower_catapult_blue.gltf",
+      "url": "/models/crownfall/building_tower_catapult_blue.gltf?v=cc23de622ab29c48",
+      "hash": "cc23de622ab29c48",
+      "bytes": 7298,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_windmill_blue.bin",
+      "url": "/models/crownfall/building_windmill_blue.bin?v=ced3ff9447703352",
+      "hash": "ced3ff9447703352",
+      "bytes": 141680,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/building_windmill_blue.gltf",
+      "url": "/models/crownfall/building_windmill_blue.gltf?v=a98412d4bcd016ce",
+      "hash": "a98412d4bcd016ce",
+      "bytes": 7328,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/crossbow_1handed.bin",
+      "url": "/models/crownfall/crossbow_1handed.bin?v=0401a7f6a6264d60",
+      "hash": "0401a7f6a6264d60",
+      "bytes": 25200,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/crossbow_1handed.gltf",
+      "url": "/models/crownfall/crossbow_1handed.gltf?v=04fb009d03becf74",
+      "hash": "04fb009d03becf74",
+      "bytes": 3083,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/crossbow_2handed.bin",
+      "url": "/models/crownfall/crossbow_2handed.bin?v=1fcadb445d622190",
+      "hash": "1fcadb445d622190",
+      "bytes": 34896,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/crossbow_2handed.gltf",
+      "url": "/models/crownfall/crossbow_2handed.gltf?v=c38dcbc7beefb768",
+      "hash": "c38dcbc7beefb768",
+      "bytes": 3083,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/hexagons_medieval.png",
+      "url": "/models/crownfall/hexagons_medieval.png?v=5301a06866ba3be6",
+      "hash": "5301a06866ba3be6",
+      "bytes": 15783,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/knight_texture.png",
+      "url": "/models/crownfall/knight_texture.png?v=5d250ccc5da020e6",
+      "hash": "5d250ccc5da020e6",
+      "bytes": 14172,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/mage_texture.png",
+      "url": "/models/crownfall/mage_texture.png?v=ea49f094b9604026",
+      "hash": "ea49f094b9604026",
+      "bytes": 16311,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/rogue_texture.png",
+      "url": "/models/crownfall/rogue_texture.png?v=a4032e877c3b9193",
+      "hash": "a4032e877c3b9193",
+      "bytes": 16670,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/shield_badge.bin",
+      "url": "/models/crownfall/shield_badge.bin?v=3c0f04767c839868",
+      "hash": "3c0f04767c839868",
+      "bytes": 10628,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/shield_badge.gltf",
+      "url": "/models/crownfall/shield_badge.gltf?v=51b687316b2f9bfe",
+      "hash": "51b687316b2f9bfe",
+      "bytes": 3080,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/skeleton_texture.png",
+      "url": "/models/crownfall/skeleton_texture.png?v=15741a25c53e04fa",
+      "hash": "15741a25c53e04fa",
+      "bytes": 17037,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/staff.bin",
+      "url": "/models/crownfall/staff.bin?v=acf921e547edd8e0",
+      "hash": "acf921e547edd8e0",
+      "bytes": 18576,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/staff.gltf",
+      "url": "/models/crownfall/staff.gltf?v=eb2e277510325a24",
+      "hash": "eb2e277510325a24",
+      "bytes": 3061,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/sword_1handed.bin",
+      "url": "/models/crownfall/sword_1handed.bin?v=780ebfd002cd181f",
+      "hash": "780ebfd002cd181f",
+      "bytes": 13256,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/sword_1handed.gltf",
+      "url": "/models/crownfall/sword_1handed.gltf?v=f88345d0c89d5271",
+      "hash": "f88345d0c89d5271",
+      "bytes": 3080,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/wall_straight.bin",
+      "url": "/models/crownfall/wall_straight.bin?v=919cfc7da53ddfba",
+      "hash": "919cfc7da53ddfba",
+      "bytes": 31088,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/wall_straight.gltf",
+      "url": "/models/crownfall/wall_straight.gltf?v=7f466420a00fac9c",
+      "hash": "7f466420a00fac9c",
+      "bytes": 3009,
+      "core": false,
+      "lazy": true
     }
   ]
 }
