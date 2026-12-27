@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { HeroId } from './data';
 
@@ -49,7 +50,13 @@ function makeRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
 }
 
 class ModelAssetStore {
-  private loader = new GLTFLoader();
+  // Models ship meshopt-compressed geometry with webp textures: 3.8 MB for the set instead of
+  // 10.8 MB, and a third of the parse work on the main thread.
+  private loader = (() => {
+    const l = new GLTFLoader();
+    l.setMeshoptDecoder(MeshoptDecoder);
+    return l;
+  })();
   public heroes: Partial<Record<HeroId, LoadedModelAsset>> = {};
   public zombie: LoadedModelAsset | null = null;
   /** Quaternius zombie variants (CC0), one per archetype family: see public/models/QUATERNIUS-LICENSE.txt. */
