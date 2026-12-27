@@ -49,20 +49,25 @@ export function pickNearestAmbushLane(playerX: number): number {
 }
 
 /**
- * True when an Ambush Charger's frontal riot shield blocks a head-on burst during its rush sequence.
+ * True when an Ambush unit's frontal armor blocks a head-on burst during its ambush approach.
  * Shifting one lane sideways puts shotOriginX outside AMBUSH_FLANK_OFFSET_X for 100% flank damage.
  */
 export function isAmbushFrontalBlocked(
   chargeState: string | undefined,
   shotOriginX: number | undefined,
-  chargerX: number,
-  ignoreShield = false
+  unitX: number,
+  ignoreShield = false,
+  distZ = Infinity
 ): boolean {
   if (ignoreShield) return false;
-  if (chargeState !== 'approach' && chargeState !== 'telegraph' && chargeState !== 'charging') {
+  if (chargeState !== undefined) {
+    if (chargeState !== 'approach' && chargeState !== 'telegraph' && chargeState !== 'charging') {
+      return false;
+    }
+  } else if (distZ <= 5.5) {
     return false;
   }
-  return shotOriginX === undefined || Math.abs(shotOriginX - chargerX) <= AMBUSH_FLANK_OFFSET_X;
+  return shotOriginX === undefined || Math.abs(shotOriginX - unitX) <= AMBUSH_FLANK_OFFSET_X;
 }
 
 export interface ZombieLaneStepInput {

@@ -74,6 +74,16 @@ test('Ambush Chargers target nearest lane and block frontal stationary bursts un
     false,
     'explosions ignore ambush frontal armor'
   );
+  assert.equal(
+    mod.isAmbushFrontalBlocked(undefined, 0, 0.3, false, 18),
+    true,
+    'ambush escorts also block frontal bursts while advancing down the lane'
+  );
+  assert.equal(
+    mod.isAmbushFrontalBlocked(undefined, 2.0, 0.3, false, 18),
+    false,
+    'flanking from an adjacent lane hits ambush escorts at full damage'
+  );
 });
 
 const telemetryMod = await loadTs('../src/telemetry.ts');

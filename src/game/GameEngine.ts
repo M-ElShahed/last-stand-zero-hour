@@ -1294,7 +1294,7 @@ export class GameEngine {
   ): void {
     if (z.dying) return;
 
-    // Riot Shielder and armored Ambush Chargers block frontal bursts unless flanked, pierced, or blown up!
+    // Riot Shielders and armored Ambush waves block frontal bursts unless flanked, pierced, or blown up!
     let effectiveDmg = dmg;
     let blocked = false;
     if (z.type === 'shielder' && !ignoreShield) {
@@ -1305,7 +1305,13 @@ export class GameEngine {
       }
     } else if (
       z.ambushArmored &&
-      isAmbushFrontalBlocked(z.chargeState, shotOriginX, z.rig.root.position.x, ignoreShield)
+      isAmbushFrontalBlocked(
+        z.chargeState,
+        shotOriginX,
+        z.rig.root.position.x,
+        ignoreShield,
+        PLAYER_Z - z.rig.root.position.z
+      )
     ) {
       effectiveDmg = dmg * AMBUSH_FRONTAL_ARMOR_FACTOR;
       blocked = true;
@@ -1951,12 +1957,14 @@ export class GameEngine {
         if (this.nextChargerAmbushTimer <= 0) {
           this.nextChargerAmbushTimer = CAIRO_CHARGER_AMBUSH_INTERVAL_SEC;
           // Target the nearest lane to the player so no stationary lane is an AFK blind spot, and
-          // armor the Ambush Charger's rush frontally so stationary shotgun bursts cannot erase
+          // armor the full Ambush wave frontally so stationary shotgun bursts cannot erase
           // it head-on. Shifting one lane sideways dodges the telegraphed charge and opens a flank.
           const laneX = pickNearestAmbushLane(this.playerX);
           this.spawnLaneHazard(laneX, CHARGER_HIT_HALF_WIDTH + 0.04, 0, AMBUSH_TELEGRAPH_SEC);
-          this.spawnZombie('runner', THREE.MathUtils.clamp(laneX - 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -20.5);
-          this.spawnZombie('walker', THREE.MathUtils.clamp(laneX + 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -21.5);
+          const ambushRunner = this.spawnZombie('runner', THREE.MathUtils.clamp(laneX - 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -20.5);
+          ambushRunner.ambushArmored = true;
+          const ambushWalker = this.spawnZombie('walker', THREE.MathUtils.clamp(laneX + 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -21.5);
+          ambushWalker.ambushArmored = true;
           const ambushCharger = this.spawnZombie('charger', laneX, -23.5);
           ambushCharger.ambushArmored = true;
         }
