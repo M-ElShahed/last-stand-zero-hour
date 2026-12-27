@@ -6,6 +6,7 @@ import {
   getCfEffectiveWeaponDmg,
   getCfKingdomById,
   type CfHeroDef,
+  CF_STAGES,
   type CfStageDef,
   type CfWeaponDef,
 } from './data';
@@ -487,6 +488,7 @@ export class CrownfallEngine {
   private alreadyCleared = false;
 
   private currentStage: CfStageDef | null = null;
+  private lastRunParams: Record<string, unknown> | null = null;
   private currentHero: CfHeroDef | null = null;
   private currentHeroLevel = 1;
   private currentWeapon: CfWeaponDef | null = null;
@@ -532,6 +534,7 @@ export class CrownfallEngine {
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
+  private waveBanners: Array<{ sprite: THREE.Sprite; life: number; maxLife: number }> = [];
   private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
   private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
   private readonly coinGeometry = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10);
@@ -607,6 +610,44 @@ export class CrownfallEngine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
+
+    // Balance harness (opt-in, zero cost in play): step the simulation at a fixed timestep so
+    // wave pacing and keep damage can be measured. In a browser the loop clamps dt to 50ms, so a
+    // software-rendered capture runs the game many times slower than wall time and nothing can be
+    // timed from it.
+    if (typeof window !== 'undefined' && (window as unknown as { __CF_BALANCE__?: boolean }).__CF_BALANCE__) {
+      const w = window as unknown as Record<string, unknown>;
+      w.__cfStep = (dt: number, steps: number) => {
+        for (let i = 0; i < steps; i++) this.stepCombat(dt, performance.now() / 1000);
+      };
+      w.__cfState = () => ({
+        keepHp: this.keepHp,
+        keepMaxHp: this.keepMaxHp,
+        wave: this.wave,
+        totalWaves: this.totalWaves,
+        kills: this.kills,
+        coins: this.battleCoins,
+        enemies: this.enemies.filter((e) => !e.dying).length,
+        leftToSpawn: this.waveEnemiesLeftToSpawn,
+        runEnded: this.runEnded,
+        towers: this.pads.filter((p) => p.kind !== 'wall' && p.level > 0).length,
+        pads: this.pads.map((p) => ({ id: p.id, kind: p.kind, level: p.level, cost: p.level < p.maxLevel ? p.costs[p.level] : null })),
+        allies: this.allies.length,
+      });
+      w.__cfStartStage = (stageNumber: number) => {
+        if (!this.lastRunParams) return false;
+        const target = CF_STAGES[Math.max(0, Math.min(CF_STAGES.length - 1, stageNumber - 1))];
+        this.startRun({ ...(this.lastRunParams as object), stage: target } as Parameters<CrownfallEngine['startRun']>[0]);
+        return true;
+      };
+      w.__cfBuild = (padId: string, kind?: string) =>
+        this.buildAtPad(padId, (kind || 'tower') as CfBuildKind);
+      w.__cfStopLoop = () => {
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+        this.renderer.render = () => {};
+      };
+    }
 
     const el = this.renderer.domElement;
     el.style.touchAction = 'none';
@@ -785,6 +826,7 @@ export class CrownfallEngine {
     weaponLevel: number;
     alreadyCleared?: boolean;
   }): void {
+    this.lastRunParams = params as unknown as Record<string, unknown>;
     sound.unlock();
     this.clearCombat();
     this.mode = 'combat';
@@ -806,7 +848,13 @@ export class CrownfallEngine {
     this.scene.background = new THREE.Color(kingdom.skyHex);
     this.scene.fog = new THREE.FogExp2(kingdom.skyHex, 0.008);
 
-    const baseKeep = Math.round((210 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 1.0) * (params.hardcore ? 0.65 : 1));
+    // The keep grows with the stage. It used to be flat at ~330-350 while wave 1 grew from 15 to 43
+    // enemies and enemy health multiplied 1.13 per stage, so stage 5 onward was lost inside wave 1
+    // no matter how the coins were spent (measured, see the balance harness commits).
+    const stageKeepBonus = (params.stage.stage - 1) * 45;
+    const baseKeep = Math.round(
+      (210 + getCfEffectiveHeroHp(params.hero, params.heroLevel) * 1.0 + stageKeepBonus) * (params.hardcore ? 0.65 : 1)
+    );
     this.keepMaxHp = baseKeep;
     this.keepHp = baseKeep;
     this.battleCoins = params.stage.startingCoins;
@@ -828,8 +876,8 @@ export class CrownfallEngine {
     this.beginWave(1);
     sound.setMusicMode('combat');
 
-    this.camera.position.set(0, 15.6, 19.8);
-    this.camera.lookAt(0, 0.5, -2.4);
+    this.camera.position.set(0, 13.6, 17.6);
+    this.camera.lookAt(0, 0.85, -3.6);
     this.emitHud();
   }
 
@@ -928,6 +976,9 @@ export class CrownfallEngine {
     const roadTex = makeCobbleTexture(kingdom.roadHex, maxAniso);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
+      // The cobble texture is a light warm beige, close in value to the grass and to pale
+      // enemies. Darkening and cooling it turns the lanes into the dark band enemies read against.
+      color: new THREE.Color(0x8b8f96),
       roughness: 0.82,
       metalness: 0.04,
     });
@@ -983,7 +1034,7 @@ export class CrownfallEngine {
       [17.5, -7, 8.2, 3.4, 8.6],
       [-16.5, 7, 7.5, 2.8, 8.0],
       [16.5, 7.5, 7.2, 2.9, 7.8],
-      [0, -29.5, 16.0, 5.2, 6.8],
+      [0, -37.5, 15.0, 3.6, 6.2],
     ];
     for (const [hx, hz, sx, sy, sz] of hillSpecs) {
       const hill = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), hillMat);
@@ -1101,7 +1152,8 @@ export class CrownfallEngine {
 
     // 3D World-Space HQ Health Bar floating above the HQ building
     const hqHpBarGroup = new THREE.Group();
-    hqHpBarGroup.position.set(0, 5.8, 0);
+    hqHpBarGroup.position.set(0, 5.45, 0);
+    hqHpBarGroup.scale.setScalar(0.62);
 
     const hqBadgeCanvas = document.createElement('canvas');
     hqBadgeCanvas.width = 256;
@@ -1126,13 +1178,13 @@ export class CrownfallEngine {
     hqHpBarGroup.add(hqBadgeMesh);
 
     const hqBarBg = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 0.34),
+      new THREE.PlaneGeometry(2.9, 0.3),
       new THREE.MeshBasicMaterial({ color: 0x0f172a })
     );
     hqHpBarGroup.add(hqBarBg);
 
     const hqBarFill = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.26, 0.24),
+      new THREE.PlaneGeometry(2.76, 0.21),
       new THREE.MeshBasicMaterial({ color: 0x22c55e })
     );
     hqBarFill.position.z = 0.02;
@@ -1150,16 +1202,16 @@ export class CrownfallEngine {
 
     // 10 Tactical Build Pads positioned cleanly outside enemy lane routes.
     const padConfigs: Array<{ id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[] }> = [
-      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -6.8, z: -10.5, costs: [30, 58, 95] },
-      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 6.8, z: -10.5, costs: [30, 58, 95] },
-      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -6.5, z: -5.6, costs: [26, 50, 85] },
-      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 6.5, z: -5.6, costs: [26, 50, 85] },
-      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -5.9, z: -1.2, costs: [20, 40, 72] },
-      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 5.9, z: -1.2, costs: [20, 40, 72] },
+      { id: 'tower_l3', slotEn: 'L-FRONT', slotAr: 'يسار أمام', kind: 'tower', x: -5.6, z: -10.5, costs: [30, 58, 95] },
+      { id: 'tower_r3', slotEn: 'R-FRONT', slotAr: 'يمين أمام', kind: 'tower', x: 5.6, z: -10.5, costs: [30, 58, 95] },
+      { id: 'tower_l2', slotEn: 'L-MID', slotAr: 'يسار وسط', kind: 'tower', x: -5.1, z: -5.6, costs: [26, 50, 85] },
+      { id: 'tower_r2', slotEn: 'R-MID', slotAr: 'يمين وسط', kind: 'tower', x: 5.1, z: -5.6, costs: [26, 50, 85] },
+      { id: 'tower_l', slotEn: 'L-REAR', slotAr: 'يسار خلف', kind: 'tower', x: -4.7, z: -1.2, costs: [20, 40, 72] },
+      { id: 'tower_r', slotEn: 'R-REAR', slotAr: 'يمين خلف', kind: 'tower', x: 4.7, z: -1.2, costs: [20, 40, 72] },
       { id: 'wall_c', slotEn: 'CENTER', slotAr: 'الوسط', kind: 'wall', x: 0, z: 1.5, costs: [24, 46, 80] },
-      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -6.2, z: 2.4, costs: [20, 42, 75] },
-      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -4.4, z: 5.2, costs: [26, 52, 88] },
-      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 4.4, z: 5.2, costs: [26, 52, 88] },
+      { id: 'mill_c', slotEn: 'L-FLANK', slotAr: 'جناح يسار', kind: 'mill', x: -4.6, z: 2.4, costs: [20, 42, 75] },
+      { id: 'barracks_l', slotEn: 'L-GATE', slotAr: 'بوابة يسار', kind: 'barracks', x: -3.6, z: 3.9, costs: [26, 52, 88] },
+      { id: 'barracks_r', slotEn: 'R-GATE', slotAr: 'بوابة يمين', kind: 'barracks', x: 3.6, z: 3.9, costs: [26, 52, 88] },
     ];
 
     for (const cfg of padConfigs) {
@@ -1241,10 +1293,13 @@ export class CrownfallEngine {
     const vis = this.getPadVisuals(displayKind);
     const labelTex = makePadLabelTexture(vis.icon, vis.title, `🪙 ${cfg.costs[0]}`, vis.color);
     const labelMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.45, 2.45),
+      new THREE.PlaneGeometry(1.75, 1.75),
       new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
     );
     labelMesh.rotation.x = -Math.PI / 2;
+    // Nudge the label toward the middle of the field. The outer pads sit where the perspective
+    // spreads fastest, so their labels used to run off the screen edge mid-word.
+    labelMesh.position.x = cfg.x < -4.4 ? 0.95 : cfg.x < -3 ? 0.6 : cfg.x > 4.4 ? -0.95 : cfg.x > 3 ? -0.6 : 0;
     group.add(labelMesh);
 
     // Affordability pulse ring around the coin square
@@ -1461,6 +1516,8 @@ export class CrownfallEngine {
     const stage = this.currentStage!;
     this.waveEnemiesLeftToSpawn = 8 + stage.stage * 2 + waveNum * 5;
     this.spawnTimer = 0.6;
+    this.showWaveBanner(`WAVE ${waveNum}`, `${waveNum} / ${this.totalWaves} • HOLD THE KEEP`);
+    sound.haptic([18, 40, 18]);
     this.emitFloating(new THREE.Vector3(0, 3.2, -6), `⚔️ WAVE ${waveNum}`, '#fbbf24', true);
 
     const isFinalWave = this.runMode === 'campaign' && waveNum === this.totalWaves && stage.hasBoss;
@@ -1546,7 +1603,11 @@ export class CrownfallEngine {
       watch: { range: 11.5, cooldown: 0.44 - lv * 0.035, damage: 7 + lv * 3.5, stageBonus: 1.1, pierce: 1, color: 0xfde047 },
     };
     const p = { ...(profiles[kind] || profiles.tower) };
-    let damage = p.damage + stageNum * p.stageBonus;
+    // Tower damage used to grow only linearly with the stage (+2.2 per stage for an archer) while
+    // enemy health compounds at 1.13 per stage, so by stage 15 a tower hit landed for about a
+    // fortieth of what it did on stage 1 relative to enemy health. Compounding here keeps the
+    // kill rate roughly constant and leaves the rising difficulty to wave size and composition.
+    let damage = (p.damage + stageNum * p.stageBonus) * Math.pow(1.09, stageNum - 1);
     if (upgradePath === 'power') {
       damage *= 1.32;
       p.cooldown *= 1.12;
@@ -1882,6 +1943,36 @@ export class CrownfallEngine {
     });
   }
 
+  /** Big centred wave card. A wave arriving was the loudest thing in the game and had no visual. */
+  private showWaveBanner(title: string, sub: string): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 168;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = 'rgba(12, 18, 34, 0.86)';
+    ctx.fillRect(0, 16, 512, 136);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(8, 24, 496, 120);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 58px sans-serif';
+    ctx.fillText(title, 256, 70);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '800 26px sans-serif';
+    ctx.fillText(sub, 256, 118);
+    const tex = new THREE.CanvasTexture(canvas);
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0 })
+    );
+    sprite.scale.set(6.4, 2.1, 1);
+    sprite.position.set(0, 5.6, -1.5);
+    this.combatGroup.add(sprite);
+    this.waveBanners.push({ sprite, life: 1.9, maxLife: 1.9 });
+  }
+
   private emitFloating(worldPos: THREE.Vector3, text: string, color: string, big = false): void {
     const projected = worldPos.clone().project(this.camera);
     if (projected.z > 1) return;
@@ -2116,6 +2207,8 @@ export class CrownfallEngine {
                 color: stats.color,
               }
             );
+            // Muzzle pop at the tower so a firing tower is visible even when its arrow is off-screen.
+            this.spawnBurst(pad.x, 1.5, pad.z, stats.color, 4);
           }
         }
       }
@@ -2135,6 +2228,7 @@ export class CrownfallEngine {
           pad.millCd = 6.5;
           const gen = pad.level === 3 ? 13 : pad.level === 2 ? 8 : 4;
           this.battleCoins += gen;
+          this.spawnBurst(pad.x, 2.4, pad.z, 0xfde047, 5);
           this.emitFloating(new THREE.Vector3(pad.x, 2.6, pad.z), `+${gen} 🪙`, '#fde047', false);
         }
       }
@@ -2504,9 +2598,29 @@ export class CrownfallEngine {
       }
       if (dist < 1.15 || c.life <= 0) {
         this.battleCoins += c.value;
+        sound.playGateBuff(true);
+        this.spawnBurst(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 0xfde047, 6);
         this.emitFloating(new THREE.Vector3(this.kingX, 2.3, this.kingZ), `+${c.value}🪙`, '#fde047', false);
         this.combatGroup.remove(c.mesh);
         this.coins.splice(i, 1);
+      }
+    }
+
+    // 8b. Wave banner cards: pop in over 0.15s, hold, fade out.
+    for (let i = this.waveBanners.length - 1; i >= 0; i--) {
+      const b = this.waveBanners[i];
+      b.life -= dt;
+      const age = b.maxLife - b.life;
+      const pop = Math.min(1, age / 0.15);
+      const fade = Math.min(1, Math.max(0, b.life / 0.45));
+      const mat = b.sprite.material as THREE.SpriteMaterial;
+      mat.opacity = fade;
+      b.sprite.scale.set(6.4 * (0.72 + pop * 0.28), 2.1 * (0.72 + pop * 0.28), 1);
+      if (b.life <= 0) {
+        this.combatGroup.remove(b.sprite);
+        mat.map?.dispose();
+        mat.dispose();
+        this.waveBanners.splice(i, 1);
       }
     }
 
@@ -2527,11 +2641,11 @@ export class CrownfallEngine {
 
     // Dynamic camera tracking centered on the King, lanes, and Royal HQ building
     const targetCamX = this.kingX * 0.82;
-    const targetCamZ = 19.8 + this.kingZ * 0.28;
+    const targetCamZ = 17.6 + this.kingZ * 0.28;
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, Math.min(1, dt * 7));
-    this.camera.position.y = 16.8;
+    this.camera.position.y = 13.6;
     this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, Math.min(1, dt * 6));
-    this.camera.lookAt(this.camera.position.x * 0.92, 0.5, this.kingZ * 0.36 - 1.6);
+    this.camera.lookAt(this.camera.position.x * 0.92, 0.85, this.kingZ * 0.36 - 3.6);
 
     this.hudTimer += dt;
     if (this.hudTimer >= 0.12) {
