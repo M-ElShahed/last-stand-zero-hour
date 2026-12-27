@@ -1470,6 +1470,7 @@ export class CrownfallEngine {
     this.waveEnemiesLeftToSpawn = 8 + stage.stage * 2 + waveNum * 5;
     this.spawnTimer = 0.6;
     this.showWaveBanner(`WAVE ${waveNum}`, `${waveNum} / ${this.totalWaves} • HOLD THE KEEP`);
+    sound.haptic([18, 40, 18]);
     this.emitFloating(new THREE.Vector3(0, 3.2, -6), `⚔️ WAVE ${waveNum}`, '#fbbf24', true);
 
     const isFinalWave = this.runMode === 'campaign' && waveNum === this.totalWaves && stage.hasBoss;
@@ -2546,6 +2547,7 @@ export class CrownfallEngine {
       }
       if (dist < 1.15 || c.life <= 0) {
         this.battleCoins += c.value;
+        sound.playGateBuff(true);
         this.spawnBurst(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 0xfde047, 6);
         this.emitFloating(new THREE.Vector3(this.kingX, 2.3, this.kingZ), `+${c.value}🪙`, '#fde047', false);
         this.combatGroup.remove(c.mesh);
