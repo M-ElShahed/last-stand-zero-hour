@@ -2695,9 +2695,12 @@ export class CrownfallEngine {
 
     if (this.mode === 'lobby') {
       if (this.lobbyHeroRig) {
-        if (!this.lobbyDragging) this.lobbyRotation += dt * 0.35;
-        this.lobbyHeroRig.root.rotation.y = this.lobbyRotation;
-        animateMedievalHero(this.lobbyHeroRig, nowSec, false, dt);
+        // A slow turn plus a gentle sway, not a constant 0.35 rad/s spin: the hero reads as
+        // standing on the dais rather than rotating on a turntable.
+        if (!this.lobbyDragging) this.lobbyRotation += dt * 0.12;
+        const sway = this.lobbyDragging ? 0 : Math.sin(nowSec * 0.33) * 0.3;
+        this.lobbyHeroRig.root.rotation.y = this.lobbyRotation + sway;
+        animateMedievalHero(this.lobbyHeroRig, nowSec, false, dt, { lobby: true });
       }
     } else if (!this.paused && !this.runEnded) {
       // Smooth short spikes and adjust resolution gradually during active combat.

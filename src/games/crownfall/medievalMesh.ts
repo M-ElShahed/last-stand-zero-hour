@@ -20,8 +20,10 @@ export interface MedievalHeroRig {
     idle?: THREE.AnimationAction;
     run?: THREE.AnimationAction;
     shoot?: THREE.AnimationAction;
+    /** True standing idle (breathing), used in the lobby instead of the combat aiming loop. */
+    rest?: THREE.AnimationAction;
   };
-  activeAnim?: 'idle' | 'run' | 'shoot';
+  activeAnim?: 'idle' | 'run' | 'shoot' | 'rest';
 }
 
 export interface MedievalEnemyRig {
@@ -251,6 +253,13 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
 
     const actions: MedievalHeroRig['actions'] = {};
     if (idleClip) actions.idle = mixer.clipAction(idleClip);
+    // The lobby used to loop the 1s combat aiming clip, which reads as a twitch every second.
+    // Give the rig a real standing idle for calm, non-repeating posing.
+    const restClip = findClip(glb.animations, ['Idle', 'Unarmed_Idle', '2H_Melee_Idle']);
+    if (restClip) {
+      actions.rest = mixer.clipAction(restClip);
+      actions.rest.timeScale = 0.7;
+    }
     if (runClip) actions.run = mixer.clipAction(runClip);
     if (shootClip) {
       actions.shoot = mixer.clipAction(shootClip);
@@ -362,19 +371,38 @@ export function createMedievalHeroRig(hero: CfHeroDef, weapon: CfWeaponDef): Med
   };
 }
 
-export function animateMedievalHero(rig: MedievalHeroRig, time: number, isMoving: boolean, dt: number): void {
+export function animateMedievalHero(
+  rig: MedievalHeroRig,
+  time: number,
+  isMoving: boolean,
+  dt: number,
+  opts: { lobby?: boolean } = {}
+): void {
   if (rig.drawTimer > 0) rig.drawTimer = Math.max(0, rig.drawTimer - dt);
 
   if (rig.usesGlb && rig.mixer && rig.actions) {
-    const desired: 'idle' | 'run' | 'shoot' = isMoving ? 'run' : rig.drawTimer > 0.02 ? 'shoot' : 'idle';
+    const resting = !isMoving && opts.lobby && rig.actions.rest;
+    const desired: 'idle' | 'run' | 'shoot' | 'rest' = resting
+      ? 'rest'
+      : isMoving
+        ? 'run'
+        : rig.drawTimer > 0.02
+          ? 'shoot'
+          : 'idle';
     if (desired !== rig.activeAnim) {
       const prev = rig.activeAnim ? rig.actions[rig.activeAnim] : undefined;
       const next = rig.actions[desired] || rig.actions.idle;
       if (next && next !== prev) {
-        next.reset().fadeIn(0.12).play();
-        prev?.fadeOut(0.12);
+        next.reset().fadeIn(desired === 'rest' ? 0.45 : 0.12).play();
+        prev?.fadeOut(desired === 'rest' ? 0.45 : 0.12);
       }
       rig.activeAnim = desired;
+    }
+    if (resting && rig.actions.rest) {
+      // Never let the idle settle into a metronome: the playback rate breathes with the scene,
+      // so the loop does not land on the same beat every second.
+      rig.actions.rest.timeScale = 0.62 + Math.sin(time * 0.27) * 0.09;
+      rig.root.position.y = Math.sin(time * 0.85) * 0.012;
     }
     rig.mixer.update(dt);
     return;
@@ -389,8 +417,10 @@ export function animateMedievalHero(rig: MedievalHeroRig, time: number, isMoving
   } else {
     rig.leftLeg.rotation.x = THREE.MathUtils.lerp(rig.leftLeg.rotation.x, 0, dt * 10);
     rig.rightLeg.rotation.x = THREE.MathUtils.lerp(rig.rightLeg.rotation.x, 0, dt * 10);
-    rig.body.position.y = Math.sin(time * 2.6) * 0.03;
-    rig.cape.rotation.x = 0.18 + Math.sin(time * 3) * 0.04;
+    // Slow breathing instead of a fixed one-second bob.
+    const breath = opts.lobby ? Math.sin(time * 0.9) : Math.sin(time * 2.6);
+    rig.body.position.y = breath * (opts.lobby ? 0.02 : 0.03);
+    rig.cape.rotation.x = 0.18 + Math.sin(time * (opts.lobby ? 0.75 : 3)) * 0.04;
   }
 
   const pull = rig.drawTimer > 0 ? Math.sin(rig.drawTimer * 18) * 0.12 : 0;
