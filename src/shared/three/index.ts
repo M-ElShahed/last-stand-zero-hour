@@ -13,4 +13,16 @@ export {
   type LoadAssetOptions,
   type NormalizedGltfAsset,
 } from './assetStore';
-export { createGateSignTexture, createTelegraphRing, type GateSignOptions } from './vfx';
+export {
+  CameraShakeController,
+  createGateSignTexture,
+  createTelegraphRing,
+  GroundDecalPool,
+  HitStopController,
+  ParticleBurstPool,
+  type CameraShakeOffset,
+  type DecalKind,
+  type GateSignOptions,
+  type ParticleKind,
+  type ParticleSpawnOptions,
+} from './vfx';

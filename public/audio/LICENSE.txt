@@ -1,0 +1,12 @@
+AdGames Audio Assets License & Attribution
+==========================================
+
+Pack: public/audio/last-stand/ (14 files, 16 kHz mono 16-bit PCM WAV, ~239 KB total)
+License: CC0 1.0 Universal (Public Domain Dedication)
+Source: Original multi-layered SFX & ambient wind bed generated locally for AdGames
+        Last Stand: Zero Hour. No third-party copyrighted audio samples are included.
+
+Drop-in Replacement Note:
+Any file in public/audio/last-stand/ may be replaced 1:1 with a recorded CC0/MIT
+sample (WAV/OGG/MP3) keeping the exact filename (or updating LAST_STAND_AUDIO_MANIFEST
+in src/shared/audio/lastStandPack.ts). Keep total pack size strictly < 1.5 MB.
