@@ -704,8 +704,8 @@ const ENEMY_VALUE_LIFT = 1.18;
 const ENEMY_EMISSIVE_LIFT = 1.5;
 
 /** Palette experiment: pale flesh, dark cool gear, no glow. */
-const ENEMY_FLESH = new THREE.Color(0xf4efe6);
-const ENEMY_FLESH_MIX = 0.78;
+const ENEMY_FLESH = new THREE.Color(0xd2d8d6);
+const ENEMY_FLESH_MIX = 0.35;
 const ENEMY_CLOTH = new THREE.Color(0x39434f);
 const ENEMY_CLOTH_MIX = 0.65;
 const ENEMY_FLESH_LUMA = 0.34;
@@ -808,7 +808,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           // Enemies are small, fast and mostly seen against mid-grey asphalt. The tint multiply
           // alone left them reading as dark blobs at phone size, so lift their value a little and
           // let the archetype glow carry further. Both are free: no extra draw calls, no new art.
-          mat.color.multiplyScalar(ENEMY_VALUE_LIFT);
+          mat.color.multiplyScalar(1.0);
           // Reference palette (Last Human: Final Stand): the enemy reads by value, not hue.
           // Flesh goes near-white, clothing and gear go dark and cool, and the glow is removed
           // entirely - so the silhouette is the brightest thing on the road instead of a tinted

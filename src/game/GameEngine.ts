@@ -224,10 +224,10 @@ const PLAYER_Z = 5.2;
  */
 const COMBAT_CAMERA = {
   fov: 45,
-  height: 7.4,
-  distanceBehind: 9.2,
-  lookAtY: 0.6,
-  lookAhead: 11.0,
+  height: 5.4,
+  distanceBehind: 6.2,
+  lookAtY: 0.45,
+  lookAhead: 7.8,
 } as const;
 
 /** How long the aim reticle's hit marker stays lit after a bullet connects. */
