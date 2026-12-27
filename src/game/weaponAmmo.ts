@@ -71,3 +71,19 @@ export function ammoRatio(state: AmmoState, config: AmmoConfig): number {
   const size = Math.max(1, Math.floor(config.magazineSize));
   return Math.max(0, Math.min(1, state.inMagazine / size));
 }
+
+/**
+ * Magazine per weapon. The magazine is sized so a weapon fires for roughly three to four seconds
+ * before it runs dry, with a reload long enough to be a real hole in the firing line: the AR keeps
+ * 69% of its old continuous fire, the shotgun 61%, which is the room the skill band lives in.
+ */
+export const AMMO_PROFILES: Record<string, AmmoConfig> = {
+  ar_m4: { magazineSize: 24, reloadSec: 1.9 },
+  smg_mp5: { magazineSize: 34, reloadSec: 2.0 },
+  sg_m870: { magazineSize: 8, reloadSec: 2.4 },
+  sr_m24: { magazineSize: 6, reloadSec: 2.2 },
+};
+
+export function ammoConfigFor(weaponId: string): AmmoConfig {
+  return AMMO_PROFILES[weaponId] || AMMO_PROFILES.ar_m4;
+}
