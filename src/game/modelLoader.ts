@@ -62,22 +62,21 @@ class ModelAssetStore {
     }
     if (this.loadingPromise) return this.loadingPromise;
 
+    // Load every model the first screen can show in one wave. The roster used to fill in
+    // behind the lobby on a 250ms stagger, so each hero parsed while the player was already
+    // swiping: that is the "models appear one at a time, with a stutter between them" report.
     this.loadingPromise = Promise.all([
-      this.ensureHeroLoaded('marcus').then(() => {
-        if (onPrimaryHeroLoaded) onPrimaryHeroLoaded();
-      }),
+      this.ensureHeroLoaded('marcus'),
       this.loadNormalized('/models/zombie.glb', 1.86, 0).then((a) => {
         this.zombie = a;
       }),
+      this.ensureHeroLoaded('elena'),
+      this.ensureHeroLoaded('tarek'),
+      this.ensureHeroLoaded('sara'),
     ])
       .then(() => {
         this.ready = true;
-        // Quietly prefetch the other 3 hero models in the background for instant roster previews
-        setTimeout(() => {
-          this.ensureHeroLoaded('elena').catch(() => {});
-          this.ensureHeroLoaded('tarek').catch(() => {});
-          this.ensureHeroLoaded('sara').catch(() => {});
-        }, 250);
+        if (onPrimaryHeroLoaded) onPrimaryHeroLoaded();
       })
       .catch((err) => {
         console.warn('3D GLB preload failed, falling back to procedural rigs:', err);

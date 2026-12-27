@@ -78,6 +78,7 @@ import {
   type RunResult,
 } from '../../game/GameEngine';
 import { sound } from '../../game/sound';
+import { modelStore } from '../../game/modelLoader';
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 
@@ -136,6 +137,10 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Combat UI state
   const [inCombat, setInCombat] = useState<boolean>(false);
+  // The stage is not playable until every hero and zombie model is parsed. Without this the
+  // lobby swapped in the first hero that arrived and the rest filled in behind it, one stutter
+  // at a time, while the player was already swiping the roster.
+  const [modelsReady, setModelsReady] = useState<boolean>(modelStore.ready);
   const [paused, setPaused] = useState<boolean>(false);
   const [hud, setHud] = useState<CombatHudSnapshot | null>(null);
   const [floats, setFloats] = useState<FloatingTextEvent[]>([]);
@@ -403,7 +408,19 @@ export default function LastStandGame(props: GameShellProps) {
     }
   }, [inCombat, showcasedHero, showcasedWeapon]);
 
+  useEffect(() => {
+    if (modelsReady) return;
+    let alive = true;
+    modelStore.loadAll().then(() => {
+      if (alive) setModelsReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [modelsReady]);
+
   const startMission = (mode: 'campaign' | 'endless', stageOverride?: number) => {
+    if (!modelsReady) return;
     sound.unlock();
     const stageNum = stageOverride ?? selectedStage;
     const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
@@ -1002,13 +1019,27 @@ export default function LastStandGame(props: GameShellProps) {
                   </div>
 
                   <div className="cta-row">
-                    <button className="btn-primary" onClick={() => startMission('campaign')}>
+                    <button
+                      className="btn-primary"
+                      onClick={() => startMission('campaign')}
+                      disabled={!modelsReady}
+                    >
                       <Play size={18} fill="currentColor" />
                       <span>
-                        {isAr ? `ابدأ المرحلة ${selectedStage}` : `PLAY STAGE ${selectedStage}`}
+                        {!modelsReady
+                          ? isAr
+                            ? 'جارٍ التحميل…'
+                            : 'LOADING…'
+                          : isAr
+                            ? `ابدأ المرحلة ${selectedStage}`
+                            : `PLAY STAGE ${selectedStage}`}
                       </span>
                     </button>
-                    <button className="btn-secondary" onClick={() => startMission('endless', 1)}>
+                    <button
+                      className="btn-secondary"
+                      onClick={() => startMission('endless', 1)}
+                      disabled={!modelsReady}
+                    >
                       <Flame size={16} />
                       <span>{isAr ? 'موجات' : 'Endless'}</span>
                     </button>
