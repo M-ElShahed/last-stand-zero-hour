@@ -5,13 +5,11 @@ import {
   Calendar,
   Cloud,
   Crown,
-  Flame,
   Gamepad2,
   Globe,
   Lock,
   LogOut,
   Play,
-  Sparkles,
   Star,
 } from 'lucide-react';
 import type {
@@ -74,19 +72,19 @@ export const AdGamesHub: React.FC<Props> = ({
       <div className="top-bar interactive hub-topbar">
         <div className="hub-brand">
           <div className="hub-brand-icon">
-            <Gamepad2 size={17} color="#fef08a" />
+            <Gamepad2 size={16} />
           </div>
           <div>
             <div className="hub-brand-name">AdGames</div>
-            <div className="hub-brand-sub">{isAr ? 'منصة ألعاب 3D بدون إعلانات' : 'Real 3D Games • 0% Ads'}</div>
+            <div className="hub-brand-sub">{isAr ? 'استوديو ألعاب 3D' : '3D Game Studio'}</div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+        <div className="hub-topbar-actions">
           {user ? (
             <button
               type="button"
-              className="auth-btn signed"
+              className="hub-action-pill signed"
               onClick={() => signOutUser()}
               title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
             >
@@ -95,32 +93,32 @@ export const AdGamesHub: React.FC<Props> = ({
               <LogOut size={11} />
             </button>
           ) : (
-            <button type="button" className="auth-btn" onClick={onOpenAuth}>
+            <button type="button" className="hub-action-pill" onClick={onOpenAuth}>
               <Cloud size={12} />
-              <span>{isAr ? 'حفظ الحساب' : 'Save'}</span>
+              <span>{isAr ? 'حفظ الحساب' : 'Sign In'}</span>
             </button>
           )}
           <button
             type="button"
-            className="icon-btn"
+            className="hub-icon-btn"
             onClick={onOpenDaily}
             aria-label="Daily Rewards"
             style={{ position: 'relative' }}
           >
-            <Calendar size={14} color="#fbbf24" />
-            {canClaimDaily && <span className="notif-dot" style={{ top: -2, right: -2 }} />}
+            <Calendar size={14} />
+            {canClaimDaily && <span className="hub-notif-dot" />}
           </button>
-          <button type="button" className="icon-btn" onClick={onOpenBugReport} aria-label="Report Bug">
-            <Bug size={14} color="#fca5a5" />
+          <button type="button" className="hub-icon-btn" onClick={onOpenBugReport} aria-label="Report Bug">
+            <Bug size={14} />
           </button>
           {isAdmin && (
-            <button type="button" className="icon-btn admin-entry" onClick={onOpenAdmin} aria-label="Admin">
+            <button type="button" className="hub-icon-btn" onClick={onOpenAdmin} aria-label="Admin">
               <Activity size={14} />
             </button>
           )}
           <button
             type="button"
-            className="icon-btn"
+            className="hub-icon-btn"
             onClick={() => setLang(isAr ? 'en' : 'ar')}
             aria-label="Language"
           >
@@ -133,43 +131,33 @@ export const AdGamesHub: React.FC<Props> = ({
       <div className="hub-scroll">
         {/* Compact Unified Profile Strip */}
         <div className="hub-profile-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+          <div className="hub-profile-row">
+            <div className="hub-profile-left">
               <div className="hub-avatar">
-                <Crown size={16} color="#fef08a" />
+                <Crown size={15} />
               </div>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 900, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {displayName}
-                  </span>
+                <div className="hub-profile-name-row">
+                  <span className="hub-profile-name">{displayName}</span>
                   <span className="hub-lvl-pill">Lv.{lvlInfo.level}</span>
                 </div>
-                <div style={{ fontSize: 10.5, color: '#bae6fd', marginTop: 1 }}>
+                <div className="hub-profile-meta">
                   {isAr
-                    ? `${platformProfile.totalRunsPlayed || 0} جولة • حفظ سحابي موحد`
-                    : `${platformProfile.totalRunsPlayed || 0} Runs • Unified Cloud Profile`}
+                    ? `${platformProfile.totalRunsPlayed || 0} جولة • حفظ موحد`
+                    : `${platformProfile.totalRunsPlayed || 0} Runs • Unified Save`}
                 </div>
               </div>
             </div>
-            <div style={{ textAlign: 'end', flexShrink: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 900, color: '#fde047' }}>
-                {platformProfile.platformXp || 0} XP
-              </div>
-              <div style={{ fontSize: 9.5, color: '#7dd3fc' }}>
+            <div className="hub-profile-xp">
+              <div className="hub-xp-value">{platformProfile.platformXp || 0} XP</div>
+              <div className="hub-xp-sub">
                 {lvlInfo.currentLevelXp}/{lvlInfo.nextLevelXp}
               </div>
             </div>
           </div>
 
-          <div className="mission-progress-track" style={{ marginTop: 7, height: 6 }}>
-            <div
-              className="mission-progress-fill"
-              style={{
-                width: `${lvlInfo.progressPct}%`,
-                background: 'linear-gradient(90deg, #fbbf24, #38bdf8)',
-              }}
-            />
+          <div className="hub-xp-track">
+            <div className="hub-xp-fill" style={{ width: `${lvlInfo.progressPct}%` }} />
           </div>
         </div>
 
@@ -177,18 +165,12 @@ export const AdGamesHub: React.FC<Props> = ({
         {featuredGame && (
           <section className="hub-section" aria-label={isAr ? 'اللعبة الرئيسية' : 'Flagship Game'}>
             <div className="hub-section-title">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Flame size={14} color="#fb923c" />
-                {isAr ? 'اللعبة الرئيسية' : 'Flagship Experience'}
-              </span>
-              <span className="stat-badge" style={{ color: '#38bdf8', borderColor: 'rgba(56,189,248,0.45)' }}>
-                {isAr ? 'متاحة الآن' : 'LIVE NOW'}
-              </span>
+              <span>{isAr ? 'اللعبة الرئيسية' : 'Featured'}</span>
+              <span className="hub-section-meta">{isAr ? 'متاحة الآن' : 'LIVE'}</span>
             </div>
 
             <div
               className="hub-hero-card"
-              style={{ borderColor: `${featuredGame.accent}99` }}
               onClick={() => onSelectGame(featuredGame.id as PlayableGameId)}
             >
               <div className="hub-hero-media">
@@ -199,18 +181,12 @@ export const AdGamesHub: React.FC<Props> = ({
                     className="hub-hero-img"
                   />
                 ) : (
-                  <div className="hub-hero-img hub-hero-emoji" style={{ background: featuredGame.gradient }}>
-                    {featuredGame.emoji}
-                  </div>
+                  <div className="hub-hero-img hub-hero-emoji">{featuredGame.emoji}</div>
                 )}
                 <div className="hub-hero-scrim" />
                 <div className="hub-hero-top-pills">
-                  <span
-                    className="hub-hero-badge"
-                    style={{ color: '#e0f2fe', borderColor: `${featuredGame.accent}aa` }}
-                  >
-                    <Sparkles size={10} />
-                    {isAr ? featuredGame.badgeAr : featuredGame.badgeEn}
+                  <span className="hub-hero-badge">
+                    {isAr ? 'اللعبة الرئيسية' : 'FLAGSHIP'}
                   </span>
                   <span className="hub-hero-3d-pill">3D</span>
                 </div>
@@ -229,26 +205,18 @@ export const AdGamesHub: React.FC<Props> = ({
                   {isAr ? featuredGame.descAr : featuredGame.descEn}
                 </p>
 
-                <div className="hub-hero-tags">
-                  {(isAr ? featuredGame.tagsAr : featuredGame.tagsEn).map((tag) => (
-                    <span key={tag} className="hub-tag-pill">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-
                 <div className="hub-hero-stats">
-                  <span className="stat-badge">
+                  <span className="hub-meta-chip">
                     {isAr
                       ? `مرحلة ${featuredStats?.highestStage || 1}/${featuredGame.maxStage}`
                       : `Stage ${featuredStats?.highestStage || 1}/${featuredGame.maxStage}`}
                   </span>
-                  <span className="stat-badge" style={{ color: '#fde047' }}>
-                    <Star size={10} style={{ verticalAlign: 'middle', marginInlineEnd: 2 }} />
+                  <span className="hub-meta-chip">
+                    <Star size={10} />
                     {featuredStats?.totalStars || 0}
                   </span>
-                  <span className="stat-badge" style={{ color: '#fef08a' }}>
-                    {featuredGame.currencyEmoji || '🪙'} {featuredCurrency.toLocaleString()}
+                  <span className="hub-meta-chip accent">
+                    {featuredCurrency.toLocaleString()} {isAr ? 'ذهب' : 'Gold'}
                   </span>
                 </div>
 
@@ -260,7 +228,7 @@ export const AdGamesHub: React.FC<Props> = ({
                     onSelectGame(featuredGame.id as PlayableGameId);
                   }}
                 >
-                  <Play size={16} fill="currentColor" />
+                  <Play size={15} fill="currentColor" />
                   <span>{isAr ? 'العب الآن' : 'PLAY NOW'}</span>
                 </button>
               </div>
@@ -270,10 +238,10 @@ export const AdGamesHub: React.FC<Props> = ({
 
         {/* Secondary Playable / Beta Section (Crownfall) */}
         {secondaryGames.length > 0 && (
-          <section className="hub-section" style={{ marginTop: 14 }}>
+          <section className="hub-section" style={{ marginTop: 18 }}>
             <div className="hub-section-title">
-              <span>{isAr ? '🧪 نسخة تجريبية • متاحة للتجربة' : '🧪 Beta • Early Access'}</span>
-              <span className="stat-badge hub-beta-pill">BETA</span>
+              <span>{isAr ? 'الوصول المبكر' : 'Early Access'}</span>
+              <span className="hub-section-meta">BETA</span>
             </div>
 
             <div className="hub-games-list">
@@ -283,8 +251,7 @@ export const AdGamesHub: React.FC<Props> = ({
                 return (
                   <div
                     key={game.id}
-                    className="hub-game-card hub-secondary-card playable"
-                    style={{ background: game.gradient, borderColor: `${game.accent}77` }}
+                    className="hub-game-card playable"
                     onClick={() => onSelectGame(game.id as PlayableGameId)}
                   >
                     <div className="hub-game-top">
@@ -292,17 +259,14 @@ export const AdGamesHub: React.FC<Props> = ({
                         <img
                           src={game.coverUrl}
                           alt={isAr ? game.titleAr : game.titleEn}
-                          className="hub-game-cover hub-secondary-cover"
+                          className="hub-game-cover"
                         />
                       ) : (
-                        <div className="hub-game-cover hub-secondary-cover emoji">{game.emoji}</div>
+                        <div className="hub-game-cover emoji">{game.emoji}</div>
                       )}
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <span
-                          className={`hub-game-badge${game.isBeta ? ' is-beta' : ''}`}
-                          style={{ color: game.accent, borderColor: `${game.accent}77` }}
-                        >
-                          {isAr ? game.badgeAr : game.badgeEn}
+                        <span className="hub-game-badge">
+                          {isAr ? 'نسخة تجريبية' : 'BETA'}
                         </span>
                         <div className="hub-game-title">{isAr ? game.titleAr : game.titleEn}</div>
                         <div className="hub-game-sub">{isAr ? game.subtitleAr : game.subtitleEn}</div>
@@ -311,18 +275,18 @@ export const AdGamesHub: React.FC<Props> = ({
                     </div>
 
                     <div className="hub-game-footer">
-                      <div className="stat-row" style={{ marginTop: 0 }}>
-                        <span className="stat-badge">
+                      <div className="hub-hero-stats" style={{ marginTop: 0 }}>
+                        <span className="hub-meta-chip">
                           {isAr
                             ? `مرحلة ${stats?.highestStage || 1}/${game.maxStage}`
                             : `Stage ${stats?.highestStage || 1}/${game.maxStage}`}
                         </span>
-                        <span className="stat-badge" style={{ color: '#fde047' }}>
-                          <Star size={10} style={{ verticalAlign: 'middle', marginInlineEnd: 2 }} />
+                        <span className="hub-meta-chip">
+                          <Star size={10} />
                           {stats?.totalStars || 0}
                         </span>
-                        <span className="stat-badge" style={{ color: '#fef08a' }}>
-                          {game.currencyEmoji || '🪙'} {currency.toLocaleString()}
+                        <span className="hub-meta-chip accent">
+                          {currency.toLocaleString()} {isAr ? 'ذهب' : 'Gold'}
                         </span>
                       </div>
                       <button
@@ -333,8 +297,8 @@ export const AdGamesHub: React.FC<Props> = ({
                           onSelectGame(game.id as PlayableGameId);
                         }}
                       >
-                        <Play size={13} fill="currentColor" />
-                        <span>{isAr ? 'جرّب' : 'PLAY'}</span>
+                        <Play size={12} fill="currentColor" />
+                        <span>{isAr ? 'العب' : 'Play'}</span>
                       </button>
                     </div>
                   </div>
@@ -346,23 +310,18 @@ export const AdGamesHub: React.FC<Props> = ({
 
         {/* Coming Soon 2x2 Locked Grid */}
         {upcomingGames.length > 0 && (
-          <section className="hub-section" style={{ marginTop: 16 }}>
+          <section className="hub-section" style={{ marginTop: 18 }}>
             <div className="hub-section-title">
-              <span>{isAr ? '🔒 قريباً على منصة AdGames' : '🔒 Coming Soon on AdGames'}</span>
-              <span className="stat-badge" style={{ color: '#94a3b8' }}>
-                {upcomingGames.length} {isAr ? 'مقفول' : 'LOCKED'}
+              <span>{isAr ? 'قريباً' : 'Coming Soon'}</span>
+              <span className="hub-section-meta">
+                {upcomingGames.length} {isAr ? 'ألعاب' : 'TITLES'}
               </span>
             </div>
 
             <div className="hub-upcoming-grid">
               {upcomingGames.map((game) => (
-                <div
-                  key={game.id}
-                  className="hub-upcoming-card"
-                  aria-disabled="true"
-                  style={{ borderColor: `${game.accent}33` }}
-                >
-                  <div className="hub-upcoming-thumb" style={{ background: game.gradient }}>
+                <div key={game.id} className="hub-upcoming-card" aria-disabled="true">
+                  <div className="hub-upcoming-thumb">
                     {game.coverUrl ? (
                       <img
                         src={game.coverUrl}
@@ -376,7 +335,7 @@ export const AdGamesHub: React.FC<Props> = ({
                     <div className="hub-upcoming-lock-overlay">
                       <span className="hub-upcoming-lock-pill">
                         <Lock size={10} />
-                        {isAr ? game.badgeAr : game.badgeEn}
+                        {isAr ? 'قريباً' : 'COMING SOON'}
                       </span>
                     </div>
                   </div>
@@ -385,13 +344,6 @@ export const AdGamesHub: React.FC<Props> = ({
                     <div className="hub-upcoming-title">{isAr ? game.titleAr : game.titleEn}</div>
                     <div className="hub-upcoming-desc">
                       {isAr ? game.descAr : game.descEn}
-                    </div>
-                    <div className="stat-row" style={{ marginTop: 6 }}>
-                      {(isAr ? game.tagsAr : game.tagsEn).slice(0, 2).map((tag) => (
-                        <span key={tag} className="stat-badge" style={{ fontSize: 9, opacity: 0.85 }}>
-                          {tag}
-                        </span>
-                      ))}
                     </div>
                   </div>
                 </div>
