@@ -233,6 +233,41 @@ function attachHeroCombatExtras(
   return { muzzlePoint, muzzleFlash, muzzleLight, flashlight, shieldMesh, droneGroup };
 }
 
+
+/**
+ * The survivor's model ships with a warm desert-camo texture, so no amount of multiplying his
+ * material colour makes him read cool - the map dominates. Re-tint the map once, into a pale
+ * cool ramp that keeps the luminance detail (so the model still has form) and drops the warm
+ * hue. Cached per source texture, so each map is processed once no matter how many rigs use it.
+ */
+const coolTintCache = new Map<string, THREE.Texture>();
+function coolTintedMap(tex: THREE.Texture): THREE.Texture {
+  const cached = coolTintCache.get(tex.uuid);
+  if (cached) return cached;
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return tex;
+  ctx.drawImage(img as CanvasImageSource, 0, 0);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = image.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+    px[i] = Math.min(255, lum * 0.78 + 46);
+    px[i + 1] = Math.min(255, lum * 0.86 + 52);
+    px[i + 2] = Math.min(255, lum * 0.92 + 62);
+  }
+  ctx.putImageData(image, 0, 0);
+  const out = tex.clone();
+  out.image = canvas;
+  out.needsUpdate = true;
+  coolTintCache.set(tex.uuid, out);
+  return out;
+}
+
 export function createHeroRig(
   hero: HeroDef,
   weapon: WeaponDef,
@@ -286,7 +321,8 @@ export function createHeroRig(
               // but mid-light, and make sure it carries no emissive of its own.
               if (mat.emissive) mat.emissive.setHex(0x000000);
               mat.emissiveIntensity = 1;
-              mat.color.multiply(new THREE.Color(isSquadmate ? 0xb4c2c4 : 0xdfe9ee));
+              if (mat.map) mat.map = coolTintedMap(mat.map);
+              mat.color.multiply(new THREE.Color(isSquadmate ? 0xd8e2e2 : 0xf0f5f7));
               mat.roughness = Math.min(0.9, (mat.roughness ?? 0.55) * 1.1);
               mat.envMapIntensity = 1.0;
             }
