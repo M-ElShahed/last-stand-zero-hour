@@ -11,6 +11,7 @@ import {
   allowedFiringHalfWidth,
   BLOATER_TRIGGER_DIST_Z,
   CAIRO_CHARGER_AMBUSH_INTERVAL_SEC,
+  CHARGER_HIT_HALF_WIDTH,
   CAIRO_CHARGER_INITIAL_DELAY_SEC,
   computeZombieLaneStepX,
   isBloaterBlastHit,
@@ -119,6 +120,15 @@ export interface RunResult {
 const LANE_HALF_WIDTH = 3.45;
 const PLAYER_Z = 5.2;
 
+/**
+ * Where a Charger Ambush can arrive. Three lanes, two units apart, wider than CHARGER_HIT_HALF_WIDTH
+ * (0.96), so standing in one lane is a real dodge from the other two.
+ */
+const AMBUSH_LANES = [-2.0, 0, 2.0];
+
+/** How long the ambush lane stays marked. Long enough that the road is still red when the charger lands. */
+const AMBUSH_TELEGRAPH_SEC = 1.6;
+
 /** How long the aim reticle's hit marker stays lit after a bullet connects. */
 const HIT_FLASH_SEC = 0.16;
 
@@ -211,6 +221,8 @@ export class GameEngine {
   private nextSpawnTimer = 0.6;
   private nextEventTimer = 1.6;
   private nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
+  /** Rotates the ambush lane so every lane gets hit, wherever the player happens to stand. */
+  private nextAmbushLaneIndex = 0;
   private firstGateSpawned = false;
   private surgeTriggered = false;
   private bossSpawned = false;
@@ -544,6 +556,7 @@ export class GameEngine {
     this.nextSpawnTimer = 0.65;
     this.nextEventTimer = 1.5;
     this.nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
+    this.nextAmbushLaneIndex = 0;
     this.airstrikeStrikesLeft = 0;
     this.shakeIntensity = 0;
     this.slowMoTimer = 0;
@@ -1927,7 +1940,13 @@ export class GameEngine {
         this.nextChargerAmbushTimer -= dt * enemyTimeScale;
         if (this.nextChargerAmbushTimer <= 0) {
           this.nextChargerAmbushTimer = CAIRO_CHARGER_AMBUSH_INTERVAL_SEC;
-          const laneX = THREE.MathUtils.clamp(this.playerX, -LANE_HALF_WIDTH + 0.6, LANE_HALF_WIDTH - 0.6);
+          // The ambush picks its own lane and telegraphs it. Spawning it on the player's lane put the
+          // threat wherever he stood, which turned standing still into a damage race instead of a
+          // decision: a stationary shotgun run cleared Cairo three times out of three. The lane now
+          // rotates, the road is marked for the length of the charge, and the player's position at
+          // the moment of the smash is what decides whether he is hit.
+          const laneX = AMBUSH_LANES[this.nextAmbushLaneIndex++ % AMBUSH_LANES.length];
+          this.spawnLaneHazard(laneX, CHARGER_HIT_HALF_WIDTH + 0.04, 0, AMBUSH_TELEGRAPH_SEC);
           this.spawnZombie('runner', THREE.MathUtils.clamp(laneX - 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -20.5);
           this.spawnZombie('walker', THREE.MathUtils.clamp(laneX + 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -21.5);
           this.spawnZombie('charger', laneX, -23.5);
@@ -2315,8 +2334,9 @@ export class GameEngine {
           }
           this.spawnHitParticles(new THREE.Vector3(hz.x, 0.4, hz.z), hz.leavesAcidPool ? 0x84cc16 : 0xef4444, 10);
         } else {
-          // Full lane smash!
-          if (Math.abs(this.playerX - hz.x) <= hz.radius) {
+          // Full lane smash! A lane hazard with no damage is a telegraph, not a hit: the ambush's
+          // own charger does the damage, so the lane only hurts the player who is standing in it.
+          if (hz.damage > 0 && Math.abs(this.playerX - hz.x) <= hz.radius) {
             this.damagePlayer(hz.damage, { bypassGrace: true, label: hz.label || 'BOSS SMASH!', wipeSquad: true });
           }
           this.spawnHitParticles(new THREE.Vector3(hz.x, 0.5, PLAYER_Z), 0xef4444, 14);
