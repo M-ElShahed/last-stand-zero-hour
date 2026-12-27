@@ -17,12 +17,17 @@ export interface AssetManifestEntry {
   hash: string;
   bytes: number;
   core: boolean;
+  /** Lazy entries are cached the first time a game asks for them, never as part of the start-up pack. */
+  lazy?: boolean;
 }
 
 export interface AssetManifest {
   version: string;
   generatedAt: string;
   totalBytes: number;
+  /** Bytes the start-up pack covers, and the lazy bytes deliberately left out of it. */
+  eagerBytes?: number;
+  lazyBytes?: number;
   coreBytes: number;
   assets: AssetManifestEntry[];
 }
@@ -71,6 +76,16 @@ export async function registerAssetCache(): Promise<void> {
   }
 }
 
+/** The entries the start-up pack downloads: everything that is not lazy. */
+export function eagerAssets(manifest: AssetManifest): AssetManifestEntry[] {
+  return manifest.assets.filter((asset) => !asset.lazy);
+}
+
+/** The lazy entries under a path prefix, which is how a game warms only its own models. */
+export function lazyAssetsUnder(manifest: AssetManifest, pathPrefix: string): AssetManifestEntry[] {
+  return manifest.assets.filter((asset) => asset.lazy && asset.path.startsWith(pathPrefix));
+}
+
 async function readCachedPaths(manifest: AssetManifest): Promise<Set<string>> {
   const cached = new Set<string>();
   if (!supportsAssetCache()) return cached;
@@ -84,13 +99,13 @@ async function readCachedPaths(manifest: AssetManifest): Promise<Set<string>> {
   return cached;
 }
 
-/** True when every model in the manifest is already on the device. */
+/** True when every model in the start-up pack is already on the device. */
 export async function isAssetPackCached(): Promise<boolean> {
   const manifest = await loadAssetManifest();
   if (!manifest || manifest.assets.length === 0) return true;
   if (!supportsAssetCache()) return false;
   const cached = await readCachedPaths(manifest);
-  return manifest.assets.every((asset) => cached.has(asset.path));
+  return eagerAssets(manifest).every((asset) => cached.has(asset.path));
 }
 
 /**
@@ -103,9 +118,33 @@ export async function preloadAssetPack(
   const manifest = await loadAssetManifest();
   const empty: AssetCacheProgress = { loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 };
   if (!manifest) return empty;
+  // The start-up pack is the eager set only: Crownfall's models are lazy, so they must not appear in
+  // the progress total or be downloaded in front of a Last Stand session.
+  return downloadAssets(manifest, eagerAssets(manifest), onProgress);
+}
 
-  const totalFiles = manifest.assets.length;
-  const totalBytes = manifest.assets.reduce((sum, asset) => sum + asset.bytes, 0);
+/**
+ * Downloads the lazy assets under a path prefix, for a game that wants its models warmed before it
+ * starts. Crownfall's loading screen is the intended caller; until then the service worker caches
+ * them on first request anyway, so nothing depends on this being called.
+ */
+export async function preloadLazyGroup(
+  pathPrefix: string,
+  onProgress?: (progress: AssetCacheProgress) => void
+): Promise<AssetCacheProgress> {
+  const manifest = await loadAssetManifest();
+  const empty: AssetCacheProgress = { loadedBytes: 0, totalBytes: 0, loadedFiles: 0, totalFiles: 0 };
+  if (!manifest) return empty;
+  return downloadAssets(manifest, lazyAssetsUnder(manifest, pathPrefix), onProgress);
+}
+
+async function downloadAssets(
+  manifest: AssetManifest,
+  entries: AssetManifestEntry[],
+  onProgress?: (progress: AssetCacheProgress) => void
+): Promise<AssetCacheProgress> {
+  const totalFiles = entries.length;
+  const totalBytes = entries.reduce((sum, asset) => sum + asset.bytes, 0);
   let loadedBytes = 0;
   let loadedFiles = 0;
   const report = () => onProgress?.({ loadedBytes, totalBytes, loadedFiles, totalFiles });
@@ -115,7 +154,7 @@ export async function preloadAssetPack(
   const cache = await caches.open(cacheNameFor(manifest));
   const cached = await readCachedPaths(manifest);
 
-  for (const asset of manifest.assets) {
+  for (const asset of entries) {
     if (cached.has(asset.path)) {
       loadedBytes += asset.bytes;
       loadedFiles += 1;
@@ -145,8 +184,17 @@ export async function preloadAssetPack(
         chunks.push(blob);
         loadedBytes += blob.size;
       }
+      // The lazy group carries .gltf, .bin and .png side-cars as well as .glb, so the stored type
+      // follows the extension instead of assuming a binary glTF.
+      const contentType = asset.path.endsWith('.png')
+        ? 'image/png'
+        : asset.path.endsWith('.bin')
+          ? 'application/octet-stream'
+          : asset.path.endsWith('.gltf')
+            ? 'model/gltf+json'
+            : 'model/gltf-binary';
       await cache.put(asset.path, new Response(new Blob(chunks), {
-        headers: { 'Content-Type': 'model/gltf-binary' },
+        headers: { 'Content-Type': contentType },
       }));
       loadedFiles += 1;
       report();
