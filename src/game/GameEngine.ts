@@ -319,10 +319,10 @@ export class GameEngine {
   private squadPool: HumanoidRig[] = [];
   private zombiePool: Map<ZombieArchetype, ZombieRig[]> = new Map();
 
-  private bulletGeo = new THREE.BoxGeometry(0.085, 0.085, 1.08);
-  private bulletMatNormal = new THREE.MeshBasicMaterial({ color: 0xfff0a6 });
-  private bulletMatCrit = new THREE.MeshBasicMaterial({ color: 0xff6b35 });
-  private bulletMatExplosive = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+  private bulletGeo = new THREE.BoxGeometry(0.045, 0.045, 1.7);
+  private bulletMatNormal = new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  private bulletMatCrit = new THREE.MeshBasicMaterial({ color: 0xffa066, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  private bulletMatExplosive = new THREE.MeshBasicMaterial({ color: 0xff6b8a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
   private particleGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
   private shockwaveGeo = new THREE.RingGeometry(0.4, 0.9, 24);
 
