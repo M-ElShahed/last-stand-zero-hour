@@ -195,10 +195,17 @@ class ModelAssetStore {
     };
   }
 
+  /**
+   * The hero's own rig, or null when that hero's GLB has not arrived yet.
+   *
+   * It used to fall back to marcus's model here, which is how a run could open with the wrong
+   * character on screen and correct itself once the real one finished parsing. A caller with no
+   * model yet renders the procedural rig for the hero it asked for, never another hero's body.
+   */
   public cloneHero(
     heroId: HeroId
   ): { model: THREE.Object3D; animations: THREE.AnimationClip[]; animTarget: THREE.Object3D } | null {
-    const asset = this.heroes[heroId] || this.heroes.marcus;
+    const asset = this.heroes[heroId];
     if (!asset) return null;
 
     const wrapper = new THREE.Group();

@@ -286,7 +286,9 @@ export function createHeroRig(
   contactShadow.position.y = 0.03;
   root.add(contactShadow);
 
-  // Prefer each Hero's UNIQUE rigged 3D GLB model when loaded (squadmates use Vanguard Soldier)
+  // Prefer each Hero's UNIQUE rigged 3D GLB model when loaded (squadmates use Vanguard Soldier).
+  // No cross-hero substitution: if this hero's GLB is not here yet, the procedural rig below is
+  // this hero, rather than a different hero's body that swaps out a moment later.
   const cloned = modelStore.cloneHero(isSquadmate ? 'marcus' : hero.id);
   if (cloned) {
     const { model, animations, animTarget } = cloned;

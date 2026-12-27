@@ -40,6 +40,7 @@ import {
   formatSyncError,
   isEmbeddedWebview,
   normalizeLocalhostUrl,
+  onAuthStateChanged,
   recordRunHistory,
   reportCrash,
   savePlayerProfile,
@@ -82,7 +83,7 @@ import {
 import { sound } from '../../game/sound';
 import { modelStore } from '../../game/modelLoader';
 import { getGraphicsTier, setGraphicsTier, type GraphicsTier } from '../../platform/graphicsSettings';
-import { loadCachedProfile, saveCachedAccountProfile } from '../../platform/profileCache';
+import { cachedProfileSource, loadCachedProfile, saveCachedAccountProfile } from '../../platform/profileCache';
 import {
   AssetDownloadOverlay,
   SceneLoadingBadge,
@@ -134,6 +135,22 @@ export default function LastStandGame(props: GameShellProps) {
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+
+  // Auth resolves a moment after the page loads, so `user` is null for a signed-in player too until
+  // it does. Until this flips, the profile above is the default one, not the player's.
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, () => setAuthReady(true));
+    return unsub;
+  }, []);
+
+  // Where the profile above came from, sampled once at mount.
+  const [profileSource] = useState(() => cachedProfileSource('last-stand', user?.uid, GUEST_KEY));
+  const [remoteProfileSeen, setRemoteProfileSeen] = useState<boolean>(false);
+  // Which hero is on the pedestal is only known once this identity's profile is in. A cold account
+  // cache has nothing but the default marcus to show, and showing him is the swap: the default
+  // character, then the real one a moment later. The pedestal stays empty until the profile is in.
+  const profileReady = remoteProfileSeen || (authReady && !user) || (!!user && profileSource === 'account');
 
   // Combat UI state
   const [inCombat, setInCombat] = useState<boolean>(false);
@@ -210,6 +227,7 @@ export default function LastStandGame(props: GameShellProps) {
     const unsubProfile = subscribeToPlayerProfile(
       user.uid,
       (remote) => {
+        setRemoteProfileSeen(true);
         if (remote) {
           setProfile(remote);
           saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, remote);
@@ -237,7 +255,12 @@ export default function LastStandGame(props: GameShellProps) {
             });
         }
       },
-      (err) => setSyncNotice(err.message)
+      (err) => {
+        // A profile read that failed must not leave the lobby empty and the stage unplayable: fall
+        // back to the cached or guest profile, which is the best answer available.
+        setRemoteProfileSeen(true);
+        setSyncNotice(err.message);
+      }
     );
 
     const unsubRuns = subscribeToRunHistory(
@@ -411,10 +434,8 @@ export default function LastStandGame(props: GameShellProps) {
     });
 
     engineRef.current = engine;
-    engine.showLobbyHero(
-      getHeroById(profileRef.current.selectedHeroId),
-      getWeaponById(profileRef.current.selectedWeaponId)
-    );
+    // Paint the lobby, but put nobody on the pedestal: which hero belongs there is not known yet.
+    engine.enterLobby();
 
     return () => {
       engine.dispose();
@@ -455,12 +476,13 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Update 3D showcase whenever hero, weapon, or live preview changes in lobby
   useEffect(() => {
-    if (!inCombat && engineRef.current) {
+    if (!inCombat && profileReady && engineRef.current) {
       engineRef.current.showLobbyHero(showcasedHero, showcasedWeapon);
     }
-  }, [inCombat, showcasedHero, showcasedWeapon]);
+  }, [inCombat, profileReady, showcasedHero, showcasedWeapon]);
 
   useEffect(() => {
+    if (!profileReady) return;
     if (!cacheReady) return;
     if (modelsReady) return;
     let alive = true;
@@ -474,10 +496,10 @@ export default function LastStandGame(props: GameShellProps) {
     return () => {
       alive = false;
     };
-  }, [cacheReady, modelsReady, profile.selectedHeroId]);
+  }, [profileReady, cacheReady, modelsReady, profile.selectedHeroId]);
 
   const startMission = (mode: 'campaign' | 'endless', stageOverride?: number) => {
-    if (!modelsReady) return;
+    if (!modelsReady || !profileReady) return;
     sound.unlock();
     sound.playUiClick();
     const stageNum = stageOverride ?? selectedStage;

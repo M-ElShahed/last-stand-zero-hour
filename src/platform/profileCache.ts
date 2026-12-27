@@ -1,5 +1,31 @@
 const memoryProfiles = new Map<string, unknown>();
 
+/** Where the profile handed to a mount came from: the player's own cached copy, a guest profile, or
+ *  nothing but the defaults. Only the first two can be shown before Firestore answers. */
+export type CachedProfileSource = 'account' | 'guest' | 'none';
+
+export function cachedProfileSource(
+  namespace: string,
+  uid: string | undefined,
+  guestKey: string
+): CachedProfileSource {
+  if (uid) {
+    const mem = memoryProfiles.get(`${namespace}:${uid}`);
+    if (mem && typeof mem === 'object') return 'account';
+    try {
+      if (localStorage.getItem(`${guestKey}_uid_${uid}`)) return 'account';
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  try {
+    if (localStorage.getItem(guestKey)) return 'guest';
+  } catch {
+    /* storage unavailable */
+  }
+  return 'none';
+}
+
 /**
  * Restores the last known profile synchronously on component remount (e.g. Back -> Re-enter),
  * preventing signed-in players from briefly seeing the default hero before Firestore resolves.

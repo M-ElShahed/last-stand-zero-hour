@@ -371,22 +371,13 @@ export class GameEngine {
     this.renderer.compile(this.scene, this.camera);
   }
 
-  public showLobbyHero(hero: HeroDef, weapon: WeaponDef, forceRebuild = false): void {
-    const heroLoaded = Boolean(modelStore.heroes[hero.id]);
-    const sameShowcase =
-      !forceRebuild &&
-      this.lobbyHeroDef?.id === hero.id &&
-      this.lobbyWeaponDef?.id === weapon.id &&
-      this.lobbyHeroRig !== null &&
-      this.lobbyHeroRig.root.visible === heroLoaded;
-
-    const heroChanged = this.lobbyHeroDef?.id !== hero.id;
-    this.lobbyHeroDef = hero;
-    this.lobbyWeaponDef = weapon;
-    if (heroChanged) {
-      this.lobbySpinOffset = 0;
-    }
-
+  /**
+   * The lobby itself - mode, backdrop, lights, camera - with nothing on the pedestal.
+   *
+   * Mount calls this instead of showLobbyHero. Naming a hero there is what put a character on the
+   * pedestal before the player's profile had arrived, and swapped the real one in behind it.
+   */
+  public enterLobby(): void {
     this.mode = 'lobby';
     this.paused = false;
     this.lobbyGroup.visible = true;
@@ -404,15 +395,34 @@ export class GameEngine {
     this.sunLight.color.setHex(0xfff1d6);
     this.sunLight.intensity = 2.45;
 
+    // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
+    this.camera.position.set(0, 1.54, 5.75);
+    this.camera.lookAt(0, 0.36, 0);
+  }
+
+  public showLobbyHero(hero: HeroDef, weapon: WeaponDef, forceRebuild = false): void {
+    const heroLoaded = Boolean(modelStore.heroes[hero.id]);
+    const sameShowcase =
+      !forceRebuild &&
+      this.lobbyHeroDef?.id === hero.id &&
+      this.lobbyWeaponDef?.id === weapon.id &&
+      this.lobbyHeroRig !== null &&
+      this.lobbyHeroRig.root.visible === heroLoaded;
+
+    const heroChanged = this.lobbyHeroDef?.id !== hero.id;
+    this.lobbyHeroDef = hero;
+    this.lobbyWeaponDef = weapon;
+    if (heroChanged) {
+      this.lobbySpinOffset = 0;
+    }
+
+    this.enterLobby();
+
     // Tint lobby accent strips & pedestal ring to match active hero's signature color
     const accentHex = new THREE.Color(hero.accentColor);
     for (const stripMat of this.lobbyAccentStrips) {
       stripMat.color.copy(accentHex);
     }
-
-    // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
-    this.camera.position.set(0, 1.54, 5.75);
-    this.camera.lookAt(0, 0.36, 0);
 
     if (sameShowcase) {
       return;
