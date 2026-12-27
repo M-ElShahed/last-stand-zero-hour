@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import { disposeTransientRoot, disposeTransientTree } from './engine/disposal';
+import {
+  acquireZombieRig,
+  buildZombieEntity,
+  releaseZombie,
+  type EnemyPoolWorld,
+} from './engine/EnemySystem';
 import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/CameraRig';
 import { buildHudSnapshot } from './engine/HudBridge';
 import {
@@ -93,55 +100,6 @@ const PLAYER_Z = 5.2;
 const HIT_FLASH_SEC = 0.16;
 
 const ROAD_SPEED = 4.2;
-
-function disposeTransientTree(
-  root: THREE.Object3D,
-  protectedGeometries: Set<THREE.BufferGeometry>,
-  protectedMaterials: Set<THREE.Material>,
-  disposedGeometries: Set<THREE.BufferGeometry>,
-  disposedMaterials: Set<THREE.Material>,
-  disposedTextures: Set<THREE.Texture>
-): void {
-  root.traverse((object) => {
-    const drawable = object as THREE.Mesh;
-    if (!drawable.isMesh) return;
-    if (drawable.geometry && !protectedGeometries.has(drawable.geometry) && !disposedGeometries.has(drawable.geometry)) {
-      drawable.geometry.dispose();
-      disposedGeometries.add(drawable.geometry);
-    }
-    const materials = Array.isArray(drawable.material) ? drawable.material : [drawable.material];
-    for (const material of materials) {
-      if (protectedMaterials.has(material) || disposedMaterials.has(material)) continue;
-      for (const value of Object.values(material)) {
-        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
-          const texture = value as THREE.Texture;
-          if (!disposedTextures.has(texture)) {
-            texture.dispose();
-            disposedTextures.add(texture);
-          }
-        }
-      }
-      material.dispose();
-      disposedMaterials.add(material);
-    }
-  });
-}
-
-function disposeTransientRoot(
-  root: THREE.Object3D,
-  protectedGeometries: THREE.BufferGeometry[] = [],
-  protectedMaterials: THREE.Material[] = []
-): void {
-  disposeTransientTree(
-    root,
-    new Set(protectedGeometries),
-    new Set(protectedMaterials),
-    new Set(),
-    new Set(),
-    new Set()
-  );
-}
-
 
 export class GameEngine {
   private container: HTMLElement;
@@ -850,120 +808,33 @@ export class GameEngine {
     return true;
   }
 
+  /** The scene group and the rig pool, in the shape the enemy module wants them. */
+  private enemyPool(): EnemyPoolWorld {
+    return { combatGroup: this.combatGroup, zombiePool: this.zombiePool };
+  }
+
   private acquireZombieRig(type: ZombieArchetype): ZombieRig {
-    const bucket = this.zombiePool.get(type);
-    if (bucket && bucket.length > 0) {
-      const reused = bucket.pop()!;
-      reused.root.visible = true;
-      return reused;
-    }
-    const created = createZombieRig(type);
-    this.combatGroup.add(created.root);
-    return created;
+    return acquireZombieRig(this.enemyPool(), type);
   }
 
   private releaseZombie(z: ZombieEntity): void {
-    if (z.chargeBeam) {
-      this.combatGroup.remove(z.chargeBeam);
-      disposeTransientRoot(z.chargeBeam);
-      z.chargeBeam = undefined;
-    }
-    resetZombieRig(z.rig);
-    let bucket = this.zombiePool.get(z.type);
-    if (!bucket) {
-      bucket = [];
-      this.zombiePool.set(z.type, bucket);
-    }
-    bucket.push(z.rig);
+    releaseZombie(this.enemyPool(), z);
   }
 
   private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {
     const rig = this.acquireZombieRig(type);
     const x = xPos ?? (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35);
     rig.root.position.set(x, 0, zPos);
-
-    const stage = this.currentStage;
-    const stageScale = stage ? stage.zombieHpScale : 1;
-    const waveScale = this.runMode === 'endless' ? Math.pow(1.12, this.wave - 1) : 1;
-    const totalHpScale = stageScale * waveScale;
-    const speedScale = stage ? stage.zombieSpeedScale : 1;
-
-    // Melee damage ramps with the stage instead of landing at full weight on stage 1: one breach
-    // costs ~11% of max HP in stage 1 and reaches the intended 22-42% band by stage 15.
-    const breachRamp = 0.5 + 0.5 * Math.min(1, ((stage ? stage.stage : 1) - 1) / 14);
-    let baseHp = 72;
-    let ownWalkSpeed = 3.0;
-    let damage = Math.round(this.normalMaxHp * 0.23);
-    let radius = 0.68;
-
-    if (type === 'runner') {
-      baseHp = 52;
-      ownWalkSpeed = 5.4;
-      damage = Math.round(this.normalMaxHp * 0.25);
-      radius = 0.6;
-    } else if (type === 'charger') {
-      baseHp = 128;
-      ownWalkSpeed = 3.5;
-      damage = Math.round(this.normalMaxHp * 0.42);
-      radius = 0.85;
-    } else if (type === 'spitter') {
-      baseHp = 80;
-      ownWalkSpeed = 2.4;
-      damage = Math.round(this.normalMaxHp * 0.22);
-      radius = 0.72;
-    } else if (type === 'bloater') {
-      baseHp = 148;
-      ownWalkSpeed = 2.3;
-      damage = Math.round(this.normalMaxHp * 0.38);
-      radius = 0.95;
-    } else if (type === 'shielder') {
-      baseHp = 165;
-      ownWalkSpeed = 2.2;
-      damage = Math.round(this.normalMaxHp * 0.28);
-      radius = 0.92;
-    } else if (type === 'brute') {
-      baseHp = 245;
-      ownWalkSpeed = 2.3;
-      damage = Math.round(this.normalMaxHp * 0.32);
-      radius = 1.05;
-    } else if (type === 'boss') {
-      const bossMult = stage && !stage.isChapterBoss && this.runMode === 'campaign' ? 0.5 : 1.0;
-      baseHp = 920 * bossMult;
-      ownWalkSpeed = 1.75;
-      damage = Math.round(this.normalMaxHp * 0.36);
-      radius = 1.7;
-    }
-
-    damage = Math.round(damage * breachRamp);
-    const maxHp = Math.round(baseHp * totalHpScale);
-    const entity: ZombieEntity = {
+    const entity = buildZombieEntity({
       id: this.nextEntityId++,
       type,
       rig,
-      hp: maxHp,
-      maxHp,
-      speed: (ROAD_SPEED + ownWalkSpeed) * speedScale,
-      damage,
-      radius,
-      seed: Math.random() * 10,
-      hitFlashTimer: 0,
-      flinch: 0,
-      knockbackCd: 0,
-      dying: false,
-      deathTimer: 0,
-      deathVel: new THREE.Vector3(),
-      deathSpin: new THREE.Vector3(),
-      attackCooldown: 0,
-      specialTimer: type === 'boss' ? 2.6 : 2.4,
-      chargeState: type === 'charger' ? 'approach' : undefined,
-      chargeTimer: 0,
-      bossAge: type === 'boss' ? 0 : undefined,
-      bossEnraged: false,
-      bossPatternToggle: 0,
-      plating: type === 'brute' ? createPlating(platingPoolFor(maxHp)) : undefined,
-      breached: false,
-    };
-
+      stage: this.currentStage,
+      runMode: this.runMode,
+      wave: this.wave,
+      normalMaxHp: this.normalMaxHp,
+      roadSpeed: ROAD_SPEED,
+    });
     this.zombies.push(entity);
     if (type === 'boss') {
       this.bossEntity = entity;
