@@ -77,6 +77,14 @@ import {
   type WeaponId,
 } from '../../game/data';
 import {
+  ATTACHMENT_COSTS,
+  getAmmoConfigWithAttachments,
+  getWeaponDamageWithAttachments,
+  normalizeAttachmentTier,
+  purchaseAttachmentTier,
+  type AttachmentSlot,
+} from '../../game/attachments';
+import {
   GameEngine,
   type CombatHudSnapshot,
   type FloatingTextEvent,
@@ -532,6 +540,7 @@ export default function LastStandGame(props: GameShellProps) {
       heroLevel: profile.heroLevels[currentHero.id] || 1,
       weapon: currentWeapon,
       weaponLevel: profile.weaponLevels[currentWeapon.id] || 1,
+      attachmentLevels: profile.attachmentLevels,
       alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
     });
   };
@@ -621,6 +630,17 @@ export default function LastStandGame(props: GameShellProps) {
       weaponLevels: { ...profile.weaponLevels, [id]: lvl + 1 },
     };
     persistProfile(next);
+  };
+
+  const handleBuyAttachment = (slot: AttachmentSlot, targetTier: 1 | 2 | 3) => {
+    const res = purchaseAttachmentTier(profile.gold, profile.attachmentLevels, slot, targetTier);
+    if (!res.ok) return;
+    sound.playClaimReward();
+    persistProfile({
+      ...profile,
+      gold: res.gold,
+      attachmentLevels: res.levels,
+    });
   };
 
   const handleClaimBattlePass = (tierNum: number) => {
@@ -1269,6 +1289,60 @@ export default function LastStandGame(props: GameShellProps) {
                         )}
                       </div>
                     </div>
+
+                    {/* Global Weapon Attachments: 2 slots × 3 tiers */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                      {(['magazine', 'tactical'] as const).map((slot) => {
+                        const ownedTier = normalizeAttachmentTier(
+                          slot === 'magazine' ? profile.attachmentLevels?.magazine : profile.attachmentLevels?.tactical
+                        );
+                        return (
+                          <div
+                            key={slot}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 6,
+                              padding: '5px 8px',
+                              borderRadius: 10,
+                              background: 'rgba(15, 23, 42, 0.52)',
+                              border: '1px solid rgba(148, 163, 184, 0.16)',
+                            }}
+                          >
+                            <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
+                              {slot === 'magazine'
+                                ? isAr
+                                  ? '🔫 المخزن والتلقيم'
+                                  : '🔫 Mag & Reload'
+                                : isAr
+                                  ? '🎯 التكتيكي (+ضرر)'
+                                  : '🎯 Tactical (+DMG)'}
+                            </span>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              {([1, 2, 3] as const).map((tier) => {
+                                const cost = ATTACHMENT_COSTS[slot][tier - 1];
+                                const owned = ownedTier >= tier;
+                                const isNext = ownedTier === tier - 1;
+                                const disabled = owned || !isNext || profile.gold < cost || saving;
+                                return (
+                                  <button
+                                    key={tier}
+                                    type="button"
+                                    className={`mini-btn ${owned ? 'green' : isNext ? 'gold' : ''}`}
+                                    disabled={disabled}
+                                    onClick={() => handleBuyAttachment(slot, tier)}
+                                    style={{ padding: '3px 7px', fontSize: 10 }}
+                                  >
+                                    {owned ? `✓T${tier}` : `T${tier} ${cost}`}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </>
                 );
               })()}
@@ -1322,8 +1396,11 @@ export default function LastStandGame(props: GameShellProps) {
                         </div>
                         <div className="stat-row">
                           <span className="stat-badge">
-                            DMG {getEffectiveWeaponDamage(w, lvl)}
+                            DMG {getWeaponDamageWithAttachments(w, lvl, profile.attachmentLevels)}
                             {w.pellets > 1 ? `×${w.pellets}` : ''}
+                          </span>
+                          <span className="stat-badge">
+                            MAG {getAmmoConfigWithAttachments(w.id, profile.attachmentLevels).magazineSize}
                           </span>
                           <span className="stat-badge">ROF {w.fireRate}/s</span>
                           {w.pierce > 1 && <span className="stat-badge">PIERCE {w.pierce}</span>}
@@ -1358,6 +1435,60 @@ export default function LastStandGame(props: GameShellProps) {
                           </button>
                         )}
                       </div>
+                    </div>
+
+                    {/* Global Weapon Attachments: 2 slots × 3 tiers */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                      {(['magazine', 'tactical'] as const).map((slot) => {
+                        const ownedTier = normalizeAttachmentTier(
+                          slot === 'magazine' ? profile.attachmentLevels?.magazine : profile.attachmentLevels?.tactical
+                        );
+                        return (
+                          <div
+                            key={slot}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 6,
+                              padding: '5px 8px',
+                              borderRadius: 10,
+                              background: 'rgba(15, 23, 42, 0.52)',
+                              border: '1px solid rgba(148, 163, 184, 0.16)',
+                            }}
+                          >
+                            <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
+                              {slot === 'magazine'
+                                ? isAr
+                                  ? '🔫 المخزن والتلقيم'
+                                  : '🔫 Mag & Reload'
+                                : isAr
+                                  ? '🎯 التكتيكي (+ضرر)'
+                                  : '🎯 Tactical (+DMG)'}
+                            </span>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              {([1, 2, 3] as const).map((tier) => {
+                                const cost = ATTACHMENT_COSTS[slot][tier - 1];
+                                const owned = ownedTier >= tier;
+                                const isNext = ownedTier === tier - 1;
+                                const disabled = owned || !isNext || profile.gold < cost || saving;
+                                return (
+                                  <button
+                                    key={tier}
+                                    type="button"
+                                    className={`mini-btn ${owned ? 'green' : isNext ? 'gold' : ''}`}
+                                    disabled={disabled}
+                                    onClick={() => handleBuyAttachment(slot, tier)}
+                                    style={{ padding: '3px 7px', fontSize: 10 }}
+                                  >
+                                    {owned ? `✓T${tier}` : `T${tier} ${cost}`}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </>
                 );

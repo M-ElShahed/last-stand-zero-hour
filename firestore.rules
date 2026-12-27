@@ -296,6 +296,7 @@ service cloud.firestore {
           'ownerId', 'displayName', 'gold', 'highestStage', 'totalStars',
           'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
           'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
+          'attachmentLevels',
           'stageStars', 'battlePassXp', 'battlePassClaimedTier',
           'claimedMissions', 'bestSquadReached', 'platform', 'createdAt', 'lastActiveAt',
           'dailyStreak', 'lastDailyClaimDate', 'dailyDate', 'dailyKills', 'dailyRuns',
@@ -316,6 +317,11 @@ service cloud.firestore {
         // Map keys are unique, so hasOnly(heroes/weapons/s1..s15) enforces both key allowlist and max size; empty maps pass vacuously.
         && data.heroLevels is map && data.heroLevels.keys().hasOnly(heroes) && data.heroLevels.values().hasOnly(levels)
         && data.weaponLevels is map && data.weaponLevels.keys().hasOnly(weapons) && data.weaponLevels.values().hasOnly(levels)
+        && (!('attachmentLevels' in data) || (
+          data.attachmentLevels is map
+          && data.attachmentLevels.keys().hasOnly(['magazine', 'tactical'])
+          && data.attachmentLevels.values().hasOnly([0, 1, 2, 3])
+        ))
         && data.stageStars is map
         && data.totalStars <= data.stageStars.size() * 3
         && data.stageStars.keys().hasOnly([
@@ -357,6 +363,7 @@ service cloud.firestore {
           'ownerId', 'displayName', 'gold', 'highestStage', 'totalStars',
           'totalKills', 'endlessBestWave', 'selectedHeroId', 'selectedWeaponId',
           'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
+          'attachmentLevels',
           'stageStars', 'battlePassXp', 'battlePassClaimedTier',
           'claimedMissions', 'bestTowersBuilt', 'platform', 'createdAt', 'lastActiveAt',
           'dailyDate', 'dailyKills', 'dailyRuns', 'dailyBossKills', 'dailyClaimedIds', 'updatedAt'
@@ -374,6 +381,11 @@ service cloud.firestore {
         && data.unlockedWeapons.hasOnly(weapons) && data.unlockedWeapons.hasAll(['bow_royal', data.selectedWeaponId])
         && data.heroLevels is map && data.heroLevels.keys().hasOnly(heroes) && data.heroLevels.values().hasOnly(levels)
         && data.weaponLevels is map && data.weaponLevels.keys().hasOnly(weapons) && data.weaponLevels.values().hasOnly(levels)
+        && (!('attachmentLevels' in data) || (
+          data.attachmentLevels is map
+          && data.attachmentLevels.keys().hasOnly(['magazine', 'tactical'])
+          && data.attachmentLevels.values().hasOnly([0, 1, 2, 3])
+        ))
         && data.stageStars is map
         && data.totalStars <= data.stageStars.size() * 3
         && data.stageStars.keys().hasOnly([

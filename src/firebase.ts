@@ -197,6 +197,7 @@ export interface PlayerProfileDoc {
   unlockedWeapons: string[];
   heroLevels: Record<string, number>;
   weaponLevels: Record<string, number>;
+  attachmentLevels?: { magazine?: number; tactical?: number };
   stageStars: Record<string, number>;
   battlePassXp: number;
   battlePassClaimedTier: number;
@@ -259,6 +260,7 @@ export interface CrownfallProfileDoc {
   unlockedWeapons: string[];
   heroLevels: Record<string, number>;
   weaponLevels: Record<string, number>;
+  attachmentLevels?: { magazine?: number; tactical?: number };
   stageStars: Record<string, number>;
   battlePassXp: number;
   battlePassClaimedTier: number;

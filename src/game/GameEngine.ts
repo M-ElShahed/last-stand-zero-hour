@@ -87,6 +87,7 @@ import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 import { ammoConfigFor, canFire, consumeRound, createAmmoState, startReload, tickAmmo, type AmmoConfig, type AmmoState } from './weaponAmmo';
+import { getAmmoConfigWithAttachments, getWeaponDamageWithAttachments, type AttachmentLevels } from './attachments';
 import { applyPlating, createPlating, platingPoolFor, type Plating } from './armorPlating';
 
 export interface FloatingTextEvent {
@@ -193,6 +194,7 @@ export class GameEngine {
   private currentWeapon!: WeaponDef;
   private currentHeroLevel = 1;
   private currentWeaponLevel = 1;
+  private attachmentLevels: AttachmentLevels = {};
   private runMode: 'campaign' | 'endless' = 'campaign';
   private hardcore = false;
   private alreadyCleared = false;
@@ -471,6 +473,7 @@ export class GameEngine {
     heroLevel: number;
     weapon: WeaponDef;
     weaponLevel: number;
+    attachmentLevels?: AttachmentLevels;
     alreadyCleared?: boolean;
   }): void {
     sound.unlock();
@@ -494,6 +497,7 @@ export class GameEngine {
     this.currentHeroLevel = params.heroLevel;
     this.currentWeapon = params.weapon;
     this.currentWeaponLevel = params.weaponLevel;
+    this.attachmentLevels = params.attachmentLevels || {};
     this.currentChapter = getChapterById(params.stage.chapterId);
 
     this.scene.background = new THREE.Color(this.currentChapter.skyHex);
@@ -549,7 +553,7 @@ export class GameEngine {
     this.ultimateActiveSec = 0;
     this.grenades = 1;
     this.fireCooldown = 0.18;
-    this.ammoConfig = ammoConfigFor(params.weapon.id);
+    this.ammoConfig = getAmmoConfigWithAttachments(params.weapon.id, this.attachmentLevels);
     this.ammo = createAmmoState(this.ammoConfig);
     this.nextSpawnTimer = 0.65;
     this.nextEventTimer = 1.5;
@@ -1546,7 +1550,7 @@ export class GameEngine {
   private fireFromRig(rig: HumanoidRig, aimAngleY: number, isSquad: boolean): void {
     const weapon = this.currentWeapon;
     const heroMult = getEffectiveHeroDamageMult(this.currentHero, this.currentHeroLevel);
-    const baseDmg = getEffectiveWeaponDamage(weapon, this.currentWeaponLevel);
+    const baseDmg = getWeaponDamageWithAttachments(weapon, this.currentWeaponLevel, this.attachmentLevels);
     const isBulletTime = this.currentHero.id === 'elena' && this.ultimateActiveSec > 0;
     const isOverdrive = this.overdriveSec > 0;
 
@@ -2025,7 +2029,7 @@ export class GameEngine {
           durationSec: stage.durationSec,
           hpRatio: this.hp / Math.max(1, this.maxHp),
           squadCount: 1 + this.squadRigs.length,
-          weaponDps: getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) *
+          weaponDps: getWeaponDamageWithAttachments(this.currentWeapon, this.currentWeaponLevel, this.attachmentLevels) *
             this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult,
           killsPerMinute: this.runTime > 0 ? (this.kills / this.runTime) * 60 : 0,
           activeEnemies: this.zombies.filter((z) => !z.dying).length,
