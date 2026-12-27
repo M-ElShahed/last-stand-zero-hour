@@ -1,0 +1,134 @@
+import * as THREE from 'three';
+import type { ZombieArchetype, ZombieRig } from '../characterMesh';
+import type { Plating } from '../armorPlating';
+
+/**
+ * The entities the combat loop works on. Moved out of GameEngine.ts by PR 1B exactly as they were:
+ * same fields, same optionality, same types, only exported so the engine modules can share them.
+ */
+
+export interface ZombieEntity {
+  id: number;
+  type: ZombieArchetype;
+  rig: ZombieRig;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  seed: number;
+  hitFlashTimer: number;
+  burnTimer?: number;
+  burnDps?: number;
+  flinch: number;
+  knockbackCd: number;
+  dying: boolean;
+  deathTimer: number;
+  deathVel: THREE.Vector3;
+  deathSpin: THREE.Vector3;
+  attackCooldown: number;
+  specialTimer: number;
+  // Charger state machine
+  chargeState?: 'approach' | 'telegraph' | 'charging' | 'done';
+  chargeTimer?: number;
+  chargeBeam?: THREE.Mesh;
+  // Boss enrage tracking
+  bossAge?: number;
+  bossEnraged?: boolean;
+  bossPatternToggle?: number;
+  /** Armour plate in front of the health; only plated archetypes carry one. */
+  plating?: Plating;
+  breached: boolean;
+}
+
+export interface BulletEntity {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  originX: number;
+  damage: number;
+  crit: boolean;
+  pierceLeft: number;
+  isArmorPiercing: boolean;
+  knockback: number;
+  explosive: boolean;
+  life: number;
+  hitIds: Set<number>;
+}
+
+export interface GateEntity {
+  id: number;
+  pairId?: number;
+  group: THREE.Group;
+  panelMesh: THREE.Mesh;
+  topGlowMat: THREE.MeshBasicMaterial;
+  texture: THREE.CanvasTexture;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  kind: 'firerate' | 'squad' | 'damage' | 'heal' | 'explosive' | 'trap';
+  value: number;
+  step: number;
+  z: number;
+  x: number;
+  width: number;
+  triggered: boolean;
+  pulse: number;
+}
+
+export interface BarrelEntity {
+  mesh: THREE.Group;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  exploded: boolean;
+}
+
+export interface CrateEntity {
+  group: THREE.Group;
+  hpBarFill: THREE.Mesh;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  broken: boolean;
+}
+
+export interface ParticleEntity {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  scaleRate: number;
+  gravity: number;
+}
+
+export interface HazardEntity {
+  mesh: THREE.Mesh;
+  shape: 'circle' | 'lane';
+  x: number;
+  z: number;
+  radius: number; // circle radius or lane half-width
+  timer: number;
+  maxTimer: number;
+  damage: number;
+  leavesAcidPool?: boolean;
+  detonated: boolean;
+}
+
+export interface AcidPoolEntity {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  radius: number;
+  life: number;
+  tickTimer: number;
+}
+
+export interface GrenadeEntity {
+  mesh: THREE.Mesh;
+  startPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  t: number;
+  duration: number;
+}
+

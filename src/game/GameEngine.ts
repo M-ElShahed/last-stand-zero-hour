@@ -1,4 +1,16 @@
 import * as THREE from 'three';
+import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/CameraRig';
+import type {
+  AcidPoolEntity,
+  BarrelEntity,
+  BulletEntity,
+  CrateEntity,
+  GateEntity,
+  GrenadeEntity,
+  HazardEntity,
+  ParticleEntity,
+  ZombieEntity,
+} from './engine/entityTypes';
 import {
   animateHeroRig,
   animateZombieRig,
@@ -101,148 +113,8 @@ export interface RunResult {
   objectiveCompleted: boolean;
 }
 
-interface ZombieEntity {
-  id: number;
-  type: ZombieArchetype;
-  rig: ZombieRig;
-  hp: number;
-  maxHp: number;
-  speed: number;
-  damage: number;
-  radius: number;
-  seed: number;
-  hitFlashTimer: number;
-  burnTimer?: number;
-  burnDps?: number;
-  flinch: number;
-  knockbackCd: number;
-  dying: boolean;
-  deathTimer: number;
-  deathVel: THREE.Vector3;
-  deathSpin: THREE.Vector3;
-  attackCooldown: number;
-  specialTimer: number;
-  // Charger state machine
-  chargeState?: 'approach' | 'telegraph' | 'charging' | 'done';
-  chargeTimer?: number;
-  chargeBeam?: THREE.Mesh;
-  // Boss enrage tracking
-  bossAge?: number;
-  bossEnraged?: boolean;
-  bossPatternToggle?: number;
-  /** Armour plate in front of the health; only plated archetypes carry one. */
-  plating?: Plating;
-  breached: boolean;
-}
-
-interface BulletEntity {
-  mesh: THREE.Mesh;
-  vel: THREE.Vector3;
-  originX: number;
-  damage: number;
-  crit: boolean;
-  pierceLeft: number;
-  isArmorPiercing: boolean;
-  knockback: number;
-  explosive: boolean;
-  life: number;
-  hitIds: Set<number>;
-}
-
-interface GateEntity {
-  id: number;
-  pairId?: number;
-  group: THREE.Group;
-  panelMesh: THREE.Mesh;
-  topGlowMat: THREE.MeshBasicMaterial;
-  texture: THREE.CanvasTexture;
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-  kind: 'firerate' | 'squad' | 'damage' | 'heal' | 'explosive' | 'trap';
-  value: number;
-  step: number;
-  z: number;
-  x: number;
-  width: number;
-  triggered: boolean;
-  pulse: number;
-}
-
-interface BarrelEntity {
-  mesh: THREE.Group;
-  hp: number;
-  maxHp: number;
-  x: number;
-  z: number;
-  exploded: boolean;
-}
-
-interface CrateEntity {
-  group: THREE.Group;
-  hpBarFill: THREE.Mesh;
-  hp: number;
-  maxHp: number;
-  x: number;
-  z: number;
-  broken: boolean;
-}
-
-interface ParticleEntity {
-  mesh: THREE.Mesh;
-  vel: THREE.Vector3;
-  life: number;
-  maxLife: number;
-  scaleRate: number;
-  gravity: number;
-}
-
-interface HazardEntity {
-  mesh: THREE.Mesh;
-  shape: 'circle' | 'lane';
-  x: number;
-  z: number;
-  radius: number; // circle radius or lane half-width
-  timer: number;
-  maxTimer: number;
-  damage: number;
-  leavesAcidPool?: boolean;
-  detonated: boolean;
-}
-
-interface AcidPoolEntity {
-  mesh: THREE.Mesh;
-  x: number;
-  z: number;
-  radius: number;
-  life: number;
-  tickTimer: number;
-}
-
-interface GrenadeEntity {
-  mesh: THREE.Mesh;
-  startPos: THREE.Vector3;
-  targetPos: THREE.Vector3;
-  t: number;
-  duration: number;
-}
-
 const LANE_HALF_WIDTH = 3.45;
 const PLAYER_Z = 5.2;
-
-/**
- * Combat camera. One source of truth for the opening frame and the per-frame follow, so the
- * framing set in startRun can never be silently overwritten by the render loop.
- * High enough to see the whole lane ahead and far enough back that the hero is not filling the
- * bottom third of a phone screen: at 7.0 high and 8.2 behind, the player reads the road, the gates
- * and the enemies together, which is what the lane commitment in the next PR depends on.
- */
-const COMBAT_CAMERA = {
-  fov: 46,
-  height: 7.0,
-  distanceBehind: 8.2,
-  lookAtY: 0.45,
-  lookAhead: 7.8,
-} as const;
 
 /** How long the aim reticle's hit marker stays lit after a bullet connects. */
 const HIT_FLASH_SEC = 0.16;
@@ -737,8 +609,7 @@ export class GameEngine {
       this.zombiePool.set(zType, bucket);
     }
 
-    this.camera.position.set(0, COMBAT_CAMERA.height, PLAYER_Z + COMBAT_CAMERA.distanceBehind);
-    this.camera.lookAt(0, COMBAT_CAMERA.lookAtY, PLAYER_Z - COMBAT_CAMERA.lookAhead);
+    placeCombatCamera(this.camera, PLAYER_Z);
 
     // Compile all skinned & PBR shaders up front before first combat frame
     this.renderer.compile(this.scene, this.camera);
@@ -2862,10 +2733,13 @@ export class GameEngine {
     this.shakeIntensity = THREE.MathUtils.lerp(this.shakeIntensity, 0, Math.min(1, dt * 12));
     const sx = (Math.random() - 0.5) * this.shakeIntensity;
     const sy = (Math.random() - 0.5) * this.shakeIntensity;
-    this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, this.playerX * 0.36, Math.min(1, dt * 6)) + sx;
-    this.camera.position.y = COMBAT_CAMERA.height + sy;
-    this.camera.position.z = PLAYER_Z + COMBAT_CAMERA.distanceBehind;
-    this.camera.lookAt(this.playerX * 0.22, COMBAT_CAMERA.lookAtY, PLAYER_Z - COMBAT_CAMERA.lookAhead);
+    frameCombatCamera(this.camera, {
+      playerX: this.playerX,
+      playerZ: PLAYER_Z,
+      dt,
+      shakeX: sx,
+      shakeY: sy,
+    });
 
     this.hudEmitTimer -= dt;
     if (this.hudEmitTimer <= 0) {
