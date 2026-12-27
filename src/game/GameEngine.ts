@@ -1603,12 +1603,13 @@ export class GameEngine {
     rig.muzzleFlash.rotation.z = Math.random() * Math.PI;
     // A shot should light the frame for a moment. The flash was a thin sliver at 0.045s.
     const flashScale = 1.25 + Math.random() * 0.45;
-    rig.muzzleFlash.scale.set(flashScale, flashScale, 2.9);
+    // Narrow and long: a spike of light out of the barrel instead of a disc across it.
+    rig.muzzleFlash.scale.set(flashScale * 0.42, flashScale * 0.42, 3.6);
     // The flash light sits inside the shooter's own model, so at 3.6 it turned the survivor into
     // a flat yellow silhouette on every shot. It is here to kiss the muzzle and the road, not to
     // light the man holding the gun.
     rig.muzzleLight.intensity = isSquad ? 0.55 : 1.15;
-    this.muzzleFlashTimer = 0.07;
+    this.muzzleFlashTimer = 0.05;
 
     if (!isSquad) {
       sound.playShot(weapon.soundType);

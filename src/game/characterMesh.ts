@@ -168,10 +168,14 @@ function attachHeroCombatExtras(
   weaponMount.add(muzzlePoint);
 
   const flashGeo = new THREE.OctahedronGeometry(0.18, 0);
+  // Additive, so it reads as a burst of light rather than a solid pale shape hanging off the
+  // barrel: a still of the old flash showed an octagon, not a flash.
   const flashMat = new THREE.MeshBasicMaterial({
-    color: 0xffd27d,
+    color: 0xffe9b0,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const muzzleFlash = new THREE.Mesh(flashGeo, flashMat);
   muzzleFlash.scale.set(0.8, 0.8, 1.9);
@@ -282,7 +286,7 @@ export function createHeroRig(
               // but mid-light, and make sure it carries no emissive of its own.
               if (mat.emissive) mat.emissive.setHex(0x000000);
               mat.emissiveIntensity = 1;
-              mat.color.multiply(new THREE.Color(isSquadmate ? 0xb8c4ba : 0xd2dbcf));
+              mat.color.multiply(new THREE.Color(isSquadmate ? 0xb4c2c4 : 0xdfe9ee));
               mat.roughness = Math.min(0.9, (mat.roughness ?? 0.55) * 1.1);
               mat.envMapIntensity = 1.0;
             }
