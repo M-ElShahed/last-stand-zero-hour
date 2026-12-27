@@ -1354,7 +1354,9 @@ body,
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #0d1016 0%, #090b10 100%);
+  background:
+    radial-gradient(ellipse 92% 42% at 50% -6%, rgba(56, 189, 248, 0.14), rgba(212, 168, 83, 0.07) 46%, transparent 74%),
+    linear-gradient(180deg, #111827 0%, #0b101b 55%, #080b13 100%);
   color: #f3f4f6;
   overflow: hidden;
 }
@@ -1362,9 +1364,10 @@ body,
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgba(11, 14, 20, 0.88) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background: rgba(14, 20, 33, 0.86) !important;
+  border-bottom: 1px solid rgba(212, 168, 83, 0.14) !important;
   backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 .hub-topbar-actions {
   display: flex;
@@ -1457,8 +1460,9 @@ body,
 .hub-profile-card {
   padding: 11px 13px;
   border-radius: 14px;
-  background: #12161f;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(25, 34, 52, 0.94) 0%, rgba(16, 22, 34, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   margin-bottom: 16px;
 }
 .hub-profile-row {
@@ -1554,7 +1558,24 @@ body,
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: #7d8797;
+  color: #8b95a7;
+}
+.hub-live-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+  color: #6ee7b7;
+}
+.hub-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
 }
 
 /* Shared Stat Chips */
@@ -1585,10 +1606,13 @@ body,
 /* Flagship Hero Banner */
 .hub-hero-card {
   border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(212, 168, 83, 0.28);
   overflow: hidden;
-  background: #12161f;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, rgba(26, 35, 55, 0.96) 0%, rgba(16, 22, 34, 0.98) 100%);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.48),
+    0 0 28px rgba(212, 168, 83, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
   cursor: pointer;
   transition: transform 0.15s ease, border-color 0.15s ease;
 }
@@ -1600,7 +1624,7 @@ body,
   width: 100%;
   height: 182px;
   overflow: hidden;
-  background: #0c0f15;
+  background: #0e1420;
 }
 .hub-hero-img {
   width: 100%;
@@ -1620,9 +1644,9 @@ body,
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(10, 12, 16, 0.22) 0%,
-    rgba(10, 12, 16, 0.55) 56%,
-    rgba(18, 22, 31, 1) 100%
+    rgba(11, 16, 27, 0.18) 0%,
+    rgba(14, 20, 33, 0.5) 56%,
+    rgba(22, 30, 47, 1) 100%
   );
 }
 .hub-hero-top-pills {
@@ -1687,21 +1711,22 @@ body,
   margin-top: 13px;
   padding: 11px 16px;
   border-radius: 11px;
-  border: none;
+  border: 1px solid rgba(255, 238, 189, 0.35);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  background: #d4a853;
+  background: linear-gradient(180deg, #f0cc79 0%, #d4a853 56%, #b68632 100%);
   color: #0b0e14;
   font-size: 13.5px;
   font-weight: 800;
   letter-spacing: 0.5px;
+  box-shadow: 0 6px 20px rgba(212, 168, 83, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   cursor: pointer;
-  transition: background 0.14s ease, transform 0.14s ease;
+  transition: filter 0.14s ease, transform 0.14s ease;
 }
 .hub-hero-cta:active {
-  background: #c29540;
+  filter: brightness(0.95);
   transform: scale(0.99);
 }
 
@@ -1713,10 +1738,10 @@ body,
 }
 .hub-game-card {
   border-radius: 15px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: #12161f;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: linear-gradient(180deg, rgba(24, 32, 49, 0.94) 0%, rgba(16, 21, 33, 0.96) 100%);
   padding: 12px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
@@ -1781,16 +1806,17 @@ body,
   gap: 5px;
   padding: 7px 14px;
   border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: #1b2130;
+  border: 1px solid rgba(186, 230, 253, 0.22);
+  background: linear-gradient(180deg, #243047 0%, #182032 100%);
   color: #f3f4f6;
   font-weight: 800;
   font-size: 11.5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   cursor: pointer;
   flex-shrink: 0;
 }
 .hub-play-btn:active {
-  background: #252d40;
+  background: #2b3854;
 }
 
 /* Locked 2x2 Coming Soon Grid */
@@ -1801,8 +1827,9 @@ body,
 }
 .hub-upcoming-card {
   border-radius: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: #10131b;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: linear-gradient(180deg, #151c2b 0%, #101521 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   overflow: hidden;
   user-select: none;
   cursor: not-allowed;

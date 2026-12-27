@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pickTriggeredGate } from './gateCollision';
 import { disposeTransientRoot, disposeTransientTree } from './engine/disposal';
 import { spawnExplosion, spawnHitParticles, type CombatWorld } from './engine/CombatSystem';
 import {
@@ -319,7 +320,7 @@ export class GameEngine {
   /** Re-draws the pedestal hero. Called when the selected hero's model finishes loading. */
   public refreshLobbyHero(): void {
     if (!this.destroyed && this.mode === 'lobby' && this.lobbyHeroDef && this.lobbyWeaponDef) {
-      this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
+      this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef, true);
     }
   }
 
@@ -341,7 +342,15 @@ export class GameEngine {
     this.renderer.compile(this.scene, this.camera);
   }
 
-  public showLobbyHero(hero: HeroDef, weapon: WeaponDef): void {
+  public showLobbyHero(hero: HeroDef, weapon: WeaponDef, forceRebuild = false): void {
+    const heroLoaded = Boolean(modelStore.heroes[hero.id]);
+    const sameShowcase =
+      !forceRebuild &&
+      this.lobbyHeroDef?.id === hero.id &&
+      this.lobbyWeaponDef?.id === weapon.id &&
+      this.lobbyHeroRig !== null &&
+      this.lobbyHeroRig.root.visible === heroLoaded;
+
     const heroChanged = this.lobbyHeroDef?.id !== hero.id;
     this.lobbyHeroDef = hero;
     this.lobbyWeaponDef = weapon;
@@ -372,6 +381,14 @@ export class GameEngine {
       stripMat.color.copy(accentHex);
     }
 
+    // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
+    this.camera.position.set(0, 1.54, 5.75);
+    this.camera.lookAt(0, 0.36, 0);
+
+    if (sameShowcase) {
+      return;
+    }
+
     if (this.lobbyHeroRig) {
       this.lobbyGroup.remove(this.lobbyHeroRig.root);
     }
@@ -379,17 +396,13 @@ export class GameEngine {
     this.lobbyHeroRig.root.rotation.y = Math.PI + this.lobbySpinOffset + 0.18;
     // Nothing is shown for a hero until its own model is ready. No stand-in, no silhouette: a
     // placeholder that snaps into the real model is the pop the lobby report was about.
-    if (!modelStore.heroes[hero.id]) {
+    if (!heroLoaded) {
       this.lobbyHeroRig.root.visible = false;
     }
     this.lobbyGroup.add(this.lobbyHeroRig.root);
 
-    // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
-    this.camera.position.set(0, 1.54, 5.75);
-    this.camera.lookAt(0, 0.36, 0);
-
     // If this hero's unique 3D GLB is still downloading, hot-swap it onto the pedestal the instant it arrives!
-    if (!modelStore.heroes[hero.id]) {
+    if (!heroLoaded) {
       modelStore.ensureHeroLoaded(hero.id).then(() => {
         if (
           !this.destroyed &&
@@ -397,7 +410,7 @@ export class GameEngine {
           this.lobbyHeroDef?.id === hero.id &&
           this.lobbyWeaponDef
         ) {
-          this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef);
+          this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef, true);
         }
       });
     }
@@ -2040,83 +2053,80 @@ export class GameEngine {
         g.pulse = Math.max(0, g.pulse - dt * 8);
         g.panelMesh.scale.setScalar(1 + g.pulse * 0.08);
       }
-
-      // The two gates of a pair sit at x = +-1.75 with a 3.25 width. At 0.52 the capture zones
-      // reached to within 0.06 of the centre line, so standing in the middle collected a gate from
-      // every pair without choosing a side. 0.34 leaves a 1.3-wide dead zone: the middle takes
-      // neither, and a gate costs a decision.
-      if (!g.triggered && Math.abs(g.z - PLAYER_Z) < 0.85 && Math.abs(this.playerX - g.x) < g.width * 0.34) {
-        g.triggered = true;
-        // Lock sibling gate(s) in the same pair immediately so a fast horizontal swipe cannot collect both.
-        if (g.pairId !== undefined) {
-          for (const sibling of this.gates) {
-            if (sibling !== g && sibling.pairId === g.pairId && !sibling.triggered) {
-              sibling.triggered = true;
-              sibling.topGlowMat.color.setHex(0x475569);
-              const sibMat = sibling.panelMesh.material;
-              if (sibMat instanceof THREE.MeshBasicMaterial) sibMat.opacity = 0.2;
-            }
-          }
-        }
-        const pos = g.value >= 0;
-        sound.playGateBuff(pos);
-        sound.haptic(pos ? 15 : 35);
-
-        if (g.kind === 'trap') {
-          if (pos) {
-            this.damageMult = THREE.MathUtils.clamp(this.damageMult + 0.3, 0.65, 1.75);
-            this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'JACKPOT +30% DMG!', '#10b981', true);
-          } else {
-            this.weaponJammedSec = 2.0;
-            this.damagePlayer(35, { bypassGrace: true, label: 'TRAP JAM!' });
-          }
-        } else if (g.kind === 'firerate') {
-          this.fireRateMult = THREE.MathUtils.clamp(this.fireRateMult + g.value / 100, 0.65, 1.65);
-          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'FIRE RATE UP!' : 'FIRE RATE DOWN!', pos ? '#10b981' : '#ef4444', true);
-        } else if (g.kind === 'damage') {
-          this.damageMult = THREE.MathUtils.clamp(this.damageMult + g.value / 100, 0.65, 1.7);
-          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'DAMAGE UP!' : 'DAMAGE DOWN!', pos ? '#10b981' : '#ef4444', true);
-        } else if (g.kind === 'squad') {
-          if (g.value > 0) {
-            for (let s = 0; s < g.value; s++) this.addSquadmate();
-            this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${g.value} SQUAD!`, '#10b981', true);
-          } else {
-            const loseCount = Math.abs(g.value);
-            let lostAny = false;
-            for (let s = 0; s < loseCount; s++) {
-              if (this.removeSquadmate(true)) {
-                lostAny = true;
-              }
-            }
-            if (!lostAny) {
-              this.damagePlayer(24, { bypassGrace: true, label: 'RED GATE!' });
-            } else {
-              this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `-${loseCount} SQUAD!`, '#ef4444', true);
-            }
-          }
-        } else if (g.kind === 'heal') {
-          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * (Math.max(15, g.value) / 100)));
-          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'MEDKIT HEAL!', '#10b981', true);
-        } else if (g.kind === 'explosive') {
-          if (pos) {
-            this.explosiveAmmo = true;
-            this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BLAST AMMO!', '#10b981', true);
-          } else {
-            this.damagePlayer(20, { bypassGrace: true, label: 'MISFIRE!' });
-          }
-        }
-
-        this.combatGroup.remove(g.group);
-        disposeTransientRoot(g.group);
-        this.gates.splice(i, 1);
-        continue;
-      }
-
       if (g.z > PLAYER_Z + 5) {
         this.combatGroup.remove(g.group);
         disposeTransientRoot(g.group);
         this.gates.splice(i, 1);
       }
+    }
+
+    // Resolve triggered gate(s) closest to playerX first so walking down center x=0 collects one
+    // gate while immediately locking its pair sibling.
+    let g: GateEntity | null;
+    while ((g = pickTriggeredGate(this.gates, this.playerX, PLAYER_Z)) !== null) {
+      g.triggered = true;
+      if (g.pairId !== undefined) {
+        for (const sibling of this.gates) {
+          if (sibling !== g && sibling.pairId === g.pairId && !sibling.triggered) {
+            sibling.triggered = true;
+            sibling.topGlowMat.color.setHex(0x475569);
+            const sibMat = sibling.panelMesh.material;
+            if (sibMat instanceof THREE.MeshBasicMaterial) sibMat.opacity = 0.2;
+          }
+        }
+      }
+      const pos = g.value >= 0;
+      sound.playGateBuff(pos);
+      sound.haptic(pos ? 15 : 35);
+
+      if (g.kind === 'trap') {
+        if (pos) {
+          this.damageMult = THREE.MathUtils.clamp(this.damageMult + 0.3, 0.65, 1.75);
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'JACKPOT +30% DMG!', '#10b981', true);
+        } else {
+          this.weaponJammedSec = 2.0;
+          this.damagePlayer(35, { bypassGrace: true, label: 'TRAP JAM!' });
+        }
+      } else if (g.kind === 'firerate') {
+        this.fireRateMult = THREE.MathUtils.clamp(this.fireRateMult + g.value / 100, 0.65, 1.65);
+        this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'FIRE RATE UP!' : 'FIRE RATE DOWN!', pos ? '#10b981' : '#ef4444', true);
+      } else if (g.kind === 'damage') {
+        this.damageMult = THREE.MathUtils.clamp(this.damageMult + g.value / 100, 0.65, 1.7);
+        this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'DAMAGE UP!' : 'DAMAGE DOWN!', pos ? '#10b981' : '#ef4444', true);
+      } else if (g.kind === 'squad') {
+        if (g.value > 0) {
+          for (let s = 0; s < g.value; s++) this.addSquadmate();
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${g.value} SQUAD!`, '#10b981', true);
+        } else {
+          const loseCount = Math.abs(g.value);
+          let lostAny = false;
+          for (let s = 0; s < loseCount; s++) {
+            if (this.removeSquadmate(true)) {
+              lostAny = true;
+            }
+          }
+          if (!lostAny) {
+            this.damagePlayer(24, { bypassGrace: true, label: 'RED GATE!' });
+          } else {
+            this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `-${loseCount} SQUAD!`, '#ef4444', true);
+          }
+        }
+      } else if (g.kind === 'heal') {
+        this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * (Math.max(15, g.value) / 100)));
+        this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'MEDKIT HEAL!', '#10b981', true);
+      } else if (g.kind === 'explosive') {
+        if (pos) {
+          this.explosiveAmmo = true;
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BLAST AMMO!', '#10b981', true);
+        } else {
+          this.damagePlayer(20, { bypassGrace: true, label: 'MISFIRE!' });
+        }
+      }
+
+      this.combatGroup.remove(g.group);
+      disposeTransientRoot(g.group);
+      const idx = this.gates.indexOf(g);
+      if (idx > -1) this.gates.splice(idx, 1);
     }
 
     for (let i = this.barrels.length - 1; i >= 0; i--) {

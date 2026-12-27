@@ -175,3 +175,35 @@ test('objective gold bonus is campaign-only, victory-only, and requires completi
   assert.equal(calculate('endless', true, true), 0);
   assert.equal(calculate('endless', false, false), 0);
 });
+
+const gateSrc = await readFile(new URL('../src/game/gateCollision.ts', import.meta.url), 'utf8');
+const gateJs = ts.transpileModule(gateSrc, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const gateMod = await import(`data:text/javascript;base64,${Buffer.from(gateJs).toString('base64')}`);
+
+test('paired gates trigger through the road center without skipping and select closest gate only', () => {
+  const makePair = () => [
+    { id: 1, pairId: 9, x: -1.75, z: 5.2, width: 3.25, triggered: false },
+    { id: 2, pairId: 9, x: 1.75, z: 5.2, width: 3.25, triggered: false },
+  ];
+
+  // Dead center x=0 must trigger a gate instead of slipping between the pair.
+  const centerHit = gateMod.pickTriggeredGate(makePair(), 0, 5.2);
+  assert.ok(centerHit, 'walking through x=0 must trigger a gate');
+
+  // Slight bias left (-0.05) triggers left gate; slight bias right (+0.05) triggers right gate.
+  const leftHit = gateMod.pickTriggeredGate(makePair(), -0.05, 5.2);
+  assert.equal(leftHit?.id, 1);
+  const rightHit = gateMod.pickTriggeredGate(makePair(), 0.05, 5.2);
+  assert.equal(rightHit?.id, 2);
+
+  // Locking sibling pairId prevents fast horizontal swipe from triggering both.
+  const pair = makePair();
+  const first = gateMod.pickTriggeredGate(pair, -0.8, 5.2);
+  assert.equal(first?.id, 1);
+  for (const g of pair) {
+    if (g.pairId === first.pairId) g.triggered = true;
+  }
+  assert.equal(gateMod.pickTriggeredGate(pair, 1.5, 5.2), null);
+});

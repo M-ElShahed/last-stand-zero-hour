@@ -77,6 +77,7 @@ import {
 import { sound } from '../../game/sound';
 import { modelStore } from '../../game/modelLoader';
 import { getGraphicsTier, setGraphicsTier, type GraphicsTier } from '../../platform/graphicsSettings';
+import { loadCachedProfile, saveCachedAccountProfile } from '../../platform/profileCache';
 import {
   AssetDownloadOverlay,
   SceneLoadingBadge,
@@ -122,18 +123,9 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Cloud profile state (user owned by App.tsx)
   const GUEST_KEY = 'last_stand_guest_profile_v1';
-  const [profile, setProfile] = useState<PlayerProfileDoc>(() => {
-    try {
-      const raw = localStorage.getItem(GUEST_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PlayerProfileDoc>;
-        return { ...createInitialProfile(), ...parsed, ownerId: '' };
-      }
-    } catch {
-      /* ignore corrupt guest storage */
-    }
-    return createInitialProfile();
-  });
+  const [profile, setProfile] = useState<PlayerProfileDoc>(() =>
+    loadCachedProfile('last-stand', user?.uid, GUEST_KEY, createInitialProfile)
+  );
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -215,6 +207,7 @@ export default function LastStandGame(props: GameShellProps) {
       (remote) => {
         if (remote) {
           setProfile(remote);
+          saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, remote);
           setSelectedStage(Math.min(15, remote.highestStage || 1));
           try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
           if (!profileTouchedRef.current) {
@@ -282,6 +275,7 @@ export default function LastStandGame(props: GameShellProps) {
           ownerId: activeUser.uid,
           displayName: (activeUser.displayName || next.displayName || 'Commander').slice(0, 40),
         };
+        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, owned);
         await savePlayerProfile(owned);
         if (runToRecord) {
           await recordRunHistory(runToRecord);
@@ -374,6 +368,7 @@ export default function LastStandGame(props: GameShellProps) {
             goldEarned: result.goldEarned,
             victory: result.victory,
           };
+          saveCachedAccountProfile('last-stand', uid, GUEST_KEY, { ...updated, ownerId: uid });
           savePlayerProfile({ ...updated, ownerId: uid })
             .then(() => Promise.all([recordRunHistory(runLog), syncLeaderboardEntry({ ...updated, ownerId: uid })]))
             .catch((e) => {

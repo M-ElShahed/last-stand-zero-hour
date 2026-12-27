@@ -46,6 +46,7 @@ import { addBreadcrumb } from '../../telemetry';
 import type { GameShellProps } from '../../platform/types';
 import { AssetDownloadOverlay, SceneLoadingBadge, useAssetPreload } from '../../shared/ui';
 import { crownfallModels } from './crownfallModels';
+import { loadCachedProfile, saveCachedAccountProfile } from '../../platform/profileCache';
 import {
   CF_DAILY_MISSIONS,
   CF_HEROES,
@@ -132,15 +133,9 @@ export default function CrownfallGame({
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [profile, setProfile] = useState<CrownfallProfileDoc>(() => {
-    try {
-      const raw = localStorage.getItem(CF_GUEST_KEY);
-      if (raw) return { ...createInitialCrownfallProfile(), ...JSON.parse(raw), ownerId: '' };
-    } catch {
-      /* ignore */
-    }
-    return createInitialCrownfallProfile();
-  });
+  const [profile, setProfile] = useState<CrownfallProfileDoc>(() =>
+    loadCachedProfile('crownfall', user?.uid, CF_GUEST_KEY, createInitialCrownfallProfile)
+  );
 
   const [inCombat, setInCombat] = useState(false);
   const [modelsReady, setModelsReady] = useState<boolean>(() => crownfallModels.ready);
@@ -177,6 +172,7 @@ export default function CrownfallGame({
       (remote) => {
         if (remote) {
           setProfile(remote);
+          saveCachedAccountProfile('crownfall', user.uid, CF_GUEST_KEY, remote);
           setSelectedStage(Math.min(15, remote.highestStage || 1));
           try { localStorage.removeItem(CF_GUEST_KEY); } catch { /* ignore */ }
         } else {
@@ -221,6 +217,7 @@ export default function CrownfallGame({
         ownerId: activeUser.uid,
         displayName: (activeUser.displayName || next.displayName || 'King').slice(0, 40),
       };
+      saveCachedAccountProfile('crownfall', activeUser.uid, CF_GUEST_KEY, owned);
       await saveCrownfallProfile(owned);
     } catch (err) {
       setProfile(prev);
@@ -284,6 +281,7 @@ export default function CrownfallGame({
 
         if (auth.currentUser) {
           const uid = auth.currentUser.uid;
+          saveCachedAccountProfile('crownfall', uid, CF_GUEST_KEY, { ...updated, ownerId: uid });
           saveCrownfallProfile({ ...updated, ownerId: uid })
             .then(() =>
               Promise.all([

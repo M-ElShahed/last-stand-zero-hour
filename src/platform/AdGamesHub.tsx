@@ -166,7 +166,10 @@ export const AdGamesHub: React.FC<Props> = ({
           <section className="hub-section" aria-label={isAr ? 'اللعبة الرئيسية' : 'Flagship Game'}>
             <div className="hub-section-title">
               <span>{isAr ? 'اللعبة الرئيسية' : 'Featured'}</span>
-              <span className="hub-section-meta">{isAr ? 'متاحة الآن' : 'LIVE'}</span>
+              <span className="hub-section-meta hub-live-meta">
+                <span className="hub-live-dot" />
+                {isAr ? 'متاحة الآن' : 'LIVE'}
+              </span>
             </div>
 
             <div
