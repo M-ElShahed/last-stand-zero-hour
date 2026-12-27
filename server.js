@@ -341,12 +341,37 @@ app.get('/api/telemetry/summary', async (req, res) => {
   res.status(200).json(summary);
 });
 
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const NEVER_CACHE = 'no-cache, must-revalidate';
+
 app.use(
   express.static(distDir, {
     maxAge: '1d',
     setHeaders(res, filePath) {
-      if (filePath.endsWith('index.html') || filePath.endsWith('manifest.json')) {
-        res.setHeader('Cache-Control', 'no-cache');
+      // express.static calls this with (res, path, stat) - the request comes off res.req.
+      const url = String(res.req?.url || '');
+      const name = path.basename(filePath);
+
+      // Anything whose name or URL carries a content hash can never go stale, so it can be cached
+      // for a year. Vite already hashes /assets/*; models get a ?v=<hash> from the asset manifest.
+      const hashedAsset = filePath.includes(`${path.sep}assets${path.sep}`) && /-[A-Za-z0-9_]{8}\./.test(name);
+      const versionedModel = filePath.includes(`${path.sep}models${path.sep}`) && /[?&]v=[0-9a-f]{8,}/.test(url);
+      if (hashedAsset || versionedModel) {
+        res.setHeader('Cache-Control', IMMUTABLE);
+        return;
+      }
+
+      // Everything else must revalidate: the shell, the manifest, the service worker, and models
+      // requested without a version. A year-long cache on an unversioned URL would pin an old build
+      // on the device, which is a worse bug than a slow load.
+      if (
+        name === 'index.html' ||
+        name === 'manifest.json' ||
+        name === 'asset-manifest.json' ||
+        name === 'sw.js' ||
+        filePath.includes(`${path.sep}models${path.sep}`)
+      ) {
+        res.setHeader('Cache-Control', NEVER_CACHE);
       }
     },
   })
