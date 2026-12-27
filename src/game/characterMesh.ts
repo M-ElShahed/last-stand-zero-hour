@@ -288,10 +288,12 @@ function paleZombieMap(tex: THREE.Texture): THREE.Texture {
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const px = image.data;
   for (let i = 0; i < px.length; i += 4) {
-    const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
-    px[i] = Math.min(255, lum * 0.9 + 52);
-    px[i + 1] = Math.min(255, lum * 0.9 + 50);
-    px[i + 2] = Math.min(255, lum * 0.86 + 48);
+    // This used to collapse every channel toward luminance and then add ~50, which crushed the
+    // texture into flat near-white: the "silly and white, not realistic" report. Keep 85% of the
+    // original pixel and lift it a little, cooling the shadows instead of bleaching them.
+    px[i] = Math.min(255, px[i] * 0.85 + 16);
+    px[i + 1] = Math.min(255, px[i + 1] * 0.85 + 18);
+    px[i + 2] = Math.min(255, px[i + 2] * 0.86 + 22);
   }
   ctx.putImageData(image, 0, 0);
   const out = tex.clone();

@@ -2295,7 +2295,11 @@ export class GameEngine {
         g.panelMesh.scale.setScalar(1 + g.pulse * 0.08);
       }
 
-      if (!g.triggered && Math.abs(g.z - PLAYER_Z) < 0.85 && Math.abs(this.playerX - g.x) < g.width * 0.52) {
+      // The two gates of a pair sit at x = +-1.75 with a 3.25 width. At 0.52 the capture zones
+      // reached to within 0.06 of the centre line, so standing in the middle collected a gate from
+      // every pair without choosing a side. 0.34 leaves a 1.3-wide dead zone: the middle takes
+      // neither, and a gate costs a decision.
+      if (!g.triggered && Math.abs(g.z - PLAYER_Z) < 0.85 && Math.abs(this.playerX - g.x) < g.width * 0.34) {
         g.triggered = true;
         const pos = g.value >= 0;
         sound.playGateBuff(pos);
