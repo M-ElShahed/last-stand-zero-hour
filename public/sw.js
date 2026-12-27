@@ -18,6 +18,7 @@ const CACHE_PREFIX = 'ls-assets-';
 const CACHE_NAME_FALLBACK = `${CACHE_PREFIX}dev`;
 
 let cacheName = CACHE_NAME_FALLBACK;
+let resolveCacheNamePromise = null;
 
 async function readManifest() {
   try {
@@ -26,6 +27,35 @@ async function readManifest() {
     return await res.json();
   } catch {
     return null;
+  }
+}
+
+async function resolveCacheName() {
+  if (cacheName !== CACHE_NAME_FALLBACK) return cacheName;
+  if (resolveCacheNamePromise) return resolveCacheNamePromise;
+
+  const pending = (async () => {
+    const manifest = await readManifest();
+    if (manifest?.version) {
+      cacheName = `${CACHE_PREFIX}${manifest.version}`;
+      return cacheName;
+    }
+    // Cold wake while offline: reuse an existing versioned cache instead of creating an empty -dev bucket.
+    if (cacheName === CACHE_NAME_FALLBACK) {
+      const keys = await caches.keys();
+      const existing = keys.find((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME_FALLBACK);
+      if (existing) cacheName = existing;
+    }
+    return cacheName;
+  })();
+
+  resolveCacheNamePromise = pending;
+  try {
+    return await pending;
+  } finally {
+    if (resolveCacheNamePromise === pending) {
+      resolveCacheNamePromise = null;
+    }
   }
 }
 
@@ -59,14 +89,15 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      if (cacheName === CACHE_NAME_FALLBACK) {
-        const manifest = await readManifest();
-        if (manifest?.version) cacheName = `${CACHE_PREFIX}${manifest.version}`;
+      // Re-read the live manifest on activate so a worker installed before a deploy never deletes the newer cache.
+      const manifest = await readManifest();
+      if (manifest?.version) {
+        cacheName = `${CACHE_PREFIX}${manifest.version}`;
+        const keys = await caches.keys();
+        await Promise.all(
+          keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== cacheName).map((key) => caches.delete(key))
+        );
       }
-      const keys = await caches.keys();
-      await Promise.all(
-        keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== cacheName).map((key) => caches.delete(key))
-      );
       await self.clients.claim();
     })()
   );
@@ -93,7 +124,8 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     (async () => {
-      const cache = await caches.open(cacheName);
+      const activeCacheName = await resolveCacheName();
+      const cache = await caches.open(activeCacheName);
       // A versioned URL (?v=hash) and the plain path are the same file. Matching with the search
       // ignored and storing under the plain path means one entry per model, so a versioned request
       // can never download and store a second copy of something already cached.
