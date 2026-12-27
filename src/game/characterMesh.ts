@@ -699,6 +699,10 @@ export function animateHeroRig(
   }
 }
 
+/** Readability tuning for enemies against the street (see the material pass in createZombieRig). */
+const ENEMY_VALUE_LIFT = 1.18;
+const ENEMY_EMISSIVE_LIFT = 1.5;
+
 export function createZombieRig(type: ZombieArchetype): ZombieRig {
   const root = new THREE.Group();
   const hitMeshes: THREE.Mesh[] = [];
@@ -794,10 +798,14 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
           mat.color.multiply(tintColor);
+          // Enemies are small, fast and mostly seen against mid-grey asphalt. The tint multiply
+          // alone left them reading as dark blobs at phone size, so lift their value a little and
+          // let the archetype glow carry further. Both are free: no extra draw calls, no new art.
+          mat.color.multiplyScalar(ENEMY_VALUE_LIFT);
           mat.envMapIntensity = 0.95;
           if (emissiveHex) {
             mat.emissive = new THREE.Color(emissiveHex);
-            mat.emissiveIntensity = emissiveInt;
+            mat.emissiveIntensity = emissiveInt * ENEMY_EMISSIVE_LIFT;
           }
           mesh.material = mat;
           register(mesh);

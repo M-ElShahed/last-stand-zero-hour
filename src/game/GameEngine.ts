@@ -1105,10 +1105,13 @@ export class GameEngine {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
 
+    // Was 0.64: at 0.64 the road markings and the zombies behind the panel showed through and the
+    // label fought the background. 0.78 keeps the hologram feel but the panel now reads as a
+    // surface you are choosing between rather than a window.
     const panelMat = new THREE.MeshBasicMaterial({
       map: texture,
       transparent: true,
-      opacity: 0.64,
+      opacity: 0.78,
       depthWrite: false,
       side: THREE.DoubleSide,
       toneMapped: false,
@@ -1250,8 +1253,8 @@ export class GameEngine {
         color: 0xdc2626,
         roughness: 0.45,
         metalness: 0.5,
-        emissive: 0x450a0a,
-        emissiveIntensity: 0.55,
+        emissive: 0x7f1d1d,
+        emissiveIntensity: 0.9,
       })
     );
     body.position.y = 0.68;
@@ -1286,8 +1289,8 @@ export class GameEngine {
         color: 0xb45309,
         roughness: 0.55,
         metalness: 0.35,
-        emissive: 0x78350f,
-        emissiveIntensity: 0.4,
+        emissive: 0x92400e,
+        emissiveIntensity: 0.62,
       })
     );
     box.position.y = 0.65;
