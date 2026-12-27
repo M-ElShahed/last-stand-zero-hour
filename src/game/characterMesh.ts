@@ -643,17 +643,23 @@ export function animateHeroRig(
     const desired = isRunning ? 'run' : 'idle';
     if (rig.activeAnim !== desired && rig.idleAction && rig.runAction) {
       rig.activeAnim = desired;
-      if (desired === 'run') {
-        rig.idleAction.stop();
-        rig.runAction.reset().setEffectiveTimeScale(1.12).play();
-      } else {
-        rig.runAction.stop();
-        rig.idleAction.reset().play();
-      }
+      // Crossfade instead of stopping one clip and starting the other: the hard cut popped on
+      // every start and stop, which is most of why the movement felt like a prototype.
+      const next = desired === 'run' ? rig.runAction : rig.idleAction;
+      const prev = desired === 'run' ? rig.idleAction : rig.runAction;
+      next.reset().setEffectiveTimeScale(desired === 'run' ? 1.12 : 1).play();
+      if (prev.isRunning()) prev.crossFadeTo(next, 0.15, false);
     }
     rig.mixer.update(dt);
 
     if (rig.modelPivot) {
+      // Weight: a runner leans into the run a touch, which reads as effort without touching the
+      // animation clip or the silhouette's width.
+      rig.modelPivot.rotation.x = THREE.MathUtils.lerp(
+        rig.modelPivot.rotation.x,
+        isRunning ? -0.05 : 0,
+        Math.min(1, dt * 10)
+      );
       rig.modelPivot.rotation.z = THREE.MathUtils.lerp(
         rig.modelPivot.rotation.z,
         isRunning ? THREE.MathUtils.clamp(-strafeVel * 0.022, -0.2, 0.2) : 0,
