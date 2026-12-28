@@ -9,6 +9,13 @@
 import { HERO_UPGRADE_BASE_COST, WEAPON_UPGRADE_BASE_COST } from '../shared/data/balanceConfig';
 import { clampEquipmentLevel, clampEquipmentRefund } from '../shared/data/platformData';
 
+/**
+ * A full legacy roster at level 20 refunds more gold than a single profile write
+ * is allowed to carry. Cap the refund so the migration always lands; the profile
+ * keeps the levels, the rest is a known and accepted loss.
+ */
+export const MAX_MIGRATION_REFUND = 90000;
+
 export interface EquipmentLevelMigration {
   heroLevels: Record<string, number>;
   weaponLevels: Record<string, number>;
@@ -44,7 +51,7 @@ export function migrateEquipmentLevels(
   return {
     heroLevels: heroes.levels,
     weaponLevels: weapons.levels,
-    refundGold: heroes.refund + weapons.refund,
+    refundGold: Math.min(MAX_MIGRATION_REFUND, heroes.refund + weapons.refund),
     changed: heroes.changed || weapons.changed,
   };
 }

@@ -93,7 +93,7 @@ import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSe
 import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
 import { computeRunGold } from './economy';
-import { HARDCORE_GOLD_MULTIPLIER } from '../shared/data/balanceConfig';
+import { GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 import { ammoConfigFor, canFire, consumeRound, createAmmoState, startReload, tickAmmo, type AmmoConfig, type AmmoState } from './weaponAmmo';
@@ -246,6 +246,11 @@ export class GameEngine {
   private ultimateCharge = 0;
   private ultimateActiveSec = 0;
   private grenades = 1;
+  /** Gold earned by kills during the run, paid out with the summary. */
+  private killGoldEarned = 0;
+  /** Kill gold waiting to be shown, coalesced so kills never spam the screen. */
+  private pendingKillGold = 0;
+  private lastKillGoldToastAt = -99;
   private fireCooldown = 0;
   private ammoConfig: AmmoConfig = ammoConfigFor('ar_m4');
   private ammo: AmmoState = createAmmoState(ammoConfigFor('ar_m4'));
@@ -568,6 +573,9 @@ export class GameEngine {
     this.ultimateCharge = 0;
     this.ultimateActiveSec = 0;
     this.grenades = 1;
+    this.killGoldEarned = 0;
+    this.pendingKillGold = 0;
+    this.lastKillGoldToastAt = -99;
     this.fireCooldown = 0.18;
     this.ammoConfig = getAmmoConfigWithAttachments(params.weapon.id, this.attachmentLevels);
     this.ammo = createAmmoState(this.ammoConfig);
@@ -1593,6 +1601,7 @@ export class GameEngine {
       );
       z.deathSpin.set(z.rig.deathAction ? -2.2 : -11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
       this.kills += 1;
+      this.awardKillGold(z.type);
       if (this.activePerks.has('vampiric') && this.kills % 5 === 0 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + 4);
         this.emitFloating(new THREE.Vector3(this.playerX, 2.3, PLAYER_Z), '+4 HP', '#34d399', false);
@@ -1629,6 +1638,33 @@ export class GameEngine {
           }, 850);
         }
       }
+    }
+  }
+
+  /**
+   * Per-kill gold. A regular kill pays 1-2, a special 4-8, a boss 120-250. The
+   * running total is paid with the run summary, and the on-screen counter is
+   * coalesced to one toast per GOLD_TOAST_INTERVAL_SEC so a horde does not turn
+   * the screen into floating numbers.
+   */
+  private awardKillGold(type: string): void {
+    const isBoss = type === 'boss';
+    const isSpecial =
+      type === 'charger' || type === 'spitter' || type === 'bloater' || type === 'shielder' || type === 'brute';
+    const min = isBoss ? KILL_GOLD.boss : isSpecial ? KILL_GOLD.special : KILL_GOLD.regular;
+    const max = isBoss ? KILL_GOLD_MAX.boss : isSpecial ? KILL_GOLD_MAX.special : KILL_GOLD_MAX.regular;
+    const roll = min + Math.floor(Math.random() * Math.max(1, max - min + 1));
+    this.killGoldEarned += roll;
+    this.pendingKillGold += roll;
+    if (this.elapsed - this.lastKillGoldToastAt >= GOLD_TOAST_INTERVAL_SEC) {
+      this.lastKillGoldToastAt = this.elapsed;
+      this.emitFloating(
+        new THREE.Vector3(this.playerX, 2.0, PLAYER_Z),
+        `+${this.pendingKillGold}g`,
+        '#fbbf24',
+        false
+      );
+      this.pendingKillGold = 0;
     }
   }
 
@@ -1828,7 +1864,7 @@ export class GameEngine {
       stageRewardGold: stage.rewardGold,
       starsEarned,
       objectiveBonus,
-    });
+    }) + this.killGoldEarned;
 
     const bpXpEarned = Math.round(
       (this.runMode === 'endless'

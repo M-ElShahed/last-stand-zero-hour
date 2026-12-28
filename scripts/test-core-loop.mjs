@@ -124,13 +124,21 @@ test('gameplay & FPS telemetry record city lifecycle and p50/p10 frame stats cle
   assert.equal(summary.p10Fps, 30);
 });
 
-test('defeat retains 60% stage gold while GameEngine wires VFX & FpsSampler cleanly', () => {
+test('defeat retains 60% stage gold while GameEngine wires VFX & FpsSampler cleanly', async () => {
   assert.ok(engineSource.includes('ParticleBurstPool'), 'GameEngine must wire ParticleBurstPool');
   assert.ok(engineSource.includes('GroundDecalPool'), 'GameEngine must wire GroundDecalPool');
   assert.ok(engineSource.includes('HitStopController'), 'GameEngine must wire HitStopController');
   assert.ok(engineSource.includes('CameraShakeController'), 'GameEngine must wire CameraShakeController');
   assert.ok(engineSource.includes('FpsSampler'), 'GameEngine must wire FpsSampler');
-  assert.ok(engineSource.includes('stage.rewardGold * replayMult * 0.6'), 'defeat must retain 60% of stage coins');
+  assert.ok(
+    engineSource.includes('computeRunGold('),
+    'run gold must come from the pure economy function, not an inline formula'
+  );
+  const economySource = await readFile(new URL('../src/game/economy.ts', import.meta.url), 'utf8');
+  assert.ok(
+    economySource.includes('REPLAY_GOLD_MULTIPLIER * 0.6'),
+    'defeat must retain 60% of stage coins'
+  );
 });
 
 test('Last Stand audio manifest points only to verified existing files under 1.5 MB total', async () => {
