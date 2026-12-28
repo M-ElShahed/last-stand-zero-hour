@@ -366,7 +366,8 @@ export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
     const isChapterBoss = city.boss === 'liberation';
     return {
       stage: city.stage,
-      chapterId: 1,
+      // Each region is a chapter: Africa 1, Middle East 2, Europe 3.
+      chapterId,
       durationSec: city.durationSec,
       zombieCount: city.zombieCount,
       zombieHpScale: city.hpScale,
