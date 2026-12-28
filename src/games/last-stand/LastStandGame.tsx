@@ -86,6 +86,8 @@ import {
   type AttachmentSlot,
 } from '../../game/attachments';
 import { findCityForCampaignStage } from '../../game/cities';
+import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { migrateEquipmentLevels } from '../../game/profileMigration';
 import {
   GameEngine,
   type CombatHudSnapshot,
@@ -246,13 +248,24 @@ export default function LastStandGame(props: GameShellProps) {
       (remote) => {
         setRemoteProfileSeen(true);
         if (remote) {
-          setProfile(remote);
-          saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, remote);
+          // Shortened upgrade curve: clamp legacy levels above the cap and refund
+          // the gold they cost, once, on the load that changes them.
+          const migrated = migrateEquipmentLevels(remote.heroLevels, remote.weaponLevels);
+          const nextProfile = migrated.changed
+            ? {
+                ...remote,
+                heroLevels: migrated.heroLevels,
+                weaponLevels: migrated.weaponLevels,
+                gold: (remote.gold || 0) + migrated.refundGold,
+              }
+            : remote;
+          setProfile(nextProfile);
+          saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, nextProfile);
           setSelectedStage(Math.min(15, remote.highestStage || 1));
           try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
           if (!profileTouchedRef.current) {
             profileTouchedRef.current = true;
-            savePlayerProfile(remote).catch(() => undefined);
+            savePlayerProfile(nextProfile).catch(() => undefined);
           }
         } else {
           // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
@@ -594,7 +607,7 @@ export default function LastStandGame(props: GameShellProps) {
       return;
     }
     const lvl = profile.heroLevels[id] || 1;
-    if (lvl >= 20) return;
+    if (lvl >= MAX_EQUIPMENT_LEVEL) return;
     const cost = getUpgradeCost(220, lvl);
     if (profile.gold < cost) return;
     const next: PlayerProfileDoc = {
@@ -720,7 +733,7 @@ export default function LastStandGame(props: GameShellProps) {
       return;
     }
     const lvl = profile.weaponLevels[id] || 1;
-    if (lvl >= 20) return;
+    if (lvl >= MAX_EQUIPMENT_LEVEL) return;
     const cost = getUpgradeCost(180, lvl);
     if (profile.gold < cost) return;
     const next: PlayerProfileDoc = {
@@ -903,7 +916,7 @@ export default function LastStandGame(props: GameShellProps) {
 
   const canActHeroes = useMemo(() => {
     const eqLvl = profile.heroLevels[profile.selectedHeroId] || 1;
-    if (eqLvl < 20 && profile.gold >= getUpgradeCost(220, eqLvl)) return true;
+    if (eqLvl < MAX_EQUIPMENT_LEVEL && profile.gold >= getUpgradeCost(220, eqLvl)) return true;
     return HEROES.some(
       (h) =>
         !profile.unlockedHeroes.includes(h.id) &&
@@ -914,7 +927,7 @@ export default function LastStandGame(props: GameShellProps) {
 
   const canActArmory = useMemo(() => {
     const eqLvl = profile.weaponLevels[profile.selectedWeaponId] || 1;
-    if (eqLvl < 20 && profile.gold >= getUpgradeCost(180, eqLvl)) return true;
+    if (eqLvl < MAX_EQUIPMENT_LEVEL && profile.gold >= getUpgradeCost(180, eqLvl)) return true;
     return WEAPONS.some(
       (w) => !profile.unlockedWeapons.includes(w.id) && profile.gold >= w.unlockCost
     );
@@ -1391,10 +1404,10 @@ export default function LastStandGame(props: GameShellProps) {
                             </button>
                             <button
                               className="mini-btn gold"
-                              disabled={profile.gold < upgCost || lvl >= 20 || saving}
+                              disabled={profile.gold < upgCost || lvl >= MAX_EQUIPMENT_LEVEL || saving}
                               onClick={() => handleUnlockOrUpgradeHero(h.id)}
                             >
-                              {lvl >= 20 ? 'MAX' : `${isAr ? 'ترقية' : 'Upg'} ${upgCost}`}
+                              {lvl >= MAX_EQUIPMENT_LEVEL ? 'MAX' : `${isAr ? 'ترقية' : 'Upg'} ${upgCost}`}
                             </button>
                           </>
                         ) : profile.highestStage < h.unlockStage ? (
@@ -1488,10 +1501,10 @@ export default function LastStandGame(props: GameShellProps) {
                             </button>
                             <button
                               className="mini-btn gold"
-                              disabled={profile.gold < upgCost || lvl >= 20 || saving}
+                              disabled={profile.gold < upgCost || lvl >= MAX_EQUIPMENT_LEVEL || saving}
                               onClick={() => handleUnlockOrUpgradeWeapon(w.id)}
                             >
-                              {lvl >= 20 ? 'MAX' : `${isAr ? 'ترقية' : 'Upg'} ${upgCost}`}
+                              {lvl >= MAX_EQUIPMENT_LEVEL ? 'MAX' : `${isAr ? 'ترقية' : 'Upg'} ${upgCost}`}
                             </button>
                           </>
                         ) : (
@@ -2192,11 +2205,11 @@ export default function LastStandGame(props: GameShellProps) {
       {lastResult && (() => {
         const wLvl = profile.weaponLevels[currentWeapon.id] || 1;
         const wCost = getUpgradeCost(180, wLvl);
-        const canUpgWeapon = wLvl < 20 && profile.gold >= wCost;
+        const canUpgWeapon = wLvl < MAX_EQUIPMENT_LEVEL && profile.gold >= wCost;
 
         const hLvl = profile.heroLevels[currentHero.id] || 1;
         const hCost = getUpgradeCost(220, hLvl);
-        const canUpgHero = hLvl < 20 && profile.gold >= hCost;
+        const canUpgHero = hLvl < MAX_EQUIPMENT_LEVEL && profile.gold >= hCost;
 
         const nextClaimableMission = missionRows.find((r) => r.canClaim);
         const missingGoldForWeapon = Math.max(0, wCost - profile.gold);

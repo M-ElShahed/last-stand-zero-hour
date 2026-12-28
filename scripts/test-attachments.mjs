@@ -2,15 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
+import { loadPlatformData } from './lib-load-ts.mjs';
 
 async function loadBundledTs(relPath) {
   let source = await readFile(new URL(relPath, import.meta.url), 'utf8');
   if (source.includes('../shared/data/platformData')) {
-    const platSrc = await readFile(new URL('../src/shared/data/platformData.ts', import.meta.url), 'utf8');
-    const platOut = ts.transpileModule(platSrc, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-    }).outputText;
-    const platUrl = `data:text/javascript;base64,${Buffer.from(platOut).toString('base64')}`;
+    const { url: platUrl } = await loadPlatformData();
     source = source.replace(/['"]\.\.\/shared\/data\/platformData['"]/g, JSON.stringify(platUrl));
   }
   if (source.includes('./cities')) {
@@ -33,11 +30,7 @@ const ammoMod = await loadBundledTs('../src/game/weaponAmmo.ts');
 let attSrc = await readFile(new URL('../src/game/attachments.ts', import.meta.url), 'utf8');
 const dataTranspiled = await (async () => {
   let s = await readFile(new URL('../src/game/data.ts', import.meta.url), 'utf8');
-  const platSrc = await readFile(new URL('../src/shared/data/platformData.ts', import.meta.url), 'utf8');
-  const platOut = ts.transpileModule(platSrc, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-  }).outputText;
-  const platUrl = `data:text/javascript;base64,${Buffer.from(platOut).toString('base64')}`;
+  const { url: platUrl } = await loadPlatformData();
   const citiesSrc = await readFile(new URL('../src/game/cities.ts', import.meta.url), 'utf8');
   const citiesOut = ts.transpileModule(citiesSrc, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
