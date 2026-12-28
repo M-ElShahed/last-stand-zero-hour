@@ -888,7 +888,7 @@ export class GameEngine {
    * Zero-stutter pooled squadmate activation (0ms frame cost — no cloning or shader compile!)
    */
   private addSquadmate(): void {
-    if (this.squadRigs.length >= 3) return;
+    if (this.squadRigs.length >= 4) return;
     let rig = this.squadPool.find((r) => !r.root.visible);
     if (!rig) {
       rig = createHeroRig(this.currentHero, this.currentWeapon, true, false);
@@ -1332,6 +1332,24 @@ export class GameEngine {
       kind: color === 0x84cc16 ? 'acid' : 'spark',
       count: 10,
       speed: 6.8,
+    });
+  }
+
+  private createShockwave(x: number, z: number, radius: number, color: number): void {
+    const ring = new THREE.Mesh(
+      this.shockwaveGeo,
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.14, z);
+    this.combatGroup.add(ring);
+    this.particles.push({
+      mesh: ring,
+      vel: new THREE.Vector3(),
+      life: 0.42,
+      maxLife: 0.42,
+      scaleRate: radius * 3.8,
+      gravity: 0,
     });
   }
 
@@ -2485,7 +2503,11 @@ export class GameEngine {
       if (hz.shape === 'circle') {
         hz.mesh.scale.setScalar(0.35 + progress * 0.65);
       } else {
-        (hz.mesh.material as THREE.MeshBasicMaterial).opacity = 0.25 + progress * 0.65;
+        const nextOpacity = 0.3 + progress * 0.6;
+        hz.mesh.traverse((obj) => {
+          const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+          if (m && m.transparent) m.opacity = nextOpacity;
+        });
       }
 
       if (hz.timer <= 0 && !hz.detonated) {
@@ -2507,6 +2529,7 @@ export class GameEngine {
             this.damagePlayer(hz.damage, { bypassGrace: true, label: hz.label || 'BOSS SMASH!', wipeSquad: true });
           }
           this.spawnHitParticles(new THREE.Vector3(hz.x, 0.5, PLAYER_Z), 0xef4444, 14);
+          this.createShockwave(hz.x, PLAYER_Z, hz.radius * 1.4, 0xef4444);
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.36);
         }
         this.combatGroup.remove(hz.mesh);
@@ -2782,11 +2805,18 @@ export class GameEngine {
           this.emitFloating(new THREE.Vector3(0, 3.6, z.rig.root.position.z), '🔥 BOSS ENRAGED!', '#ef4444', true);
           sound.playUltimate();
         }
+        if (z.bossSlamTimer && z.bossSlamTimer > 0) {
+          z.bossSlamTimer = Math.max(0, z.bossSlamTimer - dt);
+        }
         const bossStandoff = 9.5;
         if (distZ > bossStandoff) {
           z.rig.root.position.z += z.speed * moveDt;
         }
-        z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.3 * moveDt;
+        // Trigger first boss strike shortly after entering standoff range instead of waiting idle.
+        if (distZ <= 12.5 && z.specialTimer > 0.5 && (z.bossAge || 0) < 4.5) {
+          z.specialTimer = Math.min(z.specialTimer, 0.45);
+        }
+        z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.55 * moveDt;
         z.rig.root.position.x = THREE.MathUtils.clamp(z.rig.root.position.x, -LANE_HALF_WIDTH + 0.5, LANE_HALF_WIDTH - 0.5);
       } else {
         // Regular zombies NEVER stop and magnet-stick to you:
@@ -2851,14 +2881,46 @@ export class GameEngine {
           z.bossFollowUpTimer -= dt;
           if (z.bossFollowUpTimer <= 0) {
             z.bossFollowUpTimer = undefined;
+            z.bossSlamTimer = 0.65;
             const followX = z.bossFollowUpLaneX ?? 0;
             this.spawnLaneHazard(followX, 1.05, Math.round(this.normalMaxHp * 0.36), phaseSpec.telegraphSec);
+            this.createShockwave(z.rig.root.position.x, z.rig.root.position.z, 2.8, 0xef4444);
             this.emitFloating(new THREE.Vector3(followX, 2.7, PLAYER_Z - 4), '⚠ DOUBLE SMASH!', '#ef4444', true);
           }
         }
 
+        // Mid-cycle ranged boss pressure orb so Boss never stands inactive between lane smashes.
+        z.bossThrowTimer = (z.bossThrowTimer ?? 2.2) - dt;
+        if (z.bossThrowTimer <= 0 && distZ <= 24) {
+          z.bossThrowTimer = phaseSpec.phase === 3 ? 2.4 : 2.9;
+          z.bossSlamTimer = 0.55;
+          const targetX = this.playerX;
+          const targetZ = PLAYER_Z;
+          const orb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.42, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0xf97316, toneMapped: false })
+          );
+          orb.position.set(z.rig.root.position.x, 2.2, z.rig.root.position.z);
+          this.combatGroup.add(orb);
+          this.grenadesInFlight.push({
+            mesh: orb,
+            startPos: orb.position.clone(),
+            targetPos: new THREE.Vector3(targetX, 0.25, targetZ),
+            t: 0,
+            duration: 1.2,
+            isAcidSpit: true,
+            acidRadius: 1.35,
+            acidDamage: Math.round(this.normalMaxHp * 0.16),
+          });
+          this.spawnCircleHazard(targetX, targetZ, 1.35, 0, 0xf97316, false);
+          this.emitFloating(new THREE.Vector3(z.rig.root.position.x, 3.8, z.rig.root.position.z), '🔥 BOSS VOLLEY!', '#fb923c', true);
+        }
+
         z.specialTimer -= dt;
         if (z.specialTimer <= 0) {
+          z.bossSlamTimer = 0.65;
+          this.createShockwave(z.rig.root.position.x, z.rig.root.position.z, 3.2, 0xef4444);
+          sound.haptic(20);
           z.specialTimer =
             this.currentChapter.id === 1
               ? phaseSpec.smashIntervalSec
@@ -2930,7 +2992,8 @@ export class GameEngine {
           LANE_HALF_WIDTH - 0.35
         );
       }
-      animateZombieRig(z.rig, this.elapsed, z.seed, z.speed * enemyTimeScale, z.type, z.flinch, moveDt);
+      const slamProg = z.type === 'boss' && z.bossSlamTimer ? z.bossSlamTimer / 0.65 : 0;
+      animateZombieRig(z.rig, this.elapsed, z.seed, z.speed * enemyTimeScale, z.type, z.flinch, moveDt, slamProg);
     }
 
     // Particles

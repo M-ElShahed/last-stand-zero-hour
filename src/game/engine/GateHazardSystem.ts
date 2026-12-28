@@ -51,20 +51,44 @@ export function spawnLaneHazard(
   duration: number,
   label = 'BOSS SMASH!'
 ): void {
-  const mesh = new THREE.Mesh(
+  const group = new THREE.Group();
+  group.position.set(x, 0.09, world.playerZ - 10);
+
+  const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(halfWidth * 2, 26),
     new THREE.MeshBasicMaterial({
       color: 0xef4444,
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.52,
       side: THREE.DoubleSide,
     })
   );
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, 0.09, world.playerZ - 10);
-  world.combatGroup.add(mesh);
+  floor.rotation.x = -Math.PI / 2;
+  group.add(floor);
+
+  const railMat = new THREE.MeshBasicMaterial({ color: 0xfca5a5 });
+  [-halfWidth, halfWidth].forEach((rx) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 26), railMat);
+    rail.position.set(rx, 0.08, 0);
+    group.add(rail);
+  });
+
+  const impactZone = new THREE.Mesh(
+    new THREE.RingGeometry(halfWidth * 0.55, halfWidth * 0.95, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+    })
+  );
+  impactZone.rotation.x = -Math.PI / 2;
+  impactZone.position.set(0, 0.04, 10);
+  group.add(impactZone);
+
+  world.combatGroup.add(group);
   world.hazards.push({
-    mesh,
+    mesh: group as unknown as THREE.Mesh,
     shape: 'lane',
     x,
     z: world.playerZ,

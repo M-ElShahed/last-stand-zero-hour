@@ -65,6 +65,12 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     onSelectCity?.(city);
   };
 
+      const focusedCities = useMemo(() => {
+    if (focus === 'world') return [];
+    const region = regions.find((r) => r.id === focus);
+    return region ? [...region.cities].sort((a, b) => a.order - b.order) : [];
+  }, [focus, regions]);
+
   return (
     <div className={`wm-root ${className}`} dir={isAr ? 'rtl' : 'ltr'}>
       {/* Region Focus Bar */}
@@ -170,6 +176,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                   handleCityTap(city);
                 }}
               >
+                <circle r={20} fill="transparent" />
                 {status === 'active' && <circle r={r + 5} className="wm-pulse" />}
                 {isSelected && <circle r={r + 3.5} className="wm-ring" />}
                 <circle
@@ -196,6 +203,35 @@ export const WorldMap: React.FC<WorldMapProps> = ({
           </div>
         )}
       </div>
+
+      {/* Quick-tap city pills so every node on the map can also be selected cleanly on small touch screens */}
+      {focusedCities.length > 0 && (
+        <div className="wm-tabs" aria-label={isAr ? 'مدن المنطقة' : 'Region cities'}>
+          {focusedCities.map((city) => {
+            const cStatus = resolveStatus(city);
+            const isSel = city.id === activeCityId;
+            return (
+              <button
+                key={city.id}
+                type="button"
+                className={`wm-tab ${isSel ? 'active' : ''} ${cStatus === 'locked' ? 'locked' : ''}`}
+                onClick={() => handleCityTap(city)}
+              >
+                {city.isBoss ? (
+                  <Skull size={11} />
+                ) : cStatus === 'locked' ? (
+                  <Lock size={11} />
+                ) : cStatus === 'liberated' ? (
+                  <CheckCircle2 size={11} />
+                ) : (
+                  <MapPin size={11} />
+                )}
+                <span>{isAr ? city.nameAr : city.nameEn}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Selected City Card */}
       {selectedCity && (

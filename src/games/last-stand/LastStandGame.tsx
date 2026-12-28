@@ -135,6 +135,7 @@ export default function LastStandGame(props: GameShellProps) {
   const [selectedStage, setSelectedStage] = useState<number>(1);
   const [hardcoreMode, setHardcoreMode] = useState<boolean>(false);
   const [showWorldMap, setShowWorldMap] = useState<boolean>(false);
+  const [mapPreviewCityId, setMapPreviewCityId] = useState<string | null>(null);
   const [muted, setMuted] = useState<boolean>(false);
   const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
   const [previewWeaponId, setPreviewWeaponId] = useState<WeaponId | null>(null);
@@ -1109,6 +1110,7 @@ export default function LastStandGame(props: GameShellProps) {
                       className={`hc-toggle ${showWorldMap ? 'on' : ''}`}
                       onClick={() => {
                         sound.playUiClick();
+                        setMapPreviewCityId(null);
                         setShowWorldMap(true);
                       }}
                       title={isAr ? 'خريطة أفريقيا التفاعلية وزعماء الفصول' : 'Interactive Africa Liberation Map & Bosses'}
@@ -2571,11 +2573,12 @@ export default function LastStandGame(props: GameShellProps) {
                 initialFocus="africa"
                 cityStatuses={africaProgress.cityStatuses}
                 cityStars={africaProgress.cityStars}
-                selectedCityId={africaProgress.selectedCityId}
+                selectedCityId={mapPreviewCityId ?? africaProgress.selectedCityId}
                 isAr={isAr}
                 onSelectCity={(city) => {
+                  sound.playUiClick();
+                  setMapPreviewCityId(city.id);
                   if (city.stageNumber && city.stageNumber <= profile.highestStage) {
-                    sound.playUiClick();
                     setSelectedStage(city.stageNumber);
                     setSelectedChapter(Math.ceil(city.stageNumber / 5));
                   }

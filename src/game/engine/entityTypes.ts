@@ -45,6 +45,8 @@ export interface ZombieEntity {
   bossBaseSpeed?: number;
   bossFollowUpTimer?: number;
   bossFollowUpLaneX?: number;
+  bossThrowTimer?: number;
+  bossSlamTimer?: number;
   /** Armour plate in front of the health; only plated archetypes carry one. */
   plating?: Plating;
   breached: boolean;

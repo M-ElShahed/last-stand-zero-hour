@@ -395,20 +395,16 @@ export function createHeroRig(
             mat.roughness = Math.min(0.78, (mat.roughness ?? 0.62) * 0.94);
             mat.envMapIntensity = 1.05;
           } else if (hero.id === 'nour') {
-            // Demolitions Specialist Nour: dark obsidian-ember combat weave + copper trim
-            if (mat.emissive) mat.emissive.setHex(0x000000);
-            if (mat.map) mat.map = emberTintedMap(mat.map);
-            mat.color.multiply(new THREE.Color(0xf6dfd4));
-            mat.roughness = Math.min(0.68, (mat.roughness ?? 0.58) * 0.9);
-            mat.metalness = Math.max(0.24, mat.metalness ?? 0.24);
-            mat.envMapIntensity = 1.25;
+            // Demolitions Specialist Nour (Characters_Lis GLB): keep crisp artist palette
+            mat.roughness = Math.min(0.74, (mat.roughness ?? 0.58) * 0.92);
+            mat.envMapIntensity = 1.18;
           }
           mesh.material = mat;
         }
       }
     });
 
-    // Signature tactical back/shoulder/head silhouette accents for Elena, Tarek, Sara & Nour
+    // Signature tactical back/shoulder silhouette accents for Elena, Tarek, Sara & Nour
     if (!isSquadmate && hero.id === 'tarek') {
       const core = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.11, 0),
@@ -434,52 +430,42 @@ export function createHeroRig(
       medStripV.position.set(0, 1.26, 0.27);
       modelPivot.add(medPack, medStrip, medStripV);
     } else if (!isSquadmate && hero.id === 'nour') {
-      // Twin-canister thermobaric demolitions pack + amber hazard helmet visor
+      // Compact twin-canister thermobaric demolitions pack behind shoulders
       const packChassis = new THREE.Mesh(
-        new THREE.BoxGeometry(0.36, 0.42, 0.16),
+        new THREE.BoxGeometry(0.32, 0.38, 0.14),
         new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.72 })
       );
-      packChassis.position.set(0, 1.25, 0.18);
+      packChassis.position.set(0, 1.22, 0.19);
 
       const tankMat = new THREE.MeshStandardMaterial({
         color: 0xea580c,
         emissive: 0x9a3412,
-        emissiveIntensity: 0.7,
+        emissiveIntensity: 0.65,
         roughness: 0.28,
         metalness: 0.62,
       });
-      [-0.1, 0.1].forEach((tx) => {
-        const canister = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.42, 10), tankMat);
-        canister.position.set(tx, 1.27, 0.25);
+      [-0.09, 0.09].forEach((tx) => {
+        const canister = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.38, 10), tankMat);
+        canister.position.set(tx, 1.24, 0.25);
         modelPivot.add(canister);
       });
 
       const thermoCore = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.22, 0.05),
+        new THREE.BoxGeometry(0.07, 0.2, 0.045),
         new THREE.MeshBasicMaterial({ color: 0xfde047 })
       );
-      thermoCore.position.set(0, 1.27, 0.27);
-
-      const demoVisor = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.075, 0.16),
-        new THREE.MeshStandardMaterial({
-          color: 0x18181b,
-          emissive: 0xfb923c,
-          emissiveIntensity: 1.45,
-          roughness: 0.18,
-          metalness: 0.85,
-        })
-      );
-      demoVisor.position.set(0, 1.66, -0.09);
-
-      modelPivot.add(packChassis, thermoCore, demoVisor);
+      thermoCore.position.set(0, 1.24, 0.27);
+      modelPivot.add(packChassis, thermoCore);
     }
 
-    // Skeletal AnimationMixer (Idle / Run or fast Walking)
+    // Skeletal AnimationMixer (prefer combat gun clips when present, e.g. Quaternius Lis)
     const mixer = new THREE.AnimationMixer(animTarget);
     const idleClip =
-      animations.find((a) => a.name.toLowerCase().includes('idle')) || animations[0];
+      animations.find((a) => a.name.toLowerCase() === 'idle_gun') ||
+      animations.find((a) => a.name.toLowerCase().includes('idle')) ||
+      animations[0];
     const runClip =
+      animations.find((a) => a.name.toLowerCase() === 'run_gun') ||
       animations.find((a) => a.name.toLowerCase().includes('run')) ||
       animations.find((a) => a.name.toLowerCase().includes('walk')) ||
       animations[1] ||
@@ -493,7 +479,7 @@ export function createHeroRig(
       idleAction.play();
     }
 
-    // Locate Mixamo / ReadyPlayerMe arm & hand bones for two-handed rifle grip IK
+    // Locate Mixamo / ReadyPlayerMe / Quaternius arm & hand bones for two-handed rifle grip IK
     let rArmBone: THREE.Object3D | undefined;
     let rForeArmBone: THREE.Object3D | undefined;
     let rHandBone: THREE.Object3D | undefined;
@@ -503,12 +489,12 @@ export function createHeroRig(
 
     animTarget.traverse((obj) => {
       const n = obj.name.toLowerCase().replace(/^mixamorig\d*[:_]?/, '');
-      if (n === 'rightarm') rArmBone = obj;
-      else if (n === 'rightforearm') rForeArmBone = obj;
-      else if (n === 'righthand') rHandBone = obj;
-      else if (n === 'leftarm') lArmBone = obj;
-      else if (n === 'leftforearm') lForeArmBone = obj;
-      else if (n === 'lefthand') lHandBone = obj;
+      if (n === 'rightarm' || n === 'upperarm.r') rArmBone = obj;
+      else if (n === 'rightforearm' || n === 'lowerarm.r') rForeArmBone = obj;
+      else if (n === 'righthand' || n === 'wrist.r' || n === 'hand.r') rHandBone = obj;
+      else if (n === 'leftarm' || n === 'upperarm.l') lArmBone = obj;
+      else if (n === 'leftforearm' || n === 'lowerarm.l') lForeArmBone = obj;
+      else if (n === 'lefthand' || n === 'wrist.l' || n === 'hand.l') lHandBone = obj;
     });
 
     // Aim & Weapon mount aligned smoothly at shoulder/chest forward -Z
@@ -905,19 +891,14 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
   contactShadow.scale.setScalar(1.05);
   root.add(contactShadow);
 
-  // One body for every archetype: scale, props and animation carry the difference, not the skin.
-  const cloned = modelStore.cloneZombie();
+  // Distinct GLB body per archetype so waves read as real zombie classes, not scaled clones.
+  const cloned = modelStore.cloneZombie(type);
   if (cloned) {
     const { model, animations } = cloned;
     const modelPivot = new THREE.Group();
     modelPivot.add(model);
     root.add(modelPivot);
 
-    // The model's own textures are the colour. Three passes had been layered on top of them - a
-    // pale texture rewrite, a tint mixed 62% toward white, and a flesh/cloth palette that bleached
-    // anything above a luma threshold - and together they made every enemy white and strange. All
-    // three are gone: the archetype reads from its silhouette, its scale and its props, and the
-    // skin is whatever the artist authored.
     const bones: THREE.Object3D[] = [];
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -932,13 +913,9 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           register(mesh);
         }
       }
-      if ((obj as THREE.Bone).isBone || /spine|head|arm/i.test(obj.name)) bones.push(obj);
+      if ((obj as THREE.Bone).isBone || /spine|torso|head|arm|body|shoulder/i.test(obj.name)) bones.push(obj);
     });
 
-    // The rig's bones live in centimetres under an Armature scaled 0.01, which is why every earlier
-    // attempt at fitting props in metres landed two orders of magnitude off. So props are parented
-    // to a bone, their geometry is authored in metres, and the scale and the forward offset are
-    // converted into that bone's own space at runtime. Nothing is hand-typed in skeleton units.
     const boneByName = (pattern: RegExp): THREE.Object3D | null => {
       for (const bone of bones) if (pattern.test(bone.name)) return bone;
       return null;
@@ -987,8 +964,14 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       slit.position.set(0, 0.18, 0);
       shield.add(slit);
       riotShield =
-        attachProp(boneByName(/leftforearm|leftarm|left_forearm/i) || boneByName(/spine02|spine/i), shield, 0.18, 0.04, 0.08) ??
-        undefined;
+        attachProp(
+          boneByName(/leftforearm|leftarm|left_forearm|lowerarm\.l|upperarm\.l/i) ||
+            boneByName(/spine02|spine|torso|body/i),
+          shield,
+          0.18,
+          0.04,
+          0.08
+        ) ?? undefined;
     }
 
     // Spitter: venomous lime throat sac + shoulder acid glands.
@@ -1000,9 +983,9 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         roughness: 0.28,
       });
       const throatPod = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), acidMat);
-      attachProp(boneByName(/head|neck/i) || boneByName(/spine02|spine/i), throatPod, 0.1, -0.05, 0);
+      attachProp(boneByName(/head|neck/i) || boneByName(/spine02|spine|torso|body/i), throatPod, 0.1, -0.05, 0);
       const shoulderPod = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), acidMat.clone());
-      attachProp(boneByName(/rightarm|spine02|spine/i), shoulderPod, 0.04, 0.08, 0.14);
+      attachProp(boneByName(/rightarm|upperarm\.r|spine02|spine|torso/i), shoulderPod, 0.04, 0.08, 0.14);
     }
 
     // Bloater: glowing chest sac + dual dorsal acid blisters.
@@ -1014,10 +997,10 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         roughness: 0.3,
       });
       const sac = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), bioMat);
-      attachProp(boneByName(/spine02|spine/i), sac, 0.12);
+      attachProp(boneByName(/spine02|spine|torso|body/i), sac, 0.12);
       [-0.1, 0.1].forEach((bx) => {
         const blister = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bioMat.clone());
-        attachProp(boneByName(/spine02|spine/i), blister, -0.13, 0.06, bx);
+        attachProp(boneByName(/spine02|spine|torso|body/i), blister, -0.13, 0.06, bx);
       });
     }
 
@@ -1034,10 +1017,10 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       [-1, 1].forEach((side) => {
         const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.19, 6), hornMat.clone());
         horn.rotation.x = 0.6;
-        attachProp(boneByName(/head/i), horn, 0.09, 0.06, side * 0.095);
+        attachProp(boneByName(/head/i) || boneByName(/torso|body/i), horn, 0.09, 0.06, side * 0.095);
 
         const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.2), pauldronMat.clone());
-        attachProp(boneByName(/spine02|spine/i), pauldron, 0.04, 0.1, side * 0.22);
+        attachProp(boneByName(/spine02|spine|torso|body/i), pauldron, 0.04, 0.1, side * 0.22);
       });
     }
 
@@ -1049,10 +1032,10 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         metalness: 0.78,
       });
       const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.24), kevlarMat);
-      attachProp(boneByName(/spine02|spine/i), chestPlate, 0.07, 0.02, 0);
+      attachProp(boneByName(/spine02|spine|torso|body/i), chestPlate, 0.07, 0.02, 0);
       [-1, 1].forEach((side) => {
         const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.15, 0.2), kevlarMat.clone());
-        attachProp(boneByName(/spine02|spine/i), guard, 0.02, 0.1, side * 0.22);
+        attachProp(boneByName(/spine02|spine|torso|body/i), guard, 0.02, 0.1, side * 0.22);
       });
     }
 
@@ -1209,6 +1192,7 @@ export function resetZombieRig(rig: ZombieRig): void {
     rig.contactShadow.visible = true;
   }
   if (rig.modelPivot) {
+    rig.modelPivot.position.set(0, 0, 0);
     rig.modelPivot.rotation.set(0, 0, 0);
   }
   if (rig.hpBarFill) {
@@ -1228,12 +1212,15 @@ export function animateZombieRig(
   speed: number,
   type: ZombieArchetype,
   flinch = 0,
-  dt = 0.016
+  dt = 0.016,
+  slamProgress = 0
 ): void {
   if (rig.isGlb && rig.mixer) {
     rig.mixer.update(dt);
     if (rig.modelPivot) {
-      rig.modelPivot.rotation.x = -flinch * 0.28 + (type === 'runner' ? 0.22 : 0);
+      const slamArc = slamProgress > 0 ? Math.sin(Math.min(1, slamProgress) * Math.PI) : 0;
+      rig.modelPivot.position.y = slamArc * 0.62;
+      rig.modelPivot.rotation.x = -flinch * 0.28 + (type === 'runner' ? 0.22 : 0) + slamArc * 0.42;
     }
     return;
   }

@@ -2,16 +2,13 @@ import * as THREE from 'three';
 import { animateHeroRig, type HumanoidRig } from '../characterMesh';
 
 /**
- * Where the squadmates stand and how they animate.
- *
- * Moved out of GameEngine.ts by PR 1B with the offsets, the clamp, the lerp rate and the animation
- * phase unchanged: three lanes behind the player, staggered in z so the squad reads as a group
- * rather than a row of clones.
+ * Where the squadmates stand and how they animate (supports up to 4 squadmates + 1 hero = 5 squad).
  */
 export const SQUAD_FORMATION = [
-  { x: -1.15, z: 1.2 },
-  { x: 1.15, z: 1.2 },
-  { x: 0, z: 2.2 },
+  { x: -1.15, z: 1.15 },
+  { x: 1.15, z: 1.15 },
+  { x: -0.68, z: 2.2 },
+  { x: 0.68, z: 2.2 },
 ] as const;
 
 export interface SquadPlacementState {
