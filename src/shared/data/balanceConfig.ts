@@ -6,12 +6,16 @@
  * for literals across the engine, the data tables and the UI.
  *
  * The upgrade curve is deliberately shallow: the campaign is 15 stages and pays
- * roughly 2,970 gold on a first clear, so a level curve that costs tens of
- * thousands per item would put the content out of reach.
+ * about 3,578 gold on a first clear (scripts/progression-sim.mjs prints the
+ * current figure), so a level curve that costs tens of thousands per item would
+ * put the content out of reach.
  */
 
 /** Multiplier applied to every upgrade step: cost(level) = base * growth^(level-1). */
 export const UPGRADE_GROWTH = 1.14;
+
+/** Growth the legacy 20-level curve used, needed to price refunds for levels it already sold. */
+export const LEGACY_UPGRADE_GROWTH = 1.28;
 
 /** Highest level a hero or weapon can be upgraded to. */
 export const MAX_EQUIPMENT_LEVEL = 12;

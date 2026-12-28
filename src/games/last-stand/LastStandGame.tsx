@@ -145,9 +145,20 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Cloud profile state (user owned by App.tsx)
   const GUEST_KEY = 'last_stand_guest_profile_v1';
-  const [profile, setProfile] = useState<PlayerProfileDoc>(() =>
-    loadCachedProfile('last-stand', user?.uid, GUEST_KEY, createInitialProfile)
-  );
+  const [profile, setProfile] = useState<PlayerProfileDoc>(() => {
+    const loaded = loadCachedProfile('last-stand', user?.uid, GUEST_KEY, createInitialProfile);
+    // Guest and cached saves get the same clamp-and-refund as the cloud profile, so a legacy
+    // level 20 guest is not left playing above the cap with no refund.
+    const migrated = migrateEquipmentLevels(loaded.heroLevels, loaded.weaponLevels);
+    return migrated.changed
+      ? {
+          ...loaded,
+          heroLevels: migrated.heroLevels,
+          weaponLevels: migrated.weaponLevels,
+          gold: (loaded.gold || 0) + migrated.refundGold,
+        }
+      : loaded;
+  });
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
