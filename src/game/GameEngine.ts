@@ -93,6 +93,14 @@ import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSe
 import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
+import {
+  canDodge,
+  createDodgeState,
+  dodgeVelocityX,
+  isDodgeInvulnerable,
+  startDodge,
+  tickDodge,
+} from './dodge';
 import { SPOTLIGHT_HINT_SEC, spotlightFor } from './spotlight';
 import { computeRunGold } from './economy';
 import { GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
@@ -254,6 +262,8 @@ export class GameEngine {
   private ultimateActiveSec = 0;
   private grenades = 1;
   /** Gold earned by kills during the run, paid out with the summary. */
+  /** Lateral dodge dash: dash window, i-frames and cooldown. */
+  private dodge = createDodgeState();
   /** Remaining seconds of the cryo pickup: enemies move and animate slower. */
   private cryoRoundsSec = 0;
   /** Remaining seconds of the sentry-drone pickup: the perk drone flies and fires for that long. */
@@ -593,6 +603,7 @@ export class GameEngine {
     this.ultimateCharge = 0;
     this.ultimateActiveSec = 0;
     this.grenades = 1;
+    this.dodge = createDodgeState();
     this.cryoRoundsSec = 0;
     this.sentrySec = 0;
     this.spotlightsShown.clear();
@@ -1869,11 +1880,27 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Starts a dodge dash toward dirX (-1 left, +1 right). Returns true when it
+   * began, so the touch binding can give feedback only on a real dodge.
+   */
+  public requestDodge(dirX: number): boolean {
+    const started = startDodge(this.dodge, dirX);
+    if (started) {
+      sound.haptic(18);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'DODGE', '#a5f3fc', false);
+    }
+    return started;
+  }
+
   private damagePlayer(
     amount: number,
     options?: { bypassGrace?: boolean; label?: string; drainUlt?: boolean; wipeSquad?: boolean; directHp?: boolean }
   ): void {
     if (this.runEnded) return;
+    // Dodge i-frames beat every source, including the ones that bypass the grace timer:
+    // that is what makes reading a telegraph worth more than strafing.
+    if (isDodgeInvulnerable(this.dodge)) return;
     if (!options?.bypassGrace && this.damageGraceTimer > 0) return;
     this.damageGraceTimer = 0.22;
 
@@ -2196,12 +2223,33 @@ export class GameEngine {
       this.targetPlayerX = Math.min(LANE_HALF_WIDTH, this.targetPlayerX + keySpeed * dt);
     }
 
+    // Space / Shift fires a dodge; the direction follows the input, or the far side of the
+    // road when the player is standing still.
+    if (
+      (this.keysPressed.has('Space') || this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight')) &&
+      canDodge(this.dodge)
+    ) {
+      const leftHeld = this.keysPressed.has('ArrowLeft') || this.keysPressed.has('KeyA');
+      const rightHeld = this.keysPressed.has('ArrowRight') || this.keysPressed.has('KeyD');
+      this.requestDodge(leftHeld ? -1 : rightHeld ? 1 : this.playerX >= 0 ? -1 : 1);
+    }
+    tickDodge(this.dodge, dt);
+
     const prevX = this.playerX;
     this.playerX = THREE.MathUtils.lerp(
       this.playerX,
       THREE.MathUtils.clamp(this.targetPlayerX, -LANE_HALF_WIDTH, LANE_HALF_WIDTH),
       Math.min(1, dt * 16)
     );
+    if (this.dodge.activeSec > 0) {
+      // Applied after the smoothing so the dash is crisp instead of lerped away.
+      this.playerX = THREE.MathUtils.clamp(
+        this.playerX + dodgeVelocityX(this.dodge) * dt,
+        -LANE_HALF_WIDTH,
+        LANE_HALF_WIDTH
+      );
+      this.targetPlayerX = this.playerX;
+    }
     this.playerVelX = (this.playerX - prevX) / Math.max(dt, 0.001);
     this.heroRig.root.position.x = this.playerX;
 
