@@ -14,10 +14,12 @@ async function loadCities() {
 const mod = await loadCities();
 
 test('Africa cities 1-5 have strictly non-decreasing difficulty and exact gold schedule', () => {
-  assert.equal(mod.CITIES.length, 5);
+  // The campaign grew to fifteen cities; the Africa five keep their exact schedule.
+  assert.equal(mod.CITIES.length, 15);
   const expectedGold = [87, 140, 210, 300, 450];
-  for (let i = 0; i < mod.CITIES.length; i++) {
-    const c = mod.CITIES[i];
+  const africa = mod.CITIES.slice(0, 5);
+  for (let i = 0; i < africa.length; i++) {
+    const c = africa[i];
     assert.equal(c.stage, i + 1);
     assert.equal(mod.getCityForStage(c.stage).id, c.id);
     assert.equal(mod.findCityForCampaignStage(c.stage)?.id, c.id);
@@ -25,12 +27,13 @@ test('Africa cities 1-5 have strictly non-decreasing difficulty and exact gold s
     assert.ok(c.targetAttemptsMin >= 1 && c.targetAttemptsMax > c.targetAttemptsMin);
     assert.ok(Math.abs(c.gateChance + c.barrelChance + c.crateChance - 1) < 1e-9);
     if (i > 0) {
-      const prev = mod.CITIES[i - 1];
+      const prev = africa[i - 1];
       assert.ok(c.durationSec >= prev.durationSec);
       assert.ok(c.zombieCount >= prev.zombieCount);
       assert.ok(c.hpScale >= prev.hpScale);
       assert.ok(c.speedScale >= prev.speedScale);
     }
   }
-  assert.equal(mod.findCityForCampaignStage(6), null);
+  // Stage 6 opens the Middle East region.
+  assert.equal(mod.findCityForCampaignStage(6)?.id, mod.REGION_CITY_IDS.middle_east[0]);
 });
