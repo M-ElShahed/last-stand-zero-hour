@@ -563,6 +563,9 @@ export default function LastStandGame(props: GameShellProps) {
       weaponLevel: profile.weaponLevels[currentWeapon.id] || 1,
       attachmentLevels: profile.attachmentLevels,
       alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
+      squadHeroes: HEROES.filter(
+        (hero) => hero.id !== currentHero.id && (profile.unlockedHeroes || []).includes(hero.id)
+      ),
     });
   };
 

@@ -177,6 +177,11 @@ export class GameEngine {
   private skyBackdrop: THREE.Mesh | null = null;
   private heroRig: HumanoidRig | null = null;
   private squadRigs: HumanoidRig[] = [];
+  /** Hero rigs the squad deploys, in the order they are handed out. */
+  private squadHeroDefs: HeroDef[] = [];
+  private squadHeroCursor = 0;
+  /** Which hero a pooled squad rig was built for, so reuse keeps the right silhouette. */
+  private squadRigHero = new WeakMap<HumanoidRig, string>();
   private squadPool: HumanoidRig[] = [];
   private zombiePool: Map<ZombieArchetype, ZombieRig[]> = new Map();
 
@@ -492,6 +497,8 @@ export class GameEngine {
     weaponLevel: number;
     attachmentLevels?: AttachmentLevels;
     alreadyCleared?: boolean;
+    /** Unlocked heroes, excluding the one the player is controlling. */
+    squadHeroes?: HeroDef[];
   }): void {
     sound.unlock();
     this.clearCombatWorld();
@@ -515,6 +522,8 @@ export class GameEngine {
     this.currentWeapon = params.weapon;
     this.currentWeaponLevel = params.weaponLevel;
     this.attachmentLevels = params.attachmentLevels || {};
+    this.squadHeroDefs = params.squadHeroes && params.squadHeroes.length > 0 ? params.squadHeroes : [params.hero];
+    this.squadHeroCursor = 0;
     this.currentChapter = getChapterById(params.stage.chapterId);
     const activeCity =
       params.mode === 'campaign' ? findCityForCampaignStage(params.stage.stage) : null;
@@ -899,9 +908,15 @@ export class GameEngine {
    */
   private addSquadmate(): void {
     if (this.squadRigs.length >= 4) return;
-    let rig = this.squadPool.find((r) => !r.root.visible);
+    const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [this.currentHero];
+    const hero = roster[this.squadHeroCursor % roster.length];
+    this.squadHeroCursor += 1;
+    // Reuse only a rig built for this same hero, so a squadmate keeps its silhouette
+    // across deaths instead of turning into whoever was pooled first.
+    let rig = this.squadPool.find((r) => !r.root.visible && this.squadRigHero.get(r) === hero.id);
     if (!rig) {
-      rig = createHeroRig(this.currentHero, this.currentWeapon, true, false);
+      rig = createHeroRig(hero, this.currentWeapon, true, false);
+      this.squadRigHero.set(rig, hero.id);
       this.combatGroup.add(rig.root);
       this.squadPool.push(rig);
     }
