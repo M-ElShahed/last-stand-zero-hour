@@ -91,7 +91,7 @@ import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { explosionHits } from './combatMath';
-import { ambushKindsFor, calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
+import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -2461,11 +2461,11 @@ export class GameEngine {
         this.surgeTriggered = true;
         this.emitFloating(new THREE.Vector3(0, 3.0, -14), '⚠ HORDE SURGE!', '#f59e0b', true);
         this.createBarrel((Math.random() - 0.5) * 2.2, -32);
-        const surgeCount = 7 + Math.floor(stage.stage / 3);
-        for (let i = 0; i < surgeCount; i++) {
-          let zType: ZombieArchetype = i % 3 === 0 ? 'runner' : 'walker';
-          if (i === 0 && stage.stage >= 2) zType = 'charger';
-          if (i === 1 && stage.stage >= 3) zType = 'shielder';
+        // The surge is on the same ladder as the formations and the ambush: walkers only in
+        // stage 1, runners from 2, shielders from 3, the charger from 4.
+        const surge = planSurge(stage.stage);
+        for (let i = 0; i < surge.count; i++) {
+          const zType: ZombieArchetype = surge.kinds[i];
           this.spawnZombie(
             zType,
             (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),

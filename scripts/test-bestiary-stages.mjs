@@ -43,6 +43,41 @@ test('the ambush ladder is what the engine actually spawns', () => {
   }
 });
 
+test('the horde surge is on the ladder too', () => {
+  // The surge is the third spawner, and it used to pick kinds inline. If it is not on the
+  // ladder, the guide proves a ladder the player never meets.
+  const start = engineSource.indexOf('planSurge(');
+  assert.ok(start > 0, 'the surge must read its kinds from the ladder');
+  const block = engineSource.slice(start, start + 400);
+  assert.equal(
+    /i % 3 === 0 \? 'runner'/.test(engineSource),
+    false,
+    'the inline surge picker is what put three runners in stage 1'
+  );
+  assert.ok(block.includes('surge.kinds'), 'the surge must spawn the planned kinds');
+
+  const stage1 = director.planSurge(1);
+  assert.deepEqual(
+    [...new Set(stage1.kinds)],
+    ['walker'],
+    'stage 1 can only surge walkers'
+  );
+  const stage2 = director.planSurge(2);
+  assert.ok(stage2.kinds.includes('runner'), 'runners join the surge at stage 2');
+  assert.equal(stage2.kinds.includes('charger'), false, 'no charger before stage 4');
+  assert.equal(stage2.kinds.includes('shielder'), false, 'no shielder before stage 3');
+  const stage4 = director.planSurge(4);
+  assert.ok(stage4.kinds.includes('charger'), 'the charger joins the surge at stage 4');
+  for (const stage of [1, 2, 3, 4, 5, 15]) {
+    const plan = director.planSurge(stage);
+    assert.equal(plan.kinds.length, plan.count, `stage ${stage} surge plan is short`);
+    const allowed = new Set(director.surgeKindsFor(stage));
+    for (const kind of plan.kinds) {
+      assert.ok(allowed.has(kind), `${kind} surged in stage ${stage} below its debut`);
+    }
+  }
+});
+
 test('every guide entry debuts on the stage the engine first spawns it', () => {
   const first = director.firstSpawnStages();
   const wrong = [];

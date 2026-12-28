@@ -38,15 +38,15 @@ The death → retry cycle is the most repeated loop in the game and must feel fa
   2. **Upgrade Squad / تطوير الفرقة** (jumps straight to Hero Loadout / Attachments so the player knows how to come back stronger)
 
 ### B. Target Difficulty Curve per City (Africa V1.0)
-Difficulty is measured by **target attempts for an average player** progressing naturally with earned Coins — not vague "harder enemies" or impossible stat walls:
+Difficulty is measured by **target attempts for an average player** progressing naturally with earned Coins — not vague "harder enemies" or impossible stat walls. The attempt counts below were measured before the enemy ladder landed, so they are targets to re-measure, not current readings:
 
 | City | Checkpoint | Visual Atmosphere | Target Attempts | Core Gameplay Focus |
 |---|---|---|---|---|
 | **City 1** | **Cairo Outskirts** *(Vertical Slice)* | Daylight dust haze | **1–2 attempts** | Movement, reload rhythm, gate readability, core combat feel |
 | **City 2** | **Alexandria Port** | Coastal overcast | **2–3 attempts** | Runners & interactive explosive barrels |
-| **City 3** | **Khartoum Highway** | Sunset ambush | **3–4 attempts** | Shielders & Bloaters (first real push for 2nd hero or attachments) |
+| **City 3** | **Khartoum Highway** | Sunset ambush | **3–4 attempts** | Shielders & Spitters (first real push for 2nd hero or attachments) |
 | **City 4** | **Nairobi Overpass** | Dusk rain/storm | **4–6 attempts** | Chargers, multi-lane pressure, tactical gate risk-reward |
-| **City 5** | **Johannesburg Citadel** *(Liberation Boss)* | Night searchlights | **5–8 attempts** | Full archetype counterplay + multi-phase telegraphed Africa Boss |
+| **City 5** | **Johannesburg Citadel** *(Liberation Boss)* | Night searchlights | **5–8 attempts** | Bloaters debut here; full archetype counterplay + multi-phase telegraphed Africa Boss |
 
 ### C. Gameplay & Performance Telemetry Spec (`src/telemetry.ts`)
 Balance is tuned from data, not guesswork. `src/telemetry.ts` records lightweight, anonymized events with zero per-frame allocation:

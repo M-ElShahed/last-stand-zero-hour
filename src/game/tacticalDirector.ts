@@ -64,11 +64,47 @@ export function ambushKindsFor(stage: number): TacticalEnemyKind[] {
   return kinds;
 }
 
-/** The first stage each kind can appear on, derived from the two spawn ladders. */
+/**
+ * What the scripted mid-stage Horde Surge spawns, by stage.
+ *
+ * The surge fires once per campaign stage at the halfway mark and used to pick
+ * its kinds inline (`i % 3 === 0 ? 'runner' : 'walker'`), so it put three runners
+ * in stage 1 and a charger in stage 2 no matter what the ladder said. It reads
+ * the same thresholds as everything else: runners from 2, shielders from 3,
+ * chargers from 4.
+ */
+export function surgeKindsFor(stage: number): TacticalEnemyKind[] {
+  const kinds: TacticalEnemyKind[] = ['walker'];
+  if (stage >= 2) kinds.push('runner');
+  if (stage >= 3) kinds.push('shielder');
+  if (stage >= 4) kinds.push('charger');
+  return kinds;
+}
+
+/** The surge wave itself: how many, and which kind each slot gets. */
+export function planSurge(stage: number): { count: number; kinds: TacticalEnemyKind[] } {
+  const safeStage = Math.max(1, stage);
+  const count = 7 + Math.floor(safeStage / 3);
+  const allowed = new Set(surgeKindsFor(safeStage));
+  const kinds: TacticalEnemyKind[] = [];
+  for (let i = 0; i < count; i += 1) {
+    let kind: TacticalEnemyKind = 'walker';
+    if (i % 3 === 0 && allowed.has('runner')) kind = 'runner';
+    if (i === 0 && allowed.has('charger')) kind = 'charger';
+    if (i === 1 && allowed.has('shielder')) kind = 'shielder';
+    kinds.push(kind);
+  }
+  return { count, kinds };
+}
+
+/** The first stage each kind can appear on, derived from every spawn ladder the engine runs. */
 export function firstSpawnStages(): Partial<Record<TacticalEnemyKind, number>> {
   const first: Partial<Record<TacticalEnemyKind, number>> = {};
   for (let stage = 1; stage <= 15; stage += 1) {
     for (const kind of ambushKindsFor(stage)) {
+      if (first[kind] === undefined) first[kind] = stage;
+    }
+    for (const kind of surgeKindsFor(stage)) {
       if (first[kind] === undefined) first[kind] = stage;
     }
     for (let roll = 0; roll < 1; roll += 0.005) {
