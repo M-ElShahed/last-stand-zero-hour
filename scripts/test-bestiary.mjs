@@ -34,6 +34,23 @@ test('every entry is unique and lands on a real stage', () => {
   }
 });
 
+test('the guide only lists kinds the engine can spawn', async () => {
+  // The review caught this: three entries (ravager, acid_matriarch, armored_juggernaut)
+  // existed nowhere but the guide, so the bestiary could never reach 100%.
+  const director = await readFile(new URL('../src/game/tacticalDirector.ts', import.meta.url), 'utf8');
+  const union = director.match(/export type TacticalEnemyKind =([^;]+);/);
+  assert.ok(union, 'could not read the archetype union');
+  const spawnable = new Set(union[1].split('|').map((part) => part.trim().replace(/['"]/g, '')));
+  for (const entry of m.BESTIARY) {
+    assert.ok(spawnable.has(entry.id), `${entry.id} is in the guide but the engine never spawns it`);
+  }
+  assert.equal(
+    m.BESTIARY.length,
+    spawnable.size,
+    'every spawnable kind should have a guide entry'
+  );
+});
+
 test('the order is the order the campaign introduces them', () => {
   const stages = m.BESTIARY.map((e) => e.stage);
   for (let i = 1; i < stages.length; i += 1) {

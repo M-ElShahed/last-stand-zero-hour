@@ -1059,22 +1059,16 @@ export class GameEngine {
    * would never light its entry. Discovery is "you have fought this", whatever the mode.
    * Once per run per kind, so a crowd of twenty does not queue twenty saves.
    */
-  private noteInfectedSeen(type: ZombieArchetype, xPos?: number, zPos = -40): void {
+  private noteInfectedSeen(type: ZombieArchetype): void {
     if (this.seenKinds.has(type)) return;
     this.seenKinds.add(type);
-    this.emitFloating(
-      new THREE.Vector3(xPos ?? 0, 2.4, zPos),
-      `NEW INFECTED · ${type.toUpperCase()}`,
-      '#fbbf24',
-      true
-    );
     this.onInfectedDiscovered?.(type);
   }
 
   private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {
     this.enemiesSpawned += 1;
     this.maybeSpotlight(type);
-    this.noteInfectedSeen(type, xPos, zPos);
+    this.noteInfectedSeen(type);
     const rig = this.acquireZombieRig(type);
     const x = xPos ?? (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35);
     rig.root.position.set(x, 0, zPos);
