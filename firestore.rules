@@ -42,6 +42,7 @@ rules_version = '2';
 //     - battlePassClaimedTier: int (required, 0..10)
 //     - claimedMissions: list<string> (optional, <= 10, valid LS mission IDs)
 //     - bestSquadReached: int (optional, 1..4)
+//     - discoveredZombies: list<string> (optional, <= 7, infected kinds the engine spawns)
 //     - platform: string (optional, 'ios' | 'android' | 'desktop')
 //     - createdAt: string (optional, ISO-8601 UTC, immutable once set)
 //     - lastActiveAt: string (optional, ISO-8601 UTC)
@@ -298,7 +299,7 @@ service cloud.firestore {
           'unlockedHeroes', 'unlockedWeapons', 'heroLevels', 'weaponLevels',
           'attachmentLevels',
           'stageStars', 'battlePassXp', 'battlePassClaimedTier',
-          'claimedMissions', 'bestSquadReached', 'platform', 'createdAt', 'lastActiveAt',
+          'claimedMissions', 'bestSquadReached', 'discoveredZombies', 'platform', 'createdAt', 'lastActiveAt',
           'dailyStreak', 'lastDailyClaimDate', 'dailyDate', 'dailyKills', 'dailyRuns',
           'dailyBossKills', 'dailyClaimedIds', 'updatedAt'
         ])
@@ -335,6 +336,14 @@ service cloud.firestore {
           'm_endless_2', 'm_stage_3', 'm_stars_6', 'm_unlock_1', 'm_kills_300'
         ])
         && data.get('bestSquadReached', 1) in [1, 2, 3, 4]
+        // Field guide discoveries: the closed set of infected the engine can actually spawn.
+        && (!('discoveredZombies' in data) || (
+          data.discoveredZombies is list
+          && data.discoveredZombies.size() <= 7
+          && data.discoveredZombies.hasOnly([
+            'walker', 'runner', 'shielder', 'spitter', 'charger', 'bloater', 'brute'
+          ])
+        ))
         && data.get('platform', 'desktop') in ['ios', 'android', 'desktop']
         // .matches() fails closed on non-strings and strictly enforces length (20..30 / 10 chars).
         && isValidIsoTimestamp(data.get('createdAt', '2020-01-01T00:00:00Z'))

@@ -29,6 +29,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import { getBreadcrumbsText, getViewportLabel } from './telemetry';
+import { BESTIARY } from './game/bestiary';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -484,6 +485,8 @@ export function subscribeToRunHistory(
 }
 
 const VALID_HERO_IDS = ['marcus', 'elena', 'tarek', 'sara', 'nour'] as const;
+/** The field guide is a closed set: an id that is not in the bestiary is not a discovery. */
+const VALID_INFECTED_IDS = new Set<string>(BESTIARY.map((entry) => entry.id));
 const VALID_WEAPON_IDS = ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'] as const;
 const VALID_MISSION_IDS = new Set([
   'm_kills_25',
@@ -562,6 +565,14 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
     )
   ).slice(0, 10);
 
+  const discoveredZombies = Array.from(
+    new Set(
+      (Array.isArray(profile.discoveredZombies) ? profile.discoveredZombies : []).filter((id) =>
+        VALID_INFECTED_IDS.has(id)
+      )
+    )
+  );
+
   const rawName = (profile.displayName || user.displayName || 'Commander').trim();
   const displayName = (rawName || 'Commander').slice(0, 40);
   const nowIso = new Date().toISOString();
@@ -593,6 +604,7 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
     battlePassClaimedTier: clampInt(profile.battlePassClaimedTier, 0, 10, 0),
     claimedMissions,
     bestSquadReached: clampInt(profile.bestSquadReached, 1, 4, 1),
+    discoveredZombies,
     platform: detectPlatform(),
     createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
     lastActiveAt: nowIso,

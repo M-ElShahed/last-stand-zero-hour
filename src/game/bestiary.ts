@@ -14,12 +14,15 @@
 import { CITIES } from './cities';
 import type { TacticalEnemyKind } from './tacticalDirector';
 
-/** Every kind the campaign spawns, in the order the campaign introduces them. */
-export type InfectedId =
-  | TacticalEnemyKind
-  | 'ravager'
-  | 'acid_matriarch'
-  | 'armored_juggernaut';
+/**
+ * Every kind the campaign spawns, in the order the campaign introduces them.
+ *
+ * This is exactly the engine's archetype union, not a wishlist: an entry the
+ * engine cannot spawn would sit in the guide forever as a card no player can
+ * light, and read as an enemy they failed to find. New shapes become entries
+ * when they become spawnable, not before.
+ */
+export type InfectedId = TacticalEnemyKind;
 
 export interface InfectedEntry {
   id: InfectedId;
@@ -124,42 +127,9 @@ export const BESTIARY: readonly InfectedEntry[] = [
     counterEn: 'Shotgun up close or sniper for the weak point. Do not waste SMG ammo.',
     counterAr: 'شوزن من قريب أو قناصة على نقطة الضعف. متضيعش رصاص الرشاش.',
   },
-  {
-    id: 'ravager',
-    nameEn: 'Ravager',
-    nameAr: 'المتوحش',
-    stage: 9,
-    armor: 3,
-    speed: 4,
-    skillsEn: ['Charges in packs', 'Tears through a thin barricade'],
-    skillsAr: ['بيهجم في مجموعات', 'بيقطع السد الضعيف'],
-    counterEn: 'Thin the pack before it reaches you. Area damage first.',
-    counterAr: 'قلل العدد قبل ما يوصل. الضرر الجماعي الأول.',
-  },
-  {
-    id: 'acid_matriarch',
-    nameEn: 'Acid Matriarch',
-    nameAr: 'أم الحمض',
-    stage: 11,
-    armor: 3,
-    speed: 2,
-    skillsEn: ['Spawns spitters', 'Lays a wide acid field'],
-    skillsAr: ['بتطلّع باصقين', 'بتحط حمض على مساحة واسعة'],
-    counterEn: 'Kill the brood first or the field never clears. Sniper for the body.',
-    counterAr: 'اقتل الصغار الأول وإلا الأرض مش هتفضى. قناصة على الجسم.',
-  },
-  {
-    id: 'armored_juggernaut',
-    nameEn: 'Armored Juggernaut',
-    nameAr: 'المدرع الثقيل',
-    stage: 13,
-    armor: 5,
-    speed: 2,
-    skillsEn: ['Full plate, front and back', 'Ignores knockback'],
-    skillsAr: ['مدرع من قدام وورا', 'مش بيتزق'],
-    counterEn: 'Piercing rounds or explosive barrels. Small arms bounce.',
-    counterAr: 'رصاص خارق أو براميل متفجرة. الرصاص العادي بيرتد.',
-  },
+
+
+
 ];
 
 export function bestiaryEntry(id: string): InfectedEntry | undefined {
