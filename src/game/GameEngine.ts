@@ -1027,6 +1027,12 @@ export class GameEngine {
   /**
    * Announces an archetype the first time it spawns on the stage that introduces it.
    * One line, once per run: the player gets the counter without a tutorial loop.
+   *
+   * The line is carried by the HUD chip alone. It used to also be thrown into the world as
+   * floating text, which shipped the English string to Arabic players and ran off both edges of
+   * a 390-wide screen at that camera distance. A world-positioned line cannot be made to fit a
+   * phone viewport or be read at the horizon, and the chip already reads correctly in both
+   * languages without covering the fight.
    */
   private maybeSpotlight(type: ZombieArchetype): void {
     const intro = spotlightFor(type, this.currentStage?.stage ?? null);
@@ -1034,7 +1040,6 @@ export class GameEngine {
     this.spotlightsShown.add(intro.kind);
     this.spotlightHint = { en: intro.hintEn, ar: intro.hintAr };
     this.spotlightHintSec = SPOTLIGHT_HINT_SEC;
-    this.emitFloating(new THREE.Vector3(0, 3.2, -12), intro.hintEn, '#93c5fd', true);
   }
 
   private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {

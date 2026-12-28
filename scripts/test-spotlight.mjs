@@ -52,4 +52,17 @@ test('the engine announces once per run and feeds the HUD', () => {
   );
   assert.ok(engineSource.includes('this.spotlightsShown.clear()'), 'a new run must reset the shown set');
   assert.ok(engineSource.includes('spotlightHintEn: this.spotlightHint?.en ?? null'));
+
+  // The hint is carried by the HUD chip alone. A world-positioned floating copy shipped the
+  // English string to Arabic players and ran off both edges of a 390-wide screen.
+  const body = engineSource.slice(
+    engineSource.indexOf('private maybeSpotlight('),
+    engineSource.indexOf('private spawnZombie(')
+  );
+  assert.equal(
+    body.includes('emitFloating'),
+    false,
+    'the spotlight hint must not be drawn as in-world floating text'
+  );
+  assert.ok(body.includes('intro.hintEn') && body.includes('intro.hintAr'), 'both languages must reach the HUD');
 });
