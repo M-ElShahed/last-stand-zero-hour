@@ -21,7 +21,7 @@
     "test:cities": "node --test scripts/test-cities.mjs",
     "test:boss": "node --test scripts/test-boss-phases.mjs",
     "test:visuals": "node --test scripts/test-visual-models.mjs",
-    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:cities && npm run test:boss && npm run test:visuals && npm run test:economy && npm run test:formations && npm run test:pickups && npm run test:spotlight && npm run test:dodge && npm run test:squad-roles && npm run test:mutators && npm run test:stars && npm run test:campaign && npm run test:hero-gates && npm run test:bestiary",
+    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:cities && npm run test:boss && npm run test:visuals && npm run test:economy && npm run test:formations && npm run test:pickups && npm run test:spotlight && npm run test:dodge && npm run test:squad-roles && npm run test:mutators && npm run test:stars && npm run test:campaign && npm run test:hero-gates && npm run test:bestiary && npm run test:field-guide",
     "test:explosion": "node --test scripts/test-explosion-budget.mjs",
     "test:economy": "node --test scripts/test-economy.mjs",
     "sim:progression": "node scripts/progression-sim.mjs",
@@ -34,7 +34,8 @@
     "test:stars": "node --test scripts/test-stars.mjs",
     "test:campaign": "node --test scripts/test-campaign-cities.mjs",
     "test:hero-gates": "node --test scripts/test-hero-gates.mjs",
-    "test:bestiary": "node --test scripts/test-bestiary.mjs"
+    "test:bestiary": "node --test scripts/test-bestiary.mjs",
+    "test:field-guide": "node --test scripts/test-field-guide.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"
