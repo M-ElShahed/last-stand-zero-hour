@@ -1698,17 +1698,18 @@ export class GameEngine {
    * Bounded: at most four per barrel, so a dense pack cannot cascade forever.
    */
   private chainDetonateBloaters(originX: number, originZ: number): void {
-    let chained = 0;
-    for (let i = this.zombies.length - 1; i >= 0 && chained < 4; i--) {
-      const z = this.zombies[i];
-      if (z.type !== 'bloater' || z.dying) continue;
-      const dx = z.rig.root.position.x - originX;
-      const dz = z.rig.root.position.z - originZ;
-      if (dx * dx + dz * dz > 4.2 * 4.2) continue;
-      chained += 1;
-      this.spawnExplosion(z.rig.root.position, 3.8, z.damage, 0x84cc16, true);
-      this.releaseZombie(z);
-      this.zombies.splice(i, 1);
+    const targets = this.zombies
+      .filter((z) => {
+        if (z.type !== 'bloater' || z.dying) return false;
+        const dx = z.rig.root.position.x - originX;
+        const dz = z.rig.root.position.z - originZ;
+        return dx * dx + dz * dz <= 4.2 * 4.2;
+      })
+      .slice(0, 4);
+    for (const z of targets) {
+      // Finish surviving bloaters through damageZombie so kills, kill-gold, combo,
+      // death collapse, and the bloater's own acid explosion trigger cleanly once.
+      this.damageZombie(z, z.hp + 1, true, 0, true, true);
     }
   }
 
