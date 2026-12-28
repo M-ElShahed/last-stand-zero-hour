@@ -26,11 +26,19 @@ test('strong performance nudges pressure upward while low health eases pacing', 
   assert.ok(strong.pressure > weak.pressure);
 });
 
-test('enemy composition introduces counters in later stages', () => {
-  assert.equal(mod.chooseTacticalEnemy(1, 1, 0.99), 'runner');
-  assert.equal(mod.chooseTacticalEnemy(5, 1, 0.96), 'brute');
-  assert.equal(mod.chooseTacticalEnemy(4, 1, 0.9), 'shielder');
-  assert.equal(mod.chooseTacticalEnemy(3, 1, 0.7), 'charger');
+test('the live spawn ladder is the one the chapter approved', () => {
+  // chooseTacticalEnemy used to be tested here and was never called by the engine, so these
+  // assertions were protecting a table nobody ran. They now assert the ladder that spawns.
+  const first = mod.firstSpawnStages();
+  assert.deepEqual(first, {
+    walker: 1,
+    runner: 2,
+    shielder: 3,
+    spitter: 3,
+    charger: 4,
+    bloater: 5,
+    brute: 7,
+  });
 });
 
 test('crowd separation stays within road bounds and moves overlapping enemies apart', () => {
@@ -154,12 +162,26 @@ test('encounter selection respects the configured chapter probabilities', () => 
 
 
 test('campaign stages progressively unlock every tactical enemy counter', () => {
-  assert.equal(mod.chooseTacticalEnemy(1, 1, 0.8), 'runner');
-  assert.equal(mod.chooseTacticalEnemy(2, 1, 0.6), 'spitter');
-  assert.equal(mod.chooseTacticalEnemy(3, 1, 0.7), 'charger');
-  assert.equal(mod.chooseTacticalEnemy(4, 1, 0.8), 'bloater');
-  assert.equal(mod.chooseTacticalEnemy(4, 1, 0.9), 'shielder');
-  assert.equal(mod.chooseTacticalEnemy(5, 1, 0.96), 'brute');
+  // Nothing spawns before its stage: the first stage a kind can appear on is its debut, and the
+  // stage before it must not be able to produce it at any roll.
+  const first = mod.firstSpawnStages();
+  for (const [kind, debut] of Object.entries(first)) {
+    for (let stage = 1; stage < debut; stage += 1) {
+      for (let roll = 0; roll < 1; roll += 0.02) {
+        const plan = mod.planFormation({ stage, wave: 1, roll, maxUnits: 9 });
+        assert.equal(
+          plan.units.some((u) => u.type === kind),
+          false,
+          `${kind} appeared in stage ${stage} but debuts at ${debut}`
+        );
+      }
+      assert.equal(
+        mod.ambushKindsFor(stage).includes(kind),
+        false,
+        `${kind} ambushed in stage ${stage} but debuts at ${debut}`
+      );
+    }
+  }
   for (let stage = 1; stage <= 15; stage++) {
     const profile = mod.calculateTacticalProfile({
       stage, wave: 1, elapsedSec: 30, durationSec: 60,

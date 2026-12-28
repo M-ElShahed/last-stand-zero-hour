@@ -91,7 +91,7 @@ import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { explosionHits } from './combatMath';
-import { calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
+import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -2461,11 +2461,11 @@ export class GameEngine {
         this.surgeTriggered = true;
         this.emitFloating(new THREE.Vector3(0, 3.0, -14), '⚠ HORDE SURGE!', '#f59e0b', true);
         this.createBarrel((Math.random() - 0.5) * 2.2, -32);
-        const surgeCount = 7 + Math.floor(stage.stage / 3);
-        for (let i = 0; i < surgeCount; i++) {
-          let zType: ZombieArchetype = i % 3 === 0 ? 'runner' : 'walker';
-          if (i === 0 && stage.stage >= 2) zType = 'charger';
-          if (i === 1 && stage.stage >= 3) zType = 'shielder';
+        // The surge is on the same ladder as the formations and the ambush: walkers only in
+        // stage 1, runners from 2, shielders from 3, the charger from 4.
+        const surge = planSurge(stage.stage);
+        for (let i = 0; i < surge.count; i++) {
+          const zType: ZombieArchetype = surge.kinds[i];
           this.spawnZombie(
             zType,
             (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
@@ -2495,13 +2495,27 @@ export class GameEngine {
           // armor the full Ambush wave frontally so stationary shotgun bursts cannot erase
           // it head-on. Shifting one lane sideways dodges the telegraphed charge and opens a flank.
           const laneX = pickNearestAmbushLane(this.playerX);
-          this.spawnLaneHazard(laneX, CHARGER_HIT_HALF_WIDTH + 0.04, 0, AMBUSH_TELEGRAPH_SEC);
-          const ambushRunner = this.spawnZombie('runner', THREE.MathUtils.clamp(laneX - 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -20.5);
-          ambushRunner.ambushArmored = true;
-          const ambushWalker = this.spawnZombie('walker', THREE.MathUtils.clamp(laneX + 0.45, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), -21.5);
-          ambushWalker.ambushArmored = true;
-          const ambushCharger = this.spawnZombie('charger', laneX, -23.5);
-          ambushCharger.ambushArmored = true;
+          // The ambush carries its own ladder: walkers from stage 1, runners from 2, the charger
+          // from 4. Without this the charge lands on the first second of stage 1 no matter what
+          // the formations do, which is what made every kind look like it debuted at once.
+          const ambushStage = this.runMode === 'endless' ? Math.min(15, this.wave) : stage.stage;
+          const ambushKinds = ambushKindsFor(ambushStage);
+          if (ambushKinds.includes('charger')) {
+            this.spawnLaneHazard(laneX, CHARGER_HIT_HALF_WIDTH + 0.04, 0, AMBUSH_TELEGRAPH_SEC);
+          }
+          const ambushOffsets = [-0.45, 0.45, 0];
+          ambushKinds.forEach((kind, index) => {
+            const offset = ambushOffsets[index] ?? 0;
+            const zPos = kind === 'charger' ? -23.5 : -20.5 - index * 0.6;
+            const unit = this.spawnZombie(
+              kind as ZombieArchetype,
+              kind === 'charger'
+                ? laneX
+                : THREE.MathUtils.clamp(laneX + offset, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4),
+              zPos
+            );
+            unit.ambushArmored = true;
+          });
         }
       }
 

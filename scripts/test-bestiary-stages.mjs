@@ -23,44 +23,63 @@ const bestiary = await loadModule('../src/game/bestiary.ts', [
 ]);
 const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
 
-/** Every kind a formation can put on the road at a given stage, over the whole roll range. */
-function formationKindsAtStage(stage) {
-  const kinds = new Set();
-  for (let roll = 0; roll < 1; roll += 0.005) {
-    const plan = director.planFormation({ stage, wave: 1, roll, maxUnits: 99 });
-    for (const unit of plan.units) kinds.add(unit.type);
-  }
-  return kinds;
-}
-
-/** First stage each kind can actually appear on, derived from the spawn data. */
-function firstSpawnStages() {
-  const first = {};
-  for (const kind of director.AMBUSH_KINDS) first[kind] = 1;
-  for (let stage = 1; stage <= 15; stage += 1) {
-    for (const kind of formationKindsAtStage(stage)) {
-      if (!(kind in first) || stage < first[kind]) first[kind] = stage;
-    }
-  }
-  return first;
-}
-
-test('the ambush really does spawn every kind it claims, every stage', () => {
-  // The charger's debut comes from the ambush, not the formations, so the claim has to be
-  // checked against the engine loop and not just trusted from the constant.
+test('the ambush ladder is what the engine actually spawns', () => {
+  // The ambush runs on its own timer from the first second of every stage, so it decides the
+  // charger's debut more than the formations do. The engine must take its kinds from the ladder.
   const start = engineSource.indexOf('nextChargerAmbushTimer <= 0');
   assert.ok(start > 0, 'the charger ambush loop is gone');
-  const block = engineSource.slice(start, start + 1400);
-  const spawned = [...block.matchAll(/spawnZombie\('([a-z_]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(
-    [...new Set(spawned)].sort(),
-    [...director.AMBUSH_KINDS].sort(),
-    'AMBUSH_KINDS must match what the ambush actually spawns'
+  const block = engineSource.slice(start, start + 1800);
+  assert.ok(block.includes('ambushKindsFor('), 'the ambush must read its ladder, not a fixed list');
+  assert.equal(
+    /spawnZombie\('charger'/.test(block),
+    false,
+    'a hardcoded charger in the ambush is what put it in stage 1'
   );
+  for (const stage of [1, 2, 3, 4, 15]) {
+    const kinds = director.ambushKindsFor(stage);
+    assert.ok(kinds.includes('walker'), 'walkers always ambush');
+    assert.equal(kinds.includes('runner'), stage >= 2, `runner ambush from stage 2 (stage ${stage})`);
+    assert.equal(kinds.includes('charger'), stage >= 4, `charger ambush from stage 4 (stage ${stage})`);
+  }
+});
+
+test('the horde surge is on the ladder too', () => {
+  // The surge is the third spawner, and it used to pick kinds inline. If it is not on the
+  // ladder, the guide proves a ladder the player never meets.
+  const start = engineSource.indexOf('planSurge(');
+  assert.ok(start > 0, 'the surge must read its kinds from the ladder');
+  const block = engineSource.slice(start, start + 400);
+  assert.equal(
+    /i % 3 === 0 \? 'runner'/.test(engineSource),
+    false,
+    'the inline surge picker is what put three runners in stage 1'
+  );
+  assert.ok(block.includes('surge.kinds'), 'the surge must spawn the planned kinds');
+
+  const stage1 = director.planSurge(1);
+  assert.deepEqual(
+    [...new Set(stage1.kinds)],
+    ['walker'],
+    'stage 1 can only surge walkers'
+  );
+  const stage2 = director.planSurge(2);
+  assert.ok(stage2.kinds.includes('runner'), 'runners join the surge at stage 2');
+  assert.equal(stage2.kinds.includes('charger'), false, 'no charger before stage 4');
+  assert.equal(stage2.kinds.includes('shielder'), false, 'no shielder before stage 3');
+  const stage4 = director.planSurge(4);
+  assert.ok(stage4.kinds.includes('charger'), 'the charger joins the surge at stage 4');
+  for (const stage of [1, 2, 3, 4, 5, 15]) {
+    const plan = director.planSurge(stage);
+    assert.equal(plan.kinds.length, plan.count, `stage ${stage} surge plan is short`);
+    const allowed = new Set(director.surgeKindsFor(stage));
+    for (const kind of plan.kinds) {
+      assert.ok(allowed.has(kind), `${kind} surged in stage ${stage} below its debut`);
+    }
+  }
 });
 
 test('every guide entry debuts on the stage the engine first spawns it', () => {
-  const first = firstSpawnStages();
+  const first = director.firstSpawnStages();
   const wrong = [];
   for (const entry of bestiary.BESTIARY) {
     const actual = first[entry.id];
@@ -74,16 +93,16 @@ test('every guide entry debuts on the stage the engine first spawns it', () => {
 });
 
 test('the guide lists only kinds that actually reach the road', () => {
-  const first = firstSpawnStages();
+  const first = director.firstSpawnStages();
   const guideIds = new Set(bestiary.BESTIARY.map((e) => e.id));
   for (const entry of bestiary.BESTIARY) {
     assert.ok(entry.id in first, `${entry.id} is in the guide but nothing spawns it`);
   }
-  // The reverse gap is documented rather than silent: a kind the engine has behaviour for but
-  // no spawner is a content decision, not a guide entry.
+  // Every kind the engine can draw must now have a spawner, since the ladder gives each a stage.
   const union = ['walker', 'runner', 'charger', 'spitter', 'bloater', 'shielder', 'brute'];
-  const unspawned = union.filter((kind) => !(kind in first) && !guideIds.has(kind));
-  assert.deepEqual(unspawned, ['bloater'], `unexpected unspawned kinds: ${unspawned.join(', ')}`);
+  const unspawned = union.filter((kind) => !(kind in first));
+  assert.deepEqual(unspawned, [], `kinds with no spawner: ${unspawned.join(', ')}`);
+  assert.equal(guideIds.size, union.length, 'the guide and the engine union must match');
 });
 
 test('a stage hint points at a city that exists', () => {

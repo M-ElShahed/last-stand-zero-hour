@@ -60,9 +60,9 @@ test('the order is the order the campaign introduces them', () => {
 test('a locked card names its stage and city', () => {
   const entry = m.bestiaryEntry('brute');
   const hint = m.bestiaryUnlockHint(entry);
-  assert.match(hint.en, /Stage 4/);
-  assert.match(hint.en, /Nairobi/);
-  assert.ok(hint.ar.includes('المرحلة 4'));
+  assert.match(hint.en, /Stage 7/);
+  assert.match(hint.en, /Riyadh/);
+  assert.ok(hint.ar.includes('المرحلة 7'));
 });
 
 test('an encounter pays intel gold once and never again', () => {

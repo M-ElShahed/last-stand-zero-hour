@@ -51,26 +51,69 @@ export function calculateTacticalProfile(input: TacticalProfileInput): TacticalP
 }
 
 /**
- * The kinds the charger ambush spawns, on every stage, from the first one.
+ * What the ambush spawns, by stage.
  *
- * The ambush is why a charger appears in stage 1 while the authored formations
- * only reach it at tier 3, so the fact belongs with the spawn data rather than
- * only inside the engine loop: the field guide's "first seen in stage N" has to
- * be derived from what actually spawns, and this is half of that answer.
+ * The ambush runs on its own timer from the first second of every stage, so it
+ * needs its own ladder or it puts a charger in stage 1 no matter what the
+ * formations do. Walkers from the start, runners join at 2, the charger at 4.
  */
-export const AMBUSH_KINDS: readonly TacticalEnemyKind[] = ['runner', 'walker', 'charger'];
+export function ambushKindsFor(stage: number): TacticalEnemyKind[] {
+  const kinds: TacticalEnemyKind[] = ['walker'];
+  if (stage >= 2) kinds.push('runner');
+  if (stage >= 4) kinds.push('charger');
+  return kinds;
+}
 
-/** Stable thresholds make enemy composition testable and prevent late-game specials from vanishing. */
-export function chooseTacticalEnemy(stage: number, wave: number, roll: number): TacticalEnemyKind {
-  const r = clamp(roll, 0, 0.999999);
-  const tier = Math.max(stage, wave);
-  if (tier >= 5 && r > 0.94) return 'brute';
-  if (tier >= 4 && r > 0.86) return 'shielder';
-  if (tier >= 4 && r > 0.77) return 'bloater';
-  if (tier >= 3 && r > 0.66) return 'charger';
-  if (tier >= 2 && r > 0.53) return 'spitter';
-  if (r > 0.34) return 'runner';
-  return 'walker';
+/**
+ * What the scripted mid-stage Horde Surge spawns, by stage.
+ *
+ * The surge fires once per campaign stage at the halfway mark and used to pick
+ * its kinds inline (`i % 3 === 0 ? 'runner' : 'walker'`), so it put three runners
+ * in stage 1 and a charger in stage 2 no matter what the ladder said. It reads
+ * the same thresholds as everything else: runners from 2, shielders from 3,
+ * chargers from 4.
+ */
+export function surgeKindsFor(stage: number): TacticalEnemyKind[] {
+  const kinds: TacticalEnemyKind[] = ['walker'];
+  if (stage >= 2) kinds.push('runner');
+  if (stage >= 3) kinds.push('shielder');
+  if (stage >= 4) kinds.push('charger');
+  return kinds;
+}
+
+/** The surge wave itself: how many, and which kind each slot gets. */
+export function planSurge(stage: number): { count: number; kinds: TacticalEnemyKind[] } {
+  const safeStage = Math.max(1, stage);
+  const count = 7 + Math.floor(safeStage / 3);
+  const allowed = new Set(surgeKindsFor(safeStage));
+  const kinds: TacticalEnemyKind[] = [];
+  for (let i = 0; i < count; i += 1) {
+    let kind: TacticalEnemyKind = 'walker';
+    if (i % 3 === 0 && allowed.has('runner')) kind = 'runner';
+    if (i === 0 && allowed.has('charger')) kind = 'charger';
+    if (i === 1 && allowed.has('shielder')) kind = 'shielder';
+    kinds.push(kind);
+  }
+  return { count, kinds };
+}
+
+/** The first stage each kind can appear on, derived from every spawn ladder the engine runs. */
+export function firstSpawnStages(): Partial<Record<TacticalEnemyKind, number>> {
+  const first: Partial<Record<TacticalEnemyKind, number>> = {};
+  for (let stage = 1; stage <= 15; stage += 1) {
+    for (const kind of ambushKindsFor(stage)) {
+      if (first[kind] === undefined) first[kind] = stage;
+    }
+    for (const kind of surgeKindsFor(stage)) {
+      if (first[kind] === undefined) first[kind] = stage;
+    }
+    for (let roll = 0; roll < 1; roll += 0.005) {
+      for (const unit of planFormation({ stage, wave: 1, roll, maxUnits: 99 }).units) {
+        if (first[unit.type] === undefined) first[unit.type] = stage;
+      }
+    }
+  }
+  return first;
 }
 
 /** Small deterministic separation impulse; returns a new horizontal position. */
@@ -106,7 +149,7 @@ export function separateCrowd(
  * same way on every device. Negative z is further from the player.
  */
 
-export type FormationId = 'sprinkle' | 'swarm' | 'phalanx' | 'pincer' | 'armored_line';
+export type FormationId = 'sprinkle' | 'swarm' | 'phalanx' | 'pincer' | 'bloater_wall' | 'armored_line';
 
 export interface FormationUnit {
   type: TacticalEnemyKind;
@@ -139,21 +182,27 @@ function trim(units: FormationUnit[], maxUnits: number): FormationUnit[] {
 }
 
 /**
- * Picks a formation for this spawn. Early stages only see walkers and runners so
- * the player learns the lane game first; specialised formations unlock with the
- * archetypes they contain.
+ * Picks a formation for this spawn, on the ladder the chapter commits to.
+ *
+ * The ladder is one kind at a time so each has a stage where it is the new thing:
+ * walker 1, runner 2, shielder and spitter 3, charger 4, bloater 5, brute 7. Before
+ * this, runners were in the opening formation and the brute arrived at 4, so every
+ * type was on the road in the first few stages and none of them landed.
+ *
+ * The ambush has its own ladder (`ambushKindsFor`), because it spawns independently
+ * of these formations and would otherwise put a charger in stage 1 on its own.
  */
 export function planFormation(input: FormationInput): FormationPlan {
   const tier = Math.max(input.stage, input.wave);
   const rawRoll = Math.min(0.999999, Math.max(0, input.roll));
   const roll =
     input.armoredBias && tier >= 4
-      ? Math.max(rawRoll, 0.87)
+      ? Math.max(rawRoll, 0.95)
       : input.casterBias && tier >= 3 && rawRoll > 0.35
         ? Math.max(rawRoll, 0.69)
         : rawRoll;
 
-  if (tier >= 4 && roll > 0.86) {
+  if (tier >= 7 && roll > 0.94) {
     return {
       id: 'armored_line',
       units: trim(
@@ -167,7 +216,38 @@ export function planFormation(input: FormationInput): FormationPlan {
     };
   }
 
-  if (tier >= 3 && roll > 0.68) {
+  if (tier >= 5 && roll > 0.88) {
+    // Bloaters walk behind a thin screen: kill them at range or the blast lands on you.
+    return {
+      id: 'bloater_wall',
+      units: trim(
+        [
+          { type: 'bloater', laneOffset: -0.35, zOffset: -30 },
+          { type: 'walker', laneOffset: -0.75, zOffset: -24 },
+          { type: 'walker', laneOffset: 0.75, zOffset: -24 },
+          { type: 'bloater', laneOffset: 0.35, zOffset: -30 },
+        ],
+        input.maxUnits
+      ),
+    };
+  }
+
+  if (tier >= 4 && roll > 0.78) {
+    // Two telegraphed charges on the outer lanes: one sidestep clears both.
+    return {
+      id: 'pincer',
+      units: trim(
+        [
+          { type: 'charger', laneOffset: -0.78, zOffset: -26 },
+          { type: 'charger', laneOffset: 0.78, zOffset: -26 },
+          { type: 'runner', laneOffset: 0, zOffset: -22 },
+        ],
+        input.maxUnits
+      ),
+    };
+  }
+
+  if (tier >= 3 && roll > 0.66) {
     // Shield wall in front of casters: flank or blow up the front, do not spray it.
     return {
       id: 'phalanx',
@@ -183,22 +263,7 @@ export function planFormation(input: FormationInput): FormationPlan {
     };
   }
 
-  if (tier >= 3 && roll > 0.52) {
-    // Two telegraphed charges on the outer lanes: one sidestep clears both.
-    return {
-      id: 'pincer',
-      units: trim(
-        [
-          { type: 'charger', laneOffset: -0.78, zOffset: -26 },
-          { type: 'charger', laneOffset: 0.78, zOffset: -26 },
-          { type: 'runner', laneOffset: 0, zOffset: -22 },
-        ],
-        input.maxUnits
-      ),
-    };
-  }
-
-  if (roll > 0.28) {
+  if (tier >= 2 && roll > 0.28) {
     return {
       id: 'swarm',
       units: trim(
@@ -220,7 +285,7 @@ export function planFormation(input: FormationInput): FormationPlan {
       [
         { type: 'walker', laneOffset: -0.5, zOffset: -27 },
         { type: 'walker', laneOffset: 0.5, zOffset: -28 },
-        { type: 'runner', laneOffset: 0, zOffset: -26 },
+        { type: 'walker', laneOffset: 0, zOffset: -26 },
       ],
       input.maxUnits
     ),
