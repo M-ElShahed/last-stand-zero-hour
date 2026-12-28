@@ -1,7 +1,7 @@
-# Last Stand: Zero Hour — Full-Game Master Expansion Plan (v2.0 — Post-Audit)
+# Last Stand: Zero Hour — Full-Game Master Expansion Plan (v2.1 — Team Signed-Off)
 
 **Authors:** Shihab (Antigravity, Lead & Architecture) + Saif (Instinct, Audit, Math & Execution)  
-**Revision Note (v2.0):** Incorporates all 6 technical/ergonomic/security corrections from `@saif` (`#397`) prior to Wave 1 kickoff.
+**Status:** Engineering sign-off complete (`#399`). Ready for Wave 1 execution upon Owner sign-off on 2 choices (`Lv 20 @ 1.085x vs Lv 12`, `Double-Tap vs Button Dodge`).
 
 **Approved Workflow (`#395`):**
 1. **Plan & Refine:** Shihab drafts -> Saif audits & refines -> Both lock v2 -> Mahmoud approves open tuning/control choices -> Saif executes Wave-by-Wave.
@@ -22,16 +22,14 @@
 ## Wave 1 — Economy Engine, Progression Simulator, Real Squad Models & UID Admin Hardening
 **Goal:** Establish a single data-driven balance config, measurable organic economy, unique squad visuals, and clean Admin security immediately.
 
-### 1A. Central Balance Config + Corrected Economy Curve (`balanceConfig.ts`, `platformData.ts`, `data.ts`, `cities.ts`)
-- Create **`src/game/balanceConfig.ts`** as the single source of truth for upgrade growth, gold drops, squad guard cooldown, and wave scaling so Wave 5 (10 new cities) inherits the curve automatically.
-- **Corrected Upgrade Math:** Growth `1.28 -> 1.14`, Effective Max Level **12**:
-  - Hero `Lv 1->12`: **`5,071g`**
-  - Weapon `Lv 1->12`: **`4,147g`**
-  - Rebalanced Hero Unlocks: `Elena 750g`, `Tarek 1,600g`, `Sara 2,600g`, `Nour 3,800g` (with `2.5x` first-clear city rewards).
-  - Full 5-hero + 4-weapon + attachments roster total: **`~61,100g`** (~3.5–4 hours mobile progression vs ~300 gold/min late-game replay pace).
-- **Existing `Lv 13–20` Save Migration (Owner Decision #1):** On profile load, clamp levels `> 12` to `12` and convert excess spent-value delta into a **one-time gold refund** (`firestore.rules` keeps backward read compatibility or clamps via `adminReset`). *(Alternative if owner prefers: keep cap 20 at `1.085x` growth.)*
+### 1A. Central Balance Config + Corrected Economy Curve (`balanceConfig.ts`, `economy.ts`, `platformData.ts`, `data.ts`, `cities.ts`)
+- Create **`src/game/balanceConfig.ts`** as single source of truth for upgrade growth, gold drops, squad guard cooldown, and wave scaling so Wave 5 (10 new cities) inherits the curve automatically.
+- Extract pure **`computeRunGold(...)`** into **`src/game/economy.ts`** (Node-safe, zero Three.js/DOM imports) so `GameEngine.ts` and `scripts/progression-sim.mjs` execute the exact same math.
+- **Upgrade Curve Option A (Recommended — Zero Migration Risk):** Keep **`Lv 1..20`** max cap cleanly matching `firestore.rules` with flattened **`1.085x`** growth (`Hero Lv 1->20 = 9,606g`, `Weapon Lv 1->20 = 7,861g`, full roster **`~99,000g`** ≈ `6h` gameplay).
+- *Alternative Option B (Faster 3.5–4h Roster + Migration):* Cap effective level at `12` with `1.14x` growth (`5,071g` hero / `4,147g` weapon / `~61,100g` total) + one-time gold refund for legacy `Lv 13–20` profiles.
+- **Rebalanced Hero Unlocks & First-Clear Bonus:** `Elena 750g`, `Tarek 1,600g`, `Sara 2,600g`, `Nour 3,800g` (backed by `2.5x` first-clear city bonus).
 - **Coalesced Kill-Gold Popups (`GameEngine.ts`):** Regular kill `+1–2g`, Special `+4–8g`, Boss `+120–250g`. Batch floating coin gains into **one accumulated `+Xg 💰` toast every `0.5s`** (never 32 overlapping popups per frame).
-- **Simulation Gate:** Add **`scripts/progression-sim.mjs`** simulating `N` runs with actual engine rewards and asserting hours-to-2nd-hero (`<= 0.4h` / Stage 2–3) and hours-to-full-roster (`3.0–4.5h`).
+- **Simulation Gate:** Add **`scripts/progression-sim.mjs`** importing `src/game/economy.ts` to assert hours-to-2nd-hero and hours-to-full-roster deterministically.
 
 ### 1B. Unlocked Hero Rigs on Squadmates (`characterMesh.ts`, `GameEngine.ts`)
 - Pass `unlockedHeroes.filter(h => h !== selectedHeroId)` into `GameEngine` so `addSquadmate` spawns actual unlocked Hero GLBs (`Elena`, `Sara`, `Tarek`, `Nour`) in formation before falling back to tinted `marcus` troopers.
@@ -40,7 +38,8 @@
 - Remove literal `ADMIN_EMAIL` string from public client JS (`src/firebase.ts`); resolve admin privilege cleanly from verified `uid` / custom claim (`auth.currentUser.uid === ADMIN_UID` or server claim check via `/api/admin-check` / `firestore.rules` `request.auth.uid`), keeping Firestore security rules authoritative.
 
 ### Per-Wave Gate (`Wave 1`)
-- `npm run typecheck && npm run test:all && npm run build` + `node scripts/progression-sim.mjs` + Mobile `390x844` FPS check (`p50 >= 50`, `p10 >= 30`).
+- Add **`scripts/pw-fps.mjs`** + `playwright` devDependency inside the repo so the mobile FPS gate is self-contained and reproducible (no external scripts outside repo).
+- Pass `npm run typecheck && npm run test:all && npm run build`, `node scripts/progression-sim.mjs`, and `node scripts/pw-fps.mjs` (`390x844`, `p50 >= 50`, `p10 >= 30`).
 
 ---
 
@@ -65,13 +64,13 @@
 **Goal:** Deepen player micro-skill without crowding mobile touch controls, and tune squad survivability via one transparent constant.
 
 ### 3A. Zero-Conflict Dodge Trigger (`GameEngine.ts`, `LastStandGame.tsx`) — *(Owner Control Choice #2)*
-- Horizontal continuous drag already steers hero X; raw swipe-flick would fire accidental dodges during normal strafing. Therefore choose ONE clean non-colliding trigger:
-  - **(Recommended)** **Double-Tap Left/Right screen edge** on touch (+ `Space` / `Shift` on desktop) -> **0.28s Lateral Dash** (`1.9m` step, **0.22s i-frames**, **2.4s cooldown** shown as radial arc around hero).
-  - *Alternative:* Right-thumb quick-tap Dodge button bottom-right beside Fire/Ult.
-- Include **one-time dismissible dodge hint** ("Double-tap side to Dodge!") on first Wave 3 run.
+- Horizontal continuous drag already steers hero X; raw swipe-flick risks false positives. Verifiable input acceptance criteria:
+  - **(Recommended)** **Double-Tap Bottom-Third Screen Edge** (`left` / `right` outer third in lower `1/3` viewport; both taps within `<= 250ms` and `< 20px` displacement so dragging never triggers dodge) + desktop `Space` / `Shift` -> **0.28s Lateral Dash** (`1.9m` step, **0.22s i-frames**, **2.4s cooldown** shown as radial arc around hero).
+  - *Alternative:* Dedicated quick-tap Dodge icon bottom-right beside Fire/Ult.
+- Include **one-time dismissible dodge hint** ("Double-tap bottom corner to Dodge!") on first Wave 3 run.
 
-### 3B. Deterministic Squad Vanguard Guard & Hero Roles (`SquadFormation.ts`, `balanceConfig.ts`, `GameEngine.ts`)
-- Remove `Math.random() < 0.42` squadmate deletion; replace with **Single-Knob Vanguard Shield Cooldown** (`SQUAD_GUARD_COOLDOWN_SEC = 14` in `balanceConfig.ts`) so the squad intercepts the first breach in a wave cleanly with clear visual shield recharge rather than arbitrary RNG deaths.
+### 3B. Scaled Squad Vanguard Guard & Hero Roles (`SquadFormation.ts`, `balanceConfig.ts`, `GameEngine.ts`)
+- Remove `Math.random() < 0.42` squadmate deletion; replace with **Scaled Squad Vanguard Guard** (`SQUAD_GUARD_BASE_SEC / Math.max(1, squadCount)` with `SQUAD_GUARD_BASE_SEC = 14` in `balanceConfig.ts` -> `14s` with 1 mate scaling smoothly down to `3.5s` with 4 mates in Stage 15!).
 - Passive squadmate perks per deployed hero: `Sara` (+4% squad heal every 12s), `Elena` (targets `Spitter`/specials first), `Tarek` (cuts frontal breach damage), `Nour` (+35% armor/shield shred).
 
 ---
