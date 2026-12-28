@@ -94,3 +94,20 @@
 ## Wave 6 — Live Server Persistence & Public Launch QA Gate
 - Persist anti-cheat session tokens & rate limits in Firestore/durable store inside `server.js` (fixing Cloud Run cold-start & multi-instance splits from `#360`).
 - Full cross-region Playwright campaign & Endless regression run + `< 4 MB` eager asset verification.
+
+---
+
+## Wave 7 — Named Hero Rescue Gates & Auto-Passive Skill Kits *(Mahmoud Idea #474)*
+**Goal:** Replace abstract `+SQUAD` math gates with **Named Hero Rescue Gates** and give every Hero a **3-Skill Auto-Triggered Passive Kit** (zero extra mobile HUD buttons).
+- **Named Hero Rescue Gates (`GameEngine.ts`, `LastStandGame.tsx`):**
+  - Instead of generic `+SQUAD +2` blue gates, road gates spawn a specific unlocked Hero (**Rescue Capsule**, e.g. `🩺 +SARA`, `🛡️ +TAREK`, `🎯 +ELENA`, `⚔️ +NOUR`)—including paired choice lanes (`Sara` heal vs `Elena` sniper).
+  - Collecting the hero immediately deploys that exact hero beside you, firing with your weapon AND activating their passive skills for as long as they stay alive on the field.
+  - When all `5` squad slots are already full, collecting a matching Hero gate triggers **Hero Synergy Overcharge** (`+12% Fire Rate` / instant Squad Guard reset) instead of wasting the gate.
+- **3-Skill Auto-Passive Kit per Hero (`squadRoles.ts`, Heroes Tab UI):**
+  - Each hero displays a **Skill List (`Lv.1` / `Lv.4` / `Lv.8`)** inside the Heroes tab—upgrades unlock new automatic combat triggers without adding manual tap buttons:
+    - **Marcus:** *(Lv.1)* `+10% Squad Fire Rate` · *(Lv.4)* `Armor-Piercing Suppression Burst every 10th shot` · *(Lv.8)* `Squad Guard cooldown -1.5s`.
+    - **Sara:** *(Lv.1)* `+4% Squad Heal / 12s` *(live in Wave 3B)* · *(Lv.4)* `Emergency Auto-Med Drone (+8% HP) below 35% HP` · *(Lv.8)* `-35% Acid/Hazard tick damage`.
+    - **Tarek:** *(Lv.1)* `-20% Breach Damage` *(live in Wave 3B)* · *(Lv.4)* `Shockwave knockback (2.2m) on Squad Guard intercept` · *(Lv.8)* `+15% Max HP while deployed`.
+    - **Elena:** *(Lv.1)* `+30% DMG vs Specials` *(live in Wave 3B)* · *(Lv.4)* `Auto Sniper Bolt on farthest Spitter every 6s` · *(Lv.8)* `+12% Squad Crit Chance`.
+    - **Nour:** *(Lv.1)* `+35% Armor/Shield Shred` *(live in Wave 3B)* · *(Lv.4)* `Auto Cluster Frag every 14 kills` · *(Lv.8)* `Chain Voltage arc every 8s`.
+- **Two-Hero Field Combos *(Bonus Synergy)*:** Deploying specific pairs activates a named bonus (e.g. `Tarek + Sara`: *Iron Medics* +5% Guard Heal; `Elena + Nour`: *Hunter Protocol* +15% Boss DMG).
