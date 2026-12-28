@@ -1990,6 +1990,26 @@ export default function LastStandGame(props: GameShellProps) {
             </div>
             )}
 
+            {/* Spotlight intro: one line the first time an archetype appears */}
+            {(hud.spotlightHintEn || hud.spotlightHintAr) && (
+              <div
+                style={{
+                  marginBottom: 6,
+                  padding: '5px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(37, 99, 235, 0.22)',
+                  border: '1px solid rgba(147, 197, 253, 0.6)',
+                  color: '#dbeafe',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  textAlign: 'center',
+                  letterSpacing: '0.02em',
+                }}
+              >
+                {isAr ? hud.spotlightHintAr : hud.spotlightHintEn}
+              </div>
+            )}
+
             {/* Boss HP Bar + Phase Status */}
             {hud.bossName && hud.bossMaxHp > 0 && (
               <div className="boss-bar">

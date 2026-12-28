@@ -18,17 +18,19 @@ test('the roll covers every pickup and never returns undefined', () => {
     const pickup = mod.rollPickup(i / 100);
     assert.ok(pickup && typeof pickup.id === 'string', `roll ${i / 100} must resolve to a pickup`);
   }
-  const ids = new Set([0, 0.2, 0.5, 0.75, 0.95].map((r) => mod.rollPickup(r).id));
-  assert.deepEqual([...ids].sort(), ['cryo', 'grenade', 'overdrive', 'repair']);
+  const ids = new Set([0, 0.2, 0.5, 0.75, 0.88, 0.97].map((r) => mod.rollPickup(r).id));
+  assert.deepEqual([...ids].sort(), ['cryo', 'grenade', 'overdrive', 'repair', 'sentry']);
 });
 
 test('roll boundaries stay out of range and out-of-range input is clamped', () => {
   assert.equal(mod.rollPickup(-5).id, 'grenade');
-  assert.equal(mod.rollPickup(5).id, 'repair');
+  assert.equal(mod.rollPickup(5).id, 'sentry');
   assert.equal(mod.rollPickup(0.339).id, 'grenade');
   assert.equal(mod.rollPickup(0.341).id, 'overdrive');
   assert.equal(mod.rollPickup(0.661).id, 'cryo');
   assert.equal(mod.rollPickup(0.851).id, 'repair');
+  assert.equal(mod.rollPickup(0.929).id, 'repair');
+  assert.equal(mod.rollPickup(0.931).id, 'sentry');
 });
 
 test('timed pickups carry a duration and one-shot pickups do not', () => {
@@ -37,6 +39,7 @@ test('timed pickups carry a duration and one-shot pickups do not', () => {
   assert.equal(byId.repair.durationSec, 0);
   assert.ok(byId.overdrive.durationSec > 0);
   assert.ok(byId.cryo.durationSec > 0);
+  assert.equal(byId.sentry.durationSec, 12, 'the sentry drone holds the lane for 12s');
 });
 
 test('cryo slows enemies without stopping them', () => {
