@@ -1280,12 +1280,16 @@ export class GameEngine {
     ctx.shadowBlur = 8;
 
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
+    const lockMax = gate.lockMaxHp ?? 0;
     let subText = 'FIRE RATE';
     if (kind === 'squad') {
-      const offer = heroOffer;
-      if (offer) {
-        bigText = offer.heroId.toUpperCase();
+      const locked = (gate.lockHp ?? 0) > 0;
+      if (gate.heroId && locked) {
+        bigText = gate.heroId.toUpperCase();
         subText = 'LOCKED · SHOOT';
+      } else if (gate.heroId) {
+        bigText = gate.heroId.toUpperCase();
+        subText = 'READY';
       } else {
         bigText = value >= 0 ? `+${Math.max(1, value)}` : `${value}`;
         subText = 'SQUAD (MAX 5)';
@@ -1332,6 +1336,23 @@ export class GameEngine {
     ctx.strokeText(subText, canvas.width / 2, 138);
     ctx.fillText(subText, canvas.width / 2, 138);
     ctx.shadowBlur = 0;
+
+    // A lock that only says "LOCKED" gives no sense of how much ammo it costs. The bar under the
+    // label drains with every hit, so a player can decide to commit or walk away before the break.
+    if (lockMax > 0 && (gate.lockHp ?? 0) > 0) {
+      const barW = canvas.width - 80;
+      const barX = 40;
+      const barY = 168;
+      const frac = Math.max(0, Math.min(1, (gate.lockHp ?? 0) / lockMax));
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      ctx.fillRect(barX, barY, barW, 14);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(barX, barY, barW * frac, 14);
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, 14);
+    }
+
     gate.texture.needsUpdate = true;
   }
 
@@ -2655,6 +2676,7 @@ export class GameEngine {
               );
               sound.playGateBuff(true);
             }
+            this.redrawGateCanvas(gate);
             remove = true;
             break;
           }
