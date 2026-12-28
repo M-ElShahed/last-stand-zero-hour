@@ -27,6 +27,14 @@ export async function loadEconomy(balanceUrl) {
   return import(`data:text/javascript;base64,${Buffer.from(out).toString('base64')}`);
 }
 
+export async function loadPlatformData(balanceUrl) {
+  const resolvedBalanceUrl = balanceUrl ?? (await loadBalanceConfig()).url;
+  const src = await readFile(new URL('../src/shared/data/platformData.ts', import.meta.url), 'utf8');
+  const out = transpile(src).replace(/['"]\.\/balanceConfig['"]/g, JSON.stringify(resolvedBalanceUrl));
+  const url = `data:text/javascript;base64,${Buffer.from(out).toString('base64')}`;
+  return { module: await import(url), url };
+}
+
 export async function loadEconomyBundle() {
   const { module: balance, url } = await loadBalanceConfig();
   const economy = await loadEconomy(url);
