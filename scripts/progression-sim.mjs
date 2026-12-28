@@ -83,8 +83,28 @@ function replayGoldPerMinute() {
   return (gold / STAGE_SECONDS[4]) * 60;
 }
 
+/**
+ * The same farming loop measured across the whole chapter instead of on its final stage.
+ * The two answers differ a lot, and the report has to say which one it is using: the
+ * final stage pays the best rate, so a roster quoted on that rate looks faster than a
+ * player who is still working through the middle of the chapter.
+ */
+function replayGoldPerMinuteCampaignAverage() {
+  let gold = 0;
+  let seconds = 0;
+  for (let i = 0; i < CAMPAIGN.length; i += 1) {
+    gold += economy.computeRunGold({
+      mode: 'campaign', victory: true, kills: CITY_KILLS[i], wave: 1, maxCombo: 10,
+      hardcore: false, alreadyCleared: true, stageRewardGold: CITY_REWARDS[i], starsEarned: 3, objectiveBonus: 40,
+    });
+    seconds += STAGE_SECONDS[i];
+  }
+  return (gold / seconds) * 60;
+}
+
 const firstPass = firstClearGold();
 const perMinute = replayGoldPerMinute();
+const averagePerMinute = replayGoldPerMinuteCampaignAverage();
 const remaining = Math.max(0, ROSTER_TOTAL - firstPass.gold);
 const hoursToRoster = (firstPass.seconds + (remaining / perMinute) * 60) / 3600;
 
@@ -111,6 +131,17 @@ const report = {
 };
 
 console.log(JSON.stringify(report, null, 2));
+
+// The report's own fields stay as they were so the pinned gate keeps comparing like with like.
+// What the number MEANS is printed next to it, because two honest measures of the same roster
+// differ by more than half an hour and only one of them is in the report.
+const averageHours = (firstPass.seconds + (remaining / averagePerMinute) * 60) / 3600;
+console.log('\nMeasure note:');
+console.log(`  hoursToFullRoster uses the final-stage replay rate (${Math.round(perMinute)} gold/min).`);
+console.log(`  Campaign-average replay rate is ${Math.round(averagePerMinute)} gold/min, which puts the same roster at ${averageHours.toFixed(2)}h.`);
+if (averageHours < 2.5) {
+  console.log('  That is below the 2.5h floor. It is a pricing decision, not a simulation bug: the report is not changed to hide it.');
+}
 
 const problems = [];
 

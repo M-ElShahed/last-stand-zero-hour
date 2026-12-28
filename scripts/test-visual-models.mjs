@@ -57,9 +57,22 @@ test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss,
   assert.ok(uiSrc.includes('mapPreviewCityId'), 'LastStandGame WorldMap must allow inspecting any tapped city');
 });
 
-test('all 5 Africa cities have dedicated visual highway themes and GameEngine protects GLB caches', () => {
-  for (const cityId of ['cairo', 'alexandria', 'khartoum', 'nairobi', 'johannesburg']) {
+test('every chapter city has a visual theme whose signage names that city, and no old region survives', () => {
+  // The stage's signage is drawn in-world, so a theme still reading "DUBAI NEON HWY" while the
+  // stage is Harare is a lie the player sees. This covers all fifteen, not the first five.
+  const cityIds = ['cairo', 'alexandria', 'khartoum', 'nairobi', 'johannesburg', 'kampala', 'kigali',
+    'dar_es_salaam', 'lusaka', 'harare', 'gaborone', 'windhoek', 'maputo', 'luanda', 'cape_town'];
+  for (const cityId of cityIds) {
     assert.ok(environmentSrc.includes(`${cityId}: {`), `Missing visual theme for city '${cityId}'`);
+  }
+  const stale = ['RIYADH', 'DOHA', 'BEIRUT', 'DUBAI', 'ATHENS', 'ROME', 'VIENNA', 'PARIS', 'BERLIN',
+    'AMMAN', 'DESERT PASSAGE', 'MASMAK', 'ACROPOLIS', 'DANUBE', 'SEINE', 'BRANDENBURG'];
+  for (const name of stale) {
+    assert.equal(
+      environmentSrc.includes(name),
+      false,
+      `environment signage still names ${name}, a region that is not in chapter one`
+    );
   }
   assert.ok(environmentSrc.includes("modelStore.cloneProp('armoredPickup')"));
   assert.ok(engineSrc.includes("modelStore.cloneProp('barrel')"));
