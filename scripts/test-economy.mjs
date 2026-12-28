@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { loadBalanceConfig, loadEconomyBundle, loadPlatformData, loadProfileMigration } from './lib-load-ts.mjs';
 
 const { balance, economy } = await loadEconomyBundle();
@@ -103,7 +104,7 @@ test('the first-clear figure quoted in balanceConfig matches the simulator', () 
   const source = readFileSync(new URL('../src/shared/data/balanceConfig.ts', import.meta.url), 'utf8');
   const quoted = source.match(/about ([\d,]+) gold on a first clear/);
   assert.ok(quoted, 'balanceConfig should state the first-clear gold figure');
-  const output = execFileSync(process.execPath, [new URL('./progression-sim.mjs', import.meta.url).pathname], {
+  const output = execFileSync(process.execPath, [fileURLToPath(new URL('./progression-sim.mjs', import.meta.url))], {
     encoding: 'utf8',
   });
   const sim = JSON.parse(output.slice(output.indexOf('{'), output.lastIndexOf('}') + 1));
@@ -119,7 +120,7 @@ test('a full legacy roster refunds in full, with no silent ceiling', async () =>
   // much of a heavy player's own gold they kept: a full level 20 roster is 535,884, so 445,884
   // disappeared with no notice. A refund that does not refund is the bug the clamp started from.
   const { module: balance } = await loadBalanceConfig();
-  const { migrateEquipmentLevels } = await loadProfileMigration();
+  const { migrateEquipmentLevels, planGoldMigrationSteps } = await loadProfileMigration();
   const atCap = Object.fromEntries(['a', 'b', 'c', 'd'].map((id) => [id, 20]));
 
   const migration = migrateEquipmentLevels(atCap, atCap);
@@ -130,4 +131,11 @@ test('a full legacy roster refunds in full, with no silent ceiling', async () =>
     'levels still clamp to the cap'
   );
   assert.equal(migration.changed, true);
+
+  const steps = planGoldMigrationSteps(1000, 1000 + migration.refundGold);
+  assert.equal(steps.at(-1), 536884);
+  for (let i = 0; i < steps.length; i++) {
+    const prev = i === 0 ? 1000 : steps[i - 1];
+    assert.ok(steps[i] - prev <= 95000, 'every migration write must stay under the 100k Firestore delta limit');
+  }
 });

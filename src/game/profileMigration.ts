@@ -48,3 +48,24 @@ export function migrateEquipmentLevels(
     changed: heroes.changed || weapons.changed,
   };
 }
+
+/**
+ * Splits a large one-time refund across <= maxStep writes so Firestore's
+ * per-write combat-profile delta limit (100,000 gold) never blocks migration.
+ */
+export function planGoldMigrationSteps(
+  startGold: number,
+  targetGold: number,
+  maxStep = 95000
+): number[] {
+  const start = Math.max(0, Math.floor(startGold));
+  const target = Math.min(9999999, Math.max(start, Math.floor(targetGold)));
+  if (target - start <= maxStep) return [target];
+  const steps: number[] = [];
+  let cursor = start;
+  while (cursor < target) {
+    cursor = Math.min(target, cursor + maxStep);
+    steps.push(cursor);
+  }
+  return steps;
+}
