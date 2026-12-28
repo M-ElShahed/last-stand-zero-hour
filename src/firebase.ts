@@ -203,6 +203,8 @@ export interface PlayerProfileDoc {
   battlePassClaimedTier: number;
   claimedMissions?: string[];
   bestSquadReached?: number;
+  /** Infected kinds faced in combat, which light their field guide entries for good. */
+  discoveredZombies?: string[];
   platform?: PlatformType;
   createdAt?: string;
   lastActiveAt?: string;
