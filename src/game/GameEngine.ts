@@ -95,6 +95,12 @@ import { calculateTacticalProfile, planFormation, separateCrowd } from './tactic
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import {
+  endlessWaveGold,
+  isEndlessBossWave,
+  mutatorForWave,
+  type MutatorDef,
+} from './mutators';
+import {
   canDodge,
   createDodgeState,
   detectEdgeDoubleTap,
@@ -267,6 +273,8 @@ export class GameEngine {
   private ultimateActiveSec = 0;
   private grenades = 1;
   /** Gold earned by kills during the run, paid out with the summary. */
+  /** The mutator in force for the current endless wave. */
+  private mutator: MutatorDef = mutatorForWave(1);
   /** Seconds until the squad can intercept another breach. */
   private squadGuardSec = 0;
   /** Sara's heal pulse timer. */
@@ -556,6 +564,7 @@ export class GameEngine {
     this.attachmentLevels = params.attachmentLevels || {};
     this.squadHeroDefs = params.squadHeroes && params.squadHeroes.length > 0 ? params.squadHeroes : [params.hero];
     this.squadHeroCursor = 0;
+    this.mutator = mutatorForWave(1);
     this.squadGuardSec = 0;
     this.squadHealPulseSec = 0;
     this.squadPerks = aggregateSquadPerks([]);
@@ -1811,6 +1820,12 @@ export class GameEngine {
   }
 
   private beginReload(): void {
+    // Overclock mutator: the magazine refills instead of costing a reload window.
+    if (this.mutator.noReload) {
+      this.ammo = createAmmoState(this.ammoConfig);
+      this.emitHud();
+      return;
+    }
     if (!startReload(this.ammo, this.ammoConfig)) return;
     sound.playReload(false);
     sound.haptic(10);
@@ -2003,6 +2018,8 @@ export class GameEngine {
       maxCombo: this.maxCombo,
     }).complete;
     const objectiveBonus = calculateObjectiveGoldBonus(this.runMode, victory, objectiveComplete);
+    const endlessWaveBonus =
+      this.runMode === 'endless' ? endlessWaveGold(this.wave) : 0;
     const goldEarned = computeRunGold({
       mode: this.runMode,
       victory,
@@ -2015,6 +2032,7 @@ export class GameEngine {
       starsEarned,
       objectiveBonus,
     }) + this.killGoldEarned;
+    const finalGold = Math.round((goldEarned + endlessWaveBonus) * this.mutator.goldMult);
 
     const bpXpEarned = Math.round(
       (this.runMode === 'endless'
@@ -2040,7 +2058,7 @@ export class GameEngine {
       maxCombo: this.maxCombo,
       bestSquad: this.bestSquad,
       starsEarned,
-      goldEarned,
+      goldEarned: finalGold,
       bpXpEarned,
       waveReached: this.wave,
       bossKilled: this.bossKilledThisRun,
@@ -2164,7 +2182,9 @@ export class GameEngine {
 
     const isBulletTime = this.currentHero.id === 'elena' && this.ultimateActiveSec > 0;
     const enemyTimeScale =
-      (isBulletTime ? 0.35 : 1.0) * (this.cryoRoundsSec > 0 ? CRYO_ENEMY_SCALE : 1);
+      (isBulletTime ? 0.35 : 1.0) *
+      (this.cryoRoundsSec > 0 ? CRYO_ENEMY_SCALE : 1) *
+      this.mutator.enemySpeedMult;
 
     if (!this.runEnded) {
       this.runTime += dt;
@@ -2378,7 +2398,18 @@ export class GameEngine {
       if (this.runMode === 'endless' && endlessWave > this.wave) {
         this.wave = endlessWave;
         this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z), `WAVE ${this.wave}!`, '#38bdf8', true);
-        if (this.wave % 3 === 0) {
+        const nextMutator = mutatorForWave(this.wave);
+        if (nextMutator.id !== this.mutator.id) {
+          this.mutator = nextMutator;
+          this.emitFloating(
+            new THREE.Vector3(this.playerX, 3.1, PLAYER_Z),
+            nextMutator.labelEn,
+            nextMutator.colorHex,
+            true
+          );
+          sound.haptic([20, 40, 20]);
+        }
+        if (isEndlessBossWave(this.wave)) {
           this.spawnZombie('boss', 0, -42);
           sound.setMusicMode('boss');
           sound.haptic([40, 30, 60]);
