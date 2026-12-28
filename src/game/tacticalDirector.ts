@@ -83,3 +83,126 @@ export function separateCrowd(
   }
   return clamp(x + clamp(push, -0.28, 0.28), -maxX, maxX);
 }
+
+/**
+ * Authored encounter formations (Wave 2A).
+ *
+ * The spawner used to roll one enemy at a time, so the specialised archetypes
+ * arrived as soup: a shielder with nothing to shield, a spitter alone in front.
+ * A formation spawns a designed group instead, which is what turns the enemy
+ * behaviours into something the player can read and answer.
+ *
+ * Lane offsets are fractions of the road half-width, so a formation lands the
+ * same way on every device. Negative z is further from the player.
+ */
+
+export type FormationId = 'sprinkle' | 'swarm' | 'phalanx' | 'pincer' | 'armored_line';
+
+export interface FormationUnit {
+  type: TacticalEnemyKind;
+  /** -1..1 across the road; scaled by the caller to the real half-width. */
+  laneOffset: number;
+  zOffset: number;
+}
+
+export interface FormationPlan {
+  id: FormationId;
+  units: FormationUnit[];
+}
+
+export interface FormationInput {
+  stage: number;
+  wave: number;
+  /** 0..1 roll from the caller; the function itself stays deterministic. */
+  roll: number;
+  /** Hard ceiling, usually the tactical profile's remaining alive budget. */
+  maxUnits: number;
+}
+
+function trim(units: FormationUnit[], maxUnits: number): FormationUnit[] {
+  if (maxUnits <= 0) return [];
+  return units.slice(0, Math.min(units.length, maxUnits));
+}
+
+/**
+ * Picks a formation for this spawn. Early stages only see walkers and runners so
+ * the player learns the lane game first; specialised formations unlock with the
+ * archetypes they contain.
+ */
+export function planFormation(input: FormationInput): FormationPlan {
+  const tier = Math.max(input.stage, input.wave);
+  const roll = Math.min(0.999999, Math.max(0, input.roll));
+
+  if (tier >= 4 && roll > 0.86) {
+    return {
+      id: 'armored_line',
+      units: trim(
+        [
+          { type: 'brute', laneOffset: 0, zOffset: -27 },
+          { type: 'walker', laneOffset: -0.62, zOffset: -24 },
+          { type: 'walker', laneOffset: 0.62, zOffset: -24 },
+        ],
+        input.maxUnits
+      ),
+    };
+  }
+
+  if (tier >= 3 && roll > 0.68) {
+    // Shield wall in front of casters: flank or blow up the front, do not spray it.
+    return {
+      id: 'phalanx',
+      units: trim(
+        [
+          { type: 'shielder', laneOffset: -0.42, zOffset: -24 },
+          { type: 'shielder', laneOffset: 0.42, zOffset: -24 },
+          { type: 'spitter', laneOffset: -0.2, zOffset: -29 },
+          { type: 'spitter', laneOffset: 0.2, zOffset: -29 },
+        ],
+        input.maxUnits
+      ),
+    };
+  }
+
+  if (tier >= 3 && roll > 0.52) {
+    // Two telegraphed charges on the outer lanes: one sidestep clears both.
+    return {
+      id: 'pincer',
+      units: trim(
+        [
+          { type: 'charger', laneOffset: -0.78, zOffset: -26 },
+          { type: 'charger', laneOffset: 0.78, zOffset: -26 },
+          { type: 'runner', laneOffset: 0, zOffset: -22 },
+        ],
+        input.maxUnits
+      ),
+    };
+  }
+
+  if (roll > 0.28) {
+    return {
+      id: 'swarm',
+      units: trim(
+        [
+          { type: 'runner', laneOffset: -0.6, zOffset: -25 },
+          { type: 'runner', laneOffset: 0, zOffset: -26 },
+          { type: 'runner', laneOffset: 0.6, zOffset: -25 },
+          { type: 'walker', laneOffset: -0.25, zOffset: -28 },
+          { type: 'walker', laneOffset: 0.25, zOffset: -28 },
+        ],
+        input.maxUnits
+      ),
+    };
+  }
+
+  return {
+    id: 'sprinkle',
+    units: trim(
+      [
+        { type: 'walker', laneOffset: -0.5, zOffset: -27 },
+        { type: 'walker', laneOffset: 0.5, zOffset: -28 },
+        { type: 'runner', laneOffset: 0, zOffset: -26 },
+      ],
+      input.maxUnits
+    ),
+  };
+}

@@ -91,7 +91,7 @@ import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { explosionHits } from './combatMath';
-import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
+import { calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
 import { computeRunGold } from './economy';
 import { GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
@@ -2220,17 +2220,28 @@ export class GameEngine {
           hardcore: this.hardcore,
         });
         if (shouldSpawnMore && this.zombies.length < tactical.maxAlive) {
-          const cluster = Math.min(tactical.clusterSize, tactical.maxAlive - this.zombies.length);
-          for (let i = 0; i < cluster; i++) {
-            const type = chooseTacticalEnemy(stage.stage, this.wave, Math.random()) as ZombieArchetype;
-            const lane = (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.55);
+          // Spawn a designed group instead of one rolled enemy at a time: the shield wall in
+          // front of casters, the two-lane charge, the armoured line. Formation beats cluster
+          // size because it is what makes the archetypes readable.
+          const plan = planFormation({
+            stage: stage.stage,
+            wave: this.wave,
+            roll: Math.random(),
+            maxUnits: Math.min(tactical.clusterSize, tactical.maxAlive - this.zombies.length),
+          });
+          const laneLimit = LANE_HALF_WIDTH - 0.55;
+          for (const unit of plan.units) {
             // Closer than the old -39 to -45: at 3 units a second that was 15 seconds of walking
             // before an enemy could touch the player, which the auto-fire used to delete in full.
-            this.spawnZombie(type, lane, -27 - Math.random() * 5);
+            this.spawnZombie(
+              unit.type as ZombieArchetype,
+              THREE.MathUtils.clamp(unit.laneOffset * laneLimit, -laneLimit, laneLimit),
+              unit.zOffset
+            );
           }
-          // Charge the cadence per zombie, not per cluster: a cluster of 5 every 0.92s fed the lane
+          // Charge the cadence per zombie, not per formation: a group of 5 every 0.92s fed the lane
           // ~5.4 enemies a second while the best weapons kill under 1, which is unwinnable by play.
-          this.nextSpawnTimer = tactical.spawnInterval * cluster;
+          this.nextSpawnTimer = tactical.spawnInterval * Math.max(1, plan.units.length);
         } else if (shouldSpawnMore) {
           // Do not bank a negative timer while the alive-enemy ceiling is reached.
           this.nextSpawnTimer = tactical.spawnInterval;
