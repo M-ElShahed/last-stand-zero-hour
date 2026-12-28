@@ -635,13 +635,13 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isOwner(userId)
         && isValidPlayerProfile(request.resource.data, userId)
-        && isValidCombatProfileCreate(request.resource.data);
+        && (isValidCombatProfileCreate(request.resource.data) || isAdmin());
       allow update: if isOwner(userId)
         && resource.data.ownerId == userId
         && areImmutableFieldsUnchanged(['ownerId'])
         && (!('createdAt' in resource.data) || ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt))
         && isValidPlayerProfile(request.resource.data, userId)
-        && isValidCombatProfileUpdate(request.resource.data, resource.data);
+        && (isValidCombatProfileUpdate(request.resource.data, resource.data) || isAdmin());
       allow delete: if isAdmin();
     }
 

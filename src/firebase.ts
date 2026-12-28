@@ -578,6 +578,14 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
     unlockedWeapons,
     heroLevels,
     weaponLevels,
+    ...(profile.attachmentLevels && typeof profile.attachmentLevels === 'object'
+      ? {
+          attachmentLevels: {
+            magazine: clampInt(profile.attachmentLevels.magazine, 0, 3, 0),
+            tactical: clampInt(profile.attachmentLevels.tactical, 0, 3, 0),
+          },
+        }
+      : {}),
     stageStars,
     battlePassXp: clampInt(profile.battlePassXp, 0, 999999, 0),
     battlePassClaimedTier: clampInt(profile.battlePassClaimedTier, 0, 10, 0),
@@ -1193,6 +1201,14 @@ function sanitizeCrownfallProfile(profile: CrownfallProfileDoc, user: User): Cro
     unlockedWeapons,
     heroLevels,
     weaponLevels,
+    ...(profile.attachmentLevels && typeof profile.attachmentLevels === 'object'
+      ? {
+          attachmentLevels: {
+            magazine: clampInt(profile.attachmentLevels.magazine, 0, 3, 0),
+            tactical: clampInt(profile.attachmentLevels.tactical, 0, 3, 0),
+          },
+        }
+      : {}),
     stageStars,
     battlePassXp: clampInt(profile.battlePassXp, 0, 999999, 0),
     battlePassClaimedTier: clampInt(profile.battlePassClaimedTier, 0, 10, 0),

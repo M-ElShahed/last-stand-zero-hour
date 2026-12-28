@@ -312,8 +312,8 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Persist helper: saves to cloud if signed in, or seamlessly to localStorage for Guest play
   const persistProfile = useCallback(
-    async (next: PlayerProfileDoc, runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>) => {
-      if (savingRef.current) return;
+    async (next: PlayerProfileDoc, runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>): Promise<boolean> => {
+      if (savingRef.current) return false;
       const prev = profileRef.current;
       setProfile(next);
       setSyncNotice(null);
@@ -324,7 +324,7 @@ export default function LastStandGame(props: GameShellProps) {
         } catch {
           /* ignore storage quota */
         }
-        return;
+        return true;
       }
       savingRef.current = true;
       setSaving(true);
@@ -339,15 +339,18 @@ export default function LastStandGame(props: GameShellProps) {
         if (runToRecord) {
           await recordRunHistory(runToRecord);
         }
+        return true;
       } catch (err: unknown) {
         setProfile(prev);
-        setSyncNotice(formatSyncError(err, isArRef.current));
+        const msg = formatSyncError(err, isArRef.current);
+        setSyncNotice(msg);
         void reportCrash({
           message: err instanceof Error ? err.message : String(err),
           stack: err instanceof Error ? err.stack : '',
           context: 'last-stand:persistProfile',
           stage: prev.highestStage,
         });
+        return false;
       } finally {
         savingRef.current = false;
         setSaving(false);
@@ -645,8 +648,16 @@ export default function LastStandGame(props: GameShellProps) {
         ...profileRef.current,
         gold: Math.min(9999999, profileRef.current.gold + 50000),
       };
-      await persistProfile(next);
-      setAdminQaNotice(isAr ? '✓ تمت إضافة 50,000 ذهب للاختبار' : '✓ Added +50,000 QA Gold');
+      const ok = await persistProfile(next);
+      if (ok) {
+        setAdminQaNotice(isAr ? '✓ تمت إضافة 50,000 ذهب للاختبار' : '✓ Added +50,000 QA Gold');
+      } else {
+        setAdminQaNotice(
+          isAr
+            ? '⚠️ رُفض الحفظ من Firestore (تأكد من نشر firestore.rules لقاعدة last-stand-db)'
+            : '⚠️ Firestore rejected write (publish updated firestore.rules to last-stand-db)'
+        );
+      }
     } catch (err) {
       setAdminQaNotice(err instanceof Error ? err.message : String(err));
     } finally {

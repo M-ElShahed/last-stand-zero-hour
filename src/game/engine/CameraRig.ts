@@ -3,18 +3,15 @@ import * as THREE from 'three';
 /**
  * Combat camera. One source of truth for the opening frame and the per-frame follow, so the framing
  * set in startRun can never be silently overwritten by the render loop.
- * High enough to see the whole lane ahead and far enough back that the hero is not filling the
- * bottom third of a phone screen: at 7.0 high and 8.2 behind, the player reads the road, the gates
- * and the enemies together, which is what the lane commitment depends on.
- *
- * Moved out of GameEngine.ts by PR 1B with no change to the numbers or the maths.
+ * High enough to see the whole lane ahead and far enough back that the full 5-hero squad
+ * (lead plus staggered rows behind) stays completely framed above the bottom mobile controls.
  */
 export const COMBAT_CAMERA = {
-  fov: 46,
-  height: 7.0,
-  distanceBehind: 8.2,
+  fov: 48,
+  height: 8.0,
+  distanceBehind: 10.6,
   lookAtY: 0.45,
-  lookAhead: 7.8,
+  lookAhead: 6.4,
 } as const;
 
 export interface CombatCameraState {
