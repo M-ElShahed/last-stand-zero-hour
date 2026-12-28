@@ -77,6 +77,11 @@ export interface GateEntity {
   ctx: CanvasRenderingContext2D;
   kind: 'firerate' | 'squad' | 'damage' | 'heal' | 'explosive' | 'trap';
   value: number;
+  /** Hero recruit gates: who the gate offers once its lock is shot open. */
+  heroId?: string;
+  /** Remaining lock hit points; the gate cannot be taken while this is above zero. */
+  lockHp?: number;
+  lockMaxHp?: number;
   step: number;
   z: number;
   x: number;

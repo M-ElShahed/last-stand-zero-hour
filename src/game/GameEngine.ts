@@ -95,6 +95,7 @@ import { calculateTacticalProfile, planFormation, separateCrowd } from './tactic
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { calculateStageStars, computeKillRatePct } from './starRating';
+import { applyLockDamage, heroGateOffer } from './heroGates';
 import {
   endlessWaveGold,
   isEndlessBossWave,
@@ -964,11 +965,12 @@ export class GameEngine {
   /**
    * Zero-stutter pooled squadmate activation (0ms frame cost — no cloning or shader compile!)
    */
-  private addSquadmate(): void {
+  private addSquadmate(preferredHeroId?: string): void {
     if (this.squadRigs.length >= 4) return;
     const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [this.currentHero];
+    const preferred = preferredHeroId ? roster.find((h) => h.id === preferredHeroId) : undefined;
     const activeIds = new Set(this.squadRigs.map((r) => this.squadRigHero.get(r)));
-    const hero = roster.find((h) => !activeIds.has(h.id)) ?? roster[this.squadHeroCursor % roster.length];
+    const hero = preferred ?? roster.find((h) => !activeIds.has(h.id)) ?? roster[this.squadHeroCursor % roster.length];
     this.squadHeroCursor += 1;
     // Reuse only a rig built for this same hero, so a squadmate keeps its silhouette
     // across deaths instead of turning into whoever was pooled first.
@@ -1195,6 +1197,23 @@ export class GameEngine {
               : -15;
     const step = kind === 'squad' || kind === 'explosive' || kind === 'trap' ? 1 : 5;
 
+    // A squad gate becomes a hero recruit gate when there is a teammate left to
+    // offer; the lock makes taking them cost ammunition rather than nothing.
+    let heroOffer: ReturnType<typeof heroGateOffer> = null;
+    if (kind === 'squad') {
+      const deployed = this.squadRigs
+        .map((rig) => this.squadRigHero.get(rig))
+        .filter((id): id is string => typeof id === 'string');
+      heroOffer = heroGateOffer(
+        this.squadHeroDefs.map((hero) => hero.id),
+        deployed,
+        this.currentHero.id,
+        this.currentStage ? this.currentStage.stage : 1,
+        getWeaponDamageWithAttachments(this.currentWeapon, this.currentWeaponLevel, this.attachmentLevels) *
+          this.currentWeapon.fireRate *
+          this.currentWeapon.pellets
+      );
+    }
     const gate: GateEntity = {
       id: this.nextEntityId++,
       pairId,
@@ -1206,6 +1225,9 @@ export class GameEngine {
       ctx,
       kind,
       value: initVal,
+      heroId: heroOffer ? heroOffer.heroId : undefined,
+      lockHp: heroOffer ? heroOffer.lockHp : undefined,
+      lockMaxHp: heroOffer ? heroOffer.lockHp : undefined,
       step,
       z,
       x,
@@ -1258,10 +1280,20 @@ export class GameEngine {
     ctx.shadowBlur = 8;
 
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
+    const lockMax = gate.lockMaxHp ?? 0;
     let subText = 'FIRE RATE';
     if (kind === 'squad') {
-      bigText = value >= 0 ? `+${Math.max(1, value)}` : `${value}`;
-      subText = 'SQUAD (MAX 5)';
+      const locked = (gate.lockHp ?? 0) > 0;
+      if (gate.heroId && locked) {
+        bigText = gate.heroId.toUpperCase();
+        subText = 'LOCKED · SHOOT';
+      } else if (gate.heroId) {
+        bigText = gate.heroId.toUpperCase();
+        subText = 'READY';
+      } else {
+        bigText = value >= 0 ? `+${Math.max(1, value)}` : `${value}`;
+        subText = 'SQUAD (MAX 5)';
+      }
     } else if (kind === 'damage') {
       subText = 'DAMAGE';
     } else if (kind === 'heal') {
@@ -1304,6 +1336,23 @@ export class GameEngine {
     ctx.strokeText(subText, canvas.width / 2, 138);
     ctx.fillText(subText, canvas.width / 2, 138);
     ctx.shadowBlur = 0;
+
+    // A lock that only says "LOCKED" gives no sense of how much ammo it costs. The bar under the
+    // label drains with every hit, so a player can decide to commit or walk away before the break.
+    if (lockMax > 0 && (gate.lockHp ?? 0) > 0) {
+      const barW = canvas.width - 80;
+      const barX = 40;
+      const barY = 168;
+      const frac = Math.max(0, Math.min(1, (gate.lockHp ?? 0) / lockMax));
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      ctx.fillRect(barX, barY, barW, 14);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(barX, barY, barW * frac, 14);
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(barX, barY, barW, 14);
+    }
+
     gate.texture.needsUpdate = true;
   }
 
@@ -2606,6 +2655,33 @@ export class GameEngine {
       }
 
       if (!remove) {
+        // Hero gates carry a lock in front of the reward: shots land on the lock
+        // until it breaks, which is what makes taking the teammate cost ammo.
+        if (!remove) {
+          for (const gate of this.gates) {
+            if (gate.triggered || gate.lockHp === undefined || gate.lockHp <= 0) continue;
+            const gdx = b.mesh.position.x - gate.x;
+            const gdz = b.mesh.position.z - gate.z;
+            const reach = gate.width * 0.5;
+            if (gdx * gdx + gdz * gdz > reach * reach) continue;
+            const lock = applyLockDamage(gate.lockHp, b.damage);
+            gate.lockHp = lock.remaining;
+            this.spawnHitParticles(b.mesh.position, 0xfbbf24, 2);
+            if (lock.broken) {
+              this.emitFloating(
+                new THREE.Vector3(gate.x, 2.6, gate.z),
+                `${(gate.heroId || 'HERO').toUpperCase()} UNLOCKED!`,
+                '#34d399',
+                true
+              );
+              sound.playGateBuff(true);
+            }
+            this.redrawGateCanvas(gate);
+            remove = true;
+            break;
+          }
+        }
+
         for (const br of this.barrels) {
           if (br.exploded) continue;
           const dx = b.mesh.position.x - br.x;
@@ -2713,6 +2789,17 @@ export class GameEngine {
     // gate while immediately locking its pair sibling.
     let g: GateEntity | null;
     while ((g = pickTriggeredGate(this.gates, this.playerX, PLAYER_Z)) !== null) {
+      if (g.lockHp !== undefined && g.lockHp > 0) {
+        // A locked hero gate is not taken by walking into it: shoot the lock first.
+        g.triggered = true;
+        this.emitFloating(
+          new THREE.Vector3(this.playerX, 2.5, PLAYER_Z),
+          'LOCKED · SHOOT IT',
+          '#fbbf24',
+          true
+        );
+        continue;
+      }
       g.triggered = true;
       if (g.pairId !== undefined) {
         for (const sibling of this.gates) {
@@ -2745,7 +2832,11 @@ export class GameEngine {
       } else if (g.kind === 'squad') {
         if (g.value > 0) {
           const before = this.squadRigs.length;
-          for (let s = 0; s < g.value; s++) this.addSquadmate();
+          if (g.heroId) {
+            this.addSquadmate(g.heroId);
+          } else {
+            for (let s = 0; s < g.value; s++) this.addSquadmate();
+          }
           const added = this.squadRigs.length - before;
           if (added > 0) {
             this.emitFloating(
