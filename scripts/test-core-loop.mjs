@@ -167,7 +167,7 @@ test('Last Stand audio manifest points only to verified existing files under 1.5
   assert.ok(totalBytes < 1.5 * 1024 * 1024, `total audio pack (${totalBytes} B) must stay under 1.5 MB`);
 });
 
-test('deriveAfricaMapProgress syncs city status, stars, and boss selection from campaign profile', async () => {
+test('deriveCampaignMapProgress syncs city status, stars, and boss selection from campaign profile', async () => {
   // worldProgress now asks the shared stage-access rule, so the loader has to resolve that
   // import the same way the other suites do: transpile it and point the specifier at a data URL.
   const starUrl = await transpileToUrl('../src/game/starRating.ts');
@@ -180,10 +180,14 @@ test('deriveAfricaMapProgress syncs city status, stars, and boss selection from 
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
     }).outputText
   ).toString('base64')}`;
+  // worldProgress also derives its city list from the campaign data, so cities.ts has to
+  // resolve too - that derivation is the whole point: no second hand-written list.
+  const citiesUrl = await transpileToUrl('../src/game/cities.ts');
   const worldProg = await loadTs('../src/shared/map/worldProgress.ts', [
     ["from '../../game/stageAccess'", `from '${accessUrl}'`],
+    ["from '../../game/cities'", `from '${citiesUrl}'`],
   ]);
-  const fresh = worldProg.deriveAfricaMapProgress(1, {}, 1);
+  const fresh = worldProg.deriveCampaignMapProgress(1, {}, 1);
   assert.equal(fresh.cityStatuses.cairo, 'active');
   assert.equal(fresh.cityStatuses.alexandria, 'locked');
   assert.equal(fresh.selectedCityId, 'cairo');
@@ -191,7 +195,7 @@ test('deriveAfricaMapProgress syncs city status, stars, and boss selection from 
 
   // Liberation now follows highestStage - the same field the launch guard reads - so the map and
   // the guard cannot disagree. Stars stay a rating and are still reported per city.
-  const mid = worldProg.deriveAfricaMapProgress(3, { s1: 3, s2: 2 }, 3);
+  const mid = worldProg.deriveCampaignMapProgress(3, { s1: 3, s2: 2 }, 3);
   assert.equal(mid.cityStatuses.cairo, 'liberated');
   assert.equal(mid.cityStatuses.alexandria, 'liberated');
   assert.equal(mid.cityStatuses.khartoum, 'active');
@@ -200,8 +204,17 @@ test('deriveAfricaMapProgress syncs city status, stars, and boss selection from 
   assert.equal(mid.cityStars.alexandria, 2, 'stars are reported even when the city is behind the player');
   assert.equal(mid.liberatedCount, 2);
 
-  const bossStage = worldProg.deriveAfricaMapProgress(5, { s1: 3, s2: 3, s3: 2, s4: 2 }, 5);
+  const bossStage = worldProg.deriveCampaignMapProgress(5, { s1: 3, s2: 3, s3: 2, s4: 2 }, 5);
   assert.equal(bossStage.cityStatuses.johannesburg, 'active');
   assert.equal(bossStage.selectedCityId, 'johannesburg');
+
+  // Chapter 1 is the full fifteen, so the map has to carry all fifteen and keep the last
+  // stage reachable rather than stopping at the old five-city region.
+  assert.equal(bossStage.totalCities, 15);
+  assert.equal(bossStage.cityStatuses.cape_town, 'locked');
+  const finale = worldProg.deriveCampaignMapProgress(15, {}, 15);
+  assert.equal(finale.cityStatuses.cape_town, 'active');
+  assert.equal(finale.selectedCityId, 'cape_town');
+  assert.equal(finale.liberatedCount, 14);
 });
 

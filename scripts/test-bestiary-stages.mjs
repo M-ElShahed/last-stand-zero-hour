@@ -55,6 +55,12 @@ test('the horde surge is on the ladder too', () => {
     'the inline surge picker is what put three runners in stage 1'
   );
   assert.ok(block.includes('surge.kinds'), 'the surge must spawn the planned kinds');
+  // Calling planSurge is not enough: it has to be handed this stage. A hardcoded 4 would pass
+  // every check above and still put the charger in stage 1.
+  assert.ok(
+    /planSurge\(\s*stage\.stage\s*\)/.test(block),
+    'the surge must be planned for the stage being played'
+  );
 
   const stage1 = director.planSurge(1);
   assert.deepEqual(

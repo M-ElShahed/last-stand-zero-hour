@@ -106,8 +106,8 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: true,
   },
-  amman: {
-    gantryTitle: 'AMMAN CANYON • SECTOR 6',
+  kampala: {
+    gantryTitle: 'KAMPALA FLOODWAY • SECTOR 6',
     gantrySubtitle: '▲ DESERT PASSAGE ▲',
     gantryBg: '#1c1917',
     gantryAccent: '#f59e0b',
@@ -123,7 +123,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: false,
   },
-  riyadh: {
+  kigali: {
     gantryTitle: 'RIYADH CITADEL • SECTOR 7',
     gantrySubtitle: '▲ SANDSTORM LINE ▲',
     gantryBg: '#1c1917',
@@ -140,7 +140,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: false,
   },
-  doha: {
+  dar_es_salaam: {
     gantryTitle: 'DOHA CAUSEWAY • SECTOR 8',
     gantrySubtitle: '▲ COASTAL SPAN ▲',
     gantryBg: '#0f172a',
@@ -157,7 +157,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: true,
   },
-  beirut: {
+  lusaka: {
     gantryTitle: 'BEIRUT PORT • SECTOR 9',
     gantrySubtitle: '▲ HARBOUR LINE ▲',
     gantryBg: '#111827',
@@ -174,7 +174,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: true,
   },
-  dubai: {
+  harare: {
     gantryTitle: 'DUBAI NEON HWY • SECTOR 10',
     gantrySubtitle: '▲ LIBERATION CORRIDOR ▲',
     gantryBg: '#0b1020',
@@ -191,7 +191,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: true,
   },
-  athens: {
+  gaborone: {
     gantryTitle: 'ATHENS VIADUCT • SECTOR 11',
     gantrySubtitle: '▲ EUROPE ENTRY ▲',
     gantryBg: '#111827',
@@ -208,7 +208,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: false,
   },
-  rome: {
+  windhoek: {
     gantryTitle: 'ROME COLOSSEUM RD • SECTOR 12',
     gantrySubtitle: '▲ ETERNAL LINE ▲',
     gantryBg: '#1c1917',
@@ -225,7 +225,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: false,
   },
-  vienna: {
+  maputo: {
     gantryTitle: 'VIENNA FROST BRIDGE • SECTOR 13',
     gantrySubtitle: '▲ FROZEN SPAN ▲',
     gantryBg: '#0f172a',
@@ -242,7 +242,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: true,
   },
-  paris: {
+  luanda: {
     gantryTitle: 'PARIS RAIN BLVD • SECTOR 14',
     gantrySubtitle: '▲ LAST BOULEVARD ▲',
     gantryBg: '#111827',
@@ -259,7 +259,7 @@ const CITY_VISUALS: Record<CityId, CityVisualTheme> = {
     pyramids: false,
     searchlights: false,
   },
-  berlin: {
+  cape_town: {
     gantryTitle: 'BERLIN CITADEL • SECTOR 15',
     gantrySubtitle: '▲ FINAL STAND ▲',
     gantryBg: '#0b1220',

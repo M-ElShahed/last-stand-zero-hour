@@ -1,12 +1,78 @@
-import type { WorldRegionDef } from './types';
+import type { CityCheckpointDef, WorldRegionDef } from './types';
+import { CITIES, type CityId } from '../../game/cities';
 
 export const WORLD_VIEWBOX = '0 0 1000 520';
 
 /**
  * Scalable global liberation blueprint.
- * Only Region 1 (Africa) is unlocked in V1.0; Europe, Middle East, Asia, and Americas
- * are rendered as locked upcoming regions so future content drops require data only.
+ *
+ * Chapter 1 is the whole 15-stage campaign and it is Africa: the playable nodes are
+ * generated from `CITIES` rather than written out here, so the map cannot disagree
+ * with the campaign about a city's name, its stage number or whether it is a boss
+ * stage. Only the two things the map owns live below: where a city sits on the
+ * globe, and the one-line flavour under its name.
+ *
+ * Asia and the Americas stay visible as locked upcoming chapters. The Middle East
+ * and Europe move to chapters 2 and 3, so they are not drawn as part of this map
+ * yet; when those chapters exist they arrive as `CITIES` data plus coordinates,
+ * not as a second hand-written list.
  */
+
+/** Map coordinate inside the 1000x520 SVG world viewBox, north to south. */
+const AFRICA_COORDS: Record<CityId, { x: number; y: number }> = {
+  cairo: { x: 536, y: 232 },
+  alexandria: { x: 516, y: 218 },
+  khartoum: { x: 544, y: 278 },
+  nairobi: { x: 562, y: 332 },
+  johannesburg: { x: 526, y: 416 },
+  kampala: { x: 552, y: 302 },
+  kigali: { x: 528, y: 314 },
+  dar_es_salaam: { x: 570, y: 326 },
+  lusaka: { x: 524, y: 352 },
+  harare: { x: 550, y: 366 },
+  gaborone: { x: 528, y: 394 },
+  windhoek: { x: 498, y: 382 },
+  maputo: { x: 572, y: 390 },
+  luanda: { x: 496, y: 340 },
+  cape_town: { x: 508, y: 440 },
+};
+
+const CITY_TAGLINES: Record<CityId, { en: string; ar: string }> = {
+  cairo: { en: 'Daylight dust haze · Gate onboarding', ar: 'غبار نهاري · بوابات تمهيدية' },
+  alexandria: { en: 'Coastal overcast · Runners & barrels', ar: 'ساحل غائم · عدّاؤون وبراميل متفجرة' },
+  khartoum: { en: 'Sunset ambush · Shielders & spitters', ar: 'كمين غروب · دروع وباصقون' },
+  nairobi: { en: 'Dusk storm · Chargers & lane pressure', ar: 'عاصفة ليلية · مهاجمون وضغط مسارات' },
+  johannesburg: { en: 'Night searchlights · Liberation Boss', ar: 'كشافات ليلية · زعيم تحرير' },
+  kampala: { en: 'Flooded floodway · Bloaters debut', ar: 'طريق غارق · ظهور المنفوخين' },
+  kigali: { en: 'Ridgeline night · Tight lanes', ar: 'ليل الحافة · مسارات ضيقة' },
+  dar_es_salaam: { en: 'Docks at dusk · Sector Boss', ar: 'أرصفة الغروب · زعيم قطاع' },
+  lusaka: { en: 'Copper road · Acid trails', ar: 'طريق النحاس · آثار حمض' },
+  harare: { en: 'Skyline ruins · Liberation Boss', ar: 'أطلال الأفق · زعيم تحرير' },
+  gaborone: { en: 'Salt pan haze · Long sightlines', ar: 'ضباب السبخة · مدى طويل' },
+  windhoek: { en: 'Canyon wind · Armour walls', ar: 'ريح الوادي · جدران مدرعة' },
+  maputo: { en: 'Waterfront fog · Sector Boss', ar: 'ضباب الكورنيش · زعيم قطاع' },
+  luanda: { en: 'Refinery fires · Spitters & bloaters', ar: 'حرائق المصفاة · باصقون ومنفوخون' },
+  cape_town: { en: 'Chapter Boss · The outbreak source', ar: 'زعيم الشابتر · مصدر الوباء' },
+};
+
+const africaCities: CityCheckpointDef[] = CITIES.map((city) => {
+  const point = AFRICA_COORDS[city.id];
+  const tagline = CITY_TAGLINES[city.id];
+  return {
+    id: city.id,
+    regionId: 'africa',
+    order: city.stage,
+    nameEn: city.nameEn,
+    nameAr: city.nameAr,
+    x: point.x,
+    y: point.y,
+    stageNumber: city.stage,
+    isBoss: city.boss === 'liberation',
+    taglineEn: tagline.en,
+    taglineAr: tagline.ar,
+  };
+});
+
 export const DEFAULT_WORLD_REGIONS: WorldRegionDef[] = [
   {
     id: 'africa',
@@ -20,107 +86,7 @@ export const DEFAULT_WORLD_REGIONS: WorldRegionDef[] = [
       'M458,214 L506,208 L544,218 L572,248 L592,296 L584,334 L558,368 L542,418 L516,442 L494,424 L486,374 L466,338 L442,302 L438,256 Z',
       'M584,358 L598,354 L604,378 L592,398 L580,384 Z',
     ],
-    cities: [
-      {
-        id: 'cairo',
-        regionId: 'africa',
-        order: 1,
-        nameEn: 'Cairo Outskirts',
-        nameAr: 'ضواحي القاهرة',
-        x: 536,
-        y: 232,
-        stageNumber: 1,
-        taglineEn: 'Daylight dust haze · Gate onboarding',
-        taglineAr: 'غبار نهاري · بوابات تمهيدية',
-      },
-      {
-        id: 'alexandria',
-        regionId: 'africa',
-        order: 2,
-        nameEn: 'Alexandria Port',
-        nameAr: 'ميناء الإسكندرية',
-        x: 516,
-        y: 218,
-        stageNumber: 2,
-        taglineEn: 'Coastal overcast · Runners & barrels',
-        taglineAr: 'ساحل غائم · عدّاؤون وبراميل متفجرة',
-      },
-      {
-        id: 'khartoum',
-        regionId: 'africa',
-        order: 3,
-        nameEn: 'Khartoum Highway',
-        nameAr: 'طريق الخرطوم',
-        x: 544,
-        y: 278,
-        stageNumber: 3,
-        taglineEn: 'Sunset ambush · Shielders & Bloaters',
-        taglineAr: 'كمين غروب · دروع ومنفوخون',
-      },
-      {
-        id: 'nairobi',
-        regionId: 'africa',
-        order: 4,
-        nameEn: 'Nairobi Overpass',
-        nameAr: 'جسر نيروبي',
-        x: 562,
-        y: 332,
-        stageNumber: 4,
-        taglineEn: 'Dusk storm · Chargers & lane pressure',
-        taglineAr: 'عاصفة ليلية · مهاجمون وضغط مسارات',
-      },
-      {
-        id: 'johannesburg',
-        regionId: 'africa',
-        order: 5,
-        nameEn: 'Johannesburg Citadel',
-        nameAr: 'قلعة جوهانسبرغ',
-        x: 526,
-        y: 416,
-        isBoss: true,
-        stageNumber: 5,
-        taglineEn: 'Night searchlights · Africa Liberation Boss',
-        taglineAr: 'كشافات ليلية · زعيم تحرير أفريقيا',
-      },
-    ],
-  },
-  {
-    id: 'europe',
-    nameEn: 'Europe',
-    nameAr: 'أوروبا',
-    viewBox: '420 65 210 155',
-    unlocked: false,
-    labelX: 520,
-    labelY: 138,
-    paths: [
-      'M452,172 L462,138 L496,112 L526,90 L558,92 L582,118 L576,158 L544,182 L506,192 L476,188 Z',
-      'M442,126 L456,114 L466,134 L452,148 Z',
-    ],
-    cities: [
-      { id: 'madrid', regionId: 'europe', order: 1, nameEn: 'Madrid', nameAr: 'مدريد', x: 468, y: 174 },
-      { id: 'paris', regionId: 'europe', order: 2, nameEn: 'Paris', nameAr: 'باريس', x: 492, y: 146 },
-      { id: 'berlin', regionId: 'europe', order: 3, nameEn: 'Berlin', nameAr: 'برلين', x: 526, y: 128 },
-      { id: 'rome', regionId: 'europe', order: 4, nameEn: 'Rome', nameAr: 'روما', x: 518, y: 168 },
-      { id: 'london', regionId: 'europe', order: 5, nameEn: 'London', nameAr: 'لندن', x: 472, y: 126, isBoss: true },
-    ],
-  },
-  {
-    id: 'middle_east',
-    nameEn: 'Middle East',
-    nameAr: 'الشرق الأوسط',
-    viewBox: '545 155 155 135',
-    unlocked: false,
-    labelX: 616,
-    labelY: 222,
-    paths: [
-      'M562,190 L618,176 L658,196 L674,232 L646,268 L602,270 L568,242 Z',
-    ],
-    cities: [
-      { id: 'amman', regionId: 'middle_east', order: 1, nameEn: 'Amman', nameAr: 'عمّان', x: 576, y: 212 },
-      { id: 'riyadh', regionId: 'middle_east', order: 2, nameEn: 'Riyadh', nameAr: 'الرياض', x: 608, y: 238 },
-      { id: 'dubai', regionId: 'middle_east', order: 3, nameEn: 'Dubai', nameAr: 'دبي', x: 642, y: 236 },
-      { id: 'istanbul', regionId: 'middle_east', order: 4, nameEn: 'Istanbul', nameAr: 'إسطنبول', x: 578, y: 186, isBoss: true },
-    ],
+    cities: africaCities,
   },
   {
     id: 'asia',
@@ -134,12 +100,7 @@ export const DEFAULT_WORLD_REGIONS: WorldRegionDef[] = [
       'M582,118 L638,84 L742,76 L844,108 L882,158 L848,208 L802,248 L754,284 L708,266 L668,214 L622,190 Z',
       'M856,214 L874,204 L880,236 L862,248 Z',
     ],
-    cities: [
-      { id: 'mumbai', regionId: 'asia', order: 1, nameEn: 'Mumbai', nameAr: 'مومباي', x: 688, y: 236 },
-      { id: 'bangkok', regionId: 'asia', order: 2, nameEn: 'Bangkok', nameAr: 'بانكوك', x: 752, y: 254 },
-      { id: 'seoul', regionId: 'asia', order: 3, nameEn: 'Seoul', nameAr: 'سيول', x: 822, y: 178 },
-      { id: 'tokyo', regionId: 'asia', order: 4, nameEn: 'Tokyo', nameAr: 'طوكيو', x: 862, y: 192, isBoss: true },
-    ],
+    cities: [],
   },
   {
     id: 'americas',
@@ -153,11 +114,6 @@ export const DEFAULT_WORLD_REGIONS: WorldRegionDef[] = [
       'M114,96 L220,76 L306,104 L322,154 L278,204 L244,232 L212,216 L176,174 L126,144 Z',
       'M246,248 L302,242 L352,292 L344,358 L306,422 L274,442 L254,394 L242,324 Z',
     ],
-    cities: [
-      { id: 'new_york', regionId: 'americas', order: 1, nameEn: 'New York', nameAr: 'نيويورك', x: 282, y: 146 },
-      { id: 'los_angeles', regionId: 'americas', order: 2, nameEn: 'Los Angeles', nameAr: 'لوس أنجلوس', x: 184, y: 174 },
-      { id: 'mexico_city', regionId: 'americas', order: 3, nameEn: 'Mexico City', nameAr: 'مكسيكو سيتي', x: 214, y: 222 },
-      { id: 'sao_paulo', regionId: 'americas', order: 4, nameEn: 'São Paulo', nameAr: 'ساو باولو', x: 318, y: 360, isBoss: true },
-    ],
+    cities: [],
   },
 ];

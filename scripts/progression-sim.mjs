@@ -6,7 +6,7 @@
  * a balance change that breaks them fails here instead of on a player's phone.
  */
 import { readFile } from 'node:fs/promises';
-import { loadEconomyBundle } from './lib-load-ts.mjs';
+import { loadCampaignCities, loadEconomyBundle } from './lib-load-ts.mjs';
 
 /**
  * `--check` compares the report against the pinned numbers in
@@ -26,11 +26,10 @@ const { balance, economy } = await loadEconomyBundle();
  * (REQUIRED_UNLOCK_STARS), so any stage a player gets past is a 3-star clear or
  * better.
  *
- * Scope, stated plainly because the report's name invites the wrong reading: the
- * five CITY_* tables below cover the FIRST FIVE STAGES only, so firstPassGold and
- * hoursToFullRoster describe the opening chapter, not the 15-stage campaign. A
- * model of the full campaign needs the remaining ten cities' rewards first, which
- * is its own change.
+ * Scope: the three CAMPAIGN_* tables below are derived from `cities.ts`, so the
+ * report covers the whole 15-stage chapter, not the opening five. Rewards, kill
+ * counts and stage length all come from the campaign's own data; nothing here is
+ * a hand-written second copy that can drift from the game.
  *
  * 3 is the competent clear, not the perfect one. A 4th star needs 82% kills AND
  * 55% remaining HP, a 5th needs 92% and 75%; a player who clears the stage while
@@ -39,9 +38,12 @@ const { balance, economy } = await loadEconomyBundle();
  */
 const COMPETENT_STARS = 3;
 
-const CITY_REWARDS = [87, 140, 210, 300, 450];
-const CITY_KILLS = [33, 38, 44, 50, 58];
-const STAGE_SECONDS = [47, 52, 57, 62, 70];
+const { CITIES } = await loadCampaignCities();
+const CAMPAIGN = [...CITIES].sort((a, b) => a.stage - b.stage);
+const CITY_REWARDS = CAMPAIGN.map((city) => city.goldReward);
+const CITY_KILLS = CAMPAIGN.map((city) => city.zombieCount);
+const STAGE_SECONDS = CAMPAIGN.map((city) => city.durationSec);
+const FINAL_STAGE = CAMPAIGN.length - 1;
 
 function upgradeTotal(base) {
   let total = 0;

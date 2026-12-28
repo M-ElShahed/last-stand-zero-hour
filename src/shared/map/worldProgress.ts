@@ -1,38 +1,42 @@
 import type { CityStatus } from './types';
 import { clampStars } from '../../game/stageAccess';
+import { CITIES } from '../../game/cities';
 
-export interface AfricaCityRef {
+export interface CampaignCityRef {
   id: string;
   order: number;
   stageNumber?: number;
 }
 
-export const AFRICA_CITY_REFS: readonly AfricaCityRef[] = [
-  { id: 'cairo', order: 1, stageNumber: 1 },
-  { id: 'alexandria', order: 2, stageNumber: 2 },
-  { id: 'khartoum', order: 3, stageNumber: 3 },
-  { id: 'nairobi', order: 4, stageNumber: 4 },
-  { id: 'johannesburg', order: 5, stageNumber: 5 },
-];
+/**
+ * Derived from the campaign data rather than written out, so a stage shows up on
+ * the map by existing: there is no second list to keep in step.
+ */
+export const CAMPAIGN_CITY_REFS: readonly CampaignCityRef[] = CITIES.map((city) => ({
+  id: city.id,
+  order: city.stage,
+  stageNumber: city.stage,
+}));
 
-export interface AfricaMapProgress {
+export interface CampaignMapProgress {
   cityStatuses: Record<string, CityStatus>;
   cityStars: Record<string, number>;
   selectedCityId: string;
   liberatedCount: number;
-  totalAfricaCities: number;
+  totalCities: number;
 }
 
 /**
- * Derives Africa Liberation Map city states and stars directly from Last Stand's campaign save.
- * Chapters 2-3 stages (>5) keep Johannesburg selected until their regional continents unlock.
+ * Derives chapter-map city states and stars directly from Last Stand's campaign save.
+ * Liberation reads the same field the launch guard reads, so a city the map calls
+ * liberated is a city the player can launch.
  */
-export function deriveAfricaMapProgress(
+export function deriveCampaignMapProgress(
   highestStage: number,
   stageStars: Record<string, number>,
   selectedStage: number,
-  cities: readonly AfricaCityRef[] = AFRICA_CITY_REFS
-): AfricaMapProgress {
+  cities: readonly CampaignCityRef[] = CAMPAIGN_CITY_REFS
+): CampaignMapProgress {
   const cityStatuses: Record<string, CityStatus> = {};
   const cityStars: Record<string, number> = {};
   let liberatedCount = 0;
@@ -41,9 +45,8 @@ export function deriveAfricaMapProgress(
     const st = city.stageNumber ?? city.order;
     const stars = clampStars(Math.round(stageStars[`s${st}`] || 0));
     cityStars[city.id] = stars;
-    // Liberation reads the same field the launch guard reads. highestStage only advances on a
-    // three-star clear, so a city shown as liberated is a city the player can actually launch,
-    // and the map and the guard cannot disagree by construction. Stars stay a rating.
+    // highestStage only advances on a three-star clear, so a city shown as liberated is a city
+    // the player can actually launch, and the map and the guard cannot disagree by construction.
     if (st < highestStage) {
       cityStatuses[city.id] = 'liberated';
       liberatedCount += 1;
@@ -61,8 +64,8 @@ export function deriveAfricaMapProgress(
   return {
     cityStatuses,
     cityStars,
-    selectedCityId: matched?.id ?? 'cairo',
+    selectedCityId: matched?.id ?? cities[0]?.id ?? 'cairo',
     liberatedCount,
-    totalAfricaCities: cities.length,
+    totalCities: cities.length,
   };
 }
