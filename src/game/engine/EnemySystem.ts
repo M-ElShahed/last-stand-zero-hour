@@ -108,7 +108,7 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
     const bossMult = stage && !stage.isChapterBoss && runMode === 'campaign' ? 0.5 : 1.0;
     baseHp = isLiberation ? LIBERATION_BOSS_BASE_HP : 920 * bossMult;
     ownWalkSpeed = 1.75;
-    damage = Math.round(normalMaxHp * 0.36);
+    damage = Math.round(normalMaxHp * 0.22);
     radius = 1.7;
   }
 
@@ -137,13 +137,13 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
     deathVel: new THREE.Vector3(),
     deathSpin: new THREE.Vector3(),
     attackCooldown: 0,
-    specialTimer: type === 'boss' ? 0.9 : 2.4,
+    specialTimer: type === 'boss' ? 2.2 : 2.4,
     chargeState: type === 'charger' ? 'approach' : undefined,
     chargeTimer: 0,
     bossAge: type === 'boss' ? 0 : undefined,
     bossEnraged: false,
     bossPatternToggle: 0,
-    bossThrowTimer: type === 'boss' ? 2.2 : undefined,
+    bossThrowTimer: type === 'boss' ? 4.8 : undefined,
     bossSlamTimer: type === 'boss' ? 0 : undefined,
     plating: type === 'brute' ? createPlating(platingPoolFor(maxHp)) : undefined,
     breached: false,

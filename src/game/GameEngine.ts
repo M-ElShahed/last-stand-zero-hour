@@ -1416,6 +1416,12 @@ export class GameEngine {
       }
     }
 
+    if (z.type === 'boss' && PLAYER_Z - z.rig.root.position.z > 13.5) {
+      // Approach armor preserves Boss HP during the dramatic highway storm-in so it never melts before arrival.
+      effectiveDmg *= 0.22;
+      blocked = true;
+    }
+
     const finalDmg = Math.max(1, Math.round(effectiveDmg));
     let phaseCapped = false;
     let phaseAppliedDmg = finalDmg;
@@ -1436,8 +1442,8 @@ export class GameEngine {
         z.bossPhaseShielded = true;
         if (!z.bossPhaseAnnouncementShown) {
           z.bossPhaseAnnouncementShown = true;
-          // Ensure a telegraphed smash + clear phase banner trigger the moment HP locks.
-          z.specialTimer = 0;
+          // Trigger next smash promptly once clear, without overlapping an active hazard.
+          z.specialTimer = this.hazards.length === 0 ? 0.65 : 1.6;
           const nextPhaseNum = floored.floorInfo.nextPhase;
           const msg = nextPhaseNum
             ? `⚠ BOSS PHASE ${nextPhaseNum} · DODGE SMASH!`
@@ -2175,7 +2181,7 @@ export class GameEngine {
       if (this.runMode === 'campaign' && this.runTime >= stage.durationSec - 3) {
         if (stage.hasBoss && !this.bossSpawned) {
           this.bossSpawned = true;
-          this.spawnZombie('boss', 0, -42);
+          this.spawnZombie('boss', 0, -24);
           sound.setMusicMode('boss');
           sound.haptic([40, 30, 60]);
           this.emitFloating(
@@ -2747,7 +2753,7 @@ export class GameEngine {
           trackBossPhase({ cityId, phase: 1, atSec: this.runTime, hpRatio });
         }
 
-        z.bossPhaseElapsed = (z.bossPhaseElapsed ?? 0) + dt;
+        z.bossPhaseElapsed = distZ <= 16.0 ? (z.bossPhaseElapsed ?? 0) + dt : (z.bossPhaseElapsed ?? 0);
         const preSpec = resolveBossPhase(bossKind, hpRatio);
         if (z.bossPhaseShielded && z.bossPhaseElapsed >= preSpec.smashIntervalSec) {
           z.bossPhaseShielded = false;
@@ -2810,11 +2816,12 @@ export class GameEngine {
         }
         const bossStandoff = 9.5;
         if (distZ > bossStandoff) {
-          z.rig.root.position.z += z.speed * moveDt;
+          const approachMult = distZ > 13.5 ? 2.4 : 1.0;
+          z.rig.root.position.z += z.speed * approachMult * moveDt;
         }
-        // Trigger first boss strike shortly after entering standoff range instead of waiting idle.
-        if (distZ <= 12.5 && z.specialTimer > 0.5 && (z.bossAge || 0) < 4.5) {
-          z.specialTimer = Math.min(z.specialTimer, 0.45);
+        // Trigger first boss strike after entering standoff range with clear reaction time.
+        if (distZ <= 12.5 && z.specialTimer > 1.4 && (z.bossAge || 0) < 4.5) {
+          z.specialTimer = Math.min(z.specialTimer, 1.4);
         }
         z.rig.root.position.x += THREE.MathUtils.clamp(dx, -1, 1) * 1.55 * moveDt;
         z.rig.root.position.x = THREE.MathUtils.clamp(z.rig.root.position.x, -LANE_HALF_WIDTH + 0.5, LANE_HALF_WIDTH - 0.5);
@@ -2869,7 +2876,7 @@ export class GameEngine {
           });
           this.emitFloating(new THREE.Vector3(targetX, 2.3, targetZ - 1.5), '☣ ACID INCOMING!', '#a3e635', true);
         }
-      } else if (z.type === 'boss' && distZ > 2.5 && (distZ < 30 || (z.bossPhaseShielded && distZ < 48))) {
+      } else if (z.type === 'boss' && distZ > 2.5 && distZ <= 18) {
         const bossKind: BossKind =
           this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
         const phaseSpec = resolveBossPhase(
@@ -2883,37 +2890,40 @@ export class GameEngine {
             z.bossFollowUpTimer = undefined;
             z.bossSlamTimer = 0.65;
             const followX = z.bossFollowUpLaneX ?? 0;
-            this.spawnLaneHazard(followX, 1.05, Math.round(this.normalMaxHp * 0.36), phaseSpec.telegraphSec);
+            this.spawnLaneHazard(followX, 1.0, Math.round(this.normalMaxHp * 0.22), phaseSpec.telegraphSec);
             this.createShockwave(z.rig.root.position.x, z.rig.root.position.z, 2.8, 0xef4444);
             this.emitFloating(new THREE.Vector3(followX, 2.7, PLAYER_Z - 4), '⚠ DOUBLE SMASH!', '#ef4444', true);
           }
         }
 
-        // Mid-cycle ranged boss pressure orb so Boss never stands inactive between lane smashes.
-        z.bossThrowTimer = (z.bossThrowTimer ?? 2.2) - dt;
-        if (z.bossThrowTimer <= 0 && distZ <= 24) {
-          z.bossThrowTimer = phaseSpec.phase === 3 ? 2.4 : 2.9;
-          z.bossSlamTimer = 0.55;
-          const targetX = this.playerX;
-          const targetZ = PLAYER_Z;
-          const orb = new THREE.Mesh(
-            new THREE.SphereGeometry(0.42, 12, 10),
-            new THREE.MeshBasicMaterial({ color: 0xf97316, toneMapped: false })
-          );
-          orb.position.set(z.rig.root.position.x, 2.2, z.rig.root.position.z);
-          this.combatGroup.add(orb);
-          this.grenadesInFlight.push({
-            mesh: orb,
-            startPos: orb.position.clone(),
-            targetPos: new THREE.Vector3(targetX, 0.25, targetZ),
-            t: 0,
-            duration: 1.2,
-            isAcidSpit: true,
-            acidRadius: 1.35,
-            acidDamage: Math.round(this.normalMaxHp * 0.16),
-          });
-          this.spawnCircleHazard(targetX, targetZ, 1.35, 0, 0xf97316, false);
-          this.emitFloating(new THREE.Vector3(z.rig.root.position.x, 3.8, z.rig.root.position.z), '🔥 BOSS VOLLEY!', '#fb923c', true);
+        // Turn-based ranged volley: waits cleanly when a lane smash or follow-up hazard is already active.
+        if (!z.bossFollowUpTimer && this.hazards.length === 0) {
+          z.bossThrowTimer = (z.bossThrowTimer ?? 4.8) - dt;
+          if (z.bossThrowTimer <= 0 && distZ <= 16.5) {
+            z.bossThrowTimer = phaseSpec.phase === 3 ? 4.4 : 4.8;
+            z.specialTimer = Math.max(z.specialTimer, 2.4);
+            z.bossSlamTimer = 0.55;
+            const targetX = this.playerX;
+            const targetZ = PLAYER_Z;
+            const orb = new THREE.Mesh(
+              new THREE.SphereGeometry(0.42, 12, 10),
+              new THREE.MeshBasicMaterial({ color: 0xf97316, toneMapped: false })
+            );
+            orb.position.set(z.rig.root.position.x, 2.2, z.rig.root.position.z);
+            this.combatGroup.add(orb);
+            this.grenadesInFlight.push({
+              mesh: orb,
+              startPos: orb.position.clone(),
+              targetPos: new THREE.Vector3(targetX, 0.25, targetZ),
+              t: 0,
+              duration: 1.35,
+              isAcidSpit: true,
+              acidRadius: 1.15,
+              acidDamage: Math.round(this.normalMaxHp * 0.12),
+            });
+            this.spawnCircleHazard(targetX, targetZ, 1.15, 0, 0xf97316, false);
+            this.emitFloating(new THREE.Vector3(z.rig.root.position.x, 3.8, z.rig.root.position.z), '🔥 BOSS VOLLEY!', '#fb923c', true);
+          }
         }
 
         z.specialTimer -= dt;
@@ -2925,10 +2935,14 @@ export class GameEngine {
             this.currentChapter.id === 1
               ? phaseSpec.smashIntervalSec
               : z.bossEnraged
-                ? 1.95
+                ? 4.0
                 : this.currentChapter.id === 2
-                  ? 2.85
-                  : 3.2;
+                  ? 4.8
+                  : 5.2;
+          z.bossThrowTimer = Math.max(
+            z.bossThrowTimer ?? 0,
+            phaseSpec.telegraphSec + (phaseSpec.smashLanesPerCycle === 2 ? 3.2 : 2.2)
+          );
           z.bossPatternToggle = (z.bossPatternToggle || 0) + 1;
 
           if (this.currentChapter.id === 2) {
@@ -2939,8 +2953,8 @@ export class GameEngine {
             this.spawnCircleHazard(
               targetX,
               PLAYER_Z - (z.bossPatternToggle % 2 === 1 ? 0 : 2.4),
-              1.8,
-              Math.round(this.normalMaxHp * 0.3),
+              1.65,
+              Math.round(this.normalMaxHp * 0.2),
               0x84cc16,
               true
             );
@@ -2951,17 +2965,17 @@ export class GameEngine {
             const safeIdx = (z.bossPatternToggle + 1) % 3;
             lanes.forEach((lx, idx) => {
               if (idx !== safeIdx) {
-                this.spawnLaneHazard(lx, 0.78, Math.round(this.normalMaxHp * 0.3), 1.25);
+                this.spawnLaneHazard(lx, 0.78, Math.round(this.normalMaxHp * 0.2), 1.6);
               }
             });
             this.emitFloating(new THREE.Vector3(0, 2.7, PLAYER_Z - 4), '⚠ ARMOR BARRAGE!', '#f97316', true);
           } else {
-            // Liberation / Sector Boss: phase-driven lane smash (with optional 1.2s follow-up smash in Phase 3).
+            // Liberation / Sector Boss: phase-driven lane smash (with optional 1.8s follow-up smash in Phase 3).
             const targetLane = pickNearestAmbushLane(this.playerX);
             this.spawnLaneHazard(
               targetLane,
-              1.1,
-              Math.round(this.normalMaxHp * 0.36),
+              1.0,
+              Math.round(this.normalMaxHp * 0.22),
               phaseSpec.telegraphSec
             );
             this.emitFloating(
@@ -2973,7 +2987,7 @@ export class GameEngine {
             if (phaseSpec.smashLanesPerCycle === 2) {
               const otherLanes = AMBUSH_LANES.filter((l) => l !== targetLane);
               z.bossFollowUpLaneX = otherLanes[z.bossPatternToggle % otherLanes.length];
-              z.bossFollowUpTimer = 1.2;
+              z.bossFollowUpTimer = 1.8;
             }
           }
         }
