@@ -58,6 +58,8 @@ export interface CombatHudSnapshot {
   ammoReloading: boolean;
   /** Seconds left on the reload, one decimal, 0 when not reloading. */
   ammoReloadSecLeft: number;
+  /** 0..1 lateral dodge dash cooldown readiness. */
+  dodgeReadiness: number;
 }
 
 export interface HudSource {
@@ -93,6 +95,7 @@ export interface HudSource {
   camera: THREE.PerspectiveCamera;
   ammo: AmmoState;
   ammoConfig: AmmoConfig;
+  dodgeReadiness: number;
 }
 
 const HIT_FLASH_SEC = 0.16;
@@ -171,5 +174,6 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     ammoMagazineSize: src.ammoConfig.magazineSize,
     ammoReloading: src.ammo.reloading,
     ammoReloadSecLeft: Number(Math.max(0, src.ammo.reloadRemaining).toFixed(1)),
+    dodgeReadiness: src.dodgeReadiness,
   };
 }

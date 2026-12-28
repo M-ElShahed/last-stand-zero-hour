@@ -212,6 +212,26 @@ export default function LastStandGame(props: GameShellProps) {
   const [showAdminQa, setShowAdminQa] = useState<boolean>(false);
   const [adminQaBusy, setAdminQaBusy] = useState<boolean>(false);
   const [adminQaNotice, setAdminQaNotice] = useState<string | null>(null);
+  const [showDodgeHint, setShowDodgeHint] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem('ls_dodge_hint_seen_v1');
+    } catch {
+      return false;
+    }
+  });
+  const dismissDodgeHint = useCallback(() => {
+    setShowDodgeHint(false);
+    try {
+      localStorage.setItem('ls_dodge_hint_seen_v1', '1');
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
+  useEffect(() => {
+    if (!inCombat || !showDodgeHint) return;
+    const t = window.setTimeout(dismissDodgeHint, 6000);
+    return () => window.clearTimeout(t);
+  }, [inCombat, showDodgeHint, dismissDodgeHint]);
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
 
@@ -2132,8 +2152,33 @@ export default function LastStandGame(props: GameShellProps) {
           </div>
 
           <div className="combat-bottom">
-            {/* Bottom-left: ergonomic Reload button + Ammo indicator for the left thumb */}
+            {/* Bottom-left: Dodge readiness + Reload button + Ammo indicator */}
             <div className="interactive" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+              <div
+                className="stat-badge"
+                style={{
+                  background: hud.dodgeReadiness >= 1 ? 'rgba(6, 182, 212, 0.28)' : 'rgba(15, 23, 42, 0.72)',
+                  border: hud.dodgeReadiness >= 1 ? '1px solid rgba(103, 232, 249, 0.6)' : '1px solid rgba(148, 163, 184, 0.22)',
+                  color: hud.dodgeReadiness >= 1 ? '#a5f3fc' : '#94a3b8',
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <span>⚡ {hud.dodgeReadiness >= 1 ? (isAr ? 'مراوغة جاهزة' : 'DODGE READY') : (isAr ? 'مراوغة' : 'DODGE')}</span>
+                <span style={{ width: 28, height: 4, borderRadius: 2, background: 'rgba(15,23,42,0.8)', overflow: 'hidden', display: 'inline-block' }}>
+                  <span
+                    style={{
+                      display: 'block',
+                      height: '100%',
+                      width: `${Math.round(hud.dodgeReadiness * 100)}%`,
+                      background: hud.dodgeReadiness >= 1 ? '#22d3ee' : '#64748b',
+                    }}
+                  />
+                </span>
+              </div>
               <button
                 className="skill-btn"
                 disabled={hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize}
@@ -2187,6 +2232,18 @@ export default function LastStandGame(props: GameShellProps) {
                 </div>
               </div>
             </div>
+
+            {/* One-time dismissible hint for bottom-edge double-tap dodge */}
+            {showDodgeHint && (
+              <button
+                type="button"
+                className="drag-hint interactive"
+                onClick={dismissDodgeHint}
+                style={{ cursor: 'pointer', fontSize: 11 }}
+              >
+                {isAr ? '⚡ دبل-تاب أسفل يمين أو شمال للمراوغة' : '⚡ Double-tap bottom left/right edge to Dodge'}
+              </button>
+            )}
 
             {/* Bottom-right: Grenade & Ultimate arranged horizontally for the right thumb */}
             <div className="skill-stack interactive" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
