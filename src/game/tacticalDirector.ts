@@ -117,6 +117,10 @@ export interface FormationInput {
   roll: number;
   /** Hard ceiling, usually the tactical profile's remaining alive budget. */
   maxUnits: number;
+  /** Endless Iron Wall mutator bias toward armored units. */
+  armoredBias?: boolean;
+  /** Endless Toxic Fog mutator bias toward spitters/casters. */
+  casterBias?: boolean;
 }
 
 function trim(units: FormationUnit[], maxUnits: number): FormationUnit[] {
@@ -131,7 +135,13 @@ function trim(units: FormationUnit[], maxUnits: number): FormationUnit[] {
  */
 export function planFormation(input: FormationInput): FormationPlan {
   const tier = Math.max(input.stage, input.wave);
-  const roll = Math.min(0.999999, Math.max(0, input.roll));
+  const rawRoll = Math.min(0.999999, Math.max(0, input.roll));
+  const roll =
+    input.armoredBias && tier >= 4
+      ? Math.max(rawRoll, 0.87)
+      : input.casterBias && tier >= 3 && rawRoll > 0.35
+        ? Math.max(rawRoll, 0.69)
+        : rawRoll;
 
   if (tier >= 4 && roll > 0.86) {
     return {
