@@ -9,13 +9,6 @@
 import { HERO_UPGRADE_BASE_COST, WEAPON_UPGRADE_BASE_COST } from '../shared/data/balanceConfig';
 import { clampEquipmentLevel, clampEquipmentRefund } from '../shared/data/platformData';
 
-/**
- * A full legacy roster at level 20 refunds more gold than a single profile write
- * is allowed to carry. Cap the refund so the migration always lands; the profile
- * keeps the levels, the rest is a known and accepted loss.
- */
-export const MAX_MIGRATION_REFUND = 90000;
-
 export interface EquipmentLevelMigration {
   heroLevels: Record<string, number>;
   weaponLevels: Record<string, number>;
@@ -51,7 +44,28 @@ export function migrateEquipmentLevels(
   return {
     heroLevels: heroes.levels,
     weaponLevels: weapons.levels,
-    refundGold: Math.min(MAX_MIGRATION_REFUND, heroes.refund + weapons.refund),
+    refundGold: heroes.refund + weapons.refund,
     changed: heroes.changed || weapons.changed,
   };
+}
+
+/**
+ * Splits a large one-time refund across <= maxStep writes so Firestore's
+ * per-write combat-profile delta limit (100,000 gold) never blocks migration.
+ */
+export function planGoldMigrationSteps(
+  startGold: number,
+  targetGold: number,
+  maxStep = 95000
+): number[] {
+  const start = Math.max(0, Math.floor(startGold));
+  const target = Math.min(9999999, Math.max(start, Math.floor(targetGold)));
+  if (target - start <= maxStep) return [target];
+  const steps: number[] = [];
+  let cursor = start;
+  while (cursor < target) {
+    cursor = Math.min(target, cursor + maxStep);
+    steps.push(cursor);
+  }
+  return steps;
 }

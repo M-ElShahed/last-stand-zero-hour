@@ -1,4 +1,4 @@
-import { MAX_EQUIPMENT_LEVEL, UPGRADE_GROWTH } from './balanceConfig';
+import { LEGACY_UPGRADE_GROWTH, MAX_EQUIPMENT_LEVEL, UPGRADE_GROWTH } from './balanceConfig';
 
 export type Lang = 'ar' | 'en';
 
@@ -69,13 +69,19 @@ export function clampEquipmentLevel(level: number): number {
   return Math.max(1, Math.min(MAX_EQUIPMENT_LEVEL, Math.floor(level)));
 }
 
-/** Gold already spent on levels the clamp removes, refunded once on profile load. */
+/**
+ * Gold already spent on levels the clamp removes, refunded once on profile load.
+ *
+ * Those levels were bought on the legacy curve, so they are priced at LEGACY_UPGRADE_GROWTH.
+ * Pricing them on the new, cheaper curve would hand the player back a fraction of what the
+ * levels actually cost.
+ */
 export function clampEquipmentRefund(base: number, level: number): number {
   if (!Number.isFinite(level)) return 0;
   const clamped = clampEquipmentLevel(level);
   let refund = 0;
   for (let current = clamped; current < Math.floor(level); current += 1) {
-    refund += getUpgradeCost(base, current);
+    refund += Math.round(base * Math.pow(LEGACY_UPGRADE_GROWTH, current - 1));
   }
   return refund;
 }

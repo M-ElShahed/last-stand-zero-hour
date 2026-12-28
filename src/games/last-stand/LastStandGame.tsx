@@ -87,7 +87,7 @@ import {
 } from '../../game/attachments';
 import { findCityForCampaignStage } from '../../game/cities';
 import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
-import { migrateEquipmentLevels } from '../../game/profileMigration';
+import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
   GameEngine,
   type CombatHudSnapshot,
@@ -145,9 +145,20 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Cloud profile state (user owned by App.tsx)
   const GUEST_KEY = 'last_stand_guest_profile_v1';
-  const [profile, setProfile] = useState<PlayerProfileDoc>(() =>
-    loadCachedProfile('last-stand', user?.uid, GUEST_KEY, createInitialProfile)
-  );
+  const [profile, setProfile] = useState<PlayerProfileDoc>(() => {
+    const loaded = loadCachedProfile('last-stand', user?.uid, GUEST_KEY, createInitialProfile);
+    // Guest and cached saves get the same clamp-and-refund as the cloud profile, so a legacy
+    // level 20 guest is not left playing above the cap with no refund.
+    const migrated = migrateEquipmentLevels(loaded.heroLevels, loaded.weaponLevels);
+    return migrated.changed
+      ? {
+          ...loaded,
+          heroLevels: migrated.heroLevels,
+          weaponLevels: migrated.weaponLevels,
+          gold: Math.min(9999999, (loaded.gold || 0) + migrated.refundGold),
+        }
+      : loaded;
+  });
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -256,7 +267,7 @@ export default function LastStandGame(props: GameShellProps) {
                 ...remote,
                 heroLevels: migrated.heroLevels,
                 weaponLevels: migrated.weaponLevels,
-                gold: (remote.gold || 0) + migrated.refundGold,
+                gold: Math.min(9999999, (remote.gold || 0) + migrated.refundGold),
               }
             : remote;
           setProfile(nextProfile);
@@ -265,7 +276,12 @@ export default function LastStandGame(props: GameShellProps) {
           try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
           if (!profileTouchedRef.current) {
             profileTouchedRef.current = true;
-            savePlayerProfile(nextProfile).catch(() => undefined);
+            const steps = planGoldMigrationSteps(remote.gold || 0, nextProfile.gold);
+            void (async () => {
+              for (const goldStep of steps) {
+                await savePlayerProfile({ ...nextProfile, gold: goldStep });
+              }
+            })().catch(() => undefined);
           }
         } else {
           // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
@@ -275,14 +291,16 @@ export default function LastStandGame(props: GameShellProps) {
             displayName: (user.displayName || 'Commander').slice(0, 40),
           };
           setProfile(seed);
-          savePlayerProfile(seed)
-            .then(() => {
-              try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
-              return syncLeaderboardEntry(seed);
-            })
-            .catch((err) => {
-              setSyncNotice(err instanceof Error ? err.message : String(err));
-            });
+          const steps = planGoldMigrationSteps(0, seed.gold);
+          void (async () => {
+            for (const goldStep of steps) {
+              await savePlayerProfile({ ...seed, gold: goldStep });
+            }
+            try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
+            return syncLeaderboardEntry(seed);
+          })().catch((err) => {
+            setSyncNotice(err instanceof Error ? err.message : String(err));
+          });
         }
       },
       (err) => {
