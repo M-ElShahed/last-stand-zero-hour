@@ -38,6 +38,7 @@ import {
   trackCityStart,
 } from '../../telemetry';
 import {
+  adminResetPlayerProfile,
   auth,
   formatSyncError,
   isEmbeddedWebview,
@@ -195,6 +196,9 @@ export default function LastStandGame(props: GameShellProps) {
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
+  const [showAdminQa, setShowAdminQa] = useState<boolean>(false);
+  const [adminQaBusy, setAdminQaBusy] = useState<boolean>(false);
+  const [adminQaNotice, setAdminQaNotice] = useState<string | null>(null);
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
 
@@ -610,6 +614,97 @@ export default function LastStandGame(props: GameShellProps) {
     }
   };
 
+  // Strictly gated Admin QA Sandbox actions (verified admin account only)
+  const handleAdminAddGold = async () => {
+    if (!isAdmin || adminQaBusy) return;
+    setAdminQaBusy(true);
+    setAdminQaNotice(null);
+    try {
+      const next: PlayerProfileDoc = {
+        ...profileRef.current,
+        gold: Math.min(9999999, profileRef.current.gold + 50000),
+      };
+      await persistProfile(next);
+      setAdminQaNotice(isAr ? '✓ تمت إضافة 50,000 ذهب للاختبار' : '✓ Added +50,000 QA Gold');
+    } catch (err) {
+      setAdminQaNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAdminQaBusy(false);
+    }
+  };
+
+  const handleAdminUnlockAll = async () => {
+    if (!isAdmin || adminQaBusy) return;
+    const activeUser = auth.currentUser;
+    setAdminQaBusy(true);
+    setAdminQaNotice(null);
+    try {
+      let cur = { ...profileRef.current };
+      const allHeroes: HeroId[] = HEROES.map((h) => h.id);
+      const allWeapons: WeaponId[] = WEAPONS.map((w) => w.id);
+      // Step highestStage in <= 5 increments to satisfy deployed Firestore combat-update rules cleanly
+      while (cur.highestStage < 15) {
+        const nextStage = Math.min(15, cur.highestStage + 5);
+        cur = {
+          ...cur,
+          highestStage: nextStage,
+          unlockedHeroes: allHeroes,
+          unlockedWeapons: allWeapons,
+          gold: cur.highestStage === 15 ? cur.gold : Math.max(cur.gold, cur.gold + 25000),
+        };
+        if (activeUser) {
+          saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, cur);
+          await savePlayerProfile({ ...cur, ownerId: activeUser.uid });
+        }
+      }
+      cur = {
+        ...cur,
+        highestStage: 15,
+        unlockedHeroes: allHeroes,
+        unlockedWeapons: allWeapons,
+        gold: Math.min(9999999, cur.gold + 50000),
+      };
+      setProfile(cur);
+      if (activeUser) {
+        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, cur);
+        await savePlayerProfile({ ...cur, ownerId: activeUser.uid });
+      }
+      setAdminQaNotice(isAr ? '✓ فُتحت كل المراحل (1–15) والأبطال والأسلحة + 50,000 ذهب' : '✓ Unlocked Stages 1–15, all Heroes, Weapons & +50k Gold');
+    } catch (err) {
+      setAdminQaNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAdminQaBusy(false);
+    }
+  };
+
+  const handleAdminResetFresh = async () => {
+    if (!isAdmin || adminQaBusy) return;
+    const activeUser = auth.currentUser;
+    setAdminQaBusy(true);
+    setAdminQaNotice(null);
+    try {
+      const fresh = createInitialProfile(
+        activeUser?.uid || '',
+        (activeUser?.displayName || profileRef.current.displayName || 'Commander').slice(0, 40)
+      );
+      if (activeUser) {
+        await adminResetPlayerProfile(fresh);
+        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, fresh);
+      }
+      setProfile(fresh);
+      setSelectedChapter(1);
+      setSelectedStage(1);
+      setPreviewHeroId(null);
+      setPreviewWeaponId(null);
+      setMapPreviewCityId(null);
+      setAdminQaNotice(isAr ? '✓ تمت إعادة الحساب للبداية (مرحلة 1 من الصفر)' : '✓ Reset profile to Stage 1 fresh start');
+    } catch (err) {
+      setAdminQaNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAdminQaBusy(false);
+    }
+  };
+
   const handleUnlockOrUpgradeWeapon = (id: WeaponId) => {
     const w = getWeaponById(id);
     const unlocked = profile.unlockedWeapons.includes(id);
@@ -972,14 +1067,27 @@ export default function LastStandGame(props: GameShellProps) {
                   <Bug size={15} color="#fca5a5" />
                 </button>
                 {isAdmin && (
-                  <button
-                    className="icon-btn admin-entry"
-                    onClick={onOpenAdmin}
-                    aria-label="Admin Dashboard"
-                    title={isAr ? 'لوحة الإحصائيات' : 'Admin Dashboard'}
-                  >
-                    <Activity size={16} />
-                  </button>
+                  <>
+                    <button
+                      className="icon-btn admin-entry"
+                      onClick={() => {
+                        setAdminQaNotice(null);
+                        setShowAdminQa(true);
+                      }}
+                      aria-label="Admin QA Sandbox"
+                      title={isAr ? 'أدوات اختبار الأدمن (ذهب / فتح الكل / إعادة للبداية)' : 'Admin QA Sandbox'}
+                    >
+                      <Zap size={16} color="#fbbf24" />
+                    </button>
+                    <button
+                      className="icon-btn admin-entry"
+                      onClick={onOpenAdmin}
+                      aria-label="Admin Dashboard"
+                      title={isAr ? 'لوحة الإحصائيات' : 'Admin Dashboard'}
+                    >
+                      <Activity size={16} />
+                    </button>
+                  </>
                 )}
                 <button className="icon-btn" onClick={toggleMute} aria-label="Mute">
                   {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
@@ -2498,6 +2606,83 @@ export default function LastStandGame(props: GameShellProps) {
           </div>
         );
       })()}
+
+      {showAdminQa && isAdmin && !inCombat && (
+        <div className="modal-backdrop interactive" onClick={() => setShowAdminQa(false)}>
+          <div className="modal-box" style={{ maxWidth: 400, textAlign: 'start' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 900, color: '#fde047' }}>
+                  {isAr ? '⚡ صندوق اختبار الأدمن (QA Sandbox)' : '⚡ Admin QA Sandbox'}
+                </div>
+                <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 700, marginTop: 2 }}>
+                  {isAr
+                    ? 'متاح حصرياً لحساب المالك فقط لتجربة أي مرحلة أو بطل أو إعادة الحساب من الصفر.'
+                    : 'Exclusive to verified owner account for instant progression testing & reset.'}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={adminQaBusy}
+                onClick={handleAdminAddGold}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                {isAr ? '💰 إضافة +50,000 ذهب للاختبار' : '💰 Grant +50,000 QA Gold'}
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={adminQaBusy}
+                onClick={handleAdminUnlockAll}
+                style={{ width: '100%', justifyContent: 'center', borderColor: '#38bdf8', color: '#e0f2fe' }}
+              >
+                {isAr ? '🔓 فتح كل المراحل (1–15) والأبطال والأسلحة' : '🔓 Unlock Stages 1–15, All Heroes & Weapons'}
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={adminQaBusy}
+                onClick={handleAdminResetFresh}
+                style={{ width: '100%', justifyContent: 'center', borderColor: '#f87171', color: '#fecaca' }}
+              >
+                {isAr ? '🔄 إعادة الحساب للبداية (مرحلة 1 من الصفر)' : '🔄 Reset Account to Stage 1 Fresh Start'}
+              </button>
+            </div>
+
+            {adminQaNotice && (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  background: 'rgba(15, 23, 42, 0.72)',
+                  border: '1px solid rgba(250, 204, 21, 0.35)',
+                  color: '#fef08a',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                {adminQaNotice}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ width: '100%', marginTop: 12 }}
+              onClick={() => setShowAdminQa(false)}
+            >
+              {isAr ? 'إغلاق' : 'Close'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

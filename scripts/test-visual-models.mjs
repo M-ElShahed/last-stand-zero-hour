@@ -10,18 +10,20 @@ const squadSrc = await readFile(new URL('../src/game/engine/SquadFormation.ts', 
 const mapSrc = await readFile(new URL('../src/shared/map/WorldMap.tsx', import.meta.url), 'utf8');
 const uiSrc = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
 
+const firebaseSrc = await readFile(new URL('../src/firebase.ts', import.meta.url), 'utf8');
+
 test('all Nour, Zombie variant, and staged prop GLBs belong to the realistic Mixamo/RPM character family and exist cleanly on disk', async () => {
   const glbUrls = new Set(
     [...modelLoaderSrc.matchAll(/['"](\/(?:assets|models)\/[^'"]+\.glb)['"]/g)].map((m) => m[1])
   );
   assert.ok(glbUrls.has('/models/hero_nour.glb'));
   assert.ok(glbUrls.has('/models/zombie.glb'));
-  assert.ok(glbUrls.has('/models/zombie_hazmat.glb'));
   assert.ok(!modelLoaderSrc.includes('Characters_Lis.glb'), 'Quaternius Lis must not be used for Nour');
   assert.ok(!modelLoaderSrc.includes('zombie_basic.glb'), 'Quaternius zombie_basic must not be used');
   assert.ok(!modelLoaderSrc.includes('zombie_runner.glb'), 'Quaternius zombie_runner must not be used');
   assert.ok(!modelLoaderSrc.includes('zombie_bloater.glb'), 'Quaternius zombie_bloater must not be used');
   assert.ok(!modelLoaderSrc.includes('Zombie_Arm.glb'), 'Quaternius Zombie_Arm must not be used');
+  assert.ok(!modelLoaderSrc.includes('zombie_hazmat.glb'), 'Sideways hazmat GLB must not be used');
   assert.ok(!/nour:\s*\{[^}]*hero_sara\.glb/.test(modelLoaderSrc), 'Nour must not reuse hero_sara.glb');
 
   for (const rel of glbUrls) {
@@ -33,10 +35,12 @@ test('all Nour, Zombie variant, and staged prop GLBs belong to the realistic Mix
   }
 });
 
-test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss, and interactive WorldMap are wired', () => {
+test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss, interactive WorldMap, and Admin QA Sandbox are wired', () => {
   assert.ok(characterMeshSrc.includes("hero.id === 'nour'") && characterMeshSrc.includes('nourShirtMap'), 'Nour must have dedicated shader & gear');
-  assert.ok(characterMeshSrc.includes('modelStore.cloneZombie(type)'), 'Zombies must load distinct archetype GLBs');
+  assert.ok(characterMeshSrc.includes('modelStore.cloneZombie(type)') && characterMeshSrc.includes('zombieVariantMap'), 'Zombies must use unified Mixamo rig with per-archetype shaders');
   assert.ok(characterMeshSrc.includes('setEffectiveTimeScale'), 'Hero run stride must adapt to strafe speed');
+  assert.ok(firebaseSrc.includes("'nour'") && firebaseSrc.includes('adminResetPlayerProfile'), 'Firebase profile sanitizer and reset helper must support Nour & verified Admin');
+  assert.ok(uiSrc.includes('showAdminQa && isAdmin') && uiSrc.includes('handleAdminResetFresh'), 'Admin QA Sandbox UI must be strictly gated to verified Admin');
 
   for (const archetype of ['runner', 'spitter', 'bloater', 'charger', 'shielder', 'brute', 'boss']) {
     assert.ok(

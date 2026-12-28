@@ -26,7 +26,6 @@ const LAST_STAND_MODELS = [
   'hero_tarek.glb',
   'sara_anims.glb',
   'zombie.glb',
-  'zombie_hazmat.glb',
   'rpm_idle.glb',
   'rpm_run.glb',
 ];

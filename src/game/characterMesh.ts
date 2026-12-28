@@ -264,8 +264,8 @@ function attachHeroCombatExtras(
  * hue. Cached per source texture, so each map is processed once no matter how many rigs use it.
  */
 const coolTintCache = new Map<string, THREE.Texture>();
-const emberTintCache = new Map<string, THREE.Texture>();
 const nourShirtCache = new Map<string, THREE.Texture>();
+const zombieTintCaches = new Map<ZombieArchetype, Map<string, THREE.Texture>>();
 
 function tintedTextureMap(
   tex: THREE.Texture,
@@ -327,6 +327,29 @@ function nourShirtMap(tex: THREE.Texture): THREE.Texture {
     8,
     (x, y, w, h) => x < w * 0.48 && y >= h * 0.52
   );
+}
+
+const ZOMBIE_TEXTURE_PALETTES: Partial<
+  Record<ZombieArchetype, [number, number, number, number, number, number]>
+> = {
+  runner: [0.95, 18, 0.58, 0, 0.56, 0],
+  spitter: [0.58, 0, 0.96, 22, 0.46, 0],
+  bloater: [0.7, 4, 0.94, 16, 0.5, 0],
+  shielder: [0.46, 4, 0.62, 6, 0.92, 16],
+  charger: [0.98, 22, 0.45, 0, 0.36, 0],
+  brute: [0.56, 8, 0.62, 10, 0.72, 14],
+  boss: [0.44, 6, 0.42, 4, 0.54, 10],
+};
+
+function zombieVariantMap(tex: THREE.Texture, type: ZombieArchetype): THREE.Texture {
+  const params = ZOMBIE_TEXTURE_PALETTES[type];
+  if (!params) return tex;
+  let cache = zombieTintCaches.get(type);
+  if (!cache) {
+    cache = new Map<string, THREE.Texture>();
+    zombieTintCaches.set(type, cache);
+  }
+  return tintedTextureMap(tex, cache, ...params);
 }
 
 
@@ -920,15 +943,6 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     modelPivot.add(model);
     root.add(modelPivot);
 
-    const zombieMatTintByType: Partial<Record<ZombieArchetype, number>> = {
-      runner: 0xc89a96,
-      shielder: 0x7c8ea6,
-      charger: 0xc47a72,
-      brute: 0x8c9aa8,
-      boss: 0x6e7582,
-    };
-    const matTint = zombieMatTintByType[type];
-
     const bones: THREE.Object3D[] = [];
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -938,10 +952,8 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
-          if (matTint && mat.color) {
-            mat.color.multiply(new THREE.Color(matTint));
-          }
-          mat.envMapIntensity = type === 'brute' || type === 'boss' ? 0.72 : 0.55;
+          if (mat.map) mat.map = zombieVariantMap(mat.map, type);
+          mat.envMapIntensity = type === 'brute' || type === 'boss' ? 0.75 : 0.62;
           mesh.material = mat;
           register(mesh);
         }

@@ -481,7 +481,7 @@ export function subscribeToRunHistory(
   );
 }
 
-const VALID_HERO_IDS = ['marcus', 'elena', 'tarek', 'sara'] as const;
+const VALID_HERO_IDS = ['marcus', 'elena', 'tarek', 'sara', 'nour'] as const;
 const VALID_WEAPON_IDS = ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24'] as const;
 const VALID_MISSION_IDS = new Set([
   'm_kills_25',
@@ -618,6 +618,21 @@ export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void
   const payload = sanitizePlayerProfile(profile, user);
   try {
     await setDoc(doc(db, 'playerProfiles', user.uid), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+/** Strictly gated Admin QA action: deletes & re-seeds the admin owner's Last Stand profile cleanly. */
+export async function adminResetPlayerProfile(freshProfile: PlayerProfileDoc): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || user.email !== ADMIN_EMAIL || !user.emailVerified) {
+    throw new Error('Verified admin account required for QA profile reset.');
+  }
+  const path = `playerProfiles/${user.uid}`;
+  try {
+    await deleteDoc(doc(db, 'playerProfiles', user.uid));
+    await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(freshProfile, user));
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
