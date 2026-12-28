@@ -23,8 +23,14 @@ const { balance, economy } = await loadEconomyBundle();
 /**
  * Stars per clear. The simulator used to assume 2, which the game can no longer
  * award for a stage a player advances from: unlocking stage N+1 requires 3 stars
- * (REQUIRED_UNLOCK_STARS), and a first pass that reaches stage 15 is by definition
- * a chain of 3-star clears.
+ * (REQUIRED_UNLOCK_STARS), so any stage a player gets past is a 3-star clear or
+ * better.
+ *
+ * Scope, stated plainly because the report's name invites the wrong reading: the
+ * five CITY_* tables below cover the FIRST FIVE STAGES only, so firstPassGold and
+ * hoursToFullRoster describe the opening chapter, not the 15-stage campaign. A
+ * model of the full campaign needs the remaining ten cities' rewards first, which
+ * is its own change.
  *
  * 3 is the competent clear, not the perfect one. A 4th star needs 82% kills AND
  * 55% remaining HP, a 5th needs 92% and 75%; a player who clears the stage while
