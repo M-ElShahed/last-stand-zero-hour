@@ -1,9 +1,9 @@
 {
-  "version": "7d5475a23931",
-  "generatedAt": "2026-12-27T12:16:04.007Z",
-  "totalBytes": 22170104,
-  "eagerBytes": 2932612,
-  "lazyBytes": 19237492,
+  "version": "8dc89d77a132",
+  "generatedAt": "2026-12-28T15:48:15.636Z",
+  "totalBytes": 22760064,
+  "eagerBytes": 3520304,
+  "lazyBytes": 19239760,
   "coreBytes": 1053124,
   "assets": [
     {
@@ -19,6 +19,14 @@
       "url": "/models/hero_elena_hd.glb?v=a43990702d22eb87",
       "hash": "a43990702d22eb87",
       "bytes": 642708,
+      "core": false,
+      "lazy": false
+    },
+    {
+      "path": "/models/hero_nour.glb",
+      "url": "/models/hero_nour.glb?v=9b803be00c1f02e8",
+      "hash": "9b803be00c1f02e8",
+      "bytes": 119884,
       "core": false,
       "lazy": false
     },
@@ -52,6 +60,14 @@
       "hash": "ecc5e821726a9608",
       "bytes": 496640,
       "core": true,
+      "lazy": false
+    },
+    {
+      "path": "/models/zombie_hazmat.glb",
+      "url": "/models/zombie_hazmat.glb?v=e929f6dfee5b07fe",
+      "hash": "e929f6dfee5b07fe",
+      "bytes": 467808,
+      "core": false,
       "lazy": false
     },
     {
@@ -144,9 +160,9 @@
     },
     {
       "path": "/models/crownfall/axe_1handed.gltf",
-      "url": "/models/crownfall/axe_1handed.gltf?v=dbe0ba59abcae66a",
-      "hash": "dbe0ba59abcae66a",
-      "bytes": 3087,
+      "url": "/models/crownfall/axe_1handed.gltf?v=b962cb4b43acee01",
+      "hash": "b962cb4b43acee01",
+      "bytes": 3224,
       "core": false,
       "lazy": true
     },
@@ -168,9 +184,9 @@
     },
     {
       "path": "/models/crownfall/building_barracks_blue.gltf",
-      "url": "/models/crownfall/building_barracks_blue.gltf?v=a4f3aaa7ebb33cf0",
-      "hash": "a4f3aaa7ebb33cf0",
-      "bytes": 3078,
+      "url": "/models/crownfall/building_barracks_blue.gltf?v=799b91d088852182",
+      "hash": "799b91d088852182",
+      "bytes": 3214,
       "core": false,
       "lazy": true
     },
@@ -184,9 +200,9 @@
     },
     {
       "path": "/models/crownfall/building_castle_blue.gltf",
-      "url": "/models/crownfall/building_castle_blue.gltf?v=f23ede8641122d22",
-      "hash": "f23ede8641122d22",
-      "bytes": 3072,
+      "url": "/models/crownfall/building_castle_blue.gltf?v=0194ef78df4e325d",
+      "hash": "0194ef78df4e325d",
+      "bytes": 3208,
       "core": false,
       "lazy": true
     },
@@ -200,9 +216,9 @@
     },
     {
       "path": "/models/crownfall/building_tower_A_blue.gltf",
-      "url": "/models/crownfall/building_tower_A_blue.gltf?v=792eee30a2c4524a",
-      "hash": "792eee30a2c4524a",
-      "bytes": 5047,
+      "url": "/models/crownfall/building_tower_A_blue.gltf?v=fba75b879c10fdb5",
+      "hash": "fba75b879c10fdb5",
+      "bytes": 5262,
       "core": false,
       "lazy": true
     },
@@ -216,9 +232,9 @@
     },
     {
       "path": "/models/crownfall/building_tower_B_blue.gltf",
-      "url": "/models/crownfall/building_tower_B_blue.gltf?v=41c06933eec6ddcd",
-      "hash": "41c06933eec6ddcd",
-      "bytes": 5048,
+      "url": "/models/crownfall/building_tower_B_blue.gltf?v=38242e076d8fb3b8",
+      "hash": "38242e076d8fb3b8",
+      "bytes": 5263,
       "core": false,
       "lazy": true
     },
@@ -232,9 +248,9 @@
     },
     {
       "path": "/models/crownfall/building_tower_catapult_blue.gltf",
-      "url": "/models/crownfall/building_tower_catapult_blue.gltf?v=cc23de622ab29c48",
-      "hash": "cc23de622ab29c48",
-      "bytes": 7298,
+      "url": "/models/crownfall/building_tower_catapult_blue.gltf?v=00971b12d76553f5",
+      "hash": "00971b12d76553f5",
+      "bytes": 7602,
       "core": false,
       "lazy": true
     },
@@ -248,9 +264,9 @@
     },
     {
       "path": "/models/crownfall/building_windmill_blue.gltf",
-      "url": "/models/crownfall/building_windmill_blue.gltf?v=a98412d4bcd016ce",
-      "hash": "a98412d4bcd016ce",
-      "bytes": 7328,
+      "url": "/models/crownfall/building_windmill_blue.gltf?v=59817ba4e9770b26",
+      "hash": "59817ba4e9770b26",
+      "bytes": 7632,
       "core": false,
       "lazy": true
     },
@@ -264,9 +280,9 @@
     },
     {
       "path": "/models/crownfall/crossbow_1handed.gltf",
-      "url": "/models/crownfall/crossbow_1handed.gltf?v=04fb009d03becf74",
-      "hash": "04fb009d03becf74",
-      "bytes": 3083,
+      "url": "/models/crownfall/crossbow_1handed.gltf?v=4bb7d6765a8a664a",
+      "hash": "4bb7d6765a8a664a",
+      "bytes": 3220,
       "core": false,
       "lazy": true
     },
@@ -280,9 +296,9 @@
     },
     {
       "path": "/models/crownfall/crossbow_2handed.gltf",
-      "url": "/models/crownfall/crossbow_2handed.gltf?v=c38dcbc7beefb768",
-      "hash": "c38dcbc7beefb768",
-      "bytes": 3083,
+      "url": "/models/crownfall/crossbow_2handed.gltf?v=0827e3f4426367ac",
+      "hash": "0827e3f4426367ac",
+      "bytes": 3220,
       "core": false,
       "lazy": true
     },
@@ -328,9 +344,9 @@
     },
     {
       "path": "/models/crownfall/shield_badge.gltf",
-      "url": "/models/crownfall/shield_badge.gltf?v=51b687316b2f9bfe",
-      "hash": "51b687316b2f9bfe",
-      "bytes": 3080,
+      "url": "/models/crownfall/shield_badge.gltf?v=b2acefc8cdd0d9a1",
+      "hash": "b2acefc8cdd0d9a1",
+      "bytes": 3217,
       "core": false,
       "lazy": true
     },
@@ -352,9 +368,9 @@
     },
     {
       "path": "/models/crownfall/staff.gltf",
-      "url": "/models/crownfall/staff.gltf?v=eb2e277510325a24",
-      "hash": "eb2e277510325a24",
-      "bytes": 3061,
+      "url": "/models/crownfall/staff.gltf?v=03797085ca2e338f",
+      "hash": "03797085ca2e338f",
+      "bytes": 3198,
       "core": false,
       "lazy": true
     },
@@ -368,9 +384,9 @@
     },
     {
       "path": "/models/crownfall/sword_1handed.gltf",
-      "url": "/models/crownfall/sword_1handed.gltf?v=f88345d0c89d5271",
-      "hash": "f88345d0c89d5271",
-      "bytes": 3080,
+      "url": "/models/crownfall/sword_1handed.gltf?v=9fb5f00eda55889c",
+      "hash": "9fb5f00eda55889c",
+      "bytes": 3217,
       "core": false,
       "lazy": true
     },
@@ -384,9 +400,9 @@
     },
     {
       "path": "/models/crownfall/wall_straight.gltf",
-      "url": "/models/crownfall/wall_straight.gltf?v=7f466420a00fac9c",
-      "hash": "7f466420a00fac9c",
-      "bytes": 3009,
+      "url": "/models/crownfall/wall_straight.gltf?v=ec3495b5071a760b",
+      "hash": "ec3495b5071a760b",
+      "bytes": 3145,
       "core": false,
       "lazy": true
     }

@@ -70,20 +70,18 @@ const HERO_ASSET_CONFIGS: Record<HeroId, HeroAssetConfig> = {
     externalAnimUrls: ['/models/sara_anims.glb'],
   },
   nour: {
-    url: '/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis.glb',
-    targetHeight: 1.82,
-    facingRotY: Math.PI,
+    url: '/models/hero_nour.glb',
+    targetHeight: 1.83,
+    facingRotY: Math.PI, // ReadyPlayerMe feminine GLB natively faces +Z -> rotate to -Z
+    externalAnimUrls: ['/models/rpm_idle.glb', '/models/rpm_run.glb'],
   },
 };
 
-export type ZombieVariantKey = 'walker' | 'basic' | 'runner' | 'bloater' | 'charger';
+export type ZombieVariantKey = 'walker' | 'hazmat';
 
-const ZOMBIE_VARIANT_URLS: Record<ZombieVariantKey, string> = {
-  walker: '/models/zombie.glb',
-  basic: '/models/zombie_basic.glb',
-  runner: '/models/zombie_runner.glb',
-  bloater: '/models/zombie_bloater.glb',
-  charger: '/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Arm.glb',
+const ZOMBIE_VARIANT_URLS: Record<ZombieVariantKey, { url: string; rotationOnly?: boolean }> = {
+  walker: { url: '/models/zombie.glb' },
+  hazmat: { url: '/models/zombie_hazmat.glb', rotationOnly: true },
 };
 
 function makeRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
@@ -146,14 +144,18 @@ class ModelAssetStore {
   /** One model per idle slot, with a frame between each, so the parse cost is spread out. */
   private async stageRemaining(heroes: HeroId[]): Promise<void> {
     const propIds = Object.keys(PROP_ASSET_CONFIGS) as PropAssetId[];
-    const zombieOrder: ZombieVariantKey[] = ['walker', 'basic', 'runner', 'bloater', 'charger'];
+    const zombieOrder: ZombieVariantKey[] = ['walker', 'hazmat'];
     const steps: Array<() => Promise<void>> = [
-      ...zombieOrder.map((key) => () =>
-        this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0).then((asset) => {
+      ...zombieOrder.map((key) => () => {
+        const cfg = ZOMBIE_VARIANT_URLS[key];
+        return this.loadNormalized(cfg.url, 1.86, 0).then((asset) => {
+          if (cfg.rotationOnly) {
+            asset.animations = asset.animations.map(makeRotationOnlyClip);
+          }
           this.zombies[key] = asset;
           if (key === 'walker') this.zombie = asset;
-        })
-      ),
+        });
+      }),
       ...heroes.map((h) => () => this.ensureHeroLoaded(h)),
       ...propIds.map((id) => () => {
         const cfg = PROP_ASSET_CONFIGS[id];
@@ -273,22 +275,13 @@ class ModelAssetStore {
     return { model: wrapper, animations: asset.animations, animTarget: inner };
   }
 
-  /** Returns an archetype-specific zombie GLB so each threat class reads distinctly on screen. */
+  /** Returns realistic Mixamo/PBR zombie rigs differentiated cleanly by archetype class. */
   public cloneZombie(
     archetype = 'walker'
   ): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
-    const variantByArchetype: Record<string, ZombieVariantKey> = {
-      walker: 'basic',
-      shielder: 'basic',
-      runner: 'runner',
-      spitter: 'walker',
-      bloater: 'bloater',
-      brute: 'bloater',
-      charger: 'charger',
-      boss: 'walker',
-    };
-    const key = variantByArchetype[archetype] ?? 'basic';
-    const asset = this.zombies[key] || this.zombies.basic || this.zombie;
+    const key: ZombieVariantKey =
+      archetype === 'spitter' || archetype === 'bloater' ? 'hazmat' : 'walker';
+    const asset = this.zombies[key] || this.zombies.walker || this.zombie;
     if (!asset) return null;
     const model = cloneSkinned(asset.scene);
     model.scale.setScalar(asset.normScale);

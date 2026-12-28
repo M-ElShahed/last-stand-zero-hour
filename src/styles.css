@@ -442,6 +442,20 @@ body,
   margin-bottom: 9px;
 }
 
+.roster-strip.heroes-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.roster-strip.heroes-5 .roster-tile {
+  padding: 6px 2px;
+}
+
+.roster-strip.heroes-5 .roster-name {
+  font-size: 11px;
+}
+
 .roster-tile {
   padding: 8px 4px;
   border-radius: 12px;

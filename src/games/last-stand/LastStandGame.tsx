@@ -1222,7 +1222,7 @@ export default function LastStandGame(props: GameShellProps) {
                 const upgCost = getUpgradeCost(220, lvl);
                 return (
                   <>
-                    <div className="roster-strip">
+                    <div className="roster-strip heroes-5">
                       {HEROES.map((item) => {
                         const isSel = item.id === h.id;
                         const isEq = profile.selectedHeroId === item.id;
@@ -1304,60 +1304,6 @@ export default function LastStandGame(props: GameShellProps) {
                         )}
                       </div>
                     </div>
-
-                    {/* Global Weapon Attachments: 2 slots × 3 tiers */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
-                      {(['magazine', 'tactical'] as const).map((slot) => {
-                        const ownedTier = normalizeAttachmentTier(
-                          slot === 'magazine' ? profile.attachmentLevels?.magazine : profile.attachmentLevels?.tactical
-                        );
-                        return (
-                          <div
-                            key={slot}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 6,
-                              padding: '5px 8px',
-                              borderRadius: 10,
-                              background: 'rgba(15, 23, 42, 0.52)',
-                              border: '1px solid rgba(148, 163, 184, 0.16)',
-                            }}
-                          >
-                            <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
-                              {slot === 'magazine'
-                                ? isAr
-                                  ? '🔫 المخزن والتلقيم'
-                                  : '🔫 Mag & Reload'
-                                : isAr
-                                  ? '🎯 التكتيكي (+ضرر)'
-                                  : '🎯 Tactical (+DMG)'}
-                            </span>
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              {([1, 2, 3] as const).map((tier) => {
-                                const cost = ATTACHMENT_COSTS[slot][tier - 1];
-                                const owned = ownedTier >= tier;
-                                const isNext = ownedTier === tier - 1;
-                                const disabled = owned || !isNext || profile.gold < cost || saving;
-                                return (
-                                  <button
-                                    key={tier}
-                                    type="button"
-                                    className={`mini-btn ${owned ? 'green' : isNext ? 'gold' : ''}`}
-                                    disabled={disabled}
-                                    onClick={() => handleBuyAttachment(slot, tier)}
-                                    style={{ padding: '3px 7px', fontSize: 10 }}
-                                  >
-                                    {owned ? `✓T${tier}` : `T${tier} ${cost}`}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
                   </>
                 );
               })()}
@@ -1371,7 +1317,7 @@ export default function LastStandGame(props: GameShellProps) {
                 const upgCost = getUpgradeCost(180, lvl);
                 return (
                   <>
-                    <div className="roster-strip">
+                    <div className="roster-strip heroes-5">
                       {WEAPONS.map((item) => {
                         const isSel = item.id === w.id;
                         const isEq = profile.selectedWeaponId === item.id;
@@ -1450,60 +1396,6 @@ export default function LastStandGame(props: GameShellProps) {
                           </button>
                         )}
                       </div>
-                    </div>
-
-                    {/* Global Weapon Attachments: 2 slots × 3 tiers */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
-                      {(['magazine', 'tactical'] as const).map((slot) => {
-                        const ownedTier = normalizeAttachmentTier(
-                          slot === 'magazine' ? profile.attachmentLevels?.magazine : profile.attachmentLevels?.tactical
-                        );
-                        return (
-                          <div
-                            key={slot}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 6,
-                              padding: '5px 8px',
-                              borderRadius: 10,
-                              background: 'rgba(15, 23, 42, 0.52)',
-                              border: '1px solid rgba(148, 163, 184, 0.16)',
-                            }}
-                          >
-                            <span style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
-                              {slot === 'magazine'
-                                ? isAr
-                                  ? '🔫 المخزن والتلقيم'
-                                  : '🔫 Mag & Reload'
-                                : isAr
-                                  ? '🎯 التكتيكي (+ضرر)'
-                                  : '🎯 Tactical (+DMG)'}
-                            </span>
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              {([1, 2, 3] as const).map((tier) => {
-                                const cost = ATTACHMENT_COSTS[slot][tier - 1];
-                                const owned = ownedTier >= tier;
-                                const isNext = ownedTier === tier - 1;
-                                const disabled = owned || !isNext || profile.gold < cost || saving;
-                                return (
-                                  <button
-                                    key={tier}
-                                    type="button"
-                                    className={`mini-btn ${owned ? 'green' : isNext ? 'gold' : ''}`}
-                                    disabled={disabled}
-                                    onClick={() => handleBuyAttachment(slot, tier)}
-                                    style={{ padding: '3px 7px', fontSize: 10 }}
-                                  >
-                                    {owned ? `✓T${tier}` : `T${tier} ${cost}`}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
                     </div>
                   </>
                 );

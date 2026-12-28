@@ -265,6 +265,7 @@ function attachHeroCombatExtras(
  */
 const coolTintCache = new Map<string, THREE.Texture>();
 const emberTintCache = new Map<string, THREE.Texture>();
+const nourShirtCache = new Map<string, THREE.Texture>();
 
 function tintedTextureMap(
   tex: THREE.Texture,
@@ -274,7 +275,8 @@ function tintedTextureMap(
   gMul: number,
   gAdd: number,
   bMul: number,
-  bAdd: number
+  bAdd: number,
+  regionFn?: (x: number, y: number, w: number, h: number) => boolean
 ): THREE.Texture {
   const cached = cache.get(tex.uuid);
   if (cached) return cached;
@@ -289,6 +291,12 @@ function tintedTextureMap(
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const px = image.data;
   for (let i = 0; i < px.length; i += 4) {
+    if (regionFn) {
+      const pIdx = i >> 2;
+      const x = pIdx % canvas.width;
+      const y = (pIdx - x) / canvas.width;
+      if (!regionFn(x, y, canvas.width, canvas.height)) continue;
+    }
     const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
     px[i] = Math.min(255, Math.max(0, lum * rMul + rAdd));
     px[i + 1] = Math.min(255, Math.max(0, lum * gMul + gAdd));
@@ -306,8 +314,19 @@ function coolTintedMap(tex: THREE.Texture): THREE.Texture {
   return tintedTextureMap(tex, coolTintCache, 0.78, 46, 0.86, 52, 0.92, 62);
 }
 
-function emberTintedMap(tex: THREE.Texture): THREE.Texture {
-  return tintedTextureMap(tex, emberTintCache, 0.92, 42, 0.64, 20, 0.52, 16);
+/** Re-tints only Nour's jersey UV quadrant so face, hair, and pants keep natural RPM realism. */
+function nourShirtMap(tex: THREE.Texture): THREE.Texture {
+  return tintedTextureMap(
+    tex,
+    nourShirtCache,
+    0.66,
+    24,
+    0.24,
+    8,
+    0.16,
+    8,
+    (x, y, w, h) => x < w * 0.48 && y >= h * 0.52
+  );
 }
 
 
@@ -395,9 +414,11 @@ export function createHeroRig(
             mat.roughness = Math.min(0.78, (mat.roughness ?? 0.62) * 0.94);
             mat.envMapIntensity = 1.05;
           } else if (hero.id === 'nour') {
-            // Demolitions Specialist Nour (Characters_Lis GLB): keep crisp artist palette
-            mat.roughness = Math.min(0.74, (mat.roughness ?? 0.58) * 0.92);
-            mat.envMapIntensity = 1.18;
+            // Demolitions Specialist Nour (ReadyPlayerMe feminine GLB): crimson tactical top + natural skin
+            if (mat.map) mat.map = nourShirtMap(mat.map);
+            mat.roughness = 0.64;
+            mat.metalness = 0.12;
+            mat.envMapIntensity = 1.15;
           }
           mesh.material = mat;
         }
@@ -899,6 +920,15 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     modelPivot.add(model);
     root.add(modelPivot);
 
+    const zombieMatTintByType: Partial<Record<ZombieArchetype, number>> = {
+      runner: 0xc89a96,
+      shielder: 0x7c8ea6,
+      charger: 0xc47a72,
+      brute: 0x8c9aa8,
+      boss: 0x6e7582,
+    };
+    const matTint = zombieMatTintByType[type];
+
     const bones: THREE.Object3D[] = [];
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -908,7 +938,10 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {
           const mat = origMat.clone();
-          mat.envMapIntensity = 0.55;
+          if (matTint && mat.color) {
+            mat.color.multiply(new THREE.Color(matTint));
+          }
+          mat.envMapIntensity = type === 'brute' || type === 'boss' ? 0.72 : 0.55;
           mesh.material = mat;
           register(mesh);
         }

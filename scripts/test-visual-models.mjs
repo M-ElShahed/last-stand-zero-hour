@@ -10,15 +10,18 @@ const squadSrc = await readFile(new URL('../src/game/engine/SquadFormation.ts', 
 const mapSrc = await readFile(new URL('../src/shared/map/WorldMap.tsx', import.meta.url), 'utf8');
 const uiSrc = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
 
-test('all Nour, Zombie variant, and staged prop GLBs exist on disk with valid glTF binary headers', async () => {
+test('all Nour, Zombie variant, and staged prop GLBs belong to the realistic Mixamo/RPM character family and exist cleanly on disk', async () => {
   const glbUrls = new Set(
     [...modelLoaderSrc.matchAll(/['"](\/(?:assets|models)\/[^'"]+\.glb)['"]/g)].map((m) => m[1])
   );
-  assert.ok(glbUrls.has('/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Characters_Lis.glb'));
-  assert.ok(glbUrls.has('/models/zombie_basic.glb'));
-  assert.ok(glbUrls.has('/models/zombie_runner.glb'));
-  assert.ok(glbUrls.has('/models/zombie_bloater.glb'));
-  assert.ok(glbUrls.has('/assets/3d/last-stand/quaternius-zombie-apocalypse/characters/Zombie_Arm.glb'));
+  assert.ok(glbUrls.has('/models/hero_nour.glb'));
+  assert.ok(glbUrls.has('/models/zombie.glb'));
+  assert.ok(glbUrls.has('/models/zombie_hazmat.glb'));
+  assert.ok(!modelLoaderSrc.includes('Characters_Lis.glb'), 'Quaternius Lis must not be used for Nour');
+  assert.ok(!modelLoaderSrc.includes('zombie_basic.glb'), 'Quaternius zombie_basic must not be used');
+  assert.ok(!modelLoaderSrc.includes('zombie_runner.glb'), 'Quaternius zombie_runner must not be used');
+  assert.ok(!modelLoaderSrc.includes('zombie_bloater.glb'), 'Quaternius zombie_bloater must not be used');
+  assert.ok(!modelLoaderSrc.includes('Zombie_Arm.glb'), 'Quaternius Zombie_Arm must not be used');
   assert.ok(!/nour:\s*\{[^}]*hero_sara\.glb/.test(modelLoaderSrc), 'Nour must not reuse hero_sara.glb');
 
   for (const rel of glbUrls) {
@@ -30,9 +33,8 @@ test('all Nour, Zombie variant, and staged prop GLBs exist on disk with valid gl
   }
 });
 
-test('Nour hero styling, zombie archetype models, 5-hero squad, active boss, and interactive WorldMap are wired', () => {
-  assert.ok(characterMeshSrc.includes("hero.id === 'nour'"), 'Nour must have dedicated shader & gear');
-  assert.ok(characterMeshSrc.includes('idle_gun') && characterMeshSrc.includes('upperarm.r'), 'Hero rig must support Quaternius gun clips and IK');
+test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss, and interactive WorldMap are wired', () => {
+  assert.ok(characterMeshSrc.includes("hero.id === 'nour'") && characterMeshSrc.includes('nourShirtMap'), 'Nour must have dedicated shader & gear');
   assert.ok(characterMeshSrc.includes('modelStore.cloneZombie(type)'), 'Zombies must load distinct archetype GLBs');
   assert.ok(characterMeshSrc.includes('setEffectiveTimeScale'), 'Hero run stride must adapt to strafe speed');
 

@@ -21,10 +21,12 @@ const outFile = path.join(root, 'public', 'asset-manifest.json');
 const LAST_STAND_MODELS = [
   'soldier.glb',
   'hero_elena_hd.glb',
+  'hero_nour.glb',
   'hero_sara.glb',
   'hero_tarek.glb',
   'sara_anims.glb',
   'zombie.glb',
+  'zombie_hazmat.glb',
   'rpm_idle.glb',
   'rpm_run.glb',
 ];
