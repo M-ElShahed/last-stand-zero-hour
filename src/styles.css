@@ -279,11 +279,20 @@ body,
   align-items: center;
   gap: 6px;
   margin-bottom: 8px;
+  /* Measured in LTR only, this row fit exactly at 390 and the Arabic labels are longer
+     ("🌍 أفريقيا" vs "Africa"), so in RTL the last chip - the Guide chip - ran 25px off the
+     screen edge with no wrap to fall back on. Wrapping is the fix that does not depend on
+     which label happens to be longest today: a row that fits stays one line, a row that does
+     not spills onto a second instead of off the edge. */
+  flex-wrap: wrap;
 }
 
 .chapter-tabs {
   display: flex;
   gap: 5px;
+  /* The three chapter chips are a block inside the dock row; if they are wider than the
+     screen they must wrap among themselves rather than push the row off the edge. */
+  flex-wrap: wrap;
 }
 
 .chapter-tabs.compact {

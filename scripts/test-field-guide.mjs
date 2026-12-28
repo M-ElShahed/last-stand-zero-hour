@@ -39,6 +39,17 @@ test('both languages are wired', () => {
   }
 });
 
+test('the dock row wraps, so the Guide chip cannot run off the edge in RTL', () => {
+  // The row was measured in LTR only: at 390 it fit exactly in English, and the longer Arabic
+  // labels pushed the last chip 25px past the screen edge in RTL with no wrap to fall back on.
+  const rowStart = css.indexOf('.dock-top-row {');
+  const row = css.slice(rowStart, css.indexOf('}', rowStart) + 1);
+  assert.ok(/flex-wrap:\s*wrap/.test(row), '.dock-top-row must wrap instead of overflowing');
+  const tabsStart = css.indexOf('.chapter-tabs {');
+  const tabs = css.slice(tabsStart, css.indexOf('}', tabsStart) + 1);
+  assert.ok(/flex-wrap:\s*wrap/.test(tabs), '.chapter-tabs must wrap among themselves too');
+});
+
 test('the guide styles exist', () => {
   for (const cls of ['.guide-grid', '.guide-card', '.guide-card.locked', '.guide-bar-seg', '.guide-card-counter']) {
     assert.ok(css.includes(cls), `missing ${cls}`);
