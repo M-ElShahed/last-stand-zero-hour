@@ -44,11 +44,10 @@ test('the guide only lists kinds the engine can spawn', async () => {
   for (const entry of m.BESTIARY) {
     assert.ok(spawnable.has(entry.id), `${entry.id} is in the guide but the engine never spawns it`);
   }
-  assert.equal(
-    m.BESTIARY.length,
-    spawnable.size,
-    'every spawnable kind should have a guide entry'
-  );
+  // Not every kind in the engine's union reaches the road: bloater has behaviour and a mesh but
+  // no spawner, so it is a content decision, not a guide entry. test-bestiary-stages.mjs owns the
+  // first-spawn-stage truth and names that gap explicitly.
+  assert.ok(m.BESTIARY.length <= spawnable.size, 'the guide cannot be larger than the engine union');
 });
 
 test('the order is the order the campaign introduces them', () => {
@@ -61,9 +60,9 @@ test('the order is the order the campaign introduces them', () => {
 test('a locked card names its stage and city', () => {
   const entry = m.bestiaryEntry('brute');
   const hint = m.bestiaryUnlockHint(entry);
-  assert.match(hint.en, /Stage 7/);
-  assert.match(hint.en, /Riyadh/);
-  assert.ok(hint.ar.includes('المرحلة 7'));
+  assert.match(hint.en, /Stage 4/);
+  assert.match(hint.en, /Nairobi/);
+  assert.ok(hint.ar.includes('المرحلة 4'));
 });
 
 test('an encounter pays intel gold once and never again', () => {

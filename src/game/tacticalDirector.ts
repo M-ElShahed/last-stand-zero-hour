@@ -50,6 +50,16 @@ export function calculateTacticalProfile(input: TacticalProfileInput): TacticalP
   };
 }
 
+/**
+ * The kinds the charger ambush spawns, on every stage, from the first one.
+ *
+ * The ambush is why a charger appears in stage 1 while the authored formations
+ * only reach it at tier 3, so the fact belongs with the spawn data rather than
+ * only inside the engine loop: the field guide's "first seen in stage N" has to
+ * be derived from what actually spawns, and this is half of that answer.
+ */
+export const AMBUSH_KINDS: readonly TacticalEnemyKind[] = ['runner', 'walker', 'charger'];
+
 /** Stable thresholds make enemy composition testable and prevent late-game specials from vanishing. */
 export function chooseTacticalEnemy(stage: number, wave: number, roll: number): TacticalEnemyKind {
   const r = clamp(roll, 0, 0.999999);
