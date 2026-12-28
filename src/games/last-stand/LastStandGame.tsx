@@ -234,6 +234,7 @@ export default function LastStandGame(props: GameShellProps) {
     const t = window.setTimeout(dismissDodgeHint, 6000);
     return () => window.clearTimeout(t);
   }, [inCombat, showDodgeHint, dismissDodgeHint]);
+  const adminResettingRef = useRef<boolean>(false);
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
 
@@ -306,6 +307,7 @@ export default function LastStandGame(props: GameShellProps) {
             })().catch(() => undefined);
           }
         } else {
+          if (adminResettingRef.current) return;
           // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
           const seed: PlayerProfileDoc = {
             ...profileRef.current,
@@ -752,16 +754,20 @@ export default function LastStandGame(props: GameShellProps) {
   const handleAdminResetFresh = async () => {
     if (!isAdmin || adminQaBusy) return;
     const activeUser = auth.currentUser;
+    const prev = profileRef.current;
     setAdminQaBusy(true);
     setAdminQaNotice(null);
+    adminResettingRef.current = true;
     try {
       const fresh = createInitialProfile(
         activeUser?.uid || '',
-        (activeUser?.displayName || profileRef.current.displayName || 'Commander').slice(0, 40)
+        (activeUser?.displayName || prev.displayName || 'Commander').slice(0, 40)
       );
+      profileRef.current = fresh;
+      try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
       if (activeUser) {
-        await adminResetPlayerProfile(fresh);
         saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, fresh);
+        await adminResetPlayerProfile(fresh);
       }
       setProfile(fresh);
       setSelectedChapter(1);
@@ -771,8 +777,13 @@ export default function LastStandGame(props: GameShellProps) {
       setMapPreviewCityId(null);
       setAdminQaNotice(isAr ? '✓ تمت إعادة الحساب للبداية (مرحلة 1 من الصفر)' : '✓ Reset profile to Stage 1 fresh start');
     } catch (err) {
+      profileRef.current = prev;
+      if (activeUser) {
+        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, prev);
+      }
       setAdminQaNotice(err instanceof Error ? err.message : String(err));
     } finally {
+      adminResettingRef.current = false;
       setAdminQaBusy(false);
     }
   };

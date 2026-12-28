@@ -190,15 +190,15 @@ service cloud.firestore {
         && next.totalRunsPlayed <= prev.totalRunsPlayed + 500;
     }
 
-    function isValidCombatLeaderboardCreate(data) {
+    function isValidCombatLeaderboardCreate(data, maxInitialStars) {
       return data.highestStage <= 5
-        && data.totalStars <= 15
+        && data.totalStars <= maxInitialStars
         && data.totalKills <= 50000
         && data.endlessBestWave <= 50;
     }
 
-    function isValidCombatProfileCreate(data) {
-      return isValidCombatLeaderboardCreate(data)
+    function isValidCombatProfileCreate(data, maxInitialStars) {
+      return isValidCombatLeaderboardCreate(data, maxInitialStars)
         && data.gold <= 100000
         && data.battlePassXp <= 50000;
     }
@@ -372,7 +372,7 @@ service cloud.firestore {
         && isValidNonBlankName(data.displayName)
         && data.gold is int && data.gold >= 0 && data.gold <= 9999999
         && data.highestStage in levels && data.highestStage <= 15
-        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 75
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
         && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 5
@@ -387,11 +387,11 @@ service cloud.firestore {
           && data.attachmentLevels.values().hasOnly([0, 1, 2, 3])
         ))
         && data.stageStars is map
-        && data.totalStars <= data.stageStars.size() * 5
+        && data.totalStars <= data.stageStars.size() * 3
         && data.stageStars.keys().hasOnly([
           's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 's13', 's14', 's15'
         ])
-        && data.stageStars.values().hasOnly([0, 1, 2, 3, 4, 5])
+        && data.stageStars.values().hasOnly([0, 1, 2, 3])
         && data.battlePassXp is int && data.battlePassXp >= 0 && data.battlePassXp <= 999999
         && data.battlePassClaimedTier is int && data.battlePassClaimedTier >= 0 && data.battlePassClaimedTier <= 10
         && cm is list && cm.size() <= 10 && cm.hasOnly([
@@ -505,7 +505,7 @@ service cloud.firestore {
         && data.mode in ['campaign', 'endless']
         && data.stageNumber is int && data.stageNumber >= 1
         && (data.mode == 'campaign' ? data.stageNumber <= 30 : data.stageNumber <= 9999)
-        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
+        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'nour', 'arthur', 'lyra', 'magnus', 'selene']
         && data.weaponId in [
           'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
           'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'
@@ -559,7 +559,7 @@ service cloud.firestore {
         && data.status in ['open', 'in_progress', 'resolved']
         && data.platform in ['ios', 'android', 'desktop']
         && data.stage is int && data.stage >= 0 && data.stage <= 30
-        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'arthur', 'lyra', 'magnus', 'selene']
+        && data.heroId in ['marcus', 'elena', 'tarek', 'sara', 'nour', 'arthur', 'lyra', 'magnus', 'selene']
         && data.weaponId in [
           'ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24',
           'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'
@@ -587,7 +587,7 @@ service cloud.firestore {
         && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
         && (isCf
           ? data.selectedHeroId in ['arthur', 'lyra', 'magnus', 'selene']
-          : data.selectedHeroId in ['marcus', 'elena', 'tarek', 'sara'])
+          : data.selectedHeroId in ['marcus', 'elena', 'tarek', 'sara', 'nour'])
         && isValidIsoTimestamp(data.updatedAt);
     }
 
@@ -621,7 +621,10 @@ service cloud.firestore {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId)
-        && isValidPlatformProfile(request.resource.data, userId);
+        && isValidPlatformProfile(request.resource.data, userId)
+        && request.resource.data.platformXp <= 50000
+        && request.resource.data.platformLevel <= 5
+        && request.resource.data.totalRunsPlayed <= 500;
       allow update: if isOwner(userId)
         && resource.data.ownerId == userId
         && areImmutableFieldsUnchanged(['ownerId'])
@@ -636,7 +639,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isOwner(userId)
         && isValidPlayerProfile(request.resource.data, userId)
-        && (isValidCombatProfileCreate(request.resource.data) || isAdmin());
+        && (isValidCombatProfileCreate(request.resource.data, 25) || isAdmin());
       allow update: if isOwner(userId)
         && resource.data.ownerId == userId
         && areImmutableFieldsUnchanged(['ownerId'])
@@ -651,7 +654,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isOwner(userId)
         && isValidCrownfallProfile(request.resource.data, userId)
-        && isValidCombatProfileCreate(request.resource.data);
+        && isValidCombatProfileCreate(request.resource.data, 15);
       allow update: if isOwner(userId)
         && resource.data.ownerId == userId
         && areImmutableFieldsUnchanged(['ownerId'])
@@ -790,7 +793,7 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner(userId)
         && isValidLeaderboardEntry(request.resource.data, userId, false)
-        && isValidCombatLeaderboardCreate(request.resource.data)
+        && isValidCombatLeaderboardCreate(request.resource.data, 25)
         && exists(/databases/$(database)/documents/playerProfiles/$(userId))
         && matchesCombatProfileData(get(/databases/$(database)/documents/playerProfiles/$(userId)).data, request.resource.data);
       allow update: if isOwner(userId)
@@ -806,7 +809,7 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isOwner(userId)
         && isValidLeaderboardEntry(request.resource.data, userId, true)
-        && isValidCombatLeaderboardCreate(request.resource.data)
+        && isValidCombatLeaderboardCreate(request.resource.data, 15)
         && exists(/databases/$(database)/documents/crownfallProfiles/$(userId))
         && matchesCombatProfileData(get(/databases/$(database)/documents/crownfallProfiles/$(userId)).data, request.resource.data);
       allow update: if isOwner(userId)
