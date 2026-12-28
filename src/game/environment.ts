@@ -1,4 +1,116 @@
 import * as THREE from 'three';
+import type { CityId } from './cities';
+import { modelStore } from './modelLoader';
+
+export interface CityVisualTheme {
+  gantryTitle: string;
+  gantrySubtitle: string;
+  gantryBg: string;
+  gantryAccent: string;
+  billboardTitle: string;
+  billboardSub: string;
+  skyTop: string;
+  skyMid: string;
+  skyLow: string;
+  skyHorizon: string;
+  skyGround: string;
+  wetAsphalt: boolean;
+  sunGlowColor: string;
+  pyramids: boolean;
+  searchlights: boolean;
+}
+
+const AFRICA_CITY_VISUALS: Record<CityId, CityVisualTheme> = {
+  cairo: {
+    gantryTitle: 'CAIRO RING RD • SECTOR 1',
+    gantrySubtitle: '▲ LIBERATION CORRIDOR ▲',
+    gantryBg: '#1c1917',
+    gantryAccent: '#fbbf24',
+    billboardTitle: 'CAIRO EVAC',
+    billboardSub: 'GIZA SAFE ZONE',
+    skyTop: '#1e3254',
+    skyMid: '#435b82',
+    skyLow: '#c27b56',
+    skyHorizon: '#f5b064',
+    skyGround: '#5c4742',
+    wetAsphalt: false,
+    sunGlowColor: 'rgba(255, 240, 195, 0.92)',
+    pyramids: true,
+    searchlights: false,
+  },
+  alexandria: {
+    gantryTitle: 'ALEXANDRIA PORT • CORNICHE',
+    gantrySubtitle: '⚠ COASTAL BREACH ⚠',
+    gantryBg: '#0f172a',
+    gantryAccent: '#38bdf8',
+    billboardTitle: 'ALEX HARBOR',
+    billboardSub: 'SEA GATE OPEN',
+    skyTop: '#1e293b',
+    skyMid: '#475569',
+    skyLow: '#64748b',
+    skyHorizon: '#94a3b8',
+    skyGround: '#334155',
+    wetAsphalt: true,
+    sunGlowColor: 'rgba(186, 230, 253, 0.55)',
+    pyramids: false,
+    searchlights: false,
+  },
+  khartoum: {
+    gantryTitle: 'KHARTOUM NILE BRIDGE',
+    gantrySubtitle: '⚠ SANDSTORM AMBUSH ⚠',
+    gantryBg: '#2b160d',
+    gantryAccent: '#fb923c',
+    billboardTitle: 'NILE CROSSING',
+    billboardSub: 'HOLD THE BRIDGE',
+    skyTop: '#2c1810',
+    skyMid: '#6b3420',
+    skyLow: '#b4532a',
+    skyHorizon: '#ea8c55',
+    skyGround: '#4a2c20',
+    wetAsphalt: false,
+    sunGlowColor: 'rgba(253, 186, 116, 0.72)',
+    pyramids: false,
+    searchlights: false,
+  },
+  nairobi: {
+    gantryTitle: 'NAIROBI OVERPASS • RAIN',
+    gantrySubtitle: '⚠ HIGH PRESSURE ZONE ⚠',
+    gantryBg: '#0c1528',
+    gantryAccent: '#60a5fa',
+    billboardTitle: 'NAIROBI HUB',
+    billboardSub: 'STORM DEFENSE',
+    skyTop: '#0b132b',
+    skyMid: '#1d3557',
+    skyLow: '#334e68',
+    skyHorizon: '#486581',
+    skyGround: '#1a2433',
+    wetAsphalt: true,
+    sunGlowColor: 'rgba(96, 165, 250, 0.45)',
+    pyramids: false,
+    searchlights: false,
+  },
+  johannesburg: {
+    gantryTitle: 'JOHANNESBURG CITADEL',
+    gantrySubtitle: '★ LIBERATION FINALE ★',
+    gantryBg: '#1c0f14',
+    gantryAccent: '#f87171',
+    billboardTitle: 'CITADEL GATE',
+    billboardSub: 'BOSS SECTOR',
+    skyTop: '#070a12',
+    skyMid: '#111827',
+    skyLow: '#2b1720',
+    skyHorizon: '#4c1d24',
+    skyGround: '#11131a',
+    wetAsphalt: false,
+    sunGlowColor: 'rgba(248, 113, 113, 0.42)',
+    pyramids: false,
+    searchlights: true,
+  },
+};
+
+export function getCityVisualTheme(cityId?: CityId): CityVisualTheme | null {
+  return cityId ? AFRICA_CITY_VISUALS[cityId] : null;
+}
 
 /**
  * Generates a lightweight procedural IBL environment map via PMREMGenerator
@@ -56,14 +168,21 @@ export function createProceduralEnvMap(renderer: THREE.WebGLRenderer): THREE.Tex
 /**
  * Rich horizon sky + distant ruined city skyline backdrop rendered at the far end of the highway.
  */
-export function createSkyBackdrop(chapterId: number): THREE.Mesh {
+export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
+  const cityTheme = getCityVisualTheme(cityId);
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  if (chapterId === 1) {
+  if (cityTheme && chapterId === 1) {
+    grad.addColorStop(0.0, cityTheme.skyTop);
+    grad.addColorStop(0.34, cityTheme.skyMid);
+    grad.addColorStop(0.62, cityTheme.skyLow);
+    grad.addColorStop(0.8, cityTheme.skyHorizon);
+    grad.addColorStop(1.0, cityTheme.skyGround);
+  } else if (chapterId === 1) {
     // Cinematic Golden Hour sunset
     grad.addColorStop(0.0, '#1e3254');
     grad.addColorStop(0.32, '#435b82');
@@ -88,7 +207,14 @@ export function createSkyBackdrop(chapterId: number): THREE.Mesh {
   ctx.fillRect(0, 0, 512, 512);
 
   // Glowing sun / moon orb
-  if (chapterId === 1) {
+  if (cityTheme && chapterId === 1) {
+    const sunGrad = ctx.createRadialGradient(256, 332, 10, 256, 332, 145);
+    sunGrad.addColorStop(0, cityTheme.sunGlowColor);
+    sunGrad.addColorStop(0.45, cityTheme.sunGlowColor.replace(/[\d.]+\)$/, '0.25)'));
+    sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 170, 512, 270);
+  } else if (chapterId === 1) {
     const sunGrad = ctx.createRadialGradient(256, 330, 8, 256, 330, 130);
     sunGrad.addColorStop(0, 'rgba(255, 245, 210, 0.95)');
     sunGrad.addColorStop(0.25, 'rgba(255, 185, 110, 0.55)');
@@ -102,6 +228,42 @@ export function createSkyBackdrop(chapterId: number): THREE.Mesh {
     glowGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
     ctx.fillStyle = glowGrad;
     ctx.fillRect(0, 180, 512, 260);
+  }
+
+  // City landmark motifs (Cairo pyramids / Johannesburg searchlight beams)
+  if (cityTheme?.pyramids) {
+    ctx.fillStyle = 'rgba(42, 31, 38, 0.72)';
+    const tris = [
+      [115, 415, 195, 312, 275, 415],
+      [255, 415, 322, 332, 390, 415],
+    ];
+    for (const [x1, y1, x2, y2, x3, y3] of tris) {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  if (cityTheme?.searchlights) {
+    const beams = [
+      [120, 410, 210, 70],
+      [392, 410, 295, 65],
+    ];
+    for (const [bx1, by1, bx2, by2] of beams) {
+      const bGrad = ctx.createLinearGradient(bx1, by1, bx2, by2);
+      bGrad.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+      bGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.moveTo(bx1 - 12, by1);
+      ctx.lineTo(bx2 - 48, by2);
+      ctx.lineTo(bx2 + 48, by2);
+      ctx.lineTo(bx1 + 12, by1);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 
   // Soft stylized clouds
@@ -162,12 +324,13 @@ export function createSkyBackdrop(chapterId: number): THREE.Mesh {
  * Generates high-clarity asphalt Color + Roughness textures with tire tracks,
  * cracks, wet sheen patches, bright double-yellow shoulders, and crisp lane dashes.
  */
-function createRoadTextures(chapterId: number): {
+function createRoadTextures(chapterId: number, wetOverride = false): {
   colorMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 } {
   const w = 512;
   const h = 512;
+  const isWet = wetOverride || chapterId === 2;
 
   const cCanvas = document.createElement('canvas');
   cCanvas.width = w;
@@ -180,11 +343,11 @@ function createRoadTextures(chapterId: number): {
   const rCtx = rCanvas.getContext('2d')!;
 
   // Base asphalt tone (crisp & lighter than before for high entity contrast)
-  ctx.fillStyle = chapterId === 1 ? '#3b404a' : chapterId === 2 ? '#293240' : '#252b36';
+  ctx.fillStyle = isWet ? '#293240' : chapterId === 1 ? '#3b404a' : '#252b36';
   ctx.fillRect(0, 0, w, h);
 
-  // Roughness base (Chapter 2 has glossy rainy asphalt patches!)
-  rCtx.fillStyle = chapterId === 2 ? '#7a7a7a' : '#b8b8b8';
+  // Roughness base (Wet coastal/rain cities have glossy asphalt sheen!)
+  rCtx.fillStyle = isWet ? '#7a7a7a' : '#b8b8b8';
   rCtx.fillRect(0, 0, w, h);
 
   // Tire wear lanes (subtle darker polished tracks)
@@ -193,7 +356,7 @@ function createRoadTextures(chapterId: number): {
     ctx.fillStyle = 'rgba(15, 20, 28, 0.16)';
     ctx.fillRect(cx - 28, 0, 18, h);
     ctx.fillRect(cx + 10, 0, 18, h);
-    rCtx.fillStyle = chapterId === 2 ? '#444444' : '#8e8e8e';
+    rCtx.fillStyle = isWet ? '#444444' : '#8e8e8e';
     rCtx.fillRect(cx - 28, 0, 18, h);
     rCtx.fillRect(cx + 10, 0, 18, h);
   }
@@ -222,8 +385,8 @@ function createRoadTextures(chapterId: number): {
     ctx.stroke();
   }
 
-  if (chapterId === 2) {
-    // Wet glossy rain puddles
+  if (isWet) {
+    // Wet glossy rain / coastal puddles
     rCtx.fillStyle = '#1f1f1f';
     for (let p = 0; p < 5; p++) {
       rCtx.beginPath();
@@ -483,14 +646,19 @@ function createDetailedCar(paintHex: number, isMilitary = false): THREE.Group {
  */
 export function buildDetailedHighwaySegments(
   chapterId: number,
-  segLen = 24
+  segLen = 24,
+  cityId?: CityId
 ): THREE.Group[] {
-  const { colorMap, roughnessMap } = createRoadTextures(chapterId);
+  const cityTheme = getCityVisualTheme(cityId);
+  const { colorMap, roughnessMap } = createRoadTextures(
+    chapterId,
+    Boolean(cityTheme?.wetAsphalt)
+  );
   const roadMat = new THREE.MeshStandardMaterial({
     map: colorMap,
     roughnessMap,
-    roughness: chapterId === 2 ? 0.55 : 0.82,
-    metalness: chapterId === 2 ? 0.22 : 0.1,
+    roughness: chapterId === 2 || cityTheme?.wetAsphalt ? 0.55 : 0.82,
+    metalness: chapterId === 2 || cityTheme?.wetAsphalt ? 0.22 : 0.1,
   });
 
   const barrierTex = createBarrierTexture();
@@ -531,16 +699,45 @@ export function buildDetailedHighwaySegments(
 
   const gantrySignMat = new THREE.MeshBasicMaterial({
     map: createSignTexture(
-      chapterId === 1 ? 'EXIT 42 • SAFE ZONE' : chapterId === 2 ? 'DOWNTOWN SECTOR' : 'QUARANTINE BIO-LAB',
-      chapterId === 1 ? '▲ KEEP MOVING ▲' : chapterId === 2 ? '⚠ INFECTION ALERT ⚠' : 'LOCKDOWN LEVEL 5',
-      chapterId === 1 ? '#064e3b' : chapterId === 2 ? '#1e1b4b' : '#450a0a',
-      chapterId === 1 ? '#34d399' : chapterId === 2 ? '#38bdf8' : '#f87171'
+      cityTheme && chapterId === 1
+        ? cityTheme.gantryTitle
+        : chapterId === 1
+          ? 'EXIT 42 • SAFE ZONE'
+          : chapterId === 2
+            ? 'DOWNTOWN SECTOR'
+            : 'QUARANTINE BIO-LAB',
+      cityTheme && chapterId === 1
+        ? cityTheme.gantrySubtitle
+        : chapterId === 1
+          ? '▲ KEEP MOVING ▲'
+          : chapterId === 2
+            ? '⚠ INFECTION ALERT ⚠'
+            : 'LOCKDOWN LEVEL 5',
+      cityTheme && chapterId === 1
+        ? cityTheme.gantryBg
+        : chapterId === 1
+          ? '#064e3b'
+          : chapterId === 2
+            ? '#1e1b4b'
+            : '#450a0a',
+      cityTheme && chapterId === 1
+        ? cityTheme.gantryAccent
+        : chapterId === 1
+          ? '#34d399'
+          : chapterId === 2
+            ? '#38bdf8'
+            : '#f87171'
     ),
   });
 
   const neonBillboardMats = [
     new THREE.MeshBasicMaterial({
-      map: createSignTexture('AMMO DEPOT', '24H OPEN', '#111827', '#f59e0b'),
+      map: createSignTexture(
+        cityTheme?.billboardTitle || 'AMMO DEPOT',
+        cityTheme?.billboardSub || '24H OPEN',
+        '#111827',
+        cityTheme?.gantryAccent || '#f59e0b'
+      ),
     }),
     new THREE.MeshBasicMaterial({
       map: createSignTexture('MED-CORP', 'EVAC POINT', '#0f172a', '#38bdf8'),
@@ -662,10 +859,11 @@ export function buildDetailedHighwaySegments(
       });
     }
 
-    // 4. Detailed Abandoned Vehicles parked along the shoulders (safely outside combat lanes!)
+    // 4. Detailed Abandoned Vehicles parked along the shoulders (prefer real GLB armored pickup when staged)
     const carSide = i % 2 === 0 ? -1 : 1;
-    const car = createDetailedCar(carColors[i % carColors.length], i === 2);
-    car.position.set(carSide * 6.55, 0.32, i % 2 === 0 ? 4.5 : -5.0);
+    const glbVehicle = i % 2 === 1 ? modelStore.cloneProp('armoredPickup') : null;
+    const car = glbVehicle ?? createDetailedCar(carColors[i % carColors.length], i === 2);
+    car.position.set(carSide * 6.55, glbVehicle ? 0.35 : 0.32, i % 2 === 0 ? 4.5 : -5.0);
     car.rotation.y = carSide * 0.18 + (i % 2 === 0 ? Math.PI : 0);
     seg.add(car);
 

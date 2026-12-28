@@ -817,10 +817,14 @@ export class GameEngine {
   }
 
   private buildRoadSegments(): void {
-    this.skyBackdrop = createSkyBackdrop(this.currentChapter.id);
+    const activeCity =
+      this.runMode === 'campaign' && this.currentStage
+        ? findCityForCampaignStage(this.currentStage.stage)
+        : null;
+    this.skyBackdrop = createSkyBackdrop(this.currentChapter.id, activeCity?.id);
     this.combatGroup.add(this.skyBackdrop);
 
-    const segments = buildDetailedHighwaySegments(this.currentChapter.id, 24);
+    const segments = buildDetailedHighwaySegments(this.currentChapter.id, 24, activeCity?.id);
     for (const seg of segments) {
       this.combatGroup.add(seg);
       const oh = seg.getObjectByName('overhead');
@@ -834,6 +838,7 @@ export class GameEngine {
     const protectedMaterials = new Set<THREE.Material>([
       this.bulletMatNormal, this.bulletMatCrit, this.bulletMatExplosive,
     ]);
+    modelStore.collectProtectedPropAssets(protectedGeometries, protectedMaterials);
     const disposedGeometries = new Set<THREE.BufferGeometry>();
     const disposedMaterials = new Set<THREE.Material>();
     const disposedTextures = new Set<THREE.Texture>();
@@ -1179,22 +1184,32 @@ export class GameEngine {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.45, 1.35, 12),
-      new THREE.MeshStandardMaterial({
-        color: 0xdc2626,
-        roughness: 0.45,
-        metalness: 0.5,
-        emissive: 0x7f1d1d,
-        emissiveIntensity: 0.9,
-      })
-    );
-    body.position.y = 0.68;
-    body.castShadow = true;
-    group.add(body);
+    const glbBarrel = modelStore.cloneProp('barrel');
+    if (glbBarrel) {
+      glbBarrel.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          (obj as THREE.Mesh).castShadow = true;
+        }
+      });
+      group.add(glbBarrel);
+    } else {
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 1.35, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          roughness: 0.45,
+          metalness: 0.5,
+          emissive: 0x7f1d1d,
+          emissiveIntensity: 0.9,
+        })
+      );
+      body.position.y = 0.68;
+      body.castShadow = true;
+      group.add(body);
+    }
 
     const stripe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.465, 0.465, 0.24, 12),
+      new THREE.CylinderGeometry(0.49, 0.49, 0.2, 14),
       new THREE.MeshBasicMaterial({ color: 0xfacc15 })
     );
     stripe.position.y = 0.68;
@@ -1215,22 +1230,33 @@ export class GameEngine {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(1.45, 1.3, 1.45),
-      new THREE.MeshStandardMaterial({
-        color: 0xb45309,
-        roughness: 0.55,
-        metalness: 0.35,
-        emissive: 0x92400e,
-        emissiveIntensity: 0.62,
-      })
-    );
-    box.position.y = 0.65;
-    box.castShadow = true;
-    group.add(box);
+    const glbCrate = modelStore.cloneProp('crate');
+    if (glbCrate) {
+      glbCrate.scale.setScalar(1.12);
+      glbCrate.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          (obj as THREE.Mesh).castShadow = true;
+        }
+      });
+      group.add(glbCrate);
+    } else {
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(1.45, 1.3, 1.45),
+        new THREE.MeshStandardMaterial({
+          color: 0xb45309,
+          roughness: 0.55,
+          metalness: 0.35,
+          emissive: 0x92400e,
+          emissiveIntensity: 0.62,
+        })
+      );
+      box.position.y = 0.65;
+      box.castShadow = true;
+      group.add(box);
+    }
 
     const glowBand = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 0.2, 1.5),
+      new THREE.BoxGeometry(1.52, 0.16, 1.52),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
     glowBand.position.y = 0.68;

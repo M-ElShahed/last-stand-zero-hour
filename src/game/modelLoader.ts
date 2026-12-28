@@ -21,6 +21,31 @@ interface HeroAssetConfig {
   externalAnimUrls?: string[];
 }
 
+export type PropAssetId = 'barrel' | 'crate' | 'armoredPickup';
+
+interface PropAssetConfig {
+  url: string;
+  targetHeight: number;
+  facingRotY: number;
+}
+
+const PROP_ASSET_CONFIGS: Record<PropAssetId, PropAssetConfig> = {
+  barrel: {
+    url: '/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Barrel.glb',
+    targetHeight: 1.25,
+    facingRotY: 0,
+  },
+  crate: {
+    url: '/assets/3d/last-stand/quaternius-zombie-apocalypse/environment/Chest.glb',
+    targetHeight: 1.25,
+    facingRotY: 0,
+  },
+  armoredPickup: {
+    url: '/assets/3d/last-stand/quaternius-zombie-apocalypse/vehicles/Vehicle_Pickup_Armored.glb',
+    targetHeight: 1.78,
+    facingRotY: 0,
+  },
+};
 const HERO_ASSET_CONFIGS: Record<HeroId, HeroAssetConfig> = {
   marcus: {
     url: '/models/soldier.glb',
@@ -67,6 +92,7 @@ class ModelAssetStore {
   })();
   public heroes: Partial<Record<HeroId, LoadedModelAsset>> = {};
   public zombie: LoadedModelAsset | null = null;
+  public props: Partial<Record<PropAssetId, LoadedModelAsset>> = {};
   public ready = false;
   private heroPromises: Partial<Record<HeroId, Promise<void>>> = {};
   private loadingPromise: Promise<void> | null = null;
@@ -109,9 +135,16 @@ class ModelAssetStore {
 
   /** One model per idle slot, with a frame between each, so the parse cost is spread out. */
   private async stageRemaining(heroes: HeroId[]): Promise<void> {
+    const propIds = Object.keys(PROP_ASSET_CONFIGS) as PropAssetId[];
     const steps: Array<() => Promise<void>> = [
       () => this.loadNormalized('/models/zombie.glb', 1.86, 0).then((a) => { this.zombie = a; }),
       ...heroes.map((h) => () => this.ensureHeroLoaded(h)),
+      ...propIds.map((id) => () => {
+        const cfg = PROP_ASSET_CONFIGS[id];
+        return this.loadNormalized(cfg.url, cfg.targetHeight, cfg.facingRotY).then((a) => {
+          this.props[id] = a;
+        });
+      }),
     ];
     for (const step of steps) {
       await this.nextIdle();
@@ -237,6 +270,37 @@ class ModelAssetStore {
     model.scale.setScalar(asset.normScale);
     model.position.y = asset.yOffset;
     return { model, animations: asset.animations };
+  }
+
+  public cloneProp(id: PropAssetId): THREE.Group | null {
+    const asset = this.props[id];
+    if (!asset) return null;
+    const wrapper = new THREE.Group();
+    const inner = asset.scene.clone(true);
+    inner.scale.setScalar(asset.normScale);
+    inner.position.y = asset.yOffset;
+    wrapper.rotation.y = asset.facingRotY;
+    wrapper.add(inner);
+    return wrapper;
+  }
+
+  /** Registers shared prop GLB geometries and materials so scene cleanup keeps cached templates intact. */
+  public collectProtectedPropAssets(
+    geometries: Set<THREE.BufferGeometry>,
+    materials: Set<THREE.Material>
+  ): void {
+    for (const asset of Object.values(this.props)) {
+      if (!asset) continue;
+      asset.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (mesh.geometry) geometries.add(mesh.geometry);
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m) materials.add(m);
+        }
+      });
+    }
   }
 }
 

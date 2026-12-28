@@ -264,8 +264,19 @@ function attachHeroCombatExtras(
  * hue. Cached per source texture, so each map is processed once no matter how many rigs use it.
  */
 const coolTintCache = new Map<string, THREE.Texture>();
-function coolTintedMap(tex: THREE.Texture): THREE.Texture {
-  const cached = coolTintCache.get(tex.uuid);
+const emberTintCache = new Map<string, THREE.Texture>();
+
+function tintedTextureMap(
+  tex: THREE.Texture,
+  cache: Map<string, THREE.Texture>,
+  rMul: number,
+  rAdd: number,
+  gMul: number,
+  gAdd: number,
+  bMul: number,
+  bAdd: number
+): THREE.Texture {
+  const cached = cache.get(tex.uuid);
   if (cached) return cached;
   const img = tex.image as { width?: number; height?: number } | undefined;
   if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
@@ -279,16 +290,24 @@ function coolTintedMap(tex: THREE.Texture): THREE.Texture {
   const px = image.data;
   for (let i = 0; i < px.length; i += 4) {
     const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
-    px[i] = Math.min(255, lum * 0.78 + 46);
-    px[i + 1] = Math.min(255, lum * 0.86 + 52);
-    px[i + 2] = Math.min(255, lum * 0.92 + 62);
+    px[i] = Math.min(255, Math.max(0, lum * rMul + rAdd));
+    px[i + 1] = Math.min(255, Math.max(0, lum * gMul + gAdd));
+    px[i + 2] = Math.min(255, Math.max(0, lum * bMul + bAdd));
   }
   ctx.putImageData(image, 0, 0);
   const out = tex.clone();
   out.image = canvas;
   out.needsUpdate = true;
-  coolTintCache.set(tex.uuid, out);
+  cache.set(tex.uuid, out);
   return out;
+}
+
+function coolTintedMap(tex: THREE.Texture): THREE.Texture {
+  return tintedTextureMap(tex, coolTintCache, 0.78, 46, 0.86, 52, 0.92, 62);
+}
+
+function emberTintedMap(tex: THREE.Texture): THREE.Texture {
+  return tintedTextureMap(tex, emberTintCache, 0.92, 42, 0.64, 20, 0.52, 16);
 }
 
 
@@ -375,13 +394,21 @@ export function createHeroRig(
             // Tech-Medic Sara: crisp natural textures with subtle emerald sheen
             mat.roughness = Math.min(0.78, (mat.roughness ?? 0.62) * 0.94);
             mat.envMapIntensity = 1.05;
+          } else if (hero.id === 'nour') {
+            // Demolitions Specialist Nour: dark obsidian-ember combat weave + copper trim
+            if (mat.emissive) mat.emissive.setHex(0x000000);
+            if (mat.map) mat.map = emberTintedMap(mat.map);
+            mat.color.multiply(new THREE.Color(0xf6dfd4));
+            mat.roughness = Math.min(0.68, (mat.roughness ?? 0.58) * 0.9);
+            mat.metalness = Math.max(0.24, mat.metalness ?? 0.24);
+            mat.envMapIntensity = 1.25;
           }
           mesh.material = mat;
         }
       }
     });
 
-    // Signature tactical back/shoulder silhouette accents for Elena, Tarek & Sara
+    // Signature tactical back/shoulder/head silhouette accents for Elena, Tarek, Sara & Nour
     if (!isSquadmate && hero.id === 'tarek') {
       const core = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.11, 0),
@@ -406,6 +433,46 @@ export function createHeroRig(
       );
       medStripV.position.set(0, 1.26, 0.27);
       modelPivot.add(medPack, medStrip, medStripV);
+    } else if (!isSquadmate && hero.id === 'nour') {
+      // Twin-canister thermobaric demolitions pack + amber hazard helmet visor
+      const packChassis = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.42, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.72 })
+      );
+      packChassis.position.set(0, 1.25, 0.18);
+
+      const tankMat = new THREE.MeshStandardMaterial({
+        color: 0xea580c,
+        emissive: 0x9a3412,
+        emissiveIntensity: 0.7,
+        roughness: 0.28,
+        metalness: 0.62,
+      });
+      [-0.1, 0.1].forEach((tx) => {
+        const canister = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.42, 10), tankMat);
+        canister.position.set(tx, 1.27, 0.25);
+        modelPivot.add(canister);
+      });
+
+      const thermoCore = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.22, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      thermoCore.position.set(0, 1.27, 0.27);
+
+      const demoVisor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.075, 0.16),
+        new THREE.MeshStandardMaterial({
+          color: 0x18181b,
+          emissive: 0xfb923c,
+          emissiveIntensity: 1.45,
+          roughness: 0.18,
+          metalness: 0.85,
+        })
+      );
+      demoVisor.position.set(0, 1.66, -0.09);
+
+      modelPivot.add(packChassis, thermoCore, demoVisor);
     }
 
     // Skeletal AnimationMixer (Idle / Run or fast Walking)
@@ -710,7 +777,11 @@ export function animateHeroRig(
       const next = desired === 'run' ? rig.runAction : rig.idleAction;
       const prev = desired === 'run' ? rig.idleAction : rig.runAction;
       next.reset().setEffectiveTimeScale(desired === 'run' ? 1.12 : 1).play();
-      if (prev.isRunning()) prev.crossFadeTo(next, 0.15, false);
+      if (prev.isRunning()) prev.crossFadeTo(next, 0.16, false);
+    }
+    if (isRunning && rig.runAction) {
+      const targetScale = THREE.MathUtils.clamp(0.95 + Math.abs(strafeVel) * 0.12, 0.95, 1.42);
+      rig.runAction.setEffectiveTimeScale(targetScale);
     }
     rig.mixer.update(dt);
 
@@ -897,46 +968,124 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     // leaves it undefined.
     let riotShield: THREE.Mesh | undefined;
 
-    // Shielder: a riot shield on the left forearm, the cue that explains the 75% frontal block.
+    // Shielder: reinforced riot shield with glowing cobalt chevron + heavy armored pauldron.
     if (type === 'shielder') {
       const shield = new THREE.Mesh(
-        new THREE.BoxGeometry(0.56, 0.62, 0.05),
+        new THREE.BoxGeometry(0.58, 0.68, 0.06),
         new THREE.MeshStandardMaterial({
           color: 0x1e3a5f,
           emissive: 0x0284c7,
-          emissiveIntensity: 0.9,
+          emissiveIntensity: 0.95,
           metalness: 0.85,
           roughness: 0.22,
         })
       );
+      const slit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.08, 0.075),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      slit.position.set(0, 0.18, 0);
+      shield.add(slit);
       riotShield =
         attachProp(boneByName(/leftforearm|leftarm|left_forearm/i) || boneByName(/spine02|spine/i), shield, 0.18, 0.04, 0.08) ??
         undefined;
     }
 
-    // Bloater: the sac, on the chest.
-    if (type === 'bloater') {
-      const sac = new THREE.Mesh(
-        new THREE.SphereGeometry(0.16, 12, 10),
-        new THREE.MeshStandardMaterial({ color: 0xd9f99d, emissive: 0xa3e635, emissiveIntensity: 1.2 })
-      );
-      attachProp(boneByName(/spine02|spine/i), sac, 0.12);
+    // Spitter: venomous lime throat sac + shoulder acid glands.
+    if (type === 'spitter') {
+      const acidMat = new THREE.MeshStandardMaterial({
+        color: 0x84cc16,
+        emissive: 0xa3e635,
+        emissiveIntensity: 1.45,
+        roughness: 0.28,
+      });
+      const throatPod = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), acidMat);
+      attachProp(boneByName(/head|neck/i) || boneByName(/spine02|spine/i), throatPod, 0.1, -0.05, 0);
+      const shoulderPod = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), acidMat.clone());
+      attachProp(boneByName(/rightarm|spine02|spine/i), shoulderPod, 0.04, 0.08, 0.14);
     }
 
-    // Charger: horns on the head.
-    if (type === 'charger') {
-      const hornMat = new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xdc2626, emissiveIntensity: 1.6 });
-      [-1, 1].forEach((side) => {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), hornMat.clone());
-        horn.rotation.x = 0.6;
-        attachProp(boneByName(/head/i), horn, 0.08, 0.06, side * 0.09);
+    // Bloater: glowing chest sac + dual dorsal acid blisters.
+    if (type === 'bloater') {
+      const bioMat = new THREE.MeshStandardMaterial({
+        color: 0xd9f99d,
+        emissive: 0xa3e635,
+        emissiveIntensity: 1.25,
+        roughness: 0.3,
+      });
+      const sac = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), bioMat);
+      attachProp(boneByName(/spine02|spine/i), sac, 0.12);
+      [-0.1, 0.1].forEach((bx) => {
+        const blister = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bioMat.clone());
+        attachProp(boneByName(/spine02|spine/i), blister, -0.13, 0.06, bx);
       });
     }
 
+    // Charger: curved crimson ram horns + glowing battering shoulder pauldrons.
+    if (type === 'charger') {
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xdc2626, emissiveIntensity: 1.6 });
+      const pauldronMat = new THREE.MeshStandardMaterial({
+        color: 0x7c2d12,
+        emissive: 0xf97316,
+        emissiveIntensity: 0.9,
+        metalness: 0.65,
+        roughness: 0.32,
+      });
+      [-1, 1].forEach((side) => {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.19, 6), hornMat.clone());
+        horn.rotation.x = 0.6;
+        attachProp(boneByName(/head/i), horn, 0.09, 0.06, side * 0.095);
+
+        const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.2), pauldronMat.clone());
+        attachProp(boneByName(/spine02|spine/i), pauldron, 0.04, 0.1, side * 0.22);
+      });
+    }
+
+    // Brute: heavy Kevlar armored chest plate + bolted steel shoulder guards matching ArmorPlating.
+    if (type === 'brute') {
+      const kevlarMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.36,
+        metalness: 0.78,
+      });
+      const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.24), kevlarMat);
+      attachProp(boneByName(/spine02|spine/i), chestPlate, 0.07, 0.02, 0);
+      [-1, 1].forEach((side) => {
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.15, 0.2), kevlarMat.clone());
+        attachProp(boneByName(/spine02|spine/i), guard, 0.02, 0.1, side * 0.22);
+      });
+    }
+
+    // Runner: predatory forward sprint lean.
+    if (type === 'runner') {
+      modelPivot.rotation.x = 0.22;
+    }
 
     if (type === 'boss') {
-      // The aura is a ground ring under the boss, not a body prop, so it was never part of the
-      // misfit: it stays.
+      // Warlord Siege Boss: crown horns + molten reactor pauldrons + dark titanium carapace + ground ring.
+      const bossPlateMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.28,
+        metalness: 0.85,
+      });
+      const bossCoreMat = new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0xdc2626,
+        emissiveIntensity: 1.7,
+        roughness: 0.22,
+      });
+      const carapace = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.24), bossPlateMat);
+      attachProp(boneByName(/spine02|spine/i), carapace, 0.08, 0.02, 0);
+      [-1, 1].forEach((side) => {
+        const crownHorn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 6), bossCoreMat.clone());
+        crownHorn.rotation.x = 0.35;
+        crownHorn.rotation.z = -side * 0.25;
+        attachProp(boneByName(/head/i), crownHorn, 0.06, 0.09, side * 0.1);
+
+        const reactor = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), bossCoreMat.clone());
+        attachProp(boneByName(/spine02|spine/i), reactor, 0.02, 0.14, side * 0.24);
+      });
+
       const auraRing = new THREE.Mesh(
         new THREE.RingGeometry(1.15, 1.42, 24),
         new THREE.MeshBasicMaterial({
@@ -980,12 +1129,14 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       const action = mixer.clipAction(clip);
       action.timeScale =
         type === 'runner'
-          ? 1.35
+          ? 1.48
           : type === 'charger'
             ? 1.5
-            : type === 'boss'
-              ? 0.8
-              : 1.1;
+            : type === 'bloater' || type === 'brute'
+              ? 0.9
+              : type === 'boss'
+                ? 0.8
+                : 1.1;
       action.time = Math.random() * clip.duration;
       action.play();
     }
@@ -1082,7 +1233,7 @@ export function animateZombieRig(
   if (rig.isGlb && rig.mixer) {
     rig.mixer.update(dt);
     if (rig.modelPivot) {
-      rig.modelPivot.rotation.x = -flinch * 0.28;
+      rig.modelPivot.rotation.x = -flinch * 0.28 + (type === 'runner' ? 0.22 : 0);
     }
     return;
   }
