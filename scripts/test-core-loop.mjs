@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
-async function loadTs(relPath) {
+async function transpileToUrl(relPath) {
   const source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+  const transpiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText;
+  return `data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`;
+}
+
+async function loadTs(relPath, replacements = []) {
+  let source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+  for (const [from, to] of replacements) source = source.split(from).join(to);
   const transpiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
@@ -159,20 +168,36 @@ test('Last Stand audio manifest points only to verified existing files under 1.5
 });
 
 test('deriveAfricaMapProgress syncs city status, stars, and boss selection from campaign profile', async () => {
-  const worldProg = await loadTs('../src/shared/map/worldProgress.ts');
+  // worldProgress now asks the shared stage-access rule, so the loader has to resolve that
+  // import the same way the other suites do: transpile it and point the specifier at a data URL.
+  const starUrl = await transpileToUrl('../src/game/starRating.ts');
+  const accessSource = (await readFile(new URL('../src/game/stageAccess.ts', import.meta.url), 'utf8')).replace(
+    "from './starRating'",
+    `from '${starUrl}'`
+  );
+  const accessUrl = `data:text/javascript;base64,${Buffer.from(
+    ts.transpileModule(accessSource, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+    }).outputText
+  ).toString('base64')}`;
+  const worldProg = await loadTs('../src/shared/map/worldProgress.ts', [
+    ["from '../../game/stageAccess'", `from '${accessUrl}'`],
+  ]);
   const fresh = worldProg.deriveAfricaMapProgress(1, {}, 1);
   assert.equal(fresh.cityStatuses.cairo, 'active');
   assert.equal(fresh.cityStatuses.alexandria, 'locked');
   assert.equal(fresh.selectedCityId, 'cairo');
   assert.equal(fresh.liberatedCount, 0);
 
+  // Liberation now follows highestStage - the same field the launch guard reads - so the map and
+  // the guard cannot disagree. Stars stay a rating and are still reported per city.
   const mid = worldProg.deriveAfricaMapProgress(3, { s1: 3, s2: 2 }, 3);
   assert.equal(mid.cityStatuses.cairo, 'liberated');
   assert.equal(mid.cityStatuses.alexandria, 'liberated');
   assert.equal(mid.cityStatuses.khartoum, 'active');
   assert.equal(mid.cityStatuses.johannesburg, 'locked');
   assert.equal(mid.cityStars.cairo, 3);
-  assert.equal(mid.cityStars.alexandria, 2);
+  assert.equal(mid.cityStars.alexandria, 2, 'stars are reported even when the city is behind the player');
   assert.equal(mid.liberatedCount, 2);
 
   const bossStage = worldProg.deriveAfricaMapProgress(5, { s1: 3, s2: 3, s3: 2, s4: 2 }, 5);

@@ -40,7 +40,12 @@ export interface WorldMapProps {
   initialFocus?: WorldRegionId | 'world';
   /** Map of cityId -> status override (defaults to active for first unlocked city, else locked) */
   cityStatuses?: Record<string, CityStatus>;
-  /** Optional star ratings per cityId (0..3) */
+  /**
+   * The player's highest reachable stage. The launch button disables on this, the same rule the
+   * engine's startMission guard enforces, so the map cannot offer a stage the guard refuses.
+   */
+  highestStage?: number;
+  /** Optional star ratings per cityId (0..5) */
   cityStars?: Record<string, number>;
   /** Selected city id (controlled or uncontrolled) */
   selectedCityId?: string | null;

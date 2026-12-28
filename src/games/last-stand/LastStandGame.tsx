@@ -89,6 +89,7 @@ import {
 } from '../../game/attachments';
 import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
+import { canLaunchStage } from '../../game/stageAccess';
 import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
@@ -598,6 +599,12 @@ export default function LastStandGame(props: GameShellProps) {
     sound.unlock();
     sound.playUiClick();
     const stageNum = stageOverride ?? selectedStage;
+    // One choke point: every launch path (stage grid, results screen, world map) comes through
+    // here, so a locked stage is refused in one place instead of in each caller.
+    if (mode === 'campaign' && !canLaunchStage(stageNum, profile.highestStage)) {
+      addBreadcrumb(`startRun:blocked:s${stageNum}:highest${profile.highestStage}`);
+      return;
+    }
     const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
     const resolvedCity = mode === 'campaign' ? findCityForCampaignStage(stageNum) : null;
     const cityKey = resolvedCity ? resolvedCity.id : `${mode}_s${stageNum}`;
@@ -2811,6 +2818,7 @@ export default function LastStandGame(props: GameShellProps) {
                 initialFocus="africa"
                 cityStatuses={africaProgress.cityStatuses}
                 cityStars={africaProgress.cityStars}
+                highestStage={profile.highestStage}
                 selectedCityId={mapPreviewCityId ?? africaProgress.selectedCityId}
                 isAr={isAr}
                 onSelectCity={(city) => {
