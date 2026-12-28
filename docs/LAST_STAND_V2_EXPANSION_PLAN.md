@@ -114,3 +114,15 @@
     - **Elena:** *(Lv.1)* `+30% DMG vs Specials` *(live in Wave 3B)* · *(Lv.4)* `Auto Sniper Bolt on farthest Spitter every 6s` · *(Lv.8)* `+12% Squad Crit Chance`.
     - **Nour:** *(Lv.1)* `+35% Armor/Shield Shred` *(live in Wave 3B)* · *(Lv.4)* `Auto Cluster Frag every 14 kills` · *(Lv.8)* `Chain Voltage arc every 8s`.
 - **Two-Hero Field Combos *(Bonus Synergy)*:** Deploying specific pairs activates a named bonus (e.g. `Tarek + Sara`: *Iron Medics* +5% Guard Heal; `Elena + Nour`: *Hunter Protocol* +15% Boss DMG).
+
+---
+
+## Wave 8 — Zombie Bestiary (`Field Guide`) & Regional Infected Variety *(Mahmoud Idea #480)*
+**Goal:** Give Zombies a dedicated **Bestiary / Infected Field Guide** mirroring the Heroes roster: every new stage & chapter introduces distinct infected shapes/skills that illuminate permanently once encountered in combat.
+- **Discovery Lighting (`spotlight.ts`, `PlayerProfileDoc`):**
+  - Track `discoveredZombies: string[]` (`walker`, `runner`, `spitter`, `charger`, `bloater`, `shielder`, `brute`, `ravager`, `acid_matriarch`, `armored_juggernaut`, plus regional variants).
+  - Undiscovered entries appear as dark locked silhouettes with their unlock hint (`e.g. "Encounter in Stage 6 — Amman"`). Facing one in combat illuminates the card (`NEW INFECTED DISCOVERED!`) and grants a small Intel Gold bonus (`+25g`).
+- **Guide Card Details (`LastStandGame.tsx` — Field Guide modal/tab):**
+  - Distinct silhouette/renders, Armor & Speed rating bars, **Combat Skills** (e.g. Spitter Acid Pool, Charger Dash Knockdown, Shielder Frontal Deflect, Bloater Death Blast), and **Recommended Counter Hero/Weapon**.
+- **Chapter Visual & Skill Variety (`zombieVariants.ts`, Stages 6–15):**
+  - Middle East (`Sand/Hazmat` Acid Spitter variants, Desert Brute) and Europe (`Frosted/Plated` Siege Shielder & Frost Runner) variants with clear tactical telegraphs on top of the Mixamo base rig.
