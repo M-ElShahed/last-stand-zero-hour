@@ -1203,7 +1203,7 @@ export class GameEngine {
     let subText = 'FIRE RATE';
     if (kind === 'squad') {
       bigText = value >= 0 ? `+${Math.max(1, value)}` : `${value}`;
-      subText = 'SQUAD';
+      subText = 'SQUAD (MAX 5)';
     } else if (kind === 'damage') {
       subText = 'DAMAGE';
     } else if (kind === 'heal') {
@@ -2573,8 +2573,25 @@ export class GameEngine {
         this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'DAMAGE UP!' : 'DAMAGE DOWN!', pos ? '#10b981' : '#ef4444', true);
       } else if (g.kind === 'squad') {
         if (g.value > 0) {
+          const before = this.squadRigs.length;
           for (let s = 0; s < g.value; s++) this.addSquadmate();
-          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${g.value} SQUAD!`, '#10b981', true);
+          const added = this.squadRigs.length - before;
+          if (added > 0) {
+            this.emitFloating(
+              new THREE.Vector3(this.playerX, 2.5, PLAYER_Z),
+              `+${added} SQUAD (${1 + this.squadRigs.length}/5)!`,
+              '#10b981',
+              true
+            );
+          } else {
+            this.damageMult = THREE.MathUtils.clamp(this.damageMult + 0.05, 0.65, 1.7);
+            this.emitFloating(
+              new THREE.Vector3(this.playerX, 2.5, PLAYER_Z),
+              'MAX SQUAD 5/5 · +5% DMG!',
+              '#fbbf24',
+              true
+            );
+          }
         } else {
           const loseCount = Math.abs(g.value);
           let lostAny = false;

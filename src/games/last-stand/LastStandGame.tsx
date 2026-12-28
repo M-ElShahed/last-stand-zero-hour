@@ -1887,9 +1887,19 @@ export default function LastStandGame(props: GameShellProps) {
               <div className="pill">
                 <Users size={14} color="#38bdf8" />
                 <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-                  <span>×{hud.squadCount}</span>
-                  <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
-                    {isAr ? 'فريق' : 'SQUAD'}
+                  <span style={{ color: hud.squadCount >= 5 ? '#6ee7b7' : undefined }}>
+                    {hud.squadCount}/5
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 8.5,
+                      fontWeight: 800,
+                      letterSpacing: '0.08em',
+                      opacity: 0.78,
+                      color: hud.squadCount >= 5 ? '#6ee7b7' : undefined,
+                    }}
+                  >
+                    {hud.squadCount >= 5 ? (isAr ? 'مكتمل' : 'MAX') : isAr ? 'فريق' : 'SQUAD'}
                   </span>
                 </span>
               </div>
