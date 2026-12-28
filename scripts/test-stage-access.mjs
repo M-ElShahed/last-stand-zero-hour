@@ -51,6 +51,24 @@ test('the launch guard is in one place, and every path goes through it', async (
   assert.equal(startRunCalls, 1, 'startRun must only be reachable through startMission');
 });
 
+test('the map button follows the same rule as the launch guard', async () => {
+  const map = await readFile(new URL('../src/shared/map/WorldMap.tsx', import.meta.url), 'utf8');
+  assert.ok(map.includes('highestStage'), 'the map must receive highestStage');
+  assert.ok(
+    /selectedStageNumber > highestStage/.test(map),
+    'the map must disable on the same comparison the guard uses'
+  );
+  assert.equal(
+    /disabled=\{selectedStatus === 'locked'\}/.test(map),
+    false,
+    'the button must not be disabled by map status alone, or map and launcher disagree'
+  );
+  assert.ok(
+    /\{selectedStars > 0 && \(/.test(map),
+    'stars must show for any cleared city, not only a liberated one'
+  );
+});
+
 test('the Africa map reads liberation from the threshold, not from "touched"', async () => {
   const progress = await readFile(new URL('../src/shared/map/worldProgress.ts', import.meta.url), 'utf8');
   assert.ok(progress.includes('isCityLiberated('), 'the map must ask the shared rule');

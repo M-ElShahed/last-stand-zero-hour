@@ -15,6 +15,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   initialFocus = 'africa',
   cityStatuses = {},
   cityStars = {},
+  highestStage,
   selectedCityId,
   isAr = false,
   onSelectCity,
@@ -257,7 +258,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                 {isAr ? selectedCity.taglineAr ?? selectedCity.taglineEn : selectedCity.taglineEn ?? selectedCity.taglineAr}
               </div>
             )}
-            {selectedStatus === 'liberated' && (
+            {selectedStars > 0 && (
               <div className="wm-card-stars" aria-label={`${selectedStars} / 5`}>
                 {[1, 2, 3, 4, 5].map((n) => (
                   <Star
@@ -271,14 +272,22 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             )}
           </div>
 
-          {onLaunchCity && (
+          {onLaunchCity && (() => {
+            // Match canLaunchStage exactly: the map must not offer a stage the launch guard
+            // refuses, and must not lock one the guard allows.
+            const selectedStageNumber = selectedCity.stageNumber ?? selectedCity.order;
+            const launchBlocked =
+              highestStage !== undefined
+                ? selectedStageNumber > highestStage
+                : selectedStatus === 'locked';
+            return (
             <button
               type="button"
-              className={`wm-cta ${selectedStatus === 'locked' ? 'disabled' : ''}`}
-              disabled={selectedStatus === 'locked'}
+              className={`wm-cta ${launchBlocked ? 'disabled' : ''}`}
+              disabled={launchBlocked}
               onClick={() => onLaunchCity(selectedCity)}
             >
-              {selectedStatus === 'locked' ? (
+              {launchBlocked ? (
                 <>
                   <Lock size={14} />
                   <span>{isAr ? 'مقفول' : 'Locked'}</span>
@@ -290,7 +299,8 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                 </>
               )}
             </button>
-          )}
+            );
+          })()}
         </div>
       )}
     </div>

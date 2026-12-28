@@ -2818,6 +2818,7 @@ export default function LastStandGame(props: GameShellProps) {
                 initialFocus="africa"
                 cityStatuses={africaProgress.cityStatuses}
                 cityStars={africaProgress.cityStars}
+                highestStage={profile.highestStage}
                 selectedCityId={mapPreviewCityId ?? africaProgress.selectedCityId}
                 isAr={isAr}
                 onSelectCity={(city) => {
