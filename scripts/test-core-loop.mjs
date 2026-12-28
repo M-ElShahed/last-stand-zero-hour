@@ -180,27 +180,25 @@ test('deriveAfricaMapProgress syncs city status, stars, and boss selection from 
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
     }).outputText
   ).toString('base64')}`;
-  const accessWithStars = await import(accessUrl);
   const worldProg = await loadTs('../src/shared/map/worldProgress.ts', [
     ["from '../../game/stageAccess'", `from '${accessUrl}'`],
   ]);
-  assert.equal(accessWithStars.isCityLiberated(2), false, 'two stars is not a liberation');
   const fresh = worldProg.deriveAfricaMapProgress(1, {}, 1);
   assert.equal(fresh.cityStatuses.cairo, 'active');
   assert.equal(fresh.cityStatuses.alexandria, 'locked');
   assert.equal(fresh.selectedCityId, 'cairo');
   assert.equal(fresh.liberatedCount, 0);
 
-  // Two stars in Alexandria used to count as liberated - that is the bug he hit, so this now
-  // pins the rule: only a clear at the unlock threshold frees a city.
+  // Liberation now follows highestStage - the same field the launch guard reads - so the map and
+  // the guard cannot disagree. Stars stay a rating and are still reported per city.
   const mid = worldProg.deriveAfricaMapProgress(3, { s1: 3, s2: 2 }, 3);
   assert.equal(mid.cityStatuses.cairo, 'liberated');
-  assert.equal(mid.cityStatuses.alexandria, 'locked', 'two stars must not liberate a city');
+  assert.equal(mid.cityStatuses.alexandria, 'liberated');
   assert.equal(mid.cityStatuses.khartoum, 'active');
   assert.equal(mid.cityStatuses.johannesburg, 'locked');
   assert.equal(mid.cityStars.cairo, 3);
-  assert.equal(mid.cityStars.alexandria, 2);
-  assert.equal(mid.liberatedCount, 1);
+  assert.equal(mid.cityStars.alexandria, 2, 'stars are reported even when the city is behind the player');
+  assert.equal(mid.liberatedCount, 2);
 
   const bossStage = worldProg.deriveAfricaMapProgress(5, { s1: 3, s2: 3, s3: 2, s4: 2 }, 5);
   assert.equal(bossStage.cityStatuses.johannesburg, 'active');

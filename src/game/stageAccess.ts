@@ -8,7 +8,7 @@
  * answers live here and every caller asks.
  */
 
-import { MAX_STAGE_STARS, REQUIRED_UNLOCK_STARS } from './starRating';
+import { MAX_STAGE_STARS } from './starRating';
 
 /**
  * Campaign stages are launchable up to the player's highest. The clamp keeps a
@@ -18,15 +18,6 @@ export function canLaunchStage(stage: number, highestStage: number): boolean {
   const target = Math.max(1, Math.floor(stage));
   const highest = Math.max(1, Math.floor(highestStage));
   return target <= highest;
-}
-
-/**
- * A city is liberated when its stage was cleared with the unlock threshold, not
- * when it was touched. One star is a clear you barely survived; the map saying
- * "liberated" for it is what made a locked stage look open.
- */
-export function isCityLiberated(stars: number): boolean {
-  return Math.max(0, Math.floor(stars)) >= REQUIRED_UNLOCK_STARS;
 }
 
 /** Stars are 0..MAX; the map used to clamp at 3 and quietly lose a 4th and 5th. */

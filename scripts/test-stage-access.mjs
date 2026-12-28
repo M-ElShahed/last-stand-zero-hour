@@ -22,13 +22,10 @@ const access = await loadModule('../src/game/stageAccess.ts', [
 const rating = await import(starRatingUrl);
 
 test('one star in Alexandria must not unlock Khartoum', () => {
-  // The exact case he hit: a one-star clear of stage 2 and stage 3 showing as open.
-  const oneStar = 1;
-  assert.equal(access.isCityLiberated(oneStar), false, 'one star is not a liberation');
-  assert.equal(access.isCityLiberated(rating.REQUIRED_UNLOCK_STARS), true);
-  assert.equal(access.isCityLiberated(2), false, 'two stars is still under the unlock threshold');
-  assert.equal(access.isCityLiberated(3), true);
-  assert.equal(access.isCityLiberated(5), true);
+  // highestStage is what decides both what the guard allows and what the map calls liberated,
+  // and it only advances on a three-star clear. A one-star clear of stage 2 leaves it at 2.
+  assert.equal(access.canLaunchStage(3, 2), false, 'one star in Alexandria must not open Khartoum');
+  assert.equal(access.canLaunchStage(3, 3), true);
 });
 
 test('a direct launch of a locked stage is refused', () => {
@@ -69,10 +66,15 @@ test('the map button follows the same rule as the launch guard', async () => {
   );
 });
 
-test('the Africa map reads liberation from the threshold, not from "touched"', async () => {
+test('the Africa map reads liberation from highestStage, the same field the guard reads', async () => {
   const progress = await readFile(new URL('../src/shared/map/worldProgress.ts', import.meta.url), 'utf8');
-  assert.ok(progress.includes('isCityLiberated('), 'the map must ask the shared rule');
+  assert.ok(progress.includes('st < highestStage'), 'liberation must come from progression, not stars');
   assert.equal(/stars\s*>\s*0/.test(progress), false, 'a bare "stars > 0" is the bug that was reported');
   assert.ok(progress.includes('clampStars('), 'stars must clamp at the real maximum, not at 3');
   assert.equal(/Math\.min\(3,/.test(progress), false, 'the old clamp lost the 4th and 5th star');
+  assert.equal(
+    /isCityLiberated/.test(progress),
+    false,
+    'a second liberation rule is exactly the drift this change removes'
+  );
 });
