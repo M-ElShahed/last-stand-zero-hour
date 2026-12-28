@@ -92,6 +92,7 @@ import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
+import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { computeRunGold } from './economy';
 import { GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
@@ -252,6 +253,8 @@ export class GameEngine {
   private ultimateActiveSec = 0;
   private grenades = 1;
   /** Gold earned by kills during the run, paid out with the summary. */
+  /** Remaining seconds of the cryo pickup: enemies move and animate slower. */
+  private cryoRoundsSec = 0;
   private killGoldEarned = 0;
   /** Kill gold waiting to be shown, coalesced so kills never spam the screen. */
   private pendingKillGold = 0;
@@ -582,6 +585,7 @@ export class GameEngine {
     this.ultimateCharge = 0;
     this.ultimateActiveSec = 0;
     this.grenades = 1;
+    this.cryoRoundsSec = 0;
     this.killGoldEarned = 0;
     this.pendingKillGold = 0;
     this.lastKillGoldToastAt = -99;
@@ -1688,6 +1692,27 @@ export class GameEngine {
     }
   }
 
+  /**
+   * A barrel blast sets off the bloaters standing in it, which is the chain the
+   * formation plan deliberately sets up (a bloater escort marching beside fuel).
+   * Bounded: at most four per barrel, so a dense pack cannot cascade forever.
+   */
+  private chainDetonateBloaters(originX: number, originZ: number): void {
+    const targets = this.zombies
+      .filter((z) => {
+        if (z.type !== 'bloater' || z.dying) return false;
+        const dx = z.rig.root.position.x - originX;
+        const dz = z.rig.root.position.z - originZ;
+        return dx * dx + dz * dz <= 4.2 * 4.2;
+      })
+      .slice(0, 4);
+    for (const z of targets) {
+      // Finish surviving bloaters through damageZombie so kills, kill-gold, combo,
+      // death collapse, and the bloater's own acid explosion trigger cleanly once.
+      this.damageZombie(z, z.hp + 1, true, 0, true, true);
+    }
+  }
+
   private emitFloating(worldPos: THREE.Vector3, text: string, color: string, big = false): void {
     const projected = worldPos.clone().project(this.camera);
     if (projected.z > 1) return;
@@ -2030,10 +2055,14 @@ export class GameEngine {
     if (!this.heroRig || !this.currentStage) return;
 
     const isBulletTime = this.currentHero.id === 'elena' && this.ultimateActiveSec > 0;
-    const enemyTimeScale = isBulletTime ? 0.35 : 1.0;
+    const enemyTimeScale =
+      (isBulletTime ? 0.35 : 1.0) * (this.cryoRoundsSec > 0 ? CRYO_ENEMY_SCALE : 1);
 
     if (!this.runEnded) {
       this.runTime += dt;
+      if (this.cryoRoundsSec > 0) {
+        this.cryoRoundsSec = Math.max(0, this.cryoRoundsSec - dt);
+      }
       if (this.comboTimer > 0) {
         this.comboTimer = Math.max(0, this.comboTimer - dt);
         if (this.comboTimer === 0) this.combo = 0;
@@ -2370,7 +2399,11 @@ export class GameEngine {
               br.exploded = true;
               this.combatGroup.remove(br.mesh);
               const blastDmg = getEffectiveWeaponDamage(this.currentWeapon, this.currentWeaponLevel) * 5.5;
-              this.spawnExplosion(new THREE.Vector3(br.x, 0.5, br.z), 5.3, blastDmg, 0xff5722, true);
+              // Explosions already bypass riot shields and armour plating, so a barrel is the
+              // answer to a shield wall. 4.2m is the plan's radius: wide enough to strip a
+              // phalanx, tight enough that it is not a free clear.
+              this.spawnExplosion(new THREE.Vector3(br.x, 0.5, br.z), 4.2, blastDmg, 0xff5722, true);
+              this.chainDetonateBloaters(br.x, br.z);
             }
             remove = true;
             break;
@@ -2390,10 +2423,24 @@ export class GameEngine {
             if (cr.hp <= 0) {
               cr.broken = true;
               this.combatGroup.remove(cr.group);
-              this.overdriveSec = Math.max(this.overdriveSec, 7.5);
-              this.grenades = Math.min(3, this.grenades + 1);
+              const pickup = rollPickup(Math.random());
+              if (pickup.id === 'grenade') {
+                this.grenades = Math.min(3, this.grenades + 1);
+              } else if (pickup.id === 'overdrive') {
+                this.overdriveSec = Math.max(this.overdriveSec, pickup.durationSec);
+              } else if (pickup.id === 'cryo') {
+                this.cryoRoundsSec = Math.max(this.cryoRoundsSec, pickup.durationSec);
+              } else {
+                const heal = Math.round(this.maxHp * REPAIR_HEAL_SHARE);
+                this.hp = Math.min(this.maxHp, this.hp + heal);
+              }
               sound.playGateBuff(true);
-              this.emitFloating(new THREE.Vector3(cr.x, 2.2, cr.z), '+1 GRENADE & OVERDRIVE!', '#38bdf8', true);
+              this.emitFloating(
+                new THREE.Vector3(cr.x, 2.2, cr.z),
+                pickup.labelEn,
+                pickup.colorHex,
+                true
+              );
             }
             remove = true;
             break;
