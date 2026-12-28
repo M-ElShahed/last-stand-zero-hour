@@ -88,7 +88,7 @@ import {
   type AttachmentSlot,
 } from '../../game/attachments';
 import { findCityForCampaignStage } from '../../game/cities';
-import { recordDiscovery } from '../../game/bestiary';
+import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
@@ -141,6 +141,7 @@ export default function LastStandGame(props: GameShellProps) {
   const [selectedStage, setSelectedStage] = useState<number>(1);
   const [hardcoreMode, setHardcoreMode] = useState<boolean>(false);
   const [showWorldMap, setShowWorldMap] = useState<boolean>(false);
+  const [showFieldGuide, setShowFieldGuide] = useState<boolean>(false);
   const [mapPreviewCityId, setMapPreviewCityId] = useState<string | null>(null);
   const [muted, setMuted] = useState<boolean>(false);
   const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
@@ -1326,6 +1327,19 @@ export default function LastStandGame(props: GameShellProps) {
                     >
                       <Globe size={13} />
                       <span>{isAr ? 'الخريطة' : 'Map'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`hc-toggle ${showFieldGuide ? 'on' : ''}`}
+                      onClick={() => {
+                        sound.playUiClick();
+                        setShowFieldGuide(true);
+                      }}
+                      title={isAr ? 'دليل الإصابات — كل زومبي قابلته' : 'Infected Field Guide — everything you have faced'}
+                    >
+                      <Bug size={13} />
+                      <span>{isAr ? 'الدليل' : 'Guide'}</span>
                     </button>
                   </div>
 
@@ -2825,6 +2839,104 @@ export default function LastStandGame(props: GameShellProps) {
                 onClick={() => setShowWorldMap(false)}
               >
                 {isAr ? 'إغلاق الخريطة' : 'Close Map'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {showFieldGuide && !inCombat && (() => {
+        const cards = bestiaryCards(profile.discoveredZombies);
+        const progress = bestiaryProgress(profile.discoveredZombies);
+        const bar = (value: number, tint: string) => (
+          <span className="guide-bar">
+            {[1, 2, 3, 4, 5].map((step) => (
+              <span
+                key={step}
+                className={`guide-bar-seg ${step <= value ? 'on' : ''}`}
+                style={step <= value ? { background: tint } : undefined}
+              />
+            ))}
+          </span>
+        );
+        return (
+          <div className="modal-backdrop interactive" onClick={() => setShowFieldGuide(false)}>
+            <div
+              className="modal-box"
+              style={{ maxWidth: 440, textAlign: 'start', maxHeight: '90vh', overflowY: 'auto' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 900, color: '#f8fafc' }}>
+                    {isAr ? '🧬 دليل الإصابات' : '🧬 Infected Field Guide'}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 700, marginTop: 2 }}>
+                    {isAr
+                      ? `اتقابلوا: ${progress.found}/${progress.total} · ${progress.percent}%`
+                      : `Faced: ${progress.found}/${progress.total} · ${progress.percent}%`}
+                  </div>
+                </div>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: '#fde68a',
+                    background: 'rgba(251, 191, 36, 0.14)',
+                    border: '1px solid rgba(251, 191, 36, 0.35)',
+                    borderRadius: 999,
+                    padding: '4px 9px',
+                  }}
+                >
+                  +25g {isAr ? 'لكل جديد' : 'per new'}
+                </span>
+              </div>
+
+              <div className="guide-grid">
+                {cards.map(({ entry, discovered, hint }) => (
+                  <div key={entry.id} className={`guide-card ${discovered ? '' : 'locked'}`}>
+                    <div className="guide-card-head">
+                      <span className="guide-card-name">
+                        {discovered ? (isAr ? entry.nameAr : entry.nameEn) : isAr ? '؟؟؟' : '???'}
+                      </span>
+                      {!discovered && <span className="guide-card-lock">🔒</span>}
+                    </div>
+
+                    {discovered ? (
+                      <>
+                        <div className="guide-card-ratings">
+                          <span className="guide-rating">
+                            {isAr ? 'درع' : 'Armor'}
+                            {bar(entry.armor, '#38bdf8')}
+                          </span>
+                          <span className="guide-rating">
+                            {isAr ? 'سرعة' : 'Speed'}
+                            {bar(entry.speed, '#f472b6')}
+                          </span>
+                        </div>
+                        <ul className="guide-card-skills">
+                          {(isAr ? entry.skillsAr : entry.skillsEn).map((skill) => (
+                            <li key={skill}>{skill}</li>
+                          ))}
+                        </ul>
+                        <div className="guide-card-counter">
+                          {isAr ? entry.counterAr : entry.counterEn}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="guide-card-hint">{isAr ? hint.ar : hint.en}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ width: '100%', marginTop: 10 }}
+                onClick={() => setShowFieldGuide(false)}
+              >
+                {isAr ? 'إغلاق الدليل' : 'Close Guide'}
               </button>
             </div>
           </div>
