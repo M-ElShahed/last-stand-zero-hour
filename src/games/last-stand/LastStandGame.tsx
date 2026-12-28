@@ -88,6 +88,7 @@ import {
   type AttachmentSlot,
 } from '../../game/attachments';
 import { findCityForCampaignStage } from '../../game/cities';
+import { recordDiscovery } from '../../game/bestiary';
 import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
@@ -349,6 +350,8 @@ export default function LastStandGame(props: GameShellProps) {
 
   const savingRef = useRef<boolean>(false);
   const attemptCountsRef = useRef<Record<string, number>>({});
+  /** Infected kinds faced this run. Folded into the profile once, at run end, not per spawn. */
+  const discoveriesRef = useRef<string[]>([]);
   const isArRef = useRef<boolean>(isAr);
   isArRef.current = isAr;
 
@@ -406,6 +409,9 @@ export default function LastStandGame(props: GameShellProps) {
     if (!canvasHostRef.current) return;
     const engine = new GameEngine(canvasHostRef.current, {
       onHudUpdate: (snap) => setHud(snap),
+      onInfectedDiscovered: (kind) => {
+        if (!discoveriesRef.current.includes(kind)) discoveriesRef.current.push(kind);
+      },
       onFloatingText: (evt) => {
         setFloats((prev) => [...prev.slice(-14), evt]);
         setTimeout(() => {
@@ -426,9 +432,21 @@ export default function LastStandGame(props: GameShellProps) {
             ? Math.min(15, Math.max(cur.highestStage, result.stageNumber + 1))
             : cur.highestStage;
 
+        // Intel: a kind pays its +25g once, the first time it is ever faced. Folding it in here
+        // keeps a run to a single profile write instead of one per new silhouette.
+        let discoveredZombies = cur.discoveredZombies ?? [];
+        let intelGold = 0;
+        for (const kind of discoveriesRef.current) {
+          const found = recordDiscovery(discoveredZombies, kind);
+          discoveredZombies = found.discovered;
+          intelGold += found.gold;
+        }
+        discoveriesRef.current = [];
+
         const updated: PlayerProfileDoc = {
           ...cur,
-          gold: cur.gold + result.goldEarned,
+          discoveredZombies,
+          gold: cur.gold + result.goldEarned + intelGold,
           highestStage: nextHighest,
           totalStars,
           totalKills: cur.totalKills + result.kills,

@@ -294,6 +294,8 @@ export class GameEngine {
   private sentrySec = 0;
   /** Kinds already announced this run, so a spotlight intro plays once. */
   private spotlightsShown = new Set<string>();
+  /** Kinds already faced this run, so the field guide is told once per run, not per spawn. */
+  private seenKinds = new Set<string>();
   /** The current intro line, and how long it has left on the HUD. */
   private spotlightHint: { en: string; ar: string } | null = null;
   private spotlightHintSec = 0;
@@ -328,6 +330,7 @@ export class GameEngine {
   private onFloatingText: (evt: FloatingTextEvent) => void;
   private onRunEnd: (result: RunResult) => void;
   private onPerkChoices?: (choices: PerkDef[]) => void;
+  private onInfectedDiscovered?: (kind: string) => void;
   private hudEmitTimer = 0;
   private hitFlashSec = 0;
   private nextEntityId = 1;
@@ -339,6 +342,8 @@ export class GameEngine {
       onFloatingText: (evt: FloatingTextEvent) => void;
       onRunEnd: (result: RunResult) => void;
       onPerkChoices?: (choices: PerkDef[]) => void;
+      /** First time a kind is faced this run, so the field guide can light its entry. */
+      onInfectedDiscovered?: (kind: string) => void;
     }
   ) {
     this.container = container;
@@ -351,6 +356,7 @@ export class GameEngine {
     this.onFloatingText = callbacks.onFloatingText;
     this.onRunEnd = callbacks.onRunEnd;
     this.onPerkChoices = callbacks.onPerkChoices;
+    this.onInfectedDiscovered = callbacks.onInfectedDiscovered;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x11151d);
@@ -636,6 +642,7 @@ export class GameEngine {
     this.cryoRoundsSec = 0;
     this.sentrySec = 0;
     this.spotlightsShown.clear();
+    this.seenKinds.clear();
     this.spotlightHint = null;
     this.spotlightHintSec = 0;
     this.killGoldEarned = 0;
@@ -1044,9 +1051,30 @@ export class GameEngine {
     this.spotlightHintSec = SPOTLIGHT_HINT_SEC;
   }
 
+  /**
+   * Tells the field guide the first time a kind is faced in a run.
+   *
+   * This is deliberately separate from the spotlight intro: the spotlight only fires on the
+   * stage that debuts a kind, so a player who meets a bloater in endless or replays stage 5
+   * would never light its entry. Discovery is "you have fought this", whatever the mode.
+   * Once per run per kind, so a crowd of twenty does not queue twenty saves.
+   */
+  private noteInfectedSeen(type: ZombieArchetype, xPos?: number, zPos = -40): void {
+    if (this.seenKinds.has(type)) return;
+    this.seenKinds.add(type);
+    this.emitFloating(
+      new THREE.Vector3(xPos ?? 0, 2.4, zPos),
+      `NEW INFECTED · ${type.toUpperCase()}`,
+      '#fbbf24',
+      true
+    );
+    this.onInfectedDiscovered?.(type);
+  }
+
   private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {
     this.enemiesSpawned += 1;
     this.maybeSpotlight(type);
+    this.noteInfectedSeen(type, xPos, zPos);
     const rig = this.acquireZombieRig(type);
     const x = xPos ?? (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35);
     rig.root.position.set(x, 0, zPos);
