@@ -11,6 +11,7 @@ import {
   type HeroTowerLeaderboardEntryDoc,
   type LeaderboardEntryDoc,
 } from '../firebase';
+import { mutatorForWave } from '../game/mutators';
 
 type LeaderboardGameId =
   | 'last-stand'
@@ -179,8 +180,27 @@ export const LeaderboardModal: React.FC<Props> = ({
                         </div>
                       </div>
                     </div>
-                    <div style={{ textAlign: 'end', fontWeight: 900, color: '#fde047', fontSize: 14 }}>
-                      {sortBy === 'totalStars' ? `⭐ ${r.totalStars}` : isStageBased ? `${gameId === 'hero-tower-math' ? 'F' : 'S'}${r.highestStage}` : ('endlessBestWave' in r ? `W${r.endlessBestWave}` : `S${r.highestStage}`)}
+                    <div style={{ textAlign: 'end', fontWeight: 900, color: '#fde047', fontSize: 14, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                      <span>
+                        {sortBy === 'totalStars' ? `⭐ ${r.totalStars}` : isStageBased ? `${gameId === 'hero-tower-math' ? 'F' : 'S'}${r.highestStage}` : ('endlessBestWave' in r ? `W${r.endlessBestWave}` : `S${r.highestStage}`)}
+                      </span>
+                      {gameId === 'last-stand' && 'endlessBestWave' in r && r.endlessBestWave >= 3 && (() => {
+                        const mut = mutatorForWave(r.endlessBestWave);
+                        return mut.id !== 'none' ? (
+                          <span
+                            className="stat-badge"
+                            style={{
+                              fontSize: 9,
+                              padding: '1px 5px',
+                              color: mut.colorHex,
+                              borderColor: `${mut.colorHex}55`,
+                              background: 'rgba(15,23,42,0.75)',
+                            }}
+                          >
+                            ⚡ {isAr ? mut.labelAr.split(' · ')[0] : mut.labelEn.split(' · ')[0]}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 );

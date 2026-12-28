@@ -1750,6 +1750,17 @@ export class GameEngine {
               this.finishRun(true);
             }
           }, 850);
+        } else {
+          // Endless Wave 4 Bonus Trophy Gold Chest on every 5th-wave boss kill.
+          const chestGold = 150 + this.wave * 20;
+          this.killGoldEarned += chestGold;
+          this.grenades += 1;
+          this.emitFloating(
+            new THREE.Vector3(this.playerX, 2.8, PLAYER_Z - 1),
+            `🏆 CHEST +${chestGold}g · +1💣`,
+            '#fbbf24',
+            true
+          );
         }
       }
     }
@@ -2107,6 +2118,7 @@ export class GameEngine {
         ammo: this.ammo,
         ammoConfig: this.ammoConfig,
         dodgeReadiness: dodgeReadiness(this.dodge),
+        mutator: this.mutator,
       })
     );
   }
@@ -2401,6 +2413,9 @@ export class GameEngine {
         const nextMutator = mutatorForWave(this.wave);
         if (nextMutator.id !== this.mutator.id) {
           this.mutator = nextMutator;
+          if (nextMutator.noReload) {
+            this.ammo = createAmmoState(this.ammoConfig);
+          }
           this.emitFloating(
             new THREE.Vector3(this.playerX, 3.1, PLAYER_Z),
             nextMutator.labelEn,
@@ -2441,6 +2456,8 @@ export class GameEngine {
             wave: this.wave,
             roll: Math.random(),
             maxUnits: Math.min(tactical.clusterSize, tactical.maxAlive - this.zombies.length),
+            armoredBias: this.mutator.armoredBias,
+            casterBias: this.mutator.casterBias,
           });
           const laneLimit = LANE_HALF_WIDTH - 0.55;
           for (const unit of plan.units) {

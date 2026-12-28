@@ -55,6 +55,7 @@ import {
   type RunHistoryDoc,
 } from '../../firebase';
 import type { GameShellProps } from '../../platform/types';
+import { mutatorForWave } from '../../game/mutators';
 import {
   BATTLE_PASS_TIERS,
   CHAPTERS,
@@ -1820,6 +1821,21 @@ export default function LastStandGame(props: GameShellProps) {
                                       ? `المرحلة ${r.stageNumber}`
                                       : `Stage ${r.stageNumber}`}
                                 </span>
+                                {r.mode === 'endless' && r.stageNumber >= 3 && (() => {
+                                  const mut = mutatorForWave(r.stageNumber);
+                                  return mut.id !== 'none' ? (
+                                    <span
+                                      className="stat-badge"
+                                      style={{
+                                        color: mut.colorHex,
+                                        borderColor: `${mut.colorHex}55`,
+                                        fontSize: 9.5,
+                                      }}
+                                    >
+                                      {isAr ? mut.labelAr.split(' · ')[0] : mut.labelEn.split(' · ')[0]}
+                                    </span>
+                                  ) : null;
+                                })()}
                                 <span
                                   className="stat-badge"
                                   style={{ color: r.victory ? '#34d399' : '#fca5a5' }}
@@ -2087,8 +2103,21 @@ export default function LastStandGame(props: GameShellProps) {
               hud.activeBuffs.length > 0 ||
               hud.overdriveSec > 0 ||
               hud.weaponJammedSec > 0 ||
+              hud.mutatorId !== 'none' ||
               hud.hardcore) && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                {hud.mutatorId !== 'none' && (
+                  <span
+                    className="stat-badge"
+                    style={{
+                      background: 'rgba(15,23,42,0.82)',
+                      border: `1px solid ${hud.mutatorColorHex}88`,
+                      color: hud.mutatorColorHex,
+                    }}
+                  >
+                    ⚡ {isAr ? hud.mutatorLabelAr : hud.mutatorLabelEn}
+                  </span>
+                )}
                 {hud.combo >= 3 && (
                   <span className="combo-pill">
                     🔥 {hud.combo}× COMBO

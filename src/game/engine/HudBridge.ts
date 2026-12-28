@@ -3,6 +3,7 @@ import type { ChapterTheme } from '../data';
 import { resolveBossPhase, BOSS_PHASES, type BossKind } from '../bossPhases';
 import { getStageObjective, calculateObjectiveProgress } from '../stageObjectives';
 import type { AmmoConfig, AmmoState } from '../weaponAmmo';
+import { MUTATORS, type MutatorDef, type MutatorId } from '../mutators';
 import type { HumanoidRig } from '../characterMesh';
 import type { ZombieEntity } from './entityTypes';
 
@@ -60,6 +61,11 @@ export interface CombatHudSnapshot {
   ammoReloadSecLeft: number;
   /** 0..1 lateral dodge dash cooldown readiness. */
   dodgeReadiness: number;
+  /** Active Endless mutator id & labels (`'none'` in campaign or opening waves). */
+  mutatorId: MutatorId;
+  mutatorLabelEn: string;
+  mutatorLabelAr: string;
+  mutatorColorHex: string;
 }
 
 export interface HudSource {
@@ -96,6 +102,7 @@ export interface HudSource {
   ammo: AmmoState;
   ammoConfig: AmmoConfig;
   dodgeReadiness: number;
+  mutator?: MutatorDef;
 }
 
 const HIT_FLASH_SEC = 0.16;
@@ -175,5 +182,9 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     ammoReloading: src.ammo.reloading,
     ammoReloadSecLeft: Number(Math.max(0, src.ammo.reloadRemaining).toFixed(1)),
     dodgeReadiness: src.dodgeReadiness,
+    mutatorId: (src.mutator ?? MUTATORS.none).id,
+    mutatorLabelEn: (src.mutator ?? MUTATORS.none).labelEn,
+    mutatorLabelAr: (src.mutator ?? MUTATORS.none).labelAr,
+    mutatorColorHex: (src.mutator ?? MUTATORS.none).colorHex,
   };
 }

@@ -63,3 +63,14 @@ test('a zero budget spawns nothing', () => {
   const plan = director.planFormation({ stage: 9, wave: 3, roll: 0.95, maxUnits: 0 });
   assert.equal(plan.units.length, 0);
 });
+
+test('armored and caster mutator biases steer formations while preserving stage 1 safety', () => {
+  const stage1 = director.planFormation({ stage: 1, wave: 1, roll: 0.2, maxUnits: 5, armoredBias: true });
+  assert.equal(stage1.id, 'sprinkle');
+  const ironWall = director.planFormation({ stage: 1, wave: 9, roll: 0.2, maxUnits: 5, armoredBias: true });
+  assert.equal(ironWall.id, 'armored_line');
+  assert.ok(ironWall.units.some((u) => u.type === 'brute'));
+  const toxicFog = director.planFormation({ stage: 1, wave: 6, roll: 0.45, maxUnits: 5, casterBias: true });
+  assert.equal(toxicFog.id, 'phalanx');
+  assert.ok(toxicFog.units.some((u) => u.type === 'spitter'));
+});
