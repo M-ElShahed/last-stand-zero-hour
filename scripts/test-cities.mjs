@@ -34,6 +34,6 @@ test('Africa cities 1-5 have strictly non-decreasing difficulty and exact gold s
       assert.ok(c.speedScale >= prev.speedScale);
     }
   }
-  // Stage 6 opens the Middle East region.
-  assert.equal(mod.findCityForCampaignStage(6)?.id, mod.REGION_CITY_IDS.middle_east[0]);
+  // Stage 6 continues the same continent: chapter 1 runs all fifteen stages in Africa.
+  assert.equal(mod.findCityForCampaignStage(6)?.id, mod.REGION_CITY_IDS.africa[5]);
 });

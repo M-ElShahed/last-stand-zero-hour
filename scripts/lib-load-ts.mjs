@@ -45,6 +45,13 @@ export async function loadProfileMigration() {
   return import(`data:text/javascript;base64,${Buffer.from(out).toString('base64')}`);
 }
 
+/** The campaign's own city data, so the simulator measures what the game ships. */
+export async function loadCampaignCities() {
+  const src = await readFile(new URL('../src/game/cities.ts', import.meta.url), 'utf8');
+  const url = `data:text/javascript;base64,${Buffer.from(transpile(src)).toString('base64')}`;
+  return import(url);
+}
+
 export async function loadEconomyBundle() {
   const { module: balance, url } = await loadBalanceConfig();
   const economy = await loadEconomy(url);

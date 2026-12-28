@@ -5,10 +5,9 @@
  * run reward is shaped, so a balance pass edits a value here instead of hunting
  * for literals across the engine, the data tables and the UI.
  *
- * The upgrade curve is deliberately shallow: the opening five stages pay
- * about 3,767 gold on a first clear (scripts/progression-sim.mjs prints it and
- * models those five stages, not the full 15), so a level curve that costs tens
- * of thousands per item would put the content out of reach.
+ * The upgrade curve is deliberately shallow: chapter one pays about 31,742 gold on a first clear
+ * (scripts/progression-sim.mjs prints it and models all fifteen stages from cities.ts), so a level
+ * curve that costs tens of thousands per item would put the content out of reach.
  */
 
 /** Multiplier applied to every upgrade step: cost(level) = base * growth^(level-1). */

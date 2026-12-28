@@ -24,16 +24,17 @@ test('the campaign is fifteen cities, one per stage, with no gaps', () => {
   }
 });
 
-test('three regions of five, and every region ends on a liberation boss', () => {
-  for (const [region, ids] of Object.entries(cities.REGION_CITY_IDS)) {
-    assert.equal(ids.length, 5, `${region} must hold five cities`);
+test('chapter one is one continent of fifteen, and the boss stages still close a sector', () => {
+  // The owner's decision (chapter 1 is Africa 1-15; the Middle East and Europe move to
+  // chapters 2 and 3) means there is a single region now, holding every stage.
+  assert.deepEqual(Object.keys(cities.REGION_CITY_IDS), ['africa']);
+  assert.equal(cities.REGION_CITY_IDS.africa.length, 15);
+  for (let stage = 1; stage <= 15; stage += 1) {
+    assert.equal(cities.regionForStage(stage), 'africa', `stage ${stage} is still chapter one`);
   }
-  assert.equal(cities.regionForStage(1), 'africa');
-  assert.equal(cities.regionForStage(6), 'middle_east');
-  assert.equal(cities.regionForStage(11), 'europe');
   for (const stage of [5, 10, 15]) {
     const city = cities.findCityForCampaignStage(stage);
-    assert.equal(city.boss, 'liberation', `stage ${stage} closes its region`);
+    assert.equal(city.boss, 'liberation', `stage ${stage} closes a sector`);
   }
 });
 

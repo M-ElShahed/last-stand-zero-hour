@@ -50,7 +50,7 @@
 
 ### 2A. Patterned Encounter Director (`tacticalDirector.ts`, `EnemySystem.ts`, `GameEngine.ts`)
 - Replace per-spawn independent rolls with City-authored **Encounter Pattern Templates**:
-  - *Spotlight Intro:* First appearance of `runner` (City 2), `shielder`/`spitter` (City 3), `bloater`/`charger` (City 4), `brute` (City 5) enters alone with a subtle 1-line counter hint.
+  - *Spotlight Intro:* First appearance of `runner` (City 2), `shielder`/`spitter` (City 3), `charger` (City 4), `bloater` (City 5), `brute` (City 7) enters alone with a subtle 1-line counter hint. These are the stages the engine actually spawns each kind on (`firstSpawnStages()` in `tacticalDirector.ts`), and the field guide is tested against the same function.
   - *Phalanx:* `2x Shielder` front line screening `1–2 Spitter` rear casters.
   - *Pincer Charge:* `2x Charger` telegraphing outer lanes simultaneously.
   - *Barrel Ambush:* `Bloater` escort marching beside explosive barrels.

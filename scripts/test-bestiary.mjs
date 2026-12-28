@@ -57,12 +57,16 @@ test('the order is the order the campaign introduces them', () => {
   }
 });
 
-test('a locked card names its stage and city', () => {
+test('a locked card names its stage and the city the campaign puts there', () => {
+  // The city name comes from the campaign data, not from a copy in this test: renaming a
+  // stage must not leave the guide pointing at a city that no longer exists.
   const entry = m.bestiaryEntry('brute');
   const hint = m.bestiaryUnlockHint(entry);
-  assert.match(hint.en, /Stage 7/);
-  assert.match(hint.en, /Riyadh/);
-  assert.ok(hint.ar.includes('المرحلة 7'));
+  const city = cities.CITIES.find((c) => c.stage === entry.stage);
+  assert.ok(city, `the guide's stage ${entry.stage} has no city`);
+  assert.match(hint.en, new RegExp(`Stage ${entry.stage}`));
+  assert.ok(hint.en.includes(city.nameEn), `the hint should name ${city.nameEn}: ${hint.en}`);
+  assert.ok(hint.ar.includes(`المرحلة ${entry.stage}`));
 });
 
 test('an encounter pays intel gold once and never again', () => {

@@ -30,7 +30,7 @@ import {
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { WorldMap } from '../../shared/map/WorldMap';
-import { deriveAfricaMapProgress } from '../../shared/map/worldProgress';
+import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
 import {
   addBreadcrumb,
   trackCityClear,
@@ -2775,7 +2775,7 @@ export default function LastStandGame(props: GameShellProps) {
       )}
 
       {showWorldMap && !inCombat && (() => {
-        const africaProgress = deriveAfricaMapProgress(
+        const campaignProgress = deriveCampaignMapProgress(
           profile.highestStage,
           profile.stageStars,
           selectedStage
@@ -2791,12 +2791,12 @@ export default function LastStandGame(props: GameShellProps) {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <div>
                   <div style={{ fontSize: 15, fontWeight: 900, color: '#f8fafc' }}>
-                    {isAr ? '🌍 خريطة التحرير — أفريقيا' : '🌍 Africa Liberation Map'}
+                    {isAr ? '🌍 خريطة التحرير — الشابتر الأول' : '🌍 Chapter One Liberation Map'}
                   </div>
                   <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 700, marginTop: 2 }}>
                     {isAr
-                      ? `مدن محررة: ${africaProgress.liberatedCount}/${africaProgress.totalAfricaCities}`
-                      : `Cities Liberated: ${africaProgress.liberatedCount}/${africaProgress.totalAfricaCities}`}
+                      ? `مدن محررة: ${campaignProgress.liberatedCount}/${campaignProgress.totalCities}`
+                      : `Cities Liberated: ${campaignProgress.liberatedCount}/${campaignProgress.totalCities}`}
                   </div>
                 </div>
                 <span
@@ -2816,10 +2816,10 @@ export default function LastStandGame(props: GameShellProps) {
 
               <WorldMap
                 initialFocus="africa"
-                cityStatuses={africaProgress.cityStatuses}
-                cityStars={africaProgress.cityStars}
+                cityStatuses={campaignProgress.cityStatuses}
+                cityStars={campaignProgress.cityStars}
                 highestStage={profile.highestStage}
-                selectedCityId={mapPreviewCityId ?? africaProgress.selectedCityId}
+                selectedCityId={mapPreviewCityId ?? campaignProgress.selectedCityId}
                 isAr={isAr}
                 onSelectCity={(city) => {
                   sound.playUiClick();

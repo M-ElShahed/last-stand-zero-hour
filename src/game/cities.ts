@@ -4,29 +4,46 @@ export type CityId =
   | 'khartoum'
   | 'nairobi'
   | 'johannesburg'
-  | 'amman'
-  | 'riyadh'
-  | 'doha'
-  | 'beirut'
-  | 'dubai'
-  | 'athens'
-  | 'rome'
-  | 'vienna'
-  | 'paris'
-  | 'berlin';
+  | 'kampala'
+  | 'kigali'
+  | 'dar_es_salaam'
+  | 'lusaka'
+  | 'harare'
+  | 'gaborone'
+  | 'windhoek'
+  | 'maputo'
+  | 'luanda'
+  | 'cape_town';
 
-/** The 15-stage campaign is three regions of five cities. */
-export type RegionId = 'africa' | 'middle_east' | 'europe';
+/**
+ * Chapter 1 is the whole 15-stage campaign: one continent, north to south.
+ * The Middle East and Europe regions move to chapters 2 and 3, so nothing here
+ * carries a second region yet.
+ */
+export type RegionId = 'africa';
 
 export const REGION_CITY_IDS: Record<RegionId, readonly CityId[]> = {
-  africa: ['cairo', 'alexandria', 'khartoum', 'nairobi', 'johannesburg'],
-  middle_east: ['amman', 'riyadh', 'doha', 'beirut', 'dubai'],
-  europe: ['athens', 'rome', 'vienna', 'paris', 'berlin'],
+  africa: [
+    'cairo',
+    'alexandria',
+    'khartoum',
+    'nairobi',
+    'johannesburg',
+    'kampala',
+    'kigali',
+    'dar_es_salaam',
+    'lusaka',
+    'harare',
+    'gaborone',
+    'windhoek',
+    'maputo',
+    'luanda',
+    'cape_town',
+  ],
 };
 
-export function regionForStage(stage: number): RegionId {
-  if (stage <= 5) return 'africa';
-  return stage <= 10 ? 'middle_east' : 'europe';
+export function regionForStage(_stage: number): RegionId {
+  return 'africa';
 }
 
 export interface CityDef {
@@ -188,12 +205,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 8,
   },
   {
-    id: 'amman',
+    id: 'kampala',
     stage: 6,
-    nameEn: 'Amman Canyon',
-    nameAr: 'وادي عمّان',
-    shortEn: 'Amman',
-    shortAr: 'عمّان',
+    nameEn: 'Kampala Floodway',
+    nameAr: 'طريق كمبالا',
+    shortEn: 'Kampala',
+    shortAr: 'كمبالا',
     durationSec: 73,
     zombieCount: 61,
     hpScale: 1.462,
@@ -214,12 +231,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'riyadh',
+    id: 'kigali',
     stage: 7,
-    nameEn: 'Riyadh Citadel',
-    nameAr: 'قلعة الرياض',
-    shortEn: 'Riyadh',
-    shortAr: 'الرياض',
+    nameEn: 'Kigali Ridgeline',
+    nameAr: 'حافة كيغالي',
+    shortEn: 'Kigali',
+    shortAr: 'كيغالي',
     durationSec: 76,
     zombieCount: 64,
     hpScale: 1.572,
@@ -240,12 +257,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'doha',
+    id: 'dar_es_salaam',
     stage: 8,
-    nameEn: 'Doha Causeway',
-    nameAr: 'جسر الدوحة',
-    shortEn: 'Doha',
-    shortAr: 'الدوحة',
+    nameEn: 'Dar es Salaam Docks',
+    nameAr: 'أرصفة دار السلام',
+    shortEn: 'Dar es Salaam',
+    shortAr: 'دار السلام',
     durationSec: 79,
     zombieCount: 67,
     hpScale: 1.69,
@@ -266,12 +283,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'beirut',
+    id: 'lusaka',
     stage: 9,
-    nameEn: 'Beirut Port',
-    nameAr: 'ميناء بيروت',
-    shortEn: 'Beirut',
-    shortAr: 'بيروت',
+    nameEn: 'Lusaka Copper Road',
+    nameAr: 'طريق لوساكا النحاسي',
+    shortEn: 'Lusaka',
+    shortAr: 'لوساكا',
     durationSec: 82,
     zombieCount: 70,
     hpScale: 1.816,
@@ -292,12 +309,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'dubai',
+    id: 'harare',
     stage: 10,
-    nameEn: 'Dubai Neon Highway',
-    nameAr: 'طريق دبي النيون',
-    shortEn: 'Dubai',
-    shortAr: 'دبي',
+    nameEn: 'Harare Skyline',
+    nameAr: 'أفق هراري',
+    shortEn: 'Harare',
+    shortAr: 'هراري',
     durationSec: 85,
     zombieCount: 73,
     hpScale: 1.952,
@@ -318,12 +335,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'athens',
+    id: 'gaborone',
     stage: 11,
-    nameEn: 'Athens Viaduct',
-    nameAr: 'جسر أثينا',
-    shortEn: 'Athens',
-    shortAr: 'أثينا',
+    nameEn: 'Gaborone Salt Pan',
+    nameAr: 'سبخة غابورون',
+    shortEn: 'Gaborone',
+    shortAr: 'غابورون',
     durationSec: 88,
     zombieCount: 76,
     hpScale: 2.099,
@@ -344,12 +361,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'rome',
+    id: 'windhoek',
     stage: 12,
-    nameEn: 'Rome Colosseum Road',
-    nameAr: 'طريق الكولوسيوم',
-    shortEn: 'Rome',
-    shortAr: 'روما',
+    nameEn: 'Windhoek Canyon',
+    nameAr: 'وادي ويندهوك',
+    shortEn: 'Windhoek',
+    shortAr: 'ويندهوك',
     durationSec: 91,
     zombieCount: 79,
     hpScale: 2.256,
@@ -370,12 +387,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'vienna',
+    id: 'maputo',
     stage: 13,
-    nameEn: 'Vienna Frost Bridge',
-    nameAr: 'جسر فيينا المتجمد',
-    shortEn: 'Vienna',
-    shortAr: 'فيينا',
+    nameEn: 'Maputo Waterfront',
+    nameAr: 'كورنيش مابوتو',
+    shortEn: 'Maputo',
+    shortAr: 'مابوتو',
     durationSec: 94,
     zombieCount: 82,
     hpScale: 2.426,
@@ -396,12 +413,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'paris',
+    id: 'luanda',
     stage: 14,
-    nameEn: 'Paris Rain Boulevard',
-    nameAr: 'بوليفار باريس الممطر',
-    shortEn: 'Paris',
-    shortAr: 'باريس',
+    nameEn: 'Luanda Refinery',
+    nameAr: 'مصفاة لواندا',
+    shortEn: 'Luanda',
+    shortAr: 'لواندا',
     durationSec: 97,
     zombieCount: 85,
     hpScale: 2.607,
@@ -422,12 +439,12 @@ export const CITIES: readonly CityDef[] = [
     targetAttemptsMax: 2,
   },
   {
-    id: 'berlin',
+    id: 'cape_town',
     stage: 15,
-    nameEn: 'Berlin Citadel',
-    nameAr: 'قلعة برلين',
-    shortEn: 'Berlin',
-    shortAr: 'برلين',
+    nameEn: 'Cape Town Citadel',
+    nameAr: 'قلعة كيب تاون',
+    shortEn: 'Cape Town',
+    shortAr: 'كيب تاون',
     durationSec: 100,
     zombieCount: 88,
     hpScale: 2.803,
