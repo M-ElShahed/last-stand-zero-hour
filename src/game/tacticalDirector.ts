@@ -161,7 +161,7 @@ export function planFormation(input: FormationInput): FormationPlan {
   const rawRoll = Math.min(0.999999, Math.max(0, input.roll));
   const roll =
     input.armoredBias && tier >= 4
-      ? Math.max(rawRoll, 0.87)
+      ? Math.max(rawRoll, 0.95)
       : input.casterBias && tier >= 3 && rawRoll > 0.35
         ? Math.max(rawRoll, 0.69)
         : rawRoll;
@@ -196,6 +196,21 @@ export function planFormation(input: FormationInput): FormationPlan {
     };
   }
 
+  if (tier >= 4 && roll > 0.78) {
+    // Two telegraphed charges on the outer lanes: one sidestep clears both.
+    return {
+      id: 'pincer',
+      units: trim(
+        [
+          { type: 'charger', laneOffset: -0.78, zOffset: -26 },
+          { type: 'charger', laneOffset: 0.78, zOffset: -26 },
+          { type: 'runner', laneOffset: 0, zOffset: -22 },
+        ],
+        input.maxUnits
+      ),
+    };
+  }
+
   if (tier >= 3 && roll > 0.66) {
     // Shield wall in front of casters: flank or blow up the front, do not spray it.
     return {
@@ -206,21 +221,6 @@ export function planFormation(input: FormationInput): FormationPlan {
           { type: 'shielder', laneOffset: 0.42, zOffset: -24 },
           { type: 'spitter', laneOffset: -0.2, zOffset: -29 },
           { type: 'spitter', laneOffset: 0.2, zOffset: -29 },
-        ],
-        input.maxUnits
-      ),
-    };
-  }
-
-  if (tier >= 4 && roll > 0.78) {
-    // Two telegraphed charges on the outer lanes: one sidestep clears both.
-    return {
-      id: 'pincer',
-      units: trim(
-        [
-          { type: 'charger', laneOffset: -0.78, zOffset: -26 },
-          { type: 'charger', laneOffset: 0.78, zOffset: -26 },
-          { type: 'runner', laneOffset: 0, zOffset: -22 },
         ],
         input.maxUnits
       ),

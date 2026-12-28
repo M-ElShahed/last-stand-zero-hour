@@ -38,7 +38,9 @@ test('the shield wall puts casters behind the shields', () => {
 });
 
 test('a pincer sends both charges down the outer lanes', () => {
-  const plan = director.planFormation({ stage: 5, wave: 1, roll: 0.6, maxUnits: 6 });
+  // The charger's formation opens at stage 4 on the approved ladder, and the roll has to clear
+  // the pincer band now that the branches above it (bloater wall, armored line) exist.
+  const plan = director.planFormation({ stage: 4, wave: 1, roll: 0.8, maxUnits: 6 });
   assert.equal(plan.id, 'pincer');
   const chargers = plan.units.filter((u) => u.type === 'charger');
   assert.equal(chargers.length, 2);
