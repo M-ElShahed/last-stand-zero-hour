@@ -97,12 +97,15 @@
 
 ---
 
-## Wave 7 — Named Hero Rescue Gates & Auto-Passive Skill Kits *(Mahmoud Idea #474)*
-**Goal:** Replace abstract `+SQUAD` math gates with **Named Hero Rescue Gates** and give every Hero a **3-Skill Auto-Triggered Passive Kit** (zero extra mobile HUD buttons).
-- **Named Hero Rescue Gates (`GameEngine.ts`, `LastStandGame.tsx`):**
-  - Instead of generic `+SQUAD +2` blue gates, road gates spawn a specific unlocked Hero (**Rescue Capsule**, e.g. `🩺 +SARA`, `🛡️ +TAREK`, `🎯 +ELENA`, `⚔️ +NOUR`)—including paired choice lanes (`Sara` heal vs `Elena` sniper).
-  - Collecting the hero immediately deploys that exact hero beside you, firing with your weapon AND activating their passive skills for as long as they stay alive on the field.
-  - When all `5` squad slots are already full, collecting a matching Hero gate triggers **Hero Synergy Overcharge** (`+12% Fire Rate` / instant Squad Guard reset) instead of wasting the gate.
+## Wave 7 — Chain-Locked Hero Rescue Gates, Harder Gates & Auto-Skill Kits *(Mahmoud #474 + #479)*
+**Goal:** Replace abstract `+SQUAD` math gates with **Chain-Locked Named Hero Rescue Gates** (unlocked-only, no field duplicates), scale up general gate difficulty, and give every Hero an **Auto-Triggered Passive Skill Kit** (zero extra mobile HUD buttons).
+- **Harder Gate Scaling & Dual-Challenge Gates (`GameEngine.ts`, `tacticalDirector.ts`):**
+  - Scale red/challenge gate hit thresholds (`lockHp` / negative value depth `-15` to `-35`) with campaign stage & weapon DPS so flipping negative gates green demands active focus-fire.
+  - Increase Dual-Challenge rate from `45%` (Stages 2–5) up to `70%` in Middle East & Europe (`Stages 6–15`).
+- **Chain-Locked Hero Rescue Gates (`GameEngine.ts`, `LastStandGame.tsx`):**
+  - Instead of generic `+SQUAD +2` blue gates, road gates spawn a specific **unlocked Hero** not yet active in the current squad (**Rescue Capsule**, e.g. `🔒 +SARA`, `🔒 +TAREK`, `🔒 +ELENA`, `🔒 +NOUR`)—with paired choice lanes.
+  - **Padlock & Chain Lock (`#479`):** Hero gates start **chained/padlocked** (`lockHp` scaled by stage/DPS, ~8–16 hits to shatter the chains and unlock the capsule). Walking through a still-locked Hero gate fails to recruit (warning feedback); snapping the lock recruits the Hero beside you and activates their passive skills.
+  - When all `5` squad slots are full, the gate offers a **Hero Synergy Overcharge** (skill trigger boost / Guard reset) or squadmate swap rather than falling back to generic `+5% DMG`.
 - **3-Skill Auto-Passive Kit per Hero (`squadRoles.ts`, Heroes Tab UI):**
   - Each hero displays a **Skill List (`Lv.1` / `Lv.4` / `Lv.8`)** inside the Heroes tab—upgrades unlock new automatic combat triggers without adding manual tap buttons:
     - **Marcus:** *(Lv.1)* `+10% Squad Fire Rate` · *(Lv.4)* `Armor-Piercing Suppression Burst every 10th shot` · *(Lv.8)* `Squad Guard cooldown -1.5s`.
