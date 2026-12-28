@@ -13,9 +13,11 @@
  * - the cost is capped per stage as a share of max HP, so a player who loses a
  *   few to a gate they could not take is not finished, and a player who runs the
  *   whole stage still pays a real bill;
- * - the cap is deliberately not lethal: it can bring a run to the edge, never
- *   end it, because the punishment for playing badly is losing, not being killed
- *   by a rule the player never saw.
+ * - an escape can bring a run to the edge, never end it. The cap alone does not
+ *   promise that: a player already on 5 HP can be killed by a cap-sized bill, so
+ *   the escape path is non-lethal by rule and stops at 1 HP. A player who dies to
+ *   a leak they were already losing to reads it as the game cheating, not as a
+ *   consequence.
  */
 
 import {
@@ -51,6 +53,15 @@ export function leakDamage({ damage, maxHp, damageSoFar }: LeakInput): LeakResul
   const wanted = Math.max(LEAK_MIN_DAMAGE, Math.round(Math.max(0, damage) * LEAK_DAMAGE_SHARE));
   const applied = Math.min(wanted, remaining);
   return { damage: applied, capped: applied < wanted };
+}
+
+/**
+ * HP after an escape: never below 1. The engine applies this through
+ * damagePlayer's nonLethal option so the floor lives in one place, and the rule
+ * is testable here without a renderer.
+ */
+export function hpAfterEscape(hp: number, damage: number): number {
+  return Math.max(1, Math.max(0, hp) - Math.max(0, damage));
 }
 
 /** The HUD label for an escape. Distinct from BREACH!, which is a lane clip. */

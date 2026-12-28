@@ -59,6 +59,25 @@ test('the cap scales with the run, not with a fixed number', () => {
   assert.equal(m.leakDamageCap(0), 0, 'a dead or unset max HP cannot produce a cap');
 });
 
+test('an escape can bring a run to the edge, never end it', async () => {
+  // The claim in the comment, not the constant: a player on 5 HP taking an escape that would
+  // otherwise be lethal survives on 1. The cap value alone never proved this.
+  assert.equal(m.hpAfterEscape(5, 18), 1, 'a lethal escape must leave the player on 1 HP');
+  assert.equal(m.hpAfterEscape(5, 4), 1);
+  assert.equal(m.hpAfterEscape(40, 18), 22, 'a survivable escape must still cost its full share');
+  assert.equal(m.hpAfterEscape(1, 18), 1, 'already on the edge, still not dead');
+  assert.equal(m.hpAfterEscape(0, 18), 1, 'the floor never resurrects, it only refuses to kill');
+
+  // And the wiring: the escape path must ask damagePlayer for the non-lethal floor.
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+  const escapeCall = engine.slice(engine.indexOf('label: leakLabel(leak.damage)') - 400, engine.indexOf('label: leakLabel(leak.damage)'));
+  assert.ok(escapeCall.includes('nonLethal: true'), 'the escape must be non-lethal at the call site');
+  assert.ok(
+    engine.includes("Math.max(options?.nonLethal ? 1 : 0, this.hp - actual)"),
+    'damagePlayer must be the one place the floor is applied'
+  );
+});
+
 test('an escape says ESCAPED, not the breach vocabulary', () => {
   assert.equal(m.leakLabel(18), 'ESCAPED -18');
   assert.equal(m.leakLabel(0), 'ESCAPED');

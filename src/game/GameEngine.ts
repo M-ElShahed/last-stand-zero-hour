@@ -2042,7 +2042,15 @@ export class GameEngine {
 
   private damagePlayer(
     amount: number,
-    options?: { bypassGrace?: boolean; label?: string; drainUlt?: boolean; wipeSquad?: boolean; directHp?: boolean }
+    options?: {
+      bypassGrace?: boolean;
+      label?: string;
+      drainUlt?: boolean;
+      wipeSquad?: boolean;
+      directHp?: boolean;
+      /** Leave the player on 1 HP: an escape may bring a run to the edge, never end it. */
+      nonLethal?: boolean;
+    }
   ): void {
     if (this.runEnded) return;
     // Dodge i-frames beat every source, including the ones that bypass the grace timer:
@@ -2075,7 +2083,7 @@ export class GameEngine {
       return;
     }
 
-    this.hp = Math.max(0, this.hp - actual);
+    this.hp = Math.max(options?.nonLethal ? 1 : 0, this.hp - actual);
     this.lastDamageSource = options?.label ? options.label.replace(/[!⚠]/g, '').trim() : 'BREACH';
     this.vfxShake.addTrauma(0.28);
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
@@ -3331,6 +3339,7 @@ export class GameEngine {
               this.damagePlayer(leak.damage, {
                 bypassGrace: true,
                 directHp: true,
+                nonLethal: true,
                 label: leakLabel(leak.damage),
               });
             } else {

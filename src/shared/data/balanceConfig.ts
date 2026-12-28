@@ -60,7 +60,6 @@ export const KILL_GOLD_MAX = {
 /** Floating kill-gold text is coalesced into one toast at this cadence. */
 export const GOLD_TOAST_INTERVAL_SEC = 0.5;
 
-/** Squad intercepts a breach on this cooldown, divided by the number of mates. */
 /**
  * Escapes. A zombie that gets past you alive costs a share of its own damage,
  * floored so a walker still registers, and capped per stage as a share of max HP
@@ -70,6 +69,7 @@ export const LEAK_DAMAGE_SHARE = 0.45;
 export const LEAK_MIN_DAMAGE = 4;
 export const LEAK_DAMAGE_CAP_SHARE = 0.3;
 
+/** Squad intercepts a breach on this cooldown, divided by the number of mates. */
 export const SQUAD_GUARD_COOLDOWN_SEC = 14;
 
 /** Endless waves scale enemy health by this much per wave. */
