@@ -35,6 +35,16 @@ export async function loadPlatformData(balanceUrl) {
   return { module: await import(url), url };
 }
 
+export async function loadProfileMigration() {
+  const { url: balanceUrl } = await loadBalanceConfig();
+  const { url: platformUrl } = await loadPlatformData(balanceUrl);
+  const src = await readFile(new URL('../src/game/profileMigration.ts', import.meta.url), 'utf8');
+  const out = transpile(src)
+    .replace(/['"]\.\.\/shared\/data\/balanceConfig['"]/g, JSON.stringify(balanceUrl))
+    .replace(/['"]\.\.\/shared\/data\/platformData['"]/g, JSON.stringify(platformUrl));
+  return import(`data:text/javascript;base64,${Buffer.from(out).toString('base64')}`);
+}
+
 export async function loadEconomyBundle() {
   const { module: balance, url } = await loadBalanceConfig();
   const economy = await loadEconomy(url);

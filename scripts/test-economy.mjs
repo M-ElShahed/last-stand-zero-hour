@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { loadBalanceConfig, loadEconomyBundle, loadPlatformData } from './lib-load-ts.mjs';
+import { loadBalanceConfig, loadEconomyBundle, loadPlatformData, loadProfileMigration } from './lib-load-ts.mjs';
 
 const { balance, economy } = await loadEconomyBundle();
 
@@ -112,4 +112,22 @@ test('the first-clear figure quoted in balanceConfig matches the simulator', () 
     sim.firstPassGold,
     'the first-clear figure in balanceConfig must match scripts/progression-sim.mjs'
   );
+});
+
+test('a full legacy roster refunds in full, with no silent ceiling', async () => {
+  // A 90,000 ceiling was added to bound a migration risk, but the only thing it bounded was how
+  // much of a heavy player's own gold they kept: a full level 20 roster is 535,884, so 445,884
+  // disappeared with no notice. A refund that does not refund is the bug the clamp started from.
+  const { module: balance } = await loadBalanceConfig();
+  const { migrateEquipmentLevels } = await loadProfileMigration();
+  const atCap = Object.fromEntries(['a', 'b', 'c', 'd'].map((id) => [id, 20]));
+
+  const migration = migrateEquipmentLevels(atCap, atCap);
+  assert.equal(migration.refundGold, 4 * 73684 + 4 * 60287);
+  assert.equal(migration.refundGold, 535884, 'a full level 20 roster must refund every gold it spent');
+  assert.ok(
+    Object.values(migration.heroLevels).every((level) => level === balance.MAX_EQUIPMENT_LEVEL),
+    'levels still clamp to the cap'
+  );
+  assert.equal(migration.changed, true);
 });
