@@ -27,6 +27,8 @@ async function loadTs(relPath) {
 const dataMod = await loadTs('../src/game/data.ts');
 const ultMod = await loadTs('../src/game/ultimates.ts');
 const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+const characterMeshSource = await readFile(new URL('../src/game/characterMesh.ts', import.meta.url), 'utf8');
+const lastStandUiSource = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
 
 test('hero roster contains 5 unique campaign-reachable heroes including Nour', () => {
   const heroes = dataMod.HEROES;
@@ -56,4 +58,12 @@ test('all 5 hero ultimates resolve to distinct branches with varied durations an
   }
   assert.equal(kinds.size, 5, 'every hero resolves to a distinct ultimate branch');
   assert.ok(durations.size >= 3, 'ultimateActiveSec must differ across at least three hero presets');
+});
+
+test('squadmates clone unlocked hero models rather than hardcoding Marcus clones', () => {
+  assert.ok(characterMeshSource.includes('modelStore.cloneHero(hero.id)'), 'createHeroRig must clone the passed hero model');
+  assert.ok(!characterMeshSource.includes("isSquadmate ? 'marcus' : hero.id"), 'createHeroRig must not override squadmate models with marcus');
+  assert.ok(engineSource.includes('squadRigHero.set(sq, sqHero.id)'), 'startRun must prewarm pooled squad rigs per squadHeroDefs');
+  assert.ok(engineSource.includes('squadRigHero.set(rig, hero.id)'), 'addSquadmate must track hero identity in squadRigHero WeakMap');
+  assert.ok(lastStandUiSource.includes('squadHeroes'), 'LastStandGame must pass unlocked squadHeroes into startRun');
 });

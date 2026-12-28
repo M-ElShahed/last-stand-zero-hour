@@ -360,7 +360,7 @@ export function createHeroRig(
   enableFlashlight = false
 ): HumanoidRig {
   const root = new THREE.Group();
-  const baseScale = isSquadmate ? 0.84 : hero.id === 'tarek' ? 1.1 : 1.0;
+  const baseScale = isSquadmate ? (hero.id === 'tarek' ? 0.92 : 0.84) : hero.id === 'tarek' ? 1.1 : 1.0;
   root.scale.setScalar(baseScale);
 
   const contactShadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
@@ -368,10 +368,10 @@ export function createHeroRig(
   contactShadow.position.y = 0.03;
   root.add(contactShadow);
 
-  // Prefer each Hero's UNIQUE rigged 3D GLB model when loaded (squadmates use Vanguard Soldier).
+  // Prefer each Hero's UNIQUE rigged 3D GLB model when loaded, including for unlocked squadmates.
   // No cross-hero substitution: if this hero's GLB is not here yet, the procedural rig below is
   // this hero, rather than a different hero's body that swaps out a moment later.
-  const cloned = modelStore.cloneHero(isSquadmate ? 'marcus' : hero.id);
+  const cloned = modelStore.cloneHero(hero.id);
   if (cloned) {
     const { model, animations, animTarget } = cloned;
     const modelPivot = new THREE.Group();
@@ -395,7 +395,7 @@ export function createHeroRig(
           // glowing amber silhouette with no shading in it.
           const meshName = (mesh.name || '').toLowerCase();
 
-          if (hero.id === 'marcus' || isSquadmate) {
+          if (hero.id === 'marcus') {
             if (meshName.includes('visor')) {
               mat.emissive = visorColor.clone();
               mat.emissiveIntensity = isSquadmate ? 1.0 : 2.1;
@@ -449,14 +449,14 @@ export function createHeroRig(
     });
 
     // Signature tactical back/shoulder silhouette accents for Elena, Tarek, Sara & Nour
-    if (!isSquadmate && hero.id === 'tarek') {
+    if (hero.id === 'tarek') {
       const core = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.11, 0),
         new THREE.MeshBasicMaterial({ color: 0xff3b4e })
       );
       core.position.set(0, 1.38, -0.18);
       modelPivot.add(core);
-    } else if (!isSquadmate && hero.id === 'sara') {
+    } else if (hero.id === 'sara') {
       const medPack = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.38, 0.16),
         new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.65 })
@@ -473,7 +473,7 @@ export function createHeroRig(
       );
       medStripV.position.set(0, 1.26, 0.27);
       modelPivot.add(medPack, medStrip, medStripV);
-    } else if (!isSquadmate && hero.id === 'nour') {
+    } else if (hero.id === 'nour') {
       // Compact twin-canister thermobaric demolitions pack behind shoulders
       const packChassis = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.38, 0.14),
@@ -593,7 +593,7 @@ export function createHeroRig(
 
   // Fallback procedural rig while GLB streams in during first 200ms
   const suitMat = new THREE.MeshStandardMaterial({
-    color: isSquadmate ? 0x36413b : hero.suitColor,
+    color: hero.suitColor,
     roughness: 0.72,
     metalness: 0.12,
   });
