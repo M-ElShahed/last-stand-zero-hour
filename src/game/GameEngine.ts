@@ -92,6 +92,8 @@ import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, chooseTacticalEnemy, separateCrowd } from './tacticalDirector';
+import { computeRunGold } from './economy';
+import { HARDCORE_GOLD_MULTIPLIER } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 import { ammoConfigFor, canFire, consumeRound, createAmmoState, startReload, tickAmmo, type AmmoConfig, type AmmoState } from './weaponAmmo';
@@ -1804,18 +1806,8 @@ export class GameEngine {
       starsEarned = hpPct >= 0.65 ? 3 : hpPct >= 0.35 ? 2 : 1;
     }
 
-    const hcMult = this.hardcore ? 1.5 : 1;
-    const replayMult = this.alreadyCleared ? 0.6 : 1;
+    const hcMult = this.hardcore ? HARDCORE_GOLD_MULTIPLIER : 1;
 
-    const comboBonus = Math.min(60, Math.round(this.maxCombo * 1.2));
-    const baseGold =
-      this.runMode === 'endless'
-        ? victory
-          ? Math.round(35 + this.kills * 1.6 + this.wave * 18)
-          : Math.max(20, Math.round((35 + this.kills * 1.6 + this.wave * 18) * 0.6))
-        : victory
-          ? Math.round((stage.rewardGold + starsEarned * 15) * replayMult)
-          : Math.round(stage.rewardGold * replayMult * 0.6 + Math.min(18, this.kills * 0.45));
     const objective = getStageObjective(stage.stage);
     const objectiveComplete = this.runMode === 'campaign' && calculateObjectiveProgress(objective, {
       kills: this.kills,
@@ -1825,7 +1817,18 @@ export class GameEngine {
       maxCombo: this.maxCombo,
     }).complete;
     const objectiveBonus = calculateObjectiveGoldBonus(this.runMode, victory, objectiveComplete);
-    const goldEarned = Math.round((baseGold + comboBonus + objectiveBonus) * hcMult);
+    const goldEarned = computeRunGold({
+      mode: this.runMode,
+      victory,
+      kills: this.kills,
+      wave: this.wave,
+      maxCombo: this.maxCombo,
+      hardcore: this.hardcore,
+      alreadyCleared: this.alreadyCleared,
+      stageRewardGold: stage.rewardGold,
+      starsEarned,
+      objectiveBonus,
+    });
 
     const bpXpEarned = Math.round(
       (this.runMode === 'endless'

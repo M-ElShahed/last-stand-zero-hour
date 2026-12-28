@@ -1,3 +1,5 @@
+import { MAX_EQUIPMENT_LEVEL, UPGRADE_GROWTH } from './balanceConfig';
+
 export type Lang = 'ar' | 'en';
 
 export interface BattlePassTier {
@@ -58,5 +60,22 @@ export function getYesterdayDateKey(): string {
 }
 
 export function getUpgradeCost(base: number, level: number): number {
-  return Math.round(base * Math.pow(1.28, level - 1));
+  return Math.round(base * Math.pow(UPGRADE_GROWTH, level - 1));
+}
+
+/** Levels above the cap only exist in saves written before the curve change. */
+export function clampEquipmentLevel(level: number): number {
+  if (!Number.isFinite(level)) return 1;
+  return Math.max(1, Math.min(MAX_EQUIPMENT_LEVEL, Math.floor(level)));
+}
+
+/** Gold already spent on levels the clamp removes, refunded once on profile load. */
+export function clampEquipmentRefund(base: number, level: number): number {
+  if (!Number.isFinite(level)) return 0;
+  const clamped = clampEquipmentLevel(level);
+  let refund = 0;
+  for (let current = clamped; current < Math.floor(level); current += 1) {
+    refund += getUpgradeCost(base, current);
+  }
+  return refund;
 }

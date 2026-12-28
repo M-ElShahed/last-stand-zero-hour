@@ -86,6 +86,7 @@ import {
   type AttachmentSlot,
 } from '../../game/attachments';
 import { findCityForCampaignStage } from '../../game/cities';
+import { migrateEquipmentLevels } from '../../game/profileMigration';
 import {
   GameEngine,
   type CombatHudSnapshot,
@@ -246,13 +247,24 @@ export default function LastStandGame(props: GameShellProps) {
       (remote) => {
         setRemoteProfileSeen(true);
         if (remote) {
-          setProfile(remote);
-          saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, remote);
+          // Shortened upgrade curve: clamp legacy levels above the cap and refund
+          // the gold they cost, once, on the load that changes them.
+          const migrated = migrateEquipmentLevels(remote.heroLevels, remote.weaponLevels);
+          const nextProfile = migrated.changed
+            ? {
+                ...remote,
+                heroLevels: migrated.heroLevels,
+                weaponLevels: migrated.weaponLevels,
+                gold: (remote.gold || 0) + migrated.refundGold,
+              }
+            : remote;
+          setProfile(nextProfile);
+          saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, nextProfile);
           setSelectedStage(Math.min(15, remote.highestStage || 1));
           try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
           if (!profileTouchedRef.current) {
             profileTouchedRef.current = true;
-            savePlayerProfile(remote).catch(() => undefined);
+            savePlayerProfile(nextProfile).catch(() => undefined);
           }
         } else {
           // Seamless Guest -> Account upgrade: transfer all local guest progress into the new account!
