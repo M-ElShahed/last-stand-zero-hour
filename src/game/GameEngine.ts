@@ -96,6 +96,7 @@ import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { calculateStageStars, computeKillRatePct } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
+import { leakDamage, leakLabel } from './leaks';
 import {
   endlessWaveGold,
   isEndlessBossWave,
@@ -300,6 +301,8 @@ export class GameEngine {
   private spotlightHint: { en: string; ar: string } | null = null;
   private spotlightHintSec = 0;
   private killGoldEarned = 0;
+  /** Escape damage paid on this stage, so the per-stage cap is enforced across leaks. */
+  private leakDamageThisStage = 0;
   /** Kill gold waiting to be shown, coalesced so kills never spam the screen. */
   private pendingKillGold = 0;
   private lastKillGoldToastAt = -99;
@@ -618,6 +621,7 @@ export class GameEngine {
     this.targetPlayerX = 0;
     this.playerVelX = 0;
     this.kills = 0;
+    this.leakDamageThisStage = 0;
     this.combo = 0;
     this.comboTimer = 0;
     this.maxCombo = 0;
@@ -2038,7 +2042,15 @@ export class GameEngine {
 
   private damagePlayer(
     amount: number,
-    options?: { bypassGrace?: boolean; label?: string; drainUlt?: boolean; wipeSquad?: boolean; directHp?: boolean }
+    options?: {
+      bypassGrace?: boolean;
+      label?: string;
+      drainUlt?: boolean;
+      wipeSquad?: boolean;
+      directHp?: boolean;
+      /** Leave the player on 1 HP: an escape may bring a run to the edge, never end it. */
+      nonLethal?: boolean;
+    }
   ): void {
     if (this.runEnded) return;
     // Dodge i-frames beat every source, including the ones that bypass the grace timer:
@@ -2071,7 +2083,7 @@ export class GameEngine {
       return;
     }
 
-    this.hp = Math.max(0, this.hp - actual);
+    this.hp = Math.max(options?.nonLethal ? 1 : 0, this.hp - actual);
     this.lastDamageSource = options?.label ? options.label.replace(/[!⚠]/g, '').trim() : 'BREACH';
     this.vfxShake.addTrauma(0.28);
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
@@ -3314,9 +3326,31 @@ export class GameEngine {
 
         if (z.rig.root.position.z > PLAYER_Z + 4.5) {
           if (!z.breached) {
+            // An escape is its own event, not a second kind of breach: it costs a share of the
+            // zombie's damage, capped per stage, and it breaks the combo either way.
+            const leak = leakDamage({
+              damage: z.damage,
+              maxHp: this.maxHp,
+              damageSoFar: this.leakDamageThisStage,
+            });
+            this.leakDamageThisStage += leak.damage;
             this.combo = 0;
-            const leakDamage = Math.max(4, Math.round(z.damage * 0.45));
-            this.damagePlayer(leakDamage, { bypassGrace: true, directHp: true, label: 'LINE BREACHED!' });
+            if (leak.damage > 0) {
+              this.damagePlayer(leak.damage, {
+                bypassGrace: true,
+                directHp: true,
+                nonLethal: true,
+                label: leakLabel(leak.damage),
+              });
+            } else {
+              // The stage cap is spent. Say so instead of letting a free escape look like a bug.
+              this.emitFloating(
+                new THREE.Vector3(this.playerX, 2.2, PLAYER_Z),
+                'ESCAPED · CAP REACHED',
+                '#94a3b8',
+                false
+              );
+            }
           }
           this.releaseZombie(z);
           this.zombies.splice(i, 1);
