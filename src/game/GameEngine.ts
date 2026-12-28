@@ -1029,23 +1029,32 @@ export class GameEngine {
       this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 1.0);
       const safeKinds: GateEntity['kind'][] = ['damage', 'firerate', 'heal'];
       const greedKinds: GateEntity['kind'][] = ['squad', 'explosive', 'trap', 'firerate'];
-      const safeKind = safeKinds[Math.floor(Math.random() * safeKinds.length)];
-      const greedKind = greedKinds[Math.floor(Math.random() * greedKinds.length)];
+      const leftKind = safeKinds[Math.floor(Math.random() * safeKinds.length)];
+      const rightKind = greedKinds[Math.floor(Math.random() * greedKinds.length)];
       const swap = Math.random() > 0.5;
+      // From Stage 2 onward, 45% of gate pairs start red on BOTH lanes so passive players
+      // face real red-gate penalties unless they actively shoot one lane open first.
+      const dualChallenge = encounterStage >= 2 && Math.random() < 0.45;
 
-      const safeInit = safeKind === 'heal' ? 18 : 10;
-      const greedInit =
-        greedKind === 'squad'
+      const leftInit = dualChallenge
+        ? (leftKind === 'heal' ? -10 : -10)
+        : leftKind === 'heal'
+          ? 18
+          : encounterStage >= 3
+            ? 5
+            : 10;
+      const rightInit =
+        rightKind === 'squad'
           ? -2
-          : greedKind === 'explosive'
+          : rightKind === 'explosive'
             ? -5
-            : greedKind === 'trap'
+            : rightKind === 'trap'
               ? -5
               : -20;
 
       const pairId = this.nextGatePairId++;
-      this.createGate(swap ? 1.75 : -1.75, -41, safeKind, safeInit, pairId);
-      this.createGate(swap ? -1.75 : 1.75, -41, greedKind, greedInit, pairId);
+      this.createGate(swap ? 1.75 : -1.75, -41, dualChallenge && leftKind === 'heal' ? 'damage' : leftKind, leftInit, pairId);
+      this.createGate(swap ? -1.75 : 1.75, -41, rightKind, rightInit, pairId);
     } else if (eventKind === 'barrel') {
       const bx = (Math.random() * 2 - 1) * 2.4;
       this.createBarrel(bx, -39);
@@ -3003,6 +3012,11 @@ export class GameEngine {
         }
 
         if (z.rig.root.position.z > PLAYER_Z + 4.5) {
+          if (!z.breached) {
+            this.combo = 0;
+            const leakDamage = Math.max(4, Math.round(z.damage * 0.45));
+            this.damagePlayer(leakDamage, { bypassGrace: true, directHp: true, label: 'LINE BREACHED!' });
+          }
           this.releaseZombie(z);
           this.zombies.splice(i, 1);
           continue;

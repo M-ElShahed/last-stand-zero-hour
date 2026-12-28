@@ -332,13 +332,13 @@ function nourShirtMap(tex: THREE.Texture): THREE.Texture {
 const ZOMBIE_TEXTURE_PALETTES: Partial<
   Record<ZombieArchetype, [number, number, number, number, number, number]>
 > = {
-  runner: [0.95, 18, 0.58, 0, 0.56, 0],
-  spitter: [0.58, 0, 0.96, 22, 0.46, 0],
-  bloater: [0.7, 4, 0.94, 16, 0.5, 0],
-  shielder: [0.46, 4, 0.62, 6, 0.92, 16],
-  charger: [0.98, 22, 0.45, 0, 0.36, 0],
-  brute: [0.56, 8, 0.62, 10, 0.72, 14],
-  boss: [0.44, 6, 0.42, 4, 0.54, 10],
+  runner: [0.84, 0, 0.80, 0, 0.78, 0],
+  spitter: [0.72, 0, 0.88, 6, 0.68, 0],
+  bloater: [0.76, 2, 0.88, 4, 0.68, 0],
+  shielder: [0.68, 2, 0.74, 4, 0.86, 8],
+  charger: [0.74, 4, 0.70, 2, 0.72, 4],
+  brute: [0.64, 4, 0.66, 6, 0.72, 8],
+  boss: [0.54, 4, 0.52, 2, 0.60, 6],
 };
 
 function zombieVariantMap(tex: THREE.Texture, type: ZombieArchetype): THREE.Texture {

@@ -1315,29 +1315,6 @@ export default function LastStandGame(props: GameShellProps) {
                     })}
                   </div>
 
-                  <div className="gfx-tier-row" role="group" aria-label={isAr ? 'جودة الرسوميات' : 'Graphics quality'}>
-                    {(['low', 'medium', 'high'] as GraphicsTier[]).map((tier) => (
-                      <button
-                        key={tier}
-                        type="button"
-                        className={`gfx-tier-btn ${graphicsTier === tier ? 'active' : ''}`}
-                        onClick={() => {
-                          setGraphicsTier(tier);
-                          setGraphicsTierState(tier);
-                          engineRef.current?.applyGraphicsTier();
-                        }}
-                      >
-                        {isAr
-                          ? tier === 'low'
-                            ? 'منخفضة'
-                            : tier === 'medium'
-                              ? 'متوسطة'
-                              : 'عالية'
-                          : tier.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-
                   <div className="cta-row">
                     <button
                       className="btn-primary"
@@ -1950,33 +1927,33 @@ export default function LastStandGame(props: GameShellProps) {
               />
             </div>
 
-            {/* Campaign-only optional objective */}
+            {/* Campaign-only optional objective (compact single-strip so the road stays clear) */}
             {hud.objectiveEnabled && (
             <div
               className="boss-bar"
               style={{
-                marginTop: 6,
-                marginBottom: 6,
-                padding: '6px 9px',
+                marginTop: 4,
+                marginBottom: 4,
+                padding: '3px 8px',
                 border: hud.objectiveComplete
-                  ? '1px solid rgba(52, 211, 153, 0.7)'
-                  : '1px solid rgba(125, 211, 252, 0.28)',
+                  ? '1px solid rgba(52, 211, 153, 0.55)'
+                  : '1px solid rgba(125, 211, 252, 0.22)',
                 background: hud.objectiveComplete
-                  ? 'rgba(6, 78, 59, 0.32)'
-                  : 'rgba(8, 26, 52, 0.62)',
+                  ? 'rgba(6, 78, 59, 0.28)'
+                  : 'rgba(8, 26, 52, 0.46)',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, fontWeight: 900, letterSpacing: '0.01em' }}>
-                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#bae6fd' }}>
-                  {isAr ? '🎯 الهدف الجانبي: ' + hud.objectiveTitleAr : '🎯 SIDE OBJECTIVE: ' + hud.objectiveTitleEn}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800 }}>
+                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#bae6fd', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  🎯 {isAr ? hud.objectiveTitleAr : hud.objectiveTitleEn}
                 </span>
                 <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#fbbf24', whiteSpace: 'nowrap' }}>
                   {hud.objectiveComplete
-                    ? (isAr ? '✓ مكتمل · +40 عند الفوز' : '✓ COMPLETE · +40 ON CLEAR')
+                    ? (isAr ? '✓ +40 ذهب' : '✓ +40g')
                     : `${Math.floor(hud.objectiveProgress)}/${hud.objectiveTarget}`}
                 </span>
               </div>
-              <div className="bar-wrap" style={{ height: 5, marginTop: 6 }}>
+              <div className="bar-wrap" style={{ height: 3, marginTop: 3 }}>
                 <div
                   className="bar-fill"
                   style={{
@@ -2145,68 +2122,69 @@ export default function LastStandGame(props: GameShellProps) {
           </div>
 
           <div className="combat-bottom">
-            {/* Ammunition reads as a number and a bar, because it is the one resource the player has
-                to watch mid-fight. Red while reloading, amber on the last quarter of the magazine. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', marginBottom: 4 }}>
-              <span
-                className="stat-badge"
-                style={{
-                  background: hud.ammoReloading
-                    ? 'rgba(220,38,38,0.75)'
-                    : hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize) <= 0.25
-                      ? 'rgba(217,119,6,0.75)'
-                      : 'rgba(15,23,42,0.72)',
-                  color: '#f8fafc',
-                  fontWeight: 700,
-                }}
-              >
-                {hud.ammoReloading
-                  ? isAr
-                    ? `تلقيم ${hud.ammoReloadSecLeft}s`
-                    : `RELOADING ${hud.ammoReloadSecLeft}s`
-                  : isAr
-                    ? `ذخيرة ${hud.ammoInMagazine}/${hud.ammoMagazineSize}`
-                    : `${hud.ammoInMagazine}/${hud.ammoMagazineSize}`}
-              </span>
-              <div
-                style={{
-                  width: 64,
-                  height: 6,
-                  borderRadius: 3,
-                  background: 'rgba(15,23,42,0.7)',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    width: `${Math.round((hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize)) * 100)}%`,
-                    height: '100%',
-                    background: hud.ammoReloading ? '#ef4444' : '#a3e635',
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="drag-hint">
-              {isAr ? '◄ اسحب يمين وشمال للتحرك ►' : '◄ DRAG LEFT / RIGHT ►'}
-            </div>
-
-            <div className="skill-stack interactive">
+            {/* Bottom-left: ergonomic Reload button + Ammo indicator for the left thumb */}
+            <div className="interactive" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
               <button
                 className="skill-btn"
                 disabled={hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize}
                 onClick={() => engineRef.current?.reloadWeapon()}
-                style={{ opacity: hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize ? 0.45 : 1 }}
+                style={{
+                  width: 56,
+                  height: 56,
+                  opacity: hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize ? 0.45 : 1,
+                }}
               >
                 <span style={{ fontSize: 18, lineHeight: 1 }}>⟳</span>
                 <span>{isAr ? 'تلقيم' : 'RELOAD'}</span>
               </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span
+                  className="stat-badge"
+                  style={{
+                    background: hud.ammoReloading
+                      ? 'rgba(220,38,38,0.75)'
+                      : hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize) <= 0.25
+                        ? 'rgba(217,119,6,0.75)'
+                        : 'rgba(15,23,42,0.72)',
+                    color: '#f8fafc',
+                    fontWeight: 700,
+                  }}
+                >
+                  {hud.ammoReloading
+                    ? isAr
+                      ? `تلقيم ${hud.ammoReloadSecLeft}s`
+                      : `RELOADING ${hud.ammoReloadSecLeft}s`
+                    : isAr
+                      ? `ذخيرة ${hud.ammoInMagazine}/${hud.ammoMagazineSize}`
+                      : `${hud.ammoInMagazine}/${hud.ammoMagazineSize}`}
+                </span>
+                <div
+                  style={{
+                    width: 48,
+                    height: 6,
+                    borderRadius: 3,
+                    background: 'rgba(15,23,42,0.7)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${Math.round((hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize)) * 100)}%`,
+                      height: '100%',
+                      background: hud.ammoReloading ? '#ef4444' : '#a3e635',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
 
+            {/* Bottom-right: Grenade & Ultimate arranged horizontally for the right thumb */}
+            <div className="skill-stack interactive" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
               <button
                 className="skill-btn"
                 disabled={hud.grenades <= 0}
                 onClick={() => engineRef.current?.throwGrenade()}
-                style={{ opacity: hud.grenades > 0 ? 1 : 0.4 }}
+                style={{ width: 58, height: 58, opacity: hud.grenades > 0 ? 1 : 0.4 }}
               >
                 <Bomb size={20} color="#fb923c" />
                 <span>×{hud.grenades}</span>
@@ -2241,6 +2219,31 @@ export default function LastStandGame(props: GameShellProps) {
           <div className="modal-box">
             <h2 style={{ margin: '0 0 14px' }}>{isAr ? 'إيقاف مؤقت' : 'PAUSED'}</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginTop: 2 }}>
+                {isAr ? 'جودة الرسوميات' : 'Graphics Quality'}
+              </div>
+              <div className="gfx-tier-row" role="group" aria-label={isAr ? 'جودة الرسوميات' : 'Graphics quality'}>
+                {(['low', 'medium', 'high'] as GraphicsTier[]).map((tier) => (
+                  <button
+                    key={tier}
+                    type="button"
+                    className={`gfx-tier-btn ${graphicsTier === tier ? 'active' : ''}`}
+                    onClick={() => {
+                      setGraphicsTier(tier);
+                      setGraphicsTierState(tier);
+                      engineRef.current?.applyGraphicsTier();
+                    }}
+                  >
+                    {isAr
+                      ? tier === 'low'
+                        ? 'منخفضة'
+                        : tier === 'medium'
+                          ? 'متوسطة'
+                          : 'عالية'
+                      : tier.toUpperCase()}
+                  </button>
+                ))}
+              </div>
               <button
                 className="btn-primary"
                 onClick={() => {
