@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import ts from 'typescript';
+
+async function loadTs(path) {
+  const src = await readFile(new URL(path, import.meta.url), 'utf8');
+  const out = ts.transpileModule(src, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText;
+  return import(`data:text/javascript;base64,${Buffer.from(out).toString('base64')}`);
+}
+
+const cities = await loadTs('../src/game/cities.ts');
+
+test('the campaign is fifteen cities, one per stage, with no gaps', () => {
+  assert.equal(cities.CITIES.length, 15);
+  const stages = cities.CITIES.map((c) => c.stage).sort((a, b) => a - b);
+  assert.deepEqual(stages, Array.from({ length: 15 }, (_, i) => i + 1));
+  for (let stage = 1; stage <= 15; stage += 1) {
+    const city = cities.findCityForCampaignStage(stage);
+    assert.ok(city, `stage ${stage} must resolve to a city`);
+    assert.equal(city.stage, stage);
+  }
+});
+
+test('three regions of five, and every region ends on a liberation boss', () => {
+  for (const [region, ids] of Object.entries(cities.REGION_CITY_IDS)) {
+    assert.equal(ids.length, 5, `${region} must hold five cities`);
+  }
+  assert.equal(cities.regionForStage(1), 'africa');
+  assert.equal(cities.regionForStage(6), 'middle_east');
+  assert.equal(cities.regionForStage(11), 'europe');
+  for (const stage of [5, 10, 15]) {
+    const city = cities.findCityForCampaignStage(stage);
+    assert.equal(city.boss, 'liberation', `stage ${stage} closes its region`);
+  }
+});
+
+test('difficulty and rewards climb with the stage', () => {
+  const ordered = [...cities.CITIES].sort((a, b) => a.stage - b.stage);
+  for (let i = 1; i < ordered.length; i += 1) {
+    assert.ok(ordered[i].hpScale >= ordered[i - 1].hpScale, `hpScale must not fall at stage ${ordered[i].stage}`);
+    assert.ok(ordered[i].goldReward > ordered[i - 1].goldReward, `gold must climb at stage ${ordered[i].stage}`);
+    assert.ok(ordered[i].zombieCount >= ordered[i - 1].zombieCount, `count must not fall at stage ${ordered[i].stage}`);
+  }
+});
+
+test('every city has distinct display text and a valid palette', () => {
+  const ids = new Set(cities.CITIES.map((c) => c.id));
+  assert.equal(ids.size, 15, 'city ids must be unique');
+  const names = new Set(cities.CITIES.map((c) => c.nameEn));
+  assert.equal(names.size, 15, 'city names must be unique');
+  for (const city of cities.CITIES) {
+    assert.ok(city.nameAr.length > 0 && city.shortAr.length > 0);
+    assert.ok(city.roadTint.startsWith('#'), `${city.id} roadTint must be a hex colour`);
+    assert.ok(city.skyHex >= 0 && city.skyHex <= 0xffffff);
+    assert.ok(city.fogHex >= 0 && city.fogHex <= 0xffffff);
+  }
+});
