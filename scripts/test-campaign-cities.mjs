@@ -58,3 +58,18 @@ test('every city has distinct display text and a valid palette', () => {
     assert.ok(city.fogHex >= 0 && city.fogHex <= 0xffffff);
   }
 });
+
+test('encounter probabilities sum to one and gates get rarer as the campaign advances', () => {
+  const ordered = [...cities.CITIES].sort((a, b) => a.stage - b.stage);
+  for (const city of ordered) {
+    const sum = city.gateChance + city.barrelChance + city.crateChance;
+    assert.ok(Math.abs(sum - 1) < 1e-9, `${city.id} encounter chances must sum to 1, got ${sum}`);
+    assert.ok(city.eventIntervalMax > city.eventIntervalMin, `${city.id} event window must be positive`);
+  }
+  for (let i = 1; i < ordered.length; i += 1) {
+    assert.ok(
+      ordered[i].gateChance <= ordered[i - 1].gateChance,
+      `gate chance must not rise at stage ${ordered[i].stage}`
+    );
+  }
+});
