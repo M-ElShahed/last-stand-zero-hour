@@ -35,7 +35,8 @@
     "test:campaign": "node --test scripts/test-campaign-cities.mjs",
     "test:hero-gates": "node --test scripts/test-hero-gates.mjs",
     "test:bestiary": "node --test scripts/test-bestiary.mjs",
-    "test:field-guide": "node --test scripts/test-field-guide.mjs"
+    "test:field-guide": "node --test scripts/test-field-guide.mjs",
+    "sim:progression:check": "node scripts/progression-sim.mjs --check"
   },
   "dependencies": {
     "express": "^4.21.2"
