@@ -30,6 +30,7 @@ export const GAME_LIMITS = {
     maxRewardPerRun: 5000,
     maxXpPerRun: 800,
     maxWave: 150,
+    maxStars: 5,
     modes: ['campaign', 'endless'],
   },
   crownfall: {
@@ -341,7 +342,7 @@ export function createAntiCheatEngine(options = {}) {
 
     if (elapsedMs > SESSION_TTL_MS) flags.push('session_expired');
     if (victory && elapsedMs < limits.minRunMs) flags.push('duration_too_short');
-    if (starsEarned < 0 || starsEarned > 3) flags.push('invalid_stars');
+    if (starsEarned < 0 || starsEarned > (limits.maxStars ?? 3)) flags.push('invalid_stars');
     if (!victory && starsEarned > 0) flags.push('stars_without_victory');
     if (rewardEarned < 0 || rewardEarned > limits.maxRewardPerRun) flags.push('reward_out_of_bounds');
     if (xpGain < 0 || xpGain > limits.maxXpPerRun) flags.push('xp_out_of_bounds');

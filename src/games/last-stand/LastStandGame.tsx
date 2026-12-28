@@ -56,6 +56,7 @@ import {
 } from '../../firebase';
 import type { GameShellProps } from '../../platform/types';
 import { mutatorForWave } from '../../game/mutators';
+import { MAX_STAGE_STARS, REQUIRED_UNLOCK_STARS } from '../../game/starRating';
 import {
   BATTLE_PASS_TIERS,
   CHAPTERS,
@@ -419,7 +420,7 @@ export default function LastStandGame(props: GameShellProps) {
         }
         const totalStars = Object.values(nextStarsMap).reduce((a, b) => a + b, 0);
         const nextHighest =
-          result.mode === 'campaign' && result.victory
+          result.mode === 'campaign' && result.victory && result.starsEarned >= REQUIRED_UNLOCK_STARS
             ? Math.min(15, Math.max(cur.highestStage, result.stageNumber + 1))
             : cur.highestStage;
 
@@ -1321,11 +1322,11 @@ export default function LastStandGame(props: GameShellProps) {
                                 ? `💀${st.stage}`
                                 : st.stage}
                           </span>
-                          <div className="stage-stars">
-                            {[1, 2, 3].map((n) => (
+                          <div className="stage-stars" style={{ gap: 1.5 }}>
+                            {[1, 2, 3, 4, 5].map((n) => (
                               <Star
                                 key={n}
-                                size={9}
+                                size={8}
                                 fill={stars >= n ? '#fbbf24' : 'transparent'}
                                 color={stars >= n ? '#fbbf24' : '#475569'}
                               />
@@ -1784,7 +1785,7 @@ export default function LastStandGame(props: GameShellProps) {
                             <span className="stat-badge">
                               💀 {profile.totalKills} {isAr ? 'قتيل' : 'Kills'}
                             </span>
-                            <span className="stat-badge">⭐ {profile.totalStars}</span>
+                            <span className="stat-badge">⭐ {profile.totalStars}/{15 * MAX_STAGE_STARS}</span>
                             <span className="stat-badge">
                               🔥 {isAr ? `أعلى موجة ${profile.endlessBestWave}` : `Best Wave ${profile.endlessBestWave}`}
                             </span>
@@ -1847,11 +1848,11 @@ export default function LastStandGame(props: GameShellProps) {
                                 💀 {r.kills} • +{r.goldEarned} {isAr ? 'ذهب' : 'Gold'}
                               </div>
                             </div>
-                            <div className="stage-stars">
-                              {[1, 2, 3].map((n) => (
+                            <div className="stage-stars" style={{ gap: 1.5 }}>
+                              {[1, 2, 3, 4, 5].map((n) => (
                                 <Star
                                   key={n}
-                                  size={12}
+                                  size={10}
                                   fill={r.starsEarned >= n ? '#fbbf24' : 'transparent'}
                                   color={r.starsEarned >= n ? '#fbbf24' : '#64748b'}
                                 />
@@ -2390,16 +2391,36 @@ export default function LastStandGame(props: GameShellProps) {
               </h2>
 
               {lastResult.mode === 'campaign' && lastResult.victory && (
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 12 }}>
-                  {[1, 2, 3].map((n) => (
-                    <Star
-                      key={n}
-                      size={28}
-                      fill={lastResult.starsEarned >= n ? '#fbbf24' : 'transparent'}
-                      color={lastResult.starsEarned >= n ? '#fbbf24' : '#64748b'}
-                    />
-                  ))}
-                </div>
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star
+                        key={n}
+                        size={24}
+                        fill={lastResult.starsEarned >= n ? '#fbbf24' : 'transparent'}
+                        color={lastResult.starsEarned >= n ? '#fbbf24' : '#64748b'}
+                      />
+                    ))}
+                  </div>
+                  {lastResult.starsEarned < REQUIRED_UNLOCK_STARS &&
+                    lastResult.stageNumber < 15 &&
+                    lastResult.stageNumber >= profile.highestStage && (
+                      <div
+                        className="stat-badge"
+                        style={{
+                          color: '#fde68a',
+                          background: 'rgba(217, 119, 6, 0.24)',
+                          border: '1px solid rgba(251, 191, 36, 0.5)',
+                          marginBottom: 10,
+                          fontSize: 11.5,
+                        }}
+                      >
+                        {isAr
+                          ? `🔒 تحتاج ${REQUIRED_UNLOCK_STARS}/${MAX_STAGE_STARS} نجوم على الأقل لفتح المرحلة التالية (حققت ${lastResult.starsEarned}/${MAX_STAGE_STARS})`
+                          : `🔒 Earn ${REQUIRED_UNLOCK_STARS}/${MAX_STAGE_STARS} stars (68%+ kills & 30%+ HP) to unlock Stage ${lastResult.stageNumber + 1}`}
+                      </div>
+                    )}
+                </>
               )}
 
               {lastResult.objectiveCompleted && (
@@ -2418,7 +2439,12 @@ export default function LastStandGame(props: GameShellProps) {
               )}
 
               <div className="stat-row" style={{ justifyContent: 'center', marginBottom: 14 }}>
-                <span className="stat-badge">💀 {lastResult.kills}</span>
+                <span className="stat-badge">
+                  💀 {lastResult.kills}/{Math.max(lastResult.kills, lastResult.enemiesSpawned)} ({lastResult.killRatePct}%)
+                </span>
+                <span className="stat-badge" style={{ color: '#86efac' }}>
+                  ❤ {lastResult.remainingHpPct}%
+                </span>
                 {!lastResult.victory && (
                   <span className="stat-badge" style={{ color: '#fda4af' }}>
                     📍 {lastResult.progressPct}%
@@ -2555,7 +2581,7 @@ export default function LastStandGame(props: GameShellProps) {
               {lastResult.victory ? (
                 <>
                   <div className="cta-row">
-                    {lastResult.mode === 'campaign' && lastResult.stageNumber < 15 ? (
+                    {lastResult.mode === 'campaign' && lastResult.stageNumber < Math.min(15, profile.highestStage) ? (
                       <>
                         <button
                           className="btn-primary"
@@ -2602,7 +2628,7 @@ export default function LastStandGame(props: GameShellProps) {
                       </>
                     )}
                   </div>
-                  {lastResult.mode === 'campaign' && lastResult.stageNumber < 15 && (
+                  {lastResult.mode === 'campaign' && lastResult.stageNumber < Math.min(15, profile.highestStage) && (
                     <button
                       className="btn-secondary"
                       style={{ width: '100%', marginTop: 8, opacity: 0.85 }}

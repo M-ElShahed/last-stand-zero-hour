@@ -258,11 +258,11 @@ export const WorldMap: React.FC<WorldMapProps> = ({
               </div>
             )}
             {selectedStatus === 'liberated' && (
-              <div className="wm-card-stars" aria-label={`${selectedStars} / 3`}>
-                {[1, 2, 3].map((n) => (
+              <div className="wm-card-stars" aria-label={`${selectedStars} / 5`}>
+                {[1, 2, 3, 4, 5].map((n) => (
                   <Star
                     key={n}
-                    size={12}
+                    size={11}
                     fill={n <= selectedStars ? '#eab308' : 'none'}
                     stroke={n <= selectedStars ? '#eab308' : '#475569'}
                   />

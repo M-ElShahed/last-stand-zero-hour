@@ -546,7 +546,7 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
     for (let s = 1; s <= 15; s++) {
       const k = `s${s}`;
       if (k in profile.stageStars) {
-        const stars = clampInt(profile.stageStars[k], 0, 3, 0);
+        const stars = clampInt(profile.stageStars[k], 0, 5, 0);
         if (stars > 0) stageStars[k] = stars;
       }
     }
@@ -569,7 +569,7 @@ function sanitizePlayerProfile(profile: PlayerProfileDoc, user: User): PlayerPro
     displayName,
     gold: clampInt(profile.gold, 0, 9999999, 100),
     highestStage: clampInt(profile.highestStage, 1, 15, 1),
-    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalStars: clampInt(profile.totalStars, 0, 75, 0),
     totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
     endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
     selectedHeroId,
@@ -664,7 +664,7 @@ export async function recordRunHistory(
     heroId: validHeroSet.has(run.heroId) ? run.heroId : 'marcus',
     weaponId: validWeaponSet.has(run.weaponId) ? run.weaponId : 'ar_m4',
     kills: clampInt(run.kills, 0, 50000, 0),
-    starsEarned: clampInt(run.starsEarned, 0, 3, 0),
+    starsEarned: clampInt(run.starsEarned, 0, 5, 0),
     goldEarned: clampInt(run.goldEarned, 0, 50000, 0),
     victory: Boolean(run.victory),
     createdAt: new Date().toISOString(),
@@ -958,7 +958,7 @@ export async function syncLeaderboardEntry(profile: PlayerProfileDoc): Promise<v
     ownerId: user.uid,
     displayName: (rawName || 'Commander').slice(0, 40),
     endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
-    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalStars: clampInt(profile.totalStars, 0, 75, 0),
     totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
     highestStage: clampInt(profile.highestStage, 1, 15, 1),
     selectedHeroId: validHeroSet.has(profile.selectedHeroId) ? profile.selectedHeroId : 'marcus',
@@ -1179,7 +1179,7 @@ function sanitizeCrownfallProfile(profile: CrownfallProfileDoc, user: User): Cro
     for (let st = 1; st <= 15; st++) {
       const k = `s${st}`;
       if (k in profile.stageStars) {
-        const stars = clampInt(profile.stageStars[k], 0, 3, 0);
+        const stars = clampInt(profile.stageStars[k], 0, 5, 0);
         if (stars > 0) stageStars[k] = stars;
       }
     }
@@ -1192,7 +1192,7 @@ function sanitizeCrownfallProfile(profile: CrownfallProfileDoc, user: User): Cro
     displayName: (rawName || 'King').slice(0, 40),
     gold: clampInt(profile.gold, 0, 9999999, 100),
     highestStage: clampInt(profile.highestStage, 1, 15, 1),
-    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalStars: clampInt(profile.totalStars, 0, 75, 0),
     totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
     endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
     selectedHeroId,
@@ -1246,7 +1246,7 @@ export async function syncCrownfallLeaderboard(profile: CrownfallProfileDoc): Pr
     ownerId: user.uid,
     displayName: (rawName || 'King').slice(0, 40),
     endlessBestWave: clampInt(profile.endlessBestWave, 0, 9999, 0),
-    totalStars: clampInt(profile.totalStars, 0, 45, 0),
+    totalStars: clampInt(profile.totalStars, 0, 75, 0),
     totalKills: clampInt(profile.totalKills, 0, 99999999, 0),
     highestStage: clampInt(profile.highestStage, 1, 15, 1),
     selectedHeroId: validHeroSet.has(profile.selectedHeroId) ? profile.selectedHeroId : 'arthur',

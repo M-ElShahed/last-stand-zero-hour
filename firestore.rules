@@ -306,7 +306,7 @@ service cloud.firestore {
         && isValidNonBlankName(data.displayName)
         && data.gold is int && data.gold >= 0 && data.gold <= 9999999
         && data.highestStage in levels && data.highestStage <= 15
-        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 75
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
         // unlockedHeroes hasOnly(heroes) + hasAll(['marcus', selectedHeroId]) implies valid selectedHeroId & size >= 1.
@@ -323,11 +323,11 @@ service cloud.firestore {
           && data.attachmentLevels.values().hasOnly([0, 1, 2, 3])
         ))
         && data.stageStars is map
-        && data.totalStars <= data.stageStars.size() * 3
+        && data.totalStars <= data.stageStars.size() * 5
         && data.stageStars.keys().hasOnly([
           's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 's13', 's14', 's15'
         ])
-        && data.stageStars.values().hasOnly([0, 1, 2, 3])
+        && data.stageStars.values().hasOnly([0, 1, 2, 3, 4, 5])
         && data.battlePassXp is int && data.battlePassXp >= 0 && data.battlePassXp <= 999999
         && data.battlePassClaimedTier is int && data.battlePassClaimedTier >= 0 && data.battlePassClaimedTier <= 10
         && cm is list && cm.size() <= 10 && cm.hasOnly([
@@ -372,7 +372,7 @@ service cloud.firestore {
         && isValidNonBlankName(data.displayName)
         && data.gold is int && data.gold >= 0 && data.gold <= 9999999
         && data.highestStage in levels && data.highestStage <= 15
-        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 75
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
         && data.unlockedHeroes is list && data.unlockedHeroes.size() <= 5
@@ -387,11 +387,11 @@ service cloud.firestore {
           && data.attachmentLevels.values().hasOnly([0, 1, 2, 3])
         ))
         && data.stageStars is map
-        && data.totalStars <= data.stageStars.size() * 3
+        && data.totalStars <= data.stageStars.size() * 5
         && data.stageStars.keys().hasOnly([
           's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 's13', 's14', 's15'
         ])
-        && data.stageStars.values().hasOnly([0, 1, 2, 3])
+        && data.stageStars.values().hasOnly([0, 1, 2, 3, 4, 5])
         && data.battlePassXp is int && data.battlePassXp >= 0 && data.battlePassXp <= 999999
         && data.battlePassClaimedTier is int && data.battlePassClaimedTier >= 0 && data.battlePassClaimedTier <= 10
         && cm is list && cm.size() <= 10 && cm.hasOnly([
@@ -511,7 +511,8 @@ service cloud.firestore {
           'bow_royal', 'xbow_rapid', 'warbow_tri', 'ballista_dragon'
         ]
         && data.kills is int && data.kills >= 0 && data.kills <= 50000
-        && data.starsEarned is int && data.starsEarned >= 0 && data.starsEarned <= 3
+        && data.starsEarned is int && data.starsEarned >= 0
+        && data.starsEarned <= (data.get('gameId', 'last-stand') == 'last-stand' ? 5 : 3)
         && data.goldEarned is int && data.goldEarned >= 0 && data.goldEarned <= 50000
         && data.victory is bool
         && isValidIsoTimestamp(data.createdAt);
@@ -581,7 +582,7 @@ service cloud.firestore {
         && data.ownerId == userId
         && isValidNonBlankName(data.displayName)
         && data.endlessBestWave is int && data.endlessBestWave >= 0 && data.endlessBestWave <= 9999
-        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 45
+        && data.totalStars is int && data.totalStars >= 0 && data.totalStars <= (isCf ? 45 : 75)
         && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 99999999
         && data.highestStage is int && data.highestStage >= 1 && data.highestStage <= 15
         && (isCf
@@ -795,7 +796,7 @@ service cloud.firestore {
       allow update: if isOwner(userId)
         && resource.data.ownerId == userId
         && isValidLeaderboardEntry(request.resource.data, userId, false)
-        && isValidCombatStatsUpdate(request.resource.data, resource.data, 3, 9)
+        && isValidCombatStatsUpdate(request.resource.data, resource.data, 3, 15)
         && exists(/databases/$(database)/documents/playerProfiles/$(userId))
         && matchesCombatProfileData(get(/databases/$(database)/documents/playerProfiles/$(userId)).data, request.resource.data);
       allow delete: if isAdmin();

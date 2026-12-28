@@ -94,6 +94,7 @@ import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
+import { calculateStageStars, computeKillRatePct } from './starRating';
 import {
   endlessWaveGold,
   isEndlessBossWave,
@@ -139,6 +140,8 @@ export interface RunResult {
   mode: 'campaign' | 'endless';
   hardcore: boolean;
   kills: number;
+  enemiesSpawned: number;
+  killRatePct: number;
   maxCombo: number;
   bestSquad: number;
   starsEarned: number;
@@ -248,6 +251,7 @@ export class GameEngine {
   private damageGraceTimer = 0;
   private weaponJammedSec = 0;
   private kills = 0;
+  private enemiesSpawned = 0;
   private combo = 0;
   private comboTimer = 0;
   private maxCombo = 0;
@@ -556,6 +560,7 @@ export class GameEngine {
     this.perkCritBonus = 0;
     this.perkDroneCooldown = 0;
     this.bossKilledThisRun = false;
+    this.enemiesSpawned = 0;
     sound.setMusicMode('combat');
     this.currentHero = params.hero;
     this.currentHeroLevel = params.heroLevel;
@@ -1033,6 +1038,7 @@ export class GameEngine {
   }
 
   private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {
+    this.enemiesSpawned += 1;
     this.maybeSpotlight(type);
     const rig = this.acquireZombieRig(type);
     const x = xPos ?? (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35);
@@ -2011,12 +2017,15 @@ export class GameEngine {
     this.runEnded = true;
     const stage = this.currentStage!;
 
-    let starsEarned = 0;
     if (victory) {
       sound.playVictory();
-      const hpPct = this.hp / this.maxHp;
-      starsEarned = hpPct >= 0.65 ? 3 : hpPct >= 0.35 ? 2 : 1;
     }
+    const starsEarned = calculateStageStars({
+      victory,
+      hpRatio: this.hp / Math.max(1, this.maxHp),
+      kills: this.kills,
+      enemiesSpawned: this.enemiesSpawned,
+    });
 
     const hcMult = this.hardcore ? HARDCORE_GOLD_MULTIPLIER : 1;
 
@@ -2060,12 +2069,15 @@ export class GameEngine {
         ? Math.min(100, Math.round((this.runTime / Math.max(1, stage.durationSec)) * 100))
         : Math.min(100, this.wave * 10);
     const remainingHpPct = Math.max(0, Math.round((this.hp / Math.max(1, this.maxHp)) * 100));
+    const killRatePct = computeKillRatePct(this.kills, this.enemiesSpawned);
     this.onRunEnd({
       victory,
       stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
       mode: this.runMode,
       hardcore: this.hardcore,
       kills: this.kills,
+      enemiesSpawned: this.enemiesSpawned,
+      killRatePct,
       maxCombo: this.maxCombo,
       bestSquad: this.bestSquad,
       starsEarned,

@@ -100,7 +100,7 @@ test('speedhacks, impossible rewards, stars without victory, and implausible kil
     runId: s.runId,
     gameId: 'last-stand',
     stage: 2,
-    stats: { victory: true, starsEarned: 5, kills: 9999, rewardEarned: 999999, xpGain: 99999, wave: 999 },
+    stats: { victory: true, starsEarned: 6, kills: 9999, rewardEarned: 999999, xpGain: 99999, wave: 999 },
     uid: 'u1',
   });
   assert.equal(res.accepted, false);
