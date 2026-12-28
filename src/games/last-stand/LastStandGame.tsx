@@ -529,7 +529,7 @@ export default function LastStandGame(props: GameShellProps) {
     };
   }, [profileReady, cacheReady, modelsReady, profile.selectedHeroId]);
 
-  const startMission = (mode: 'campaign' | 'endless', stageOverride?: number) => {
+  const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number) => {
     if (!modelsReady || !profileReady) return;
     sound.unlock();
     sound.playUiClick();
@@ -549,6 +549,13 @@ export default function LastStandGame(props: GameShellProps) {
       ),
     });
     addBreadcrumb(`startRun:${mode}:s${stageNum}`);
+    const squadHeroes = HEROES.filter(
+      (hero) => hero.id !== currentHero.id && (profile.unlockedHeroes || []).includes(hero.id)
+    );
+    const pendingSquad = squadHeroes.filter((h) => !modelStore.heroes[h.id]);
+    if (pendingSquad.length > 0) {
+      await Promise.all(pendingSquad.map((h) => modelStore.ensureHeroLoaded(h.id)));
+    }
     setLastResult(null);
     setPaused(false);
     runMetaRef.current = { mode, stage: stageNum };
@@ -563,9 +570,7 @@ export default function LastStandGame(props: GameShellProps) {
       weaponLevel: profile.weaponLevels[currentWeapon.id] || 1,
       attachmentLevels: profile.attachmentLevels,
       alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
-      squadHeroes: HEROES.filter(
-        (hero) => hero.id !== currentHero.id && (profile.unlockedHeroes || []).includes(hero.id)
-      ),
+      squadHeroes,
     });
   };
 

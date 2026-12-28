@@ -623,10 +623,13 @@ export class GameEngine {
     // the player took a +SQUAD gate. Hoist the lights out of the rigs so the count never changes.
     this.hoistMuzzleLight(this.heroRig);
 
-    // Pre-allocate all 3 Squadmates & common Zombie rigs ONCE at run start
+    // Pre-allocate all 4 Squadmate slots & common Zombie rigs ONCE at run start
     // and pre-compile WebGL shaders so +SQUAD gates have ZERO mid-combat stutter!
-    for (let s = 0; s < 3; s++) {
-      const sq = createHeroRig(params.hero, params.weapon, true, false);
+    const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [params.hero];
+    for (let s = 0; s < 4; s++) {
+      const sqHero = roster[s % roster.length];
+      const sq = createHeroRig(sqHero, params.weapon, true, false);
+      this.squadRigHero.set(sq, sqHero.id);
       sq.root.position.set(0, 0, PLAYER_Z + 1.4);
       sq.root.visible = true;
       this.combatGroup.add(sq.root);
@@ -909,7 +912,8 @@ export class GameEngine {
   private addSquadmate(): void {
     if (this.squadRigs.length >= 4) return;
     const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [this.currentHero];
-    const hero = roster[this.squadHeroCursor % roster.length];
+    const activeIds = new Set(this.squadRigs.map((r) => this.squadRigHero.get(r)));
+    const hero = roster.find((h) => !activeIds.has(h.id)) ?? roster[this.squadHeroCursor % roster.length];
     this.squadHeroCursor += 1;
     // Reuse only a rig built for this same hero, so a squadmate keeps its silhouette
     // across deaths instead of turning into whoever was pooled first.
@@ -918,6 +922,7 @@ export class GameEngine {
       rig = createHeroRig(hero, this.currentWeapon, true, false);
       this.squadRigHero.set(rig, hero.id);
       this.combatGroup.add(rig.root);
+      this.hoistMuzzleLight(rig);
       this.squadPool.push(rig);
     }
     rig.root.position.set(this.playerX, 0, PLAYER_Z + 1.3);
