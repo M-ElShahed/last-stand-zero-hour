@@ -71,3 +71,44 @@ export function dodgeReadiness(state: DodgeState): number {
   if (DODGE_COOLDOWN_SEC <= 0) return 1;
   return Math.min(1, Math.max(0, 1 - state.cooldownSec / DODGE_COOLDOWN_SEC));
 }
+
+export const DOUBLE_TAP_WINDOW_MS = 250;
+export const DOUBLE_TAP_MAX_DRAG_PX = 20;
+
+export interface EdgeTap {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  timeMs: number;
+}
+
+/**
+ * Only the outer left or right third of the lower third of the screen counts as
+ * a dodge edge, keeping center steering drags free from accidental dashes.
+ */
+export function resolveBottomEdgeSide(tap: EdgeTap): -1 | 1 | null {
+  if (tap.width <= 0 || tap.height <= 0) return null;
+  if (tap.y < tap.height * (2 / 3)) return null;
+  if (tap.x <= tap.width / 3) return -1;
+  if (tap.x >= tap.width * (2 / 3)) return 1;
+  return null;
+}
+
+/** Returns -1 or +1 when two taps land quickly on the same bottom edge. */
+export function detectEdgeDoubleTap(
+  prev: EdgeTap | null,
+  curr: EdgeTap
+): { dir: -1 | 1 | null; nextPrev: EdgeTap | null } {
+  const side = resolveBottomEdgeSide(curr);
+  if (!side) return { dir: null, nextPrev: null };
+  if (prev) {
+    const prevSide = resolveBottomEdgeSide(prev);
+    const dt = curr.timeMs - prev.timeMs;
+    const dist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    if (prevSide === side && dt > 0 && dt <= DOUBLE_TAP_WINDOW_MS && dist <= 48) {
+      return { dir: side, nextPrev: null };
+    }
+  }
+  return { dir: null, nextPrev: curr };
+}

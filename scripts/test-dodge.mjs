@@ -60,3 +60,28 @@ test('the tuning keeps the dodge a decision, not a shield', () => {
   assert.ok(d.DODGE_COOLDOWN_SEC > d.DODGE_DASH_SEC * 4);
   assert.ok(d.DODGE_DISTANCE < 2.2, 'one dash must not cross the road');
 });
+
+test('bottom-edge double-tap triggers dodge without misfiring on center steering', () => {
+  const base = { width: 390, height: 844 };
+  // Top/mid screen tap ignored
+  assert.equal(d.detectEdgeDoubleTap(null, { ...base, x: 40, y: 300, timeMs: 100 }).dir, null);
+  // Center bottom third ignored
+  assert.equal(d.detectEdgeDoubleTap(null, { ...base, x: 195, y: 760, timeMs: 100 }).dir, null);
+
+  // Quick left bottom double-tap triggers -1
+  const t1 = d.detectEdgeDoubleTap(null, { ...base, x: 45, y: 760, timeMs: 100 });
+  assert.equal(t1.dir, null);
+  const t2 = d.detectEdgeDoubleTap(t1.nextPrev, { ...base, x: 52, y: 765, timeMs: 280 });
+  assert.equal(t2.dir, -1);
+
+  // Cross-side or slow (>250ms) double-tap ignored
+  const slow = d.detectEdgeDoubleTap(t1.nextPrev, { ...base, x: 45, y: 760, timeMs: 420 });
+  assert.equal(slow.dir, null);
+  const cross = d.detectEdgeDoubleTap(t1.nextPrev, { ...base, x: 350, y: 760, timeMs: 200 });
+  assert.equal(cross.dir, null);
+
+  // Quick right bottom double-tap triggers +1
+  const r1 = d.detectEdgeDoubleTap(null, { ...base, x: 350, y: 760, timeMs: 500 });
+  const r2 = d.detectEdgeDoubleTap(r1.nextPrev, { ...base, x: 344, y: 758, timeMs: 690 });
+  assert.equal(r2.dir, 1);
+});

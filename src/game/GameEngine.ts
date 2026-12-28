@@ -96,10 +96,14 @@ import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import {
   canDodge,
   createDodgeState,
+  detectEdgeDoubleTap,
+  dodgeReadiness,
   dodgeVelocityX,
+  DOUBLE_TAP_MAX_DRAG_PX,
   isDodgeInvulnerable,
   startDodge,
   tickDodge,
+  type EdgeTap,
 } from './dodge';
 import { SPOTLIGHT_HINT_SEC, spotlightFor } from './spotlight';
 import { computeRunGold } from './economy';
@@ -2045,6 +2049,7 @@ export class GameEngine {
         camera: this.camera,
         ammo: this.ammo,
         ammoConfig: this.ammoConfig,
+        dodgeReadiness: dodgeReadiness(this.dodge),
       })
     );
   }
@@ -3365,10 +3370,14 @@ export class GameEngine {
     const dom = this.renderer.domElement;
     dom.style.touchAction = 'none';
 
+    let pressTap: { x: number; y: number } | null = null;
+    let lastEdgeTap: EdgeTap | null = null;
+
     const onPointerDown = (e: PointerEvent) => {
       sound.unlock();
       this.dragging = true;
       this.lastPointerX = e.clientX;
+      pressTap = { x: e.clientX, y: e.clientY };
       dom.setPointerCapture?.(e.pointerId);
     };
 
@@ -3390,13 +3399,37 @@ export class GameEngine {
       );
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
       this.dragging = false;
+      if (
+        pressTap &&
+        this.mode === 'combat' &&
+        !this.paused &&
+        !this.runEnded &&
+        Math.hypot(e.clientX - pressTap.x, e.clientY - pressTap.y) < DOUBLE_TAP_MAX_DRAG_PX
+      ) {
+        const rect = dom.getBoundingClientRect();
+        const currTap: EdgeTap = {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+          width: rect.width || window.innerWidth,
+          height: rect.height || window.innerHeight,
+          timeMs: performance.now(),
+        };
+        const res = detectEdgeDoubleTap(lastEdgeTap, currTap);
+        lastEdgeTap = res.nextPrev;
+        if (res.dir) {
+          this.requestDodge(res.dir);
+        }
+      } else {
+        lastEdgeTap = null;
+      }
+      pressTap = null;
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       this.keysPressed.add(e.code);
-      if (e.code === 'Space') this.triggerUltimate();
+      if (e.code === 'KeyQ' || e.code === 'KeyE') this.triggerUltimate();
       if (e.code === 'KeyG') this.throwGrenade();
     };
 
