@@ -93,6 +93,7 @@ import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSe
 import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
+import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import {
   canDodge,
   createDodgeState,
@@ -266,6 +267,12 @@ export class GameEngine {
   private ultimateActiveSec = 0;
   private grenades = 1;
   /** Gold earned by kills during the run, paid out with the summary. */
+  /** Seconds until the squad can intercept another breach. */
+  private squadGuardSec = 0;
+  /** Sara's heal pulse timer. */
+  private squadHealPulseSec = 0;
+  /** Perks folded from the heroes currently deployed as squadmates. */
+  private squadPerks: SquadPerks = aggregateSquadPerks([]);
   /** Lateral dodge dash: dash window, i-frames and cooldown. */
   private dodge = createDodgeState();
   /** Remaining seconds of the cryo pickup: enemies move and animate slower. */
@@ -549,6 +556,9 @@ export class GameEngine {
     this.attachmentLevels = params.attachmentLevels || {};
     this.squadHeroDefs = params.squadHeroes && params.squadHeroes.length > 0 ? params.squadHeroes : [params.hero];
     this.squadHeroCursor = 0;
+    this.squadGuardSec = 0;
+    this.squadHealPulseSec = 0;
+    this.squadPerks = aggregateSquadPerks([]);
     this.currentChapter = getChapterById(params.stage.chapterId);
     const activeCity =
       params.mode === 'campaign' ? findCityForCampaignStage(params.stage.stage) : null;
@@ -959,7 +969,19 @@ export class GameEngine {
     rig.root.position.set(this.playerX, 0, PLAYER_Z + 1.3);
     rig.root.visible = true;
     this.squadRigs.push(rig);
+    this.refreshSquadPerks();
     this.bestSquad = Math.max(this.bestSquad, 1 + this.squadRigs.length);
+  }
+
+  /**
+   * Perks follow who is actually standing in the squad right now, so a teammate
+   * lost to a breach takes its perk with it.
+   */
+  private refreshSquadPerks(): void {
+    const deployed = this.squadRigs
+      .map((rig) => this.squadRigHero.get(rig))
+      .filter((id): id is string => typeof id === 'string');
+    this.squadPerks = aggregateSquadPerks(deployed);
   }
 
   private removeSquadmate(spawnBurst = true): boolean {
@@ -971,6 +993,7 @@ export class GameEngine {
     lost.muzzleFlash.visible = false;
     lost.muzzleLight.intensity = 0;
     lost.root.visible = false;
+    this.refreshSquadPerks();
     return true;
   }
 
@@ -1454,6 +1477,14 @@ export class GameEngine {
 
     // Riot Shielders and armored Ambush waves block frontal bursts unless flanked, pierced, or blown up!
     let effectiveDmg = dmg;
+    // Nour strips armour; Elena hits the specialists harder. Both are squad
+    // composition rewards, so who the player brings changes the answer.
+    if ((z.type === 'shielder' || z.plating) && this.squadPerks.armorShredMult !== 1) {
+      effectiveDmg *= this.squadPerks.armorShredMult;
+    }
+    if (isSpecialTarget(z.type) && this.squadPerks.specialDamageMult !== 1) {
+      effectiveDmg *= this.squadPerks.specialDamageMult;
+    }
     let blocked = false;
     if (z.type === 'shielder' && !ignoreShield) {
       const isFlank = shotOriginX !== undefined && Math.abs(shotOriginX - z.rig.root.position.x) > 1.35;
@@ -1909,7 +1940,8 @@ export class GameEngine {
     this.damageGraceTimer = 0.22;
 
     const isShielded = this.currentHero.id === 'tarek' && this.ultimateActiveSec > 0;
-    const actual = isShielded ? Math.round(amount * 0.25) : Math.round(amount);
+    const breachMult = options?.directHp ? 1 : this.squadPerks.breachDamageMult;
+    const actual = isShielded ? Math.round(amount * 0.25) : Math.round(amount * breachMult);
 
     if (options?.drainUlt) {
       this.ultimateCharge = Math.max(0, this.ultimateCharge - 12);
@@ -1917,10 +1949,17 @@ export class GameEngine {
 
     if (options?.wipeSquad && this.squadRigs.length > 0 && !isShielded) {
       this.removeSquadmate(true);
-    } else if (!options?.directHp && this.squadRigs.length > 0 && !isShielded && !options?.bypassGrace && Math.random() < 0.42) {
-      this.removeSquadmate(true);
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.3, PLAYER_Z), '-1 SQUAD', '#ef4444', true);
-      sound.haptic(25);
+    } else if (
+      !options?.directHp &&
+      this.squadRigs.length > 0 &&
+      !isShielded &&
+      this.squadGuardSec <= 0
+    ) {
+      // The squad intercepts on a timer instead of a hidden 42% roll, so losing a
+      // teammate is something the player can see coming and play around.
+      this.squadGuardSec = squadGuardCooldownSec(this.squadRigs.length);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.3, PLAYER_Z), 'SQUAD GUARD', '#38bdf8', true);
+      sound.haptic(18);
       return;
     }
 
@@ -2131,6 +2170,20 @@ export class GameEngine {
       this.runTime += dt;
       if (this.cryoRoundsSec > 0) {
         this.cryoRoundsSec = Math.max(0, this.cryoRoundsSec - dt);
+      }
+      if (this.squadGuardSec > 0) {
+        this.squadGuardSec = Math.max(0, this.squadGuardSec - dt);
+      }
+      if (this.squadPerks.healPulseShare > 0 && this.squadRigs.length > 0 && !this.runEnded) {
+        this.squadHealPulseSec += dt;
+        if (this.squadHealPulseSec >= this.squadPerks.healPulseIntervalSec) {
+          this.squadHealPulseSec = 0;
+          const pulse = Math.round(this.maxHp * this.squadPerks.healPulseShare);
+          if (this.hp < this.maxHp) {
+            this.hp = Math.min(this.maxHp, this.hp + pulse);
+            this.emitFloating(new THREE.Vector3(this.playerX, 2.4, PLAYER_Z), `+${pulse} SQUAD`, '#34d399', false);
+          }
+        }
       }
       if (this.comboTimer > 0) {
         this.comboTimer = Math.max(0, this.comboTimer - dt);
