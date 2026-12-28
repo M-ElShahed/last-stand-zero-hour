@@ -5,7 +5,18 @@
  * own and max the whole roster? The bands are the ones the plan commits to, so
  * a balance change that breaks them fails here instead of on a player's phone.
  */
+import { readFile } from 'node:fs/promises';
 import { loadEconomyBundle } from './lib-load-ts.mjs';
+
+/**
+ * `--check` compares the report against the pinned numbers in
+ * scripts/progression-expectations.json. The file is the one place the economy's
+ * expected shape lives: a deliberate balance change updates it in the same PR,
+ * and the failure then reads as "these numbers moved, here they are" instead of
+ * a mystery red. Without --check the simulator just prints the report, which is
+ * still the fastest way to see the new numbers after a change.
+ */
+const CHECK = process.argv.includes('--check');
 
 const { balance, economy } = await loadEconomyBundle();
 
@@ -81,6 +92,27 @@ const report = {
 console.log(JSON.stringify(report, null, 2));
 
 const problems = [];
+
+if (CHECK) {
+  const path = new URL('./progression-expectations.json', import.meta.url);
+  let expected = {};
+  try {
+    expected = JSON.parse(await readFile(path, 'utf8'));
+  } catch (error) {
+    console.error(`\nPROGRESSION EXPECTATIONS UNREADABLE: ${error.message}`);
+    process.exit(1);
+  }
+  for (const [key, value] of Object.entries(report)) {
+    if (!(key in expected)) {
+      problems.push(`unpinned: ${key} = ${value} (add it to scripts/progression-expectations.json)`);
+    } else if (expected[key] !== value) {
+      problems.push(`moved: ${key} was ${expected[key]}, now ${value}`);
+    }
+  }
+  for (const key of Object.keys(expected)) {
+    if (!(key in report)) problems.push(`stale expectation: ${key} is pinned but the report no longer emits it`);
+  }
+}
 if (hoursToRoster < 2.5 || hoursToRoster > 5.0) {
   problems.push(`hours to full roster ${hoursToRoster.toFixed(2)} is outside the 2.5-5.0 band`);
 }

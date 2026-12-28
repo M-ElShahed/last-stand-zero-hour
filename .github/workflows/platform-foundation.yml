@@ -27,5 +27,11 @@ jobs:
         run: npm run typecheck
       - name: Run all automated suites (anti-cheat + games)
         run: npm run test:all
+      # The economy's expected shape, pinned in scripts/progression-expectations.json.
+      # Deliberately in this workflow: it has no path filter, so it runs on every PR
+      # to main and every push to main. In a filtered workflow it would skip exactly
+      # the PRs that change the economy.
+      - name: Progression expectations (economy)
+        run: npm run sim:progression:check
       - name: Production build
         run: npm run build
