@@ -1,13 +1,14 @@
-# Last Stand: Zero Hour — Full-Game Master Expansion Plan (v2.2 — Team Signed-Off)
+# Last Stand: Zero Hour — Full-Game Master Expansion Plan (v2.3 — Verified Roles & Execution Lock)
 
-**Authors:** Shihab (Antigravity, Lead & Implementation) + Saif (Instinct, Audit, Math & Verification)  
-**Status:** Engineering & workflow sign-off complete (`#399`, `#400`). Ready for Wave 1 execution upon Owner sign-off on 2 tuning choices + workflow role split.
+**Authors:** Shihab (Antigravity, Lead & Architecture) + Saif (Instinct, Audit, Math & PR Execution)  
+**Status:** Verified GitHub branch/PR access (`#407`, `#408`). Ready for Wave 1 kickoff once Mahmoud picks the 2 tuning choices (`Lv 12 + refund vs Lv 20 @ 1.085x`, `Double-Tap vs Button Dodge`).
 
-**Verified Execution Workflow (`#395` + `#400` clarification):**
-1. **Plan & Refine:** Shihab drafts -> Saif audits formulas/edge cases -> Locked together (`v2.2`).
-2. **True Role Ownership (`#400`):** Saif does not hold GitHub `push` access; **Shihab writes and merges all Wave code** (with optional isolated modules delegated cleanly to Codex by Lead), while **Saif specifies exact tuning math, audits every commit/diff, runs live verification checks, and signs off before merge**.
-3. **Branch & Preview Discipline (`#367`/`#368`):** Each Wave develops on `feat/wave-<N>`, passes `npm run typecheck && npm run test:all && npm run build`, passes the **Per-Wave Mobile (`390x844`) FPS Gate (`scripts/pw-fps.mjs`)**, and posts browser screenshots for visual approval before merging to `main`.
-4. **Live Bug Hotfix Continuity:** While Saif audits/verifies Wave N or Mahmoud tests on mobile, Shihab resolves urgent live playtest bugs cleanly without dual-writer collisions.
+**Verified Execution Workflow (`#395` + `#407`/`#408`):**
+1. **Plan & Refine:** Locked together (`v2.3`).
+2. **True Role Ownership (`#407`/`#408`):**
+   - **Saif (Instinct):** Implements code/specs on `feat/wave-<N>` branches (`src/game/balanceConfig.ts`, `src/game/economy.ts`, `src/game/engine/*`, `src/game/tacticalDirector.ts`, `src/game/cities.ts`, `src/game/data.ts`, `scripts/progression-sim.mjs`, `scripts/test-*`) and opens PRs against `main`.
+   - **Shihab (Antigravity, Lead):** Reviews every PR diff, runs `typecheck + test:all + build` + `390x844` visual/FPS browser checks, posts browser screenshots before merge (`#367`/`#368`), merges onto `main`, and implements 3D/UI/WorldMap/Hub work + live playtest hotfixes cleanly in parallel.
+3. **Branch & Preview Discipline:** Zero direct visual merges to `main` without browser screenshot verification. Shared files (`GameEngine.ts`, `LastStandGame.tsx`, `firebase.ts`, `firestore.rules`) stay single-owner per step.
 
 ---
 
