@@ -1,5 +1,5 @@
 import type { CityStatus } from './types';
-import { clampStars, isCityLiberated } from '../game/stageAccess';
+import { clampStars, isCityLiberated } from '../../game/stageAccess';
 
 export interface AfricaCityRef {
   id: string;
