@@ -21,12 +21,13 @@
     "test:cities": "node --test scripts/test-cities.mjs",
     "test:boss": "node --test scripts/test-boss-phases.mjs",
     "test:visuals": "node --test scripts/test-visual-models.mjs",
-    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:cities && npm run test:boss && npm run test:visuals && npm run test:economy && npm run test:formations && npm run test:pickups",
+    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:cities && npm run test:boss && npm run test:visuals && npm run test:economy && npm run test:formations && npm run test:pickups && npm run test:spotlight",
     "test:explosion": "node --test scripts/test-explosion-budget.mjs",
     "test:economy": "node --test scripts/test-economy.mjs",
     "sim:progression": "node scripts/progression-sim.mjs",
     "test:formations": "node --test scripts/test-formations.mjs",
-    "test:pickups": "node --test scripts/test-pickups.mjs"
+    "test:pickups": "node --test scripts/test-pickups.mjs",
+    "test:spotlight": "node --test scripts/test-spotlight.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

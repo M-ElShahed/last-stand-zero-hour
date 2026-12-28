@@ -93,6 +93,7 @@ import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSe
 import { explosionHits } from './combatMath';
 import { calculateTacticalProfile, planFormation, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
+import { SPOTLIGHT_HINT_SEC, spotlightFor } from './spotlight';
 import { computeRunGold } from './economy';
 import { GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
@@ -255,6 +256,13 @@ export class GameEngine {
   /** Gold earned by kills during the run, paid out with the summary. */
   /** Remaining seconds of the cryo pickup: enemies move and animate slower. */
   private cryoRoundsSec = 0;
+  /** Remaining seconds of the sentry-drone pickup: the perk drone flies and fires for that long. */
+  private sentrySec = 0;
+  /** Kinds already announced this run, so a spotlight intro plays once. */
+  private spotlightsShown = new Set<string>();
+  /** The current intro line, and how long it has left on the HUD. */
+  private spotlightHint: { en: string; ar: string } | null = null;
+  private spotlightHintSec = 0;
   private killGoldEarned = 0;
   /** Kill gold waiting to be shown, coalesced so kills never spam the screen. */
   private pendingKillGold = 0;
@@ -586,6 +594,10 @@ export class GameEngine {
     this.ultimateActiveSec = 0;
     this.grenades = 1;
     this.cryoRoundsSec = 0;
+    this.sentrySec = 0;
+    this.spotlightsShown.clear();
+    this.spotlightHint = null;
+    this.spotlightHintSec = 0;
     this.killGoldEarned = 0;
     this.pendingKillGold = 0;
     this.lastKillGoldToastAt = -99;
@@ -960,7 +972,21 @@ export class GameEngine {
     releaseZombie(this.enemyPool(), z);
   }
 
+  /**
+   * Announces an archetype the first time it spawns on the stage that introduces it.
+   * One line, once per run: the player gets the counter without a tutorial loop.
+   */
+  private maybeSpotlight(type: ZombieArchetype): void {
+    const intro = spotlightFor(type, this.currentStage?.stage ?? null);
+    if (!intro || this.spotlightsShown.has(intro.kind)) return;
+    this.spotlightsShown.add(intro.kind);
+    this.spotlightHint = { en: intro.hintEn, ar: intro.hintAr };
+    this.spotlightHintSec = SPOTLIGHT_HINT_SEC;
+    this.emitFloating(new THREE.Vector3(0, 3.2, -12), intro.hintEn, '#93c5fd', true);
+  }
+
   private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {
+    this.maybeSpotlight(type);
     const rig = this.acquireZombieRig(type);
     const x = xPos ?? (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35);
     rig.root.position.set(x, 0, zPos);
@@ -1976,6 +2002,8 @@ export class GameEngine {
         currentChapter: this.currentChapter,
         bossEntity: this.bossEntity,
         bossBanner: this.bossBannerSec > 0 ? this.bossBannerText : null,
+        spotlightHintEn: this.spotlightHint?.en ?? null,
+        spotlightHintAr: this.spotlightHint?.ar ?? null,
         playerX: this.playerX,
         playerZ: PLAYER_Z,
         camera: this.camera,
@@ -2070,6 +2098,16 @@ export class GameEngine {
       if (this.damageGraceTimer > 0) this.damageGraceTimer = Math.max(0, this.damageGraceTimer - dt);
       if (this.weaponJammedSec > 0) this.weaponJammedSec = Math.max(0, this.weaponJammedSec - dt);
       if (this.overdriveSec > 0) this.overdriveSec = Math.max(0, this.overdriveSec - dt);
+      if (this.sentrySec > 0) {
+        this.sentrySec = Math.max(0, this.sentrySec - dt);
+        if (this.sentrySec === 0 && !this.activePerks.has('drone') && this.heroRig?.droneGroup) {
+          this.heroRig.droneGroup.visible = false;
+        }
+      }
+      if (this.spotlightHintSec > 0) {
+        this.spotlightHintSec = Math.max(0, this.spotlightHintSec - dt);
+        if (this.spotlightHintSec === 0) this.spotlightHint = null;
+      }
       if (this.ultimateActiveSec > 0) {
         this.ultimateActiveSec = Math.max(0, this.ultimateActiveSec - dt);
         if (this.ultimateActiveSec === 0) {
@@ -2117,7 +2155,7 @@ export class GameEngine {
         }
       }
 
-      if (this.activePerks.has('drone')) {
+      if (this.activePerks.has('drone') || this.sentrySec > 0) {
         this.perkDroneCooldown -= dt;
         if (this.perkDroneCooldown <= 0) {
           this.perkDroneCooldown = 0.65;
@@ -2430,6 +2468,9 @@ export class GameEngine {
                 this.overdriveSec = Math.max(this.overdriveSec, pickup.durationSec);
               } else if (pickup.id === 'cryo') {
                 this.cryoRoundsSec = Math.max(this.cryoRoundsSec, pickup.durationSec);
+              } else if (pickup.id === 'sentry') {
+                this.sentrySec = Math.max(this.sentrySec, pickup.durationSec);
+                if (this.heroRig?.droneGroup) this.heroRig.droneGroup.visible = true;
               } else {
                 const heal = Math.round(this.maxHp * REPAIR_HEAL_SHARE);
                 this.hp = Math.min(this.maxHp, this.hp + heal);

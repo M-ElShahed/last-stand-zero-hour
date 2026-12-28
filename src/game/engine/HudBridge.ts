@@ -32,6 +32,9 @@ export interface CombatHudSnapshot {
   bossPhaseShielded: boolean;
   bossAgeEnrage: boolean;
   bossBanner: string | null;
+  /** One-line counter hint for an archetype's first appearance, or null. */
+  spotlightHintEn: string | null;
+  spotlightHintAr: string | null;
   bossEnraged: boolean;
   bossEnrageLeft: number;
   activeBuffs: string[];
@@ -83,6 +86,8 @@ export interface HudSource {
   currentChapter: ChapterTheme;
   bossEntity: ZombieEntity | null;
   bossBanner: string | null;
+  spotlightHintEn: string | null;
+  spotlightHintAr: string | null;
   playerX: number;
   playerZ: number;
   camera: THREE.PerspectiveCamera;
@@ -145,6 +150,8 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     bossPhaseShielded: Boolean(src.bossEntity?.bossPhaseShielded),
     bossAgeEnrage: bossPhaseSpec.ageEnrage,
     bossBanner: src.bossBanner,
+    spotlightHintEn: src.spotlightHintEn,
+    spotlightHintAr: src.spotlightHintAr,
     bossEnraged: Boolean(src.bossEntity?.bossEnraged),
     bossEnrageLeft,
     activeBuffs: buffs,

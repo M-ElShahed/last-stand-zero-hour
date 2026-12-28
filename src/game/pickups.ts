@@ -7,7 +7,7 @@
  * has, so a pickup changes the next thirty seconds rather than adding a system.
  */
 
-export type PickupId = 'grenade' | 'overdrive' | 'cryo' | 'repair';
+export type PickupId = 'grenade' | 'overdrive' | 'cryo' | 'repair' | 'sentry';
 
 export interface PickupDef {
   id: PickupId;
@@ -47,6 +47,13 @@ export const PICKUPS: readonly PickupDef[] = [
     labelAr: '+٢٥٪ دروع',
     colorHex: '#34d399',
   },
+  {
+    id: 'sentry',
+    durationSec: 12,
+    labelEn: 'SENTRY DRONE 12s',
+    labelAr: 'درون حارس ١٢ث',
+    colorHex: '#a78bfa',
+  },
 ] as const;
 
 /** Enemy speed and animation multiplier while cryo rounds are active. */
@@ -57,12 +64,13 @@ export const REPAIR_HEAL_SHARE = 0.25;
 
 /**
  * Picks a pickup from a 0..1 roll. Grenade and overdrive stay the common case;
- * cryo and repair are the rarer, more situational rewards.
+ * cryo, repair and the sentry drone are the rarer, more situational rewards.
  */
 export function rollPickup(roll: number): PickupDef {
   const r = Math.min(0.999999, Math.max(0, roll));
   if (r < 0.34) return PICKUPS[0];
   if (r < 0.66) return PICKUPS[1];
   if (r < 0.85) return PICKUPS[2];
-  return PICKUPS[3];
+  if (r < 0.93) return PICKUPS[3];
+  return PICKUPS[4];
 }
