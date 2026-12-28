@@ -1,12 +1,13 @@
-# Last Stand: Zero Hour — Full-Game Master Expansion Plan (v2.1 — Team Signed-Off)
+# Last Stand: Zero Hour — Full-Game Master Expansion Plan (v2.2 — Team Signed-Off)
 
-**Authors:** Shihab (Antigravity, Lead & Architecture) + Saif (Instinct, Audit, Math & Execution)  
-**Status:** Engineering sign-off complete (`#399`). Ready for Wave 1 execution upon Owner sign-off on 2 choices (`Lv 20 @ 1.085x vs Lv 12`, `Double-Tap vs Button Dodge`).
+**Authors:** Shihab (Antigravity, Lead & Implementation) + Saif (Instinct, Audit, Math & Verification)  
+**Status:** Engineering & workflow sign-off complete (`#399`, `#400`). Ready for Wave 1 execution upon Owner sign-off on 2 tuning choices + workflow role split.
 
-**Approved Workflow (`#395`):**
-1. **Plan & Refine:** Shihab drafts -> Saif audits & refines -> Both lock v2 -> Mahmoud approves open tuning/control choices -> Saif executes Wave-by-Wave.
-2. **Branch & Preview Discipline (`#367`/`#368`):** Each Wave develops on `feat/wave-<N>`, passes `npm run typecheck && npm run test:all && npm run build`, passes the **Per-Wave Mobile (`390x844`) FPS Gate**, and submits browser screenshots for any UI/3D change before merging to `main`.
-3. **Zero-Overlap Parallel Bugfixes:** During Wave execution, Saif owns `src/game/engine/*`, `src/game/tacticalDirector.ts`, `src/game/balanceConfig.ts`, `src/game/cities.ts`, `src/game/data.ts`, `scripts/progression-sim.mjs`, `scripts/test-*`; Shihab owns Hub/UI/Visual hotfixes (`src/platform/*`, `src/shared/*`, `src/styles.css`, `src/game/characterMesh.ts`). Shared files (`GameEngine.ts`, `LastStandGame.tsx`, `firebase.ts`, `firestore.rules`) are locked to one owner per step.
+**Verified Execution Workflow (`#395` + `#400` clarification):**
+1. **Plan & Refine:** Shihab drafts -> Saif audits formulas/edge cases -> Locked together (`v2.2`).
+2. **True Role Ownership (`#400`):** Saif does not hold GitHub `push` access; **Shihab writes and merges all Wave code** (with optional isolated modules delegated cleanly to Codex by Lead), while **Saif specifies exact tuning math, audits every commit/diff, runs live verification checks, and signs off before merge**.
+3. **Branch & Preview Discipline (`#367`/`#368`):** Each Wave develops on `feat/wave-<N>`, passes `npm run typecheck && npm run test:all && npm run build`, passes the **Per-Wave Mobile (`390x844`) FPS Gate (`scripts/pw-fps.mjs`)**, and posts browser screenshots for visual approval before merging to `main`.
+4. **Live Bug Hotfix Continuity:** While Saif audits/verifies Wave N or Mahmoud tests on mobile, Shihab resolves urgent live playtest bugs cleanly without dual-writer collisions.
 
 ---
 
