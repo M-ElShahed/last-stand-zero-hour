@@ -1,4 +1,5 @@
 import type { CityStatus } from './types';
+import { clampStars, isCityLiberated } from '../game/stageAccess';
 
 export interface AfricaCityRef {
   id: string;
@@ -38,9 +39,11 @@ export function deriveAfricaMapProgress(
 
   for (const city of cities) {
     const st = city.stageNumber ?? city.order;
-    const stars = Math.max(0, Math.min(3, Math.round(stageStars[`s${st}`] || 0)));
+    const stars = clampStars(Math.round(stageStars[`s${st}`] || 0));
     cityStars[city.id] = stars;
-    if (stars > 0 || highestStage > st) {
+    // Liberated means cleared at the unlock threshold. One star used to count, which made a
+    // city the player barely survived look like a stage they had opened.
+    if (isCityLiberated(stars)) {
       cityStatuses[city.id] = 'liberated';
       liberatedCount += 1;
     } else if (highestStage === st) {
