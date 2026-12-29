@@ -4,6 +4,7 @@ import { createPlating, platingPoolFor } from '../armorPlating';
 import { disposeTransientRoot } from './disposal';
 import type { ZombieEntity } from './entityTypes';
 import { LIBERATION_BOSS_BASE_HP } from '../bossPhases';
+import { bossMaxHp } from './bossHp';
 
 /**
  * Enemy construction: the rig pool and the per-archetype stat table.
@@ -69,6 +70,8 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
   // costs ~11% of max HP in stage 1 and reaches the intended 22-42% band by stage 15.
   const breachRamp = 0.5 + 0.5 * Math.min(1, ((stage ? stage.stage : 1) - 1) / 14);
   let baseHp = 72;
+  /** Bosses come back from `bossMaxHp` already scaled; everything else scales at the end. */
+  let bossTotalHp: number | null = null;
   let ownWalkSpeed = 3.0;
   let damage = Math.round(normalMaxHp * 0.23);
   let radius = 0.68;
@@ -104,9 +107,16 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
     damage = Math.round(normalMaxHp * 0.32);
     radius = 1.05;
   } else if (type === 'boss') {
-    const isLiberation = Boolean(stage?.isChapterBoss && stage.stage === 5 && runMode === 'campaign');
-    const bossMult = stage && !stage.isChapterBoss && runMode === 'campaign' ? 0.5 : 1.0;
-    baseHp = isLiberation ? LIBERATION_BOSS_BASE_HP : 920 * bossMult;
+    // The formula lives in bossHp.ts so a balance harness can read it without a rig or a renderer.
+    // It already carries the stage and wave scaling, so the shared multiply below skips bosses.
+    bossTotalHp = bossMaxHp({
+      wave,
+      runMode,
+      stageHpScale: stageScale,
+      isChapterBoss: Boolean(stage?.isChapterBoss && stage.stage === 5),
+      inCampaignStage: Boolean(stage),
+      chapterBossBaseHp: LIBERATION_BOSS_BASE_HP,
+    });
     ownWalkSpeed = 1.75;
     damage = Math.round(normalMaxHp * 0.22);
     radius = 1.7;
@@ -118,7 +128,7 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
     type === 'charger' || type === 'bloater' || type === 'boss'
       ? damage
       : Math.round(damage * breachRamp);
-  const maxHp = Math.round(baseHp * totalHpScale);
+  const maxHp = bossTotalHp ?? Math.round(baseHp * totalHpScale);
   return {
     id,
     type,
