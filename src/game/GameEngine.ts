@@ -94,12 +94,12 @@ import { explosionHits } from './combatMath';
 import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
+import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { calculateStageStars, computeKillRatePct } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
 import { leakDamage, leakLabel } from './leaks';
 import {
   endlessWaveGold,
-  isEndlessBossWave,
   mutatorForWave,
   type MutatorDef,
 } from './mutators';
@@ -259,6 +259,8 @@ export class GameEngine {
   private maxCombo = 0;
   private bestSquad = 1;
   private runTime = 0;
+  /** Run time of the player's last input, so Endless can tell an idle player from a busy one. */
+  private lastInputAt = 0;
   private wave = 1;
   private nextSpawnTimer = 0.6;
   private nextEventTimer = 1.6;
@@ -2299,7 +2301,10 @@ export class GameEngine {
       this.mutator.enemySpeedMult;
 
     if (!this.runEnded) {
-      this.runTime += dt;
+      // Endless stops its clock for a player who has gone quiet, so idling cannot escalate them
+      // into a boss they are not fighting. Campaign keeps its timer running: its stages end on it.
+      const idle = this.runMode === 'endless' && isIdle(this.runTime - this.lastInputAt);
+      this.runTime = advanceRunClock(this.runTime, dt, { paused: false, idle });
       if (this.cryoRoundsSec > 0) {
         this.cryoRoundsSec = Math.max(0, this.cryoRoundsSec - dt);
       }
@@ -2520,7 +2525,7 @@ export class GameEngine {
       }
 
       this.nextSpawnTimer -= dt;
-      const endlessWave = Math.floor(this.runTime / 20) + 1;
+      const endlessWave = endlessClockAt(this.runTime).wave;
       if (this.runMode === 'endless' && endlessWave > this.wave) {
         this.wave = endlessWave;
         this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z), `WAVE ${this.wave}!`, '#38bdf8', true);
@@ -2538,10 +2543,13 @@ export class GameEngine {
           );
           sound.haptic([20, 40, 20]);
         }
-        if (isEndlessBossWave(this.wave)) {
+        // Bosses come from the clock's cadence, not from the wave number: a mini-boss every
+        // ENDLESS_MINI_BOSS_SEC and a main boss every ENDLESS_MAIN_BOSS_SEC, with the main boss
+        // winning when the two land on the same second.
+        for (const event of bossEventsBetween(this.runTime - dt, this.runTime)) {
           this.spawnZombie('boss', 0, -42);
           sound.setMusicMode('boss');
-          sound.haptic([40, 30, 60]);
+          sound.haptic(event.kind === 'main' ? [60, 40, 80] : [40, 30, 60]);
         }
       }
 
@@ -3654,6 +3662,7 @@ export class GameEngine {
 
     const onPointerDown = (e: PointerEvent) => {
       sound.unlock();
+      this.lastInputAt = this.runTime;
       this.dragging = true;
       this.lastPointerX = e.clientX;
       pressTap = { x: e.clientX, y: e.clientY };
@@ -3707,6 +3716,7 @@ export class GameEngine {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      this.lastInputAt = this.runTime;
       this.keysPressed.add(e.code);
       if (e.code === 'KeyQ' || e.code === 'KeyE') this.triggerUltimate();
       if (e.code === 'KeyG') this.throwGrenade();

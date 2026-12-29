@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bossMarkLabel, endlessClockAt } from '../endlessClock';
 import type { ChapterTheme } from '../data';
 import { resolveBossPhase, BOSS_PHASES, type BossKind } from '../bossPhases';
 import { getStageObjective, calculateObjectiveProgress } from '../stageObjectives';
@@ -66,6 +67,13 @@ export interface CombatHudSnapshot {
   mutatorLabelEn: string;
   mutatorLabelAr: string;
   mutatorColorHex: string;
+  /** Endless run clock as MM:SS; empty in campaign, which has its own stage timer. */
+  runClock: string;
+  /** Seconds until the next Endless boss, and which kind it is. */
+  nextBossInSec: number;
+  nextBossKind: 'mini' | 'main';
+  /** Roman mark of the next main boss, so the HUD can say Mk II. */
+  nextBossMark: string;
 }
 
 export interface HudSource {
@@ -142,6 +150,9 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
   const aimPoint = new THREE.Vector3(src.playerX, 1.15, src.playerZ - 3.4).project(src.camera);
   const aimX = THREE.MathUtils.clamp((aimPoint.x * 0.5 + 0.5) * 100, 2, 98);
 
+  const endlessClock = endlessClockAt(src.runTime);
+  const endlessActive = src.runMode === 'endless';
+
   return {
     hp: Math.ceil(src.hp),
     maxHp: src.maxHp,
@@ -174,6 +185,10 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     objectiveProgress: objectiveProgress.value,
     objectiveTarget: objectiveProgress.target,
     objectiveComplete: objectiveProgress.complete,
+    runClock: endlessActive ? endlessClock.clock : '',
+    nextBossInSec: endlessActive ? Math.ceil(endlessClock.nextBossInSec) : 0,
+    nextBossKind: endlessClock.nextBossKind,
+    nextBossMark: bossMarkLabel(endlessClock.nextMainBossMark),
     objectiveEnabled: src.runMode === 'campaign',
     aimX,
     hitFlash: Math.min(1, src.hitFlashSec / HIT_FLASH_SEC),

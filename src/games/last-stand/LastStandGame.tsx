@@ -26,8 +26,7 @@ import {
   Users,
   Volume2,
   VolumeX,
-  Zap,
-} from 'lucide-react';
+  Zap, Clock } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { WorldMap } from '../../shared/map/WorldMap';
@@ -2097,6 +2096,20 @@ export default function LastStandGame(props: GameShellProps) {
                   </span>
                 </span>
               </div>
+
+              {hud.runMode === 'endless' && hud.runClock && (
+                <div className="pill" title={isAr ? 'ساعة الجولة والبوس الجاي' : 'Run clock and next boss'}>
+                  <Clock size={14} color="#38bdf8" />
+                  <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{hud.runClock}</span>
+                    <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
+                      {hud.nextBossKind === 'main'
+                        ? `${isAr ? 'بوس' : 'BOSS'} ${hud.nextBossMark} · ${hud.nextBossInSec}s`
+                        : `${isAr ? 'ميني' : 'MINI'} · ${hud.nextBossInSec}s`}
+                    </span>
+                  </span>
+                </div>
+              )}
 
               <button
                 className="icon-btn interactive"
