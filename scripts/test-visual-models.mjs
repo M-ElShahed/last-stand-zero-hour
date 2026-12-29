@@ -57,6 +57,30 @@ test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss,
   assert.ok(uiSrc.includes('mapPreviewCityId'), 'LastStandGame WorldMap must allow inspecting any tapped city');
 });
 
+test('the city signage and the stage grid are wired to the city, not to the visual act', () => {
+  // Zaki mutation-tested the first version of the split: putting the gantry back behind
+  // `cityTheme && actId === 1`, and the grid back on `chapterId`, both left the suite green.
+  // These assertions are the ones that actually catch that.
+  assert.equal(
+    /cityTheme\s*&&\s*actId/.test(environmentSrc),
+    false,
+    'the city theme must not be gated on the act: that is what hid the names of stages 6-15'
+  );
+  assert.ok(
+    /STAGES\.filter\(\(s\)\s*=>\s*s\.actId\s*===\s*selectedChapter\)/.test(uiSrc),
+    'the stage grid must group by actId; grouping by chapterId would collapse it into one group'
+  );
+  assert.equal(
+    /STAGES\.filter\(\(s\)\s*=>\s*s\.chapterId/.test(uiSrc),
+    false,
+    'the stage grid must not group by chapterId'
+  );
+  assert.ok(
+    /getChapterById\(params\.stage\.actId\)/.test(engineSrc),
+    'the engine theme must resolve from actId'
+  );
+});
+
 test('every chapter city has a visual theme whose signage names that city, and no old region survives', () => {
   // The stage's signage is drawn in-world, so a theme still reading "DUBAI NEON HWY" while the
   // stage is Harare is a lie the player sees. This covers all fifteen, not the first five.
