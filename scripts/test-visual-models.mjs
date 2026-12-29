@@ -57,7 +57,7 @@ test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss,
   assert.ok(uiSrc.includes('mapPreviewCityId'), 'LastStandGame WorldMap must allow inspecting any tapped city');
 });
 
-test('every chapter city has a visual theme whose signage names that city, and no old region survives', () => {
+test('every chapter city has a visual theme whose signage names that city, and no old region survives', async () => {
   // The stage's signage is drawn in-world, so a theme still reading "DUBAI NEON HWY" while the
   // stage is Harare is a lie the player sees. This covers all fifteen, not the first five.
   const cityIds = ['cairo', 'alexandria', 'khartoum', 'nairobi', 'johannesburg', 'kampala', 'kigali',
