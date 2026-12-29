@@ -1072,7 +1072,7 @@ export default function LastStandGame(props: GameShellProps) {
     persistProfile(next);
   };
 
-  const chapterStages = STAGES.filter((s) => s.chapterId === selectedChapter);
+  const chapterStages = STAGES.filter((s) => s.actId === selectedChapter);
   const standaloneHref = typeof window !== 'undefined' ? window.location.href : '/';
 
   return (

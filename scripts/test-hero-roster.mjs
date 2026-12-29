@@ -67,3 +67,27 @@ test('squadmates clone unlocked hero models rather than hardcoding Marcus clones
   assert.ok(engineSource.includes('squadRigHero.set(rig, hero.id)'), 'addSquadmate must track hero identity in squadRigHero WeakMap');
   assert.ok(lastStandUiSource.includes('squadHeroes'), 'LastStandGame must pass unlocked squadHeroes into startRun');
 });
+
+test('a stage knows its campaign chapter and its visual act separately', () => {
+  // These were one field until the chapter became the whole continent: the campaign chapter is
+  // always 1 in this release, while the palette and the stage grid still work in acts of five.
+  const stages = dataMod.STAGES;
+  assert.equal(stages.length, 15);
+  for (const stage of stages) {
+    assert.equal(stage.chapterId, 1, `stage ${stage.stage} must belong to chapter one`);
+    assert.equal(stage.actId, Math.ceil(stage.stage / 5), `stage ${stage.stage} has the wrong act`);
+  }
+  // The grid groups by act: three groups, five stages each, nothing lost and nothing doubled.
+  for (const act of [1, 2, 3]) {
+    const inAct = stages.filter((s) => s.actId === act).map((s) => s.stage);
+    assert.deepEqual(inAct, [act * 5 - 4, act * 5 - 3, act * 5 - 2, act * 5 - 1, act * 5]);
+  }
+  // The stage that started this: Kampala is stage 6, chapter one, act two.
+  const kampala = stages.find((s) => s.stage === 6);
+  assert.equal(kampala.titleEn, 'Kampala Floodway');
+  assert.equal(kampala.chapterId, 1);
+  assert.equal(kampala.actId, 2);
+  const capeTown = stages.find((s) => s.stage === 15);
+  assert.equal(capeTown.chapterId, 1);
+  assert.equal(capeTown.actId, 3);
+});

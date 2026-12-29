@@ -93,7 +93,10 @@ export interface ChapterTheme {
 
 export interface StageDef {
   stage: number;
+  /** The campaign chapter this stage belongs to. Chapter 1 is the whole of Africa (stages 1-15). */
   chapterId: number;
+  /** The visual act: five stages share a palette, a road set and a boss. `ceil(stage / 5)`. */
+  actId: number;
   durationSec: number;
   zombieCount: number;
   zombieHpScale: number;
@@ -359,15 +362,18 @@ export const CHAPTERS: ChapterTheme[] = [
 
 export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
   const stage = idx + 1;
-  const chapterId = Math.ceil(stage / 5);
+  // Two questions used to share one field, which is how a stage-12 Kampala ended up in "chapter
+  // three": the campaign chapter (always 1 for this release) and the visual act (1..3).
+  const chapterId = 1;
+  const actId = Math.ceil(stage / 5);
   const inChapter = ((stage - 1) % 5) + 1;
   const city = findCityForCampaignStage(stage);
   if (city) {
     const isChapterBoss = city.boss === 'liberation';
     return {
       stage: city.stage,
-      // Chapter 1 is the whole continent; the Middle East and Europe become chapters 2 and 3.
       chapterId,
+      actId,
       durationSec: city.durationSec,
       zombieCount: city.zombieCount,
       zombieHpScale: city.hpScale,
@@ -385,6 +391,7 @@ export const STAGES: StageDef[] = Array.from({ length: 15 }, (_, idx) => {
   return {
     stage,
     chapterId,
+    actId,
     durationSec: 42 + inChapter * 5,
     zombieCount: 28 + stage * 5,
     zombieHpScale: Number(Math.pow(1.075, stage - 1).toFixed(3)),
