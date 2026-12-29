@@ -57,6 +57,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "firebase": "^11.4.0",
     "lucide-react": "^0.475.0",
+    "puppeteer-core": "^26.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.173.0",

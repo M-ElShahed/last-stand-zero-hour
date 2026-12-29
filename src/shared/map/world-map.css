@@ -48,7 +48,11 @@
 .wm-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 10;
+  /* Portrait, because the campaign is one continent north to south: a 16:10 letterbox squashed
+     fifteen checkpoints into ~218px on a 390px phone. */
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: 4 / 5;
   border-radius: 14px;
   border: 1px solid rgba(148, 163, 184, 0.18);
   background:
@@ -269,5 +273,66 @@
   border-color: rgba(100, 116, 139, 0.35);
   background: rgba(51, 65, 85, 0.65);
   color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.wm-zoom {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wm-zoom-btn {
+  flex: 1 1 0;
+  min-width: 62px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.78);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.wm-zoom-btn.active {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: rgba(217, 119, 6, 0.22);
+  color: #fef3c7;
+}
+
+.wm-node-num {
+  fill: #0f172a;
+  font-size: 8px;
+  font-weight: 900;
+  pointer-events: none;
+  dominant-baseline: central;
+}
+
+.wm-node--locked .wm-node-num {
+  fill: #cbd5e1;
+}
+
+.wm-nav {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wm-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.wm-nav-btn:disabled {
+  opacity: 0.4;
   cursor: not-allowed;
 }

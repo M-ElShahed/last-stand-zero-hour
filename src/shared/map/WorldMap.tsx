@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Lock, MapPin, Play, Skull, Star, CheckCircle2, Globe } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, MapPin, Play, Skull, Star, CheckCircle2, Globe } from 'lucide-react';
 import { DEFAULT_WORLD_REGIONS, WORLD_VIEWBOX } from './worldData';
 import type { CityCheckpointDef, CityStatus, WorldMapProps, WorldRegionId } from './types';
 import './world-map.css';
@@ -8,6 +8,16 @@ function buildRoutePath(cities: CityCheckpointDef[]): string {
   if (cities.length < 2) return '';
   const ordered = [...cities].sort((a, b) => a.order - b.order);
   return ordered.map((c, idx) => `${idx === 0 ? 'M' : 'L'}${c.x},${c.y}`).join(' ');
+}
+
+/** Split a region viewBox into thirds so a phone can zoom without pinch gestures. */
+function sliceViewBox(viewBox: string, part: 'all' | 'north' | 'center' | 'south'): string {
+  if (part === 'all') return viewBox;
+  const [x, y, w, h] = viewBox.split(/\s+/).map(Number);
+  if (![x, y, w, h].every((n) => Number.isFinite(n))) return viewBox;
+  const height = h * 0.46;
+  const top = part === 'north' ? y : part === 'center' ? y + h * 0.27 : y + h * 0.54;
+  return `${x} ${top} ${w} ${height}`;
 }
 
 export const WorldMap: React.FC<WorldMapProps> = ({
@@ -23,6 +33,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   className = '',
 }) => {
   const [focus, setFocus] = useState<WorldRegionId | 'world'>(initialFocus);
+  const [zoom, setZoom] = useState<'all' | 'north' | 'center' | 'south'>('all');
   const [internalCityId, setInternalCityId] = useState<string | null>(() => {
     const firstOpen = regions.find((r) => r.unlocked)?.cities[0];
     return firstOpen?.id ?? null;
@@ -35,7 +46,9 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     [focus, regions],
   );
 
-  const viewBox = focusedRegion ? focusedRegion.viewBox : WORLD_VIEWBOX;
+  const viewBox = focusedRegion
+    ? sliceViewBox(focusedRegion.viewBox, zoom)
+    : WORLD_VIEWBOX;
 
   const allCities = useMemo(() => regions.flatMap((r) => r.cities), [regions]);
 
@@ -72,6 +85,16 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     return region ? [...region.cities].sort((a, b) => a.order - b.order) : [];
   }, [focus, regions]);
 
+  // One ordered route, so the card can step to the neighbouring city. Both arrows go through the
+  // same handleCityTap a node tap uses, which is what keeps selectedStage the single source of truth.
+  const orderedCities = focus === 'world' ? allCities : focusedCities;
+  const selectedIndex = orderedCities.findIndex((c) => c.id === activeCityId);
+  const stepCity = (delta: number) => {
+    const next = orderedCities[selectedIndex + delta];
+    if (next) handleCityTap(next);
+  };
+
+
   return (
     <div className={`wm-root ${className}`} dir={isAr ? 'rtl' : 'ltr'}>
       {/* Region Focus Bar */}
@@ -93,13 +116,45 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             role="tab"
             aria-selected={focus === region.id}
             className={`wm-tab ${focus === region.id ? 'active' : ''} ${region.unlocked ? '' : 'locked'}`}
-            onClick={() => setFocus(region.id)}
+            onClick={() => {
+              setFocus(region.id);
+              setZoom('all');
+            }}
           >
             {!region.unlocked && <Lock size={11} />}
             <span>{isAr ? region.nameAr : region.nameEn}</span>
           </button>
         ))}
       </div>
+
+      {focusedRegion && (
+        <div className="wm-zoom" role="group" aria-label={isAr ? 'تكبير الخريطة' : 'Map zoom'}>
+          {(['all', 'north', 'center', 'south'] as const).map((part) => (
+            <button
+              key={part}
+              type="button"
+              className={`wm-zoom-btn ${zoom === part ? 'active' : ''}`}
+              onClick={() => setZoom(part)}
+            >
+              {isAr
+                ? part === 'all'
+                  ? 'الكل'
+                  : part === 'north'
+                    ? 'شمال'
+                    : part === 'center'
+                      ? 'وسط'
+                      : 'جنوب'
+                : part === 'all'
+                  ? 'All'
+                  : part === 'north'
+                    ? 'North'
+                    : part === 'center'
+                      ? 'Center'
+                      : 'South'}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Interactive 2D SVG Map */}
       <div className="wm-stage">
@@ -165,7 +220,8 @@ export const WorldMap: React.FC<WorldMapProps> = ({
           {allCities.map((city) => {
             const status = resolveStatus(city);
             const isSelected = city.id === activeCityId;
-            const r = city.isBoss ? 7.5 : focus === 'world' ? 4.8 : 6.2;
+            // Bigger targets: the node is the smallest thing a thumb has to hit on a phone.
+            const r = city.isBoss ? 10 : focus === 'world' ? 5.4 : 8.4;
             const showLabel = focus === city.regionId;
             return (
               <g
@@ -185,6 +241,11 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                   className="wm-dot"
                   filter={status === 'active' || status === 'liberated' ? 'url(#wm-glow)' : undefined}
                 />
+                {focus !== 'world' && (
+                  <text className="wm-node-num" textAnchor="middle" dy="0.35em">
+                    {city.stageNumber ?? city.order}
+                  </text>
+                )}
                 {showLabel && (
                   <text y={city.isBoss ? r + 11 : -r - 5} className="wm-city-label" textAnchor="middle">
                     {isAr ? city.nameAr : city.nameEn}
@@ -270,6 +331,27 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="wm-nav">
+            <button
+              type="button"
+              className="wm-nav-btn"
+              disabled={selectedIndex <= 0}
+              onClick={() => stepCity(-1)}
+              aria-label={isAr ? 'المدينة السابقة' : 'Previous city'}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <button
+              type="button"
+              className="wm-nav-btn"
+              disabled={selectedIndex < 0 || selectedIndex >= orderedCities.length - 1}
+              onClick={() => stepCity(1)}
+              aria-label={isAr ? 'المدينة التالية' : 'Next city'}
+            >
+              <ChevronRight size={17} />
+            </button>
           </div>
 
           {onLaunchCity && (() => {

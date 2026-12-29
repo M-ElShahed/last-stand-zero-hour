@@ -382,6 +382,205 @@ body,
   cursor: not-allowed;
 }
 
+
+/* One continent, fifteen cities. The campaign is a single ordered route now, so the dock shows a
+   scrollable rail of the fifteen city checkpoints instead of five tiles per chapter. */
+.chapter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.chapter-chip.locked {
+  opacity: 0.6;
+  border-style: dashed;
+  background: rgba(15, 23, 42, 0.62);
+  color: #cbd5e1;
+}
+
+.chapter-chip.locked.noted {
+  opacity: 0.95;
+  border-color: rgba(226, 232, 240, 0.65);
+}
+
+.chapter-soon {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+}
+
+.chapter-lock-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 1px dashed rgba(148, 163, 184, 0.42);
+  background: rgba(15, 23, 42, 0.7);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.city-rail {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding: 7px 2px 9px;
+  margin-bottom: 8px;
+  scrollbar-width: none;
+}
+
+.city-rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* The route itself: one line behind the nodes, fading as it leaves the liberated part. */
+.city-rail::before {
+  content: '';
+  position: absolute;
+  inset-inline: 10px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.55), rgba(148, 163, 184, 0.18));
+  pointer-events: none;
+}
+
+.city-node {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 58px;
+  padding: 6px 3px 5px;
+  border-radius: 12px;
+  border: 1px solid rgba(186, 230, 253, 0.22);
+  background: rgba(15, 33, 58, 0.94);
+  color: #ffffff;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+  scroll-snap-align: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.city-node-stage {
+  font-size: 9px;
+  font-weight: 900;
+  color: #93c5fd;
+  letter-spacing: 0.4px;
+}
+
+.city-node-name {
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.city-node-stars {
+  display: flex;
+  gap: 0.5px;
+  margin-top: 1px;
+}
+
+.city-node-boss {
+  position: absolute;
+  top: -6px;
+  inset-inline-end: -3px;
+  font-size: 10px;
+}
+
+.city-node-lock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.62);
+  color: #cbd5e1;
+}
+
+.city-node.selected {
+  border-color: #fde047;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.32), rgba(217, 119, 6, 0.44));
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.city-node.locked {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.city-node.boss {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+/* The map is the campaign's main screen, not a side panel: near full-screen on a phone and tall
+   enough that fifteen checkpoints do not pile up on top of each other. */
+.map-screen {
+  width: min(560px, 95vw);
+  height: 88vh;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  text-align: start;
+  overflow: hidden;
+}
+
+.map-screen-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.map-screen-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.map-screen-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.map-screen-close {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.map-screen .wm-root {
+  flex: 1;
+  min-height: 0;
+}
+
 .stage-stars {
   display: flex;
   gap: 1px;
