@@ -2551,9 +2551,11 @@ export class GameEngine {
           );
           sound.haptic([20, 40, 20]);
         }
-        // Bosses come from the clock's cadence, not from the wave number: a mini-boss every
-        // ENDLESS_MINI_BOSS_SEC and a main boss every ENDLESS_MAIN_BOSS_SEC, with the main boss
-        // winning when the two land on the same second.
+      }
+
+      // Bosses come from the clock's cadence, not from the wave number, and not only when the wave
+      // turns over: a boss due at 120s must appear at 120s, not at the next 20s wave boundary.
+      if (!this.runEnded && this.runMode === 'endless') {
         for (const event of bossEventsBetween(this.prevRunTime, this.runTime)) {
           this.spawnZombie('boss', 0, -42);
           sound.setMusicMode('boss');
