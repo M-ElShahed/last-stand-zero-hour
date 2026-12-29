@@ -41,8 +41,6 @@ export const GATE_CHARGE_MAX_PER_SEC = 10;
  * through gates without charging them, and the engine's per-bullet charge is exactly this file's.
  */
 export const GATE_SQUAD_CHARGE_WEIGHT = 0;
-/** A bullet always charges something, however fast the weapon is. */
-export const GATE_CHARGE_MIN_PER_BULLET = 0.1;
 
 export interface WeaponFireProfile {
   /** Bullets per trigger pull. */
@@ -78,16 +76,23 @@ export function gateChargePerPull(step: number, fire: WeaponFireProfile): number
  */
 export function gateChargePerBullet(step: number, fire: WeaponFireProfile): number {
   const pull = gateChargePerPull(step, fire);
-  // The floor is what keeps a fast weapon charging at all; it must not resurrect a bullet that is
-  // deliberately weighted out of charging.
+  // No floor. A floor here was an inflator: with a stacked fire-rate buff the theoretical pull gets
+  // small, and a minimum per bullet then charged MORE than the pull was worth - review measured a
+  // smg with Tarek's ultimate, Overdrive and a 1.65x fire-rate buff flipping a -15 gate in 1.50s,
+  // 10 steps a second instead of 7.5. A bullet that adds a tiny charge is correct; a bullet that
+  // adds more than its share is the burst this whole change exists to prevent.
   if (pull <= 0) return 0;
   const pellets = sane(fire.pellets, 1);
-  return Math.max(GATE_CHARGE_MIN_PER_BULLET, pull / pellets);
+  return pull / pellets;
 }
 
 /**
  * The charge a second of fire adds, counting the squad as extra bullets at their own weight, and
  * capped so no gate flips inside GATE_CHARGE_MAX_PER_SEC's worth of a second.
+ *
+ * This is the rate while the weapon is actually firing at `fire.fireRate`. In play a magazine
+ * reload or a frame limit can deliver fewer bullets than that, and the gate then charges slower -
+ * slower is fine, faster never is.
  */
 export function gateChargePerSecond(step: number, fire: WeaponFireProfile, squadCount: number = 0): number {
   const fireRate = sane(fire.fireRate, 1);

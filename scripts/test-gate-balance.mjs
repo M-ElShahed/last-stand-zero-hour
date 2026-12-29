@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 const {
   GATE_CHARGE_MAX_PER_SEC,
-  GATE_CHARGE_MIN_PER_BULLET,
   GATE_SQUAD_CHARGE_WEIGHT,
   gateAppliedValue,
   gateChargeCeiling,
@@ -186,9 +185,23 @@ test('a fire-rate buff shortens the pull, not the second', () => {
   }
 });
 
-test('a very wide, very fast weapon still charges the floor per bullet', () => {
+/**
+ * A per-bullet floor used to exist so a bullet always charged something. It was an inflator: under a
+ * stacked fire-rate buff the pull shrinks, and a minimum per bullet then charged more than the pull
+ * was worth - review measured 10 steps/s on an smg with Tarek's ultimate, Overdrive and a 1.65x
+ * fire-rate buff, and a -15 gate flipping in 1.50s. The floor is gone, and this is the test that
+ * keeps it gone: the charge is the pull split across the pellets, never more.
+ */
+test('a very fast weapon charges less per bullet, never a floor that inflates it', () => {
   const absurd = gateChargePerBullet(5, { pellets: 400, fireRate: 400 });
-  assert.equal(absurd, GATE_CHARGE_MIN_PER_BULLET, 'a very fast, very wide weapon still charges the floor');
+  const pull = gateChargePerPull(5, { pellets: 400, fireRate: 400 });
+  assert.ok(absurd > 0, 'a bullet still charges something');
+  assert.ok(absurd <= pull / 400 + 1e-12, `a bullet charged ${absurd}, more than its share ${pull / 400}`);
+  // The stack review measured: 10 pulls/s, x1.65 fire rate, x2.6 ultimate, x1.9 Overdrive, and
+  // Overdrive's two pellets. It must not charge more than 1.5 steps a second.
+  const stacked = { pellets: 2, fireRate: 10 * 1.65 * 2.6 * 1.9 };
+  const perSecond = gateChargePerBullet(5, stacked) * stacked.pellets * stacked.fireRate;
+  assert.ok(perSecond <= 7.5 + 1e-9, `the stacked buff charged ${perSecond.toFixed(2)}/s, over the reference 7.5/s`);
 });
 
 test('missing or broken weapon numbers do not produce a zero or negative charge', () => {
