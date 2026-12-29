@@ -31,6 +31,7 @@ import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
+import { startAntiCheatSession, verifyAntiCheatRun } from '../../shared/security/antiCheat';
 import {
   addBreadcrumb,
   flushGameplayTelemetry,
@@ -353,6 +354,10 @@ export default function LastStandGame(props: GameShellProps) {
 
   const savingRef = useRef<boolean>(false);
   const attemptCountsRef = useRef<Record<string, number>>({});
+  // The server's run session, when it gives us one. Null is a normal state: offline, a static dev
+  // server, or an older build. Verification treats null as an offline fallback, so a guest is
+  // never blocked by the anti-cheat being unreachable.
+  const antiCheatSessionRef = useRef<Awaited<ReturnType<typeof startAntiCheatSession>>>(null);
   /** Infected kinds faced this run. Folded into the profile once, at run end, not per spawn. */
   const discoveriesRef = useRef<string[]>([]);
   const isArRef = useRef<boolean>(isAr);
@@ -491,6 +496,31 @@ export default function LastStandGame(props: GameShellProps) {
             coinsRetained: result.goldEarned,
           });
         }
+        // The server's plausibility check, when a session exists. It never blocks the result
+        // screen: an offline fallback or a rejection is recorded and the run still counts.
+        void verifyAntiCheatRun({
+          session: antiCheatSessionRef.current,
+          gameId: 'last-stand',
+          mode: result.mode,
+          stage: result.stageNumber,
+          stats: {
+            kills: result.kills,
+            starsEarned: result.starsEarned,
+            rewardEarned: result.goldEarned,
+            xpGain: result.bpXpEarned,
+            wave: result.mode === 'endless' ? result.stageNumber : 1,
+            victory: result.victory,
+          },
+          idToken: null,
+        }).then((verification) => {
+          antiCheatSessionRef.current = null;
+          if (verification.flags.length > 0) {
+            addBreadcrumb(`anticheat:flags:${verification.flags.join(',')}`);
+          }
+        }).catch(() => {
+          antiCheatSessionRef.current = null;
+        });
+
         // One beacon per finished run: the server aggregates clears, deaths, death progress and
         // FPS by city, which is what the balance table reads.
         flushGameplayTelemetry({
@@ -642,6 +672,13 @@ export default function LastStandGame(props: GameShellProps) {
     setLastResult(null);
     setPaused(false);
     runMetaRef.current = { mode, stage: stageNum };
+    // Opened before the run starts, so the server has a start time to measure the run against.
+    antiCheatSessionRef.current = await startAntiCheatSession({
+      gameId: 'last-stand',
+      mode,
+      stage: stageNum,
+      idToken: auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null,
+    });
     setInCombat(true);
     engineRef.current?.startRun({
       stage: stageDef,

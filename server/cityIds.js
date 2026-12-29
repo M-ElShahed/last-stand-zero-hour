@@ -24,8 +24,12 @@ export const CITY_IDS = [
   'cape_town',
 ];
 
-/** Endless and non-campaign runs report a synthetic key instead of a city. */
-const SYNTHETIC_KEY = /^(campaign|endless)_s\d{1,3}$/;
+/**
+ * Endless and non-campaign runs report a synthetic key instead of a city. The stage is bounded to
+ * the campaign's own range: an open-ended pattern would mint thousands of keys, and the table's
+ * 200-city cap would then evict real cities under a flood of invented ones.
+ */
+const SYNTHETIC_KEY = /^(campaign|endless)_s(?:[1-9]|1[0-5])$/;
 
 export function isKnownCityId(cityId) {
   return CITY_IDS.includes(cityId) || SYNTHETIC_KEY.test(cityId);

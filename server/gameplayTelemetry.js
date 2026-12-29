@@ -19,8 +19,14 @@ function cleanStr(value, maxLen) {
   return String(value ?? '').slice(0, maxLen);
 }
 
-function createStore() {
-  return new Map();
+/**
+ * The store carries its own cap so the eviction path can be tested without inventing 200 cities
+ * (which the id allowlist would refuse anyway).
+ */
+function createStore({ maxCities = MAX_TRACKED_CITIES } = {}) {
+  const store = new Map();
+  Object.defineProperty(store, 'maxCities', { value: maxCities, enumerable: false });
+  return store;
 }
 
 /** Records one finished run. Returns false when the report is unusable. */
@@ -37,7 +43,7 @@ function recordGameplay(store, body) {
   const p10 = clampInt(fps.p10, 0, 240);
   const samples = clampInt(fps.samples, 0, 10000);
 
-  if (!store.has(cityId) && store.size >= MAX_TRACKED_CITIES) {
+  if (!store.has(cityId) && store.size >= (store.maxCities || MAX_TRACKED_CITIES)) {
     const oldest = store.keys().next().value;
     if (oldest) store.delete(oldest);
   }

@@ -50,17 +50,34 @@ test('an unnamed city is refused rather than filed under an empty key', () => {
 });
 
 test('the table stays bounded and drops the oldest city first', () => {
-  // The cap has to be exercised with ids the server accepts, or the test proves nothing about
-  // the bound: an unknown city is refused before it ever reaches the table.
+  // Valid ids are finite on purpose (fifteen cities plus fifteen synthetic keys), so the cap is
+  // exercised on a small store rather than by inventing cities the allowlist would refuse.
+  const store = createStore({ maxCities: 3 });
+  assert.equal(recordGameplay(store, { cityId: 'cairo', outcome: 'clear' }), true);
+  assert.equal(recordGameplay(store, { cityId: 'kigali', outcome: 'clear' }), true);
+  assert.equal(recordGameplay(store, { cityId: 'harare', outcome: 'clear' }), true);
+  assert.equal(recordGameplay(store, { cityId: 'maputo', outcome: 'clear' }), true);
+  const rows = summarizeGameplay(store).map((r) => r.cityId);
+  assert.equal(rows.length, 3);
+  assert.equal(rows.includes('cairo'), false, 'the oldest entry should be evicted');
+  assert.deepEqual(rows.sort(), ['harare', 'kigali', 'maputo']);
+});
+
+test('every valid id fits under the real cap, so a real flood cannot evict real cities', () => {
+  // The guard against the earlier flood: 15 cities + 30 synthetic keys (campaign/endless, 1..15)
+  // is 45, well under the 200 cap, so no amount of honest traffic evicts a city.
   const store = createStore();
-  const ids = Array.from({ length: MAX_TRACKED_CITIES + 25 }, (_, i) => `campaign_s${i + 1}`);
+  const ids = [
+    ...['cairo', 'alexandria', 'khartoum', 'nairobi', 'johannesburg', 'kampala', 'kigali',
+      'dar_es_salaam', 'lusaka', 'harare', 'gaborone', 'windhoek', 'maputo', 'luanda', 'cape_town'],
+    ...Array.from({ length: 15 }, (_, i) => `campaign_s${i + 1}`),
+    ...Array.from({ length: 15 }, (_, i) => `endless_s${i + 1}`),
+  ];
   for (const cityId of ids) {
     assert.equal(recordGameplay(store, { cityId, outcome: 'clear' }), true, `${cityId} should be accepted`);
   }
-  const rows = summarizeGameplay(store);
-  assert.equal(rows.length, MAX_TRACKED_CITIES);
-  assert.equal(rows.some((r) => r.cityId === ids[0]), false, 'the oldest entry should be gone');
-  assert.equal(rows.some((r) => r.cityId === ids[ids.length - 1]), true);
+  assert.equal(summarizeGameplay(store).length, ids.length);
+  assert.ok(ids.length < 200, 'the valid id space must stay under the cap');
 });
 
 test('rows come back busiest first', () => {
@@ -101,7 +118,9 @@ test('a city the campaign does not have is refused, a synthetic key is not', asy
   assert.equal(isKnownCityId('cairo'), true);
   assert.equal(isKnownCityId('atlantis'), false);
   assert.equal(isKnownCityId('campaign_s1'), true);
-  assert.equal(isKnownCityId('endless_s14'), true);
+  assert.equal(isKnownCityId('endless_s15'), true);
+  assert.equal(isKnownCityId('campaign_s16'), false, 'a stage past the campaign is not a real key');
+  assert.equal(isKnownCityId('endless_s999'), false);
   const store = createStore();
   assert.equal(recordGameplay(store, { cityId: 'atlantis', outcome: 'clear' }), false);
   assert.equal(recordGameplay(store, { cityId: 'cairo', outcome: 'clear' }), true);
