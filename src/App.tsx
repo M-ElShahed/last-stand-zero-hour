@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard';
+import { creditGuestGold, GUEST_LAST_STAND_KEY, planDailyClaim } from './platform/dailyReward';
 import { AuthModal } from './components/AuthModal';
 import { BugReportModal } from './components/BugReportModal';
 import { DailyStreakModal } from './components/DailyStreakModal';
@@ -18,7 +19,6 @@ import {
   type User,
 } from './firebase';
 import {
-  DAILY_STREAK_REWARDS,
   getTodayDateKey,
   getYesterdayDateKey,
   type Lang,
@@ -303,10 +303,8 @@ export default function App() {
       return;
     }
     try {
-      const raw = localStorage.getItem('last_stand_guest_profile_v1');
-      const guest = raw ? (JSON.parse(raw) as { gold?: number } & Record<string, unknown>) : {};
-      const balance = Math.min(9999999, (guest.gold || 0) + amount);
-      localStorage.setItem('last_stand_guest_profile_v1', JSON.stringify({ ...guest, gold: balance }));
+      const { raw, balance } = creditGuestGold(localStorage.getItem(GUEST_LAST_STAND_KEY), amount);
+      localStorage.setItem(GUEST_LAST_STAND_KEY, raw);
       setSummaries((prev) => ({
         ...prev,
         'last-stand': {
@@ -322,10 +320,7 @@ export default function App() {
 
   const handleClaimPlatformDaily = () => {
     if (!canClaimDaily) return;
-    const nextDay = (effectiveDailyStreak % 7) + 1;
-    const reward = DAILY_STREAK_REWARDS[nextDay - 1] || DAILY_STREAK_REWARDS[0];
-    const xpGain = reward.bpXp + Math.round(reward.gold / 2);
-    const nextXp = (platformProfile.platformXp || 0) + xpGain;
+    const { nextDay, reward, xpGain, nextXp } = planDailyClaim(effectiveDailyStreak, platformProfile.platformXp || 0);
     sound.unlock();
     sound.playVictory();
     void persistPlatform({
