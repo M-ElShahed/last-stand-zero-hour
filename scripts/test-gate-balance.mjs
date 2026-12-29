@@ -114,6 +114,45 @@ test('squad bullets do not charge gates, so the rate function is the whole charg
   assert.equal(gateChargePerBullet(1, { pellets: 1, fireRate: 40, squad: true }), 0);
 });
 
+/**
+ * What the engine actually accumulates, which is not what `gateChargePerSecond` returns: the engine
+ * calls `gateChargePerBullet` once per bullet, hero and squad alike, and nothing caps a second in
+ * between. Counting the bullets here is the point - the earlier version of this file asked
+ * `gateChargePerSecond` whether it respected the cap it applies itself, which cannot fail, and that
+ * is why it passed while the game charged 22.5/s.
+ */
+function engineChargePerSecond(step, fire, squadCount = 0) {
+  const bulletsPerPull = fire.pellets;
+  const hero = gateChargePerBullet(step, fire) * bulletsPerPull * fire.fireRate;
+  const squad = gateChargePerBullet(step, { ...fire, squad: true }) * bulletsPerPull * fire.fireRate * squadCount;
+  return hero + squad;
+}
+
+test('the engine path, counted bullet by bullet, respects the cap for every weapon and squad size', () => {
+  for (const weapon of [rifle, smg, shotgun, sniper]) {
+    for (const squad of [0, 1, 2, 4]) {
+      const rate = engineChargePerSecond(5, weapon, squad);
+      assert.ok(
+        rate <= GATE_CHARGE_MAX_PER_SEC + 1e-9,
+        `${weapon.fireRate}/s with ${squad} squadmates charges ${rate.toFixed(2)}/s through the engine path`
+      );
+      assert.ok(
+        Math.abs(rate - gateChargePerSecond(5, weapon, squad)) < 1e-9,
+        'the engine path and the rate function must agree, or the tests describe a game nobody plays'
+      );
+      const seconds = 15 / rate;
+      assert.ok(seconds >= 1.5 - 1e-9, `a -15 gate flips in ${seconds.toFixed(2)}s through the engine path`);
+    }
+  }
+  // The step-1 gates too: squad -2, explosive and trap -5.
+  for (const [value, step] of [[-2, 1], [5, 1]]) {
+    for (const squad of [0, 4]) {
+      const seconds = Math.abs(value) / engineChargePerSecond(step, smg, squad);
+      assert.ok(seconds >= 1.3 - 1e-9, `a ${value} gate at step ${step} flipped in ${seconds.toFixed(2)}s with ${squad} squadmates`);
+    }
+  }
+});
+
 test('no weapon out-charges the cap, and the cap is a guard rather than a live limit', () => {
   for (const weapon of [rifle, smg, { pellets: 1, fireRate: 40 }, { pellets: 8, fireRate: 3 }]) {
     const rate = gateChargePerSecond(5, weapon);
