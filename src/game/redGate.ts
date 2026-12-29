@@ -13,9 +13,9 @@
  * stage 10 and flat after it:
  *
  *   stage 1   -10   1.33s
- *   stage 3   -14   1.93s
- *   stage 5   -19   2.51s
- *   stage 7   -23   3.10s
+ *   stage 3   -14   1.87s
+ *   stage 5   -19   2.53s
+ *   stage 7   -23   3.07s
  *   stage 10+ -30   4.00s
  *
  * Endless passes its wave in the same slot, so the ramp is the same ramp.

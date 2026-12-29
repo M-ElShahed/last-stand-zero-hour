@@ -1157,8 +1157,8 @@ export class GameEngine {
       // A red gate starts further from zero as the stage climbs, so the same decision costs more
       // fire late in a run than it did on stage 2. See redGate.ts for the ramp and the seconds.
       const redStart = redGateStartValue(encounterStage);
-      // Both lanes start red on a challenge pair, heal included: a red medkit is the pair's whole
-      // point, and it used to be spelled out twice with the same number on both sides.
+      // On a challenge pair the safe lane starts red too, at the stage's value. A heal lane is
+      // turned into a damage lane below, so it never actually carries this number.
       const leftInit = dualChallenge
         ? redStart
         : leftKind === 'heal'
