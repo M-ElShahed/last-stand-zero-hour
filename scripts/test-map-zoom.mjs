@@ -53,6 +53,37 @@ test('each zoom level frames a different band', () => {
   assert.ok(tops[0] < tops[1] && tops[1] < tops[2], 'north, center, south must run down the map');
 });
 
+test('the band is centred on the cities inside it, not on the region', () => {
+  // The surviving mutation from the second review: centring on the region instead of the cities
+  // passed every other test. A region whose cities sit off to one side tells the two apart.
+  const regionViewBox = '0 0 200 200';
+  const offCentre = [
+    { x: 120, y: 10 },
+    { x: 120, y: 40 },
+    { x: 120, y: 60 },
+  ];
+  const band = zoomBand(regionViewBox, 'north', offCentre);
+  assert.ok(band, 'the band must resolve');
+  const centre = band.left + band.width / 2;
+  assert.equal(centre, 120, 'the band centre must land on the centroid of its cities');
+  assert.notEqual(centre, 100, 'a region-centred band would sit at the middle of the region');
+  for (const city of offCentre) {
+    assert.ok(
+      city.x >= band.left && city.x <= band.left + band.width,
+      `city at x=${city.x} must be inside the band it centred`
+    );
+  }
+
+  // Moving the cities moves the band; a region-centred window would not budge.
+  const shifted = zoomBand(regionViewBox, 'north', offCentre.map((city) => ({ ...city, x: city.x - 40 })));
+  assert.ok(shifted, 'the shifted band must resolve');
+  assert.equal(shifted.left + shifted.width / 2, 80, 'the band follows its cities');
+
+  // Clamping still keeps the band inside the region when the centroid is near an edge.
+  const edge = zoomBand(regionViewBox, 'north', [{ x: 5, y: 20 }]);
+  assert.ok(edge.left >= 0 && edge.left + edge.width <= 200, 'the band must stay inside the region');
+});
+
 test('every drawn label is the short form of the city it belongs to', () => {
   for (const city of cities) {
     assert.equal(labelFor(city, false), city.shortEn, `${city.id} must label as its English short name`);
