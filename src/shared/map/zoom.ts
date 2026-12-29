@@ -74,7 +74,7 @@ export function viewBoxFor(
 /** Rough box for an SVG label at the map's label size; used only to avoid collisions. */
 export const LABEL_CHAR_W = 5.5;
 /** Arabic glyphs run wider than Latin ones at the same size; a shared width under-measures them. */
-export const LABEL_CHAR_W_AR = 9.2;
+export const LABEL_CHAR_W_AR = 4.8;
 export const LABEL_H = 12;
 
 export interface LabelSlot {
@@ -130,32 +130,37 @@ export function placeCityLabels(
     const r = radius(city);
     // Painted labels carry a 3px stroke halo, so the box the eye sees is wider than the glyphs.
     const w = labelOf(city).length * charWidth + 6;
+    // A label sits beside its own checkpoint, never on it. In an RTL run `text-anchor: start`
+    // grows leftwards, so a name anchored on the right of the dot would run back across it: the
+    // anchor flips with the direction, and the box is measured from the same rule the render uses.
+    const span = (x: number, anchor: 'start' | 'end') => {
+      const growsRight = rtl ? anchor === 'end' : anchor === 'start';
+      return growsRight ? { x, w } : { x: x - w, w };
+    };
     const slots: (LabelSlot & { box: { x: number; y: number; w: number; h: number } })[] = [
-      // In an RTL run `text-anchor: start` grows leftwards, so the box has to mirror with it or
-      // the model measures one side and the browser paints the other.
       {
         dx: r + 3,
         dy: -r - 4,
-        anchor: 'start',
-        box: { x: rtl ? city.x + r + 3 - w : city.x + r + 3, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 },
+        anchor: rtl ? 'end' : 'start',
+        box: { ...span(city.x + r + 3, rtl ? 'end' : 'start'), y: city.y - r - 4 - LABEL_H - 3, h: LABEL_H + 6 },
       },
       {
         dx: -r - 3,
         dy: -r - 4,
-        anchor: 'end',
-        box: { x: rtl ? city.x - r - 3 : city.x - r - 3 - w, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 },
+        anchor: rtl ? 'start' : 'end',
+        box: { ...span(city.x - r - 3, rtl ? 'start' : 'end'), y: city.y - r - 4 - LABEL_H - 3, h: LABEL_H + 6 },
       },
       {
         dx: r + 3,
         dy: r + 12,
-        anchor: 'start',
-        box: { x: rtl ? city.x + r + 3 - w : city.x + r + 3, y: city.y + r + 3, w, h: LABEL_H + 6 },
+        anchor: rtl ? 'end' : 'start',
+        box: { ...span(city.x + r + 3, rtl ? 'end' : 'start'), y: city.y + r + 3, h: LABEL_H + 6 },
       },
       {
         dx: -r - 3,
         dy: r + 12,
-        anchor: 'end',
-        box: { x: rtl ? city.x - r - 3 : city.x - r - 3 - w, y: city.y + r + 3, w, h: LABEL_H + 6 },
+        anchor: rtl ? 'start' : 'end',
+        box: { ...span(city.x - r - 3, rtl ? 'start' : 'end'), y: city.y + r + 3, h: LABEL_H + 6 },
       },
     ];
     // A name near the right edge runs off the map, so the slots that point inward come first.
