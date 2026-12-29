@@ -163,6 +163,20 @@ test('no weapon out-charges the cap, and the cap is a guard rather than a live l
   );
 });
 
+/**
+ * The rate the engine passes is the rate it delivers, so the charge per second must be 1.5 steps
+ * whatever that rate is - including the ~30/s a 60fps frame actually delivers when the buffs ask
+ * for 42.9/s. If this ever depends on the requested rate instead, a buffed gate charges slow.
+ */
+test('the charge per second is 1.5 steps at any delivered rate', () => {
+  for (const delivered of [1.85, 5.8, 10, 30, 42.9, 60]) {
+    for (const pellets of [1, 2, 5]) {
+      const rate = gateChargePerSecond(5, { pellets, fireRate: delivered });
+      assert.ok(Math.abs(rate - 7.5) < 1e-9, `delivering ${delivered}/s with ${pellets} pellets charged ${rate}/s, expected 7.5/s`);
+    }
+  }
+});
+
 test('a faster weapon does not charge a gate faster than a normal one', () => {
   const normal = gateChargePerSecond(5, rifle);
   const fast = gateChargePerSecond(5, { pellets: 1, fireRate: 30 });

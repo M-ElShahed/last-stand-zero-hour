@@ -314,6 +314,19 @@ export class GameEngine {
   private pendingKillGold = 0;
   private lastKillGoldToastAt = -99;
   private fireCooldown = 0;
+  /**
+   * The rate the gun is actually delivering, measured from the shots themselves.
+   *
+   * `rof` above is what the buffs ask for, and it is not what the engine can give: the fire loop
+   * takes at most one shot per frame and resets its cooldown without carrying the remainder, so a
+   * 42.9/s request on a 60fps frame delivers about 30/s. A gate charged from the requested rate
+   * then charges slower than the model says (review measured 3.08s for a -15 gate). This is an
+   * exponential moving average of the interval between shots, which is what the gun actually does;
+   * it is reset on a reload so a magazine gap does not inflate the charge that follows it.
+   */
+  private shotIntervalSec = 0;
+  private shotClockSec = 0;
+  private lastShotAtSec = -1;
   private ammoConfig: AmmoConfig = ammoConfigFor('ar_m4');
   private ammo: AmmoState = createAmmoState(ammoConfigFor('ar_m4'));
   private droneFireCooldown = 0;
@@ -1939,6 +1952,9 @@ export class GameEngine {
   }
 
   private beginReload(): void {
+    // A magazine gap is not the gun's firing rate; the measurement restarts after it.
+    this.shotIntervalSec = 0;
+    this.lastShotAtSec = -1;
     // Overclock mutator: the magazine refills instead of costing a reload window.
     if (this.mutator.noReload) {
       this.ammo = createAmmoState(this.ammoConfig);
@@ -2679,6 +2695,7 @@ export class GameEngine {
     // Auto-fire, gated on the magazine. Unlimited rounds gave the player a fixed kill rate, so the
     // lane either never filled or could never be recovered and where the fire went could not
     // matter. The squad fires on the same trigger pull, so a squad is not a way around the magazine.
+    this.shotClockSec += dt;
     if (!this.runEnded && targetObj && this.weaponJammedSec <= 0) {
       this.fireCooldown -= dt;
       if (this.fireCooldown <= 0 && consumeRound(this.ammo)) {
@@ -2686,10 +2703,17 @@ export class GameEngine {
         const overdriveBoost = this.overdriveSec > 0 ? 1.9 : 1.0;
         const rof = this.currentWeapon.fireRate * this.fireRateMult * tarekBoost * overdriveBoost;
         this.fireCooldown = 1 / Math.max(1, rof);
-        this.fireFromRig(this.heroRig, aimAngleY, false, rof);
+        // Measure what the gun delivers, not what the buffs asked for.
+        if (this.lastShotAtSec >= 0) {
+          const interval = this.shotClockSec - this.lastShotAtSec;
+          this.shotIntervalSec = this.shotIntervalSec > 0 ? this.shotIntervalSec * 0.7 + interval * 0.3 : interval;
+        }
+        this.lastShotAtSec = this.shotClockSec;
+        const deliveredRof = this.shotIntervalSec > 0 ? Math.min(rof, 1 / this.shotIntervalSec) : rof;
+        this.fireFromRig(this.heroRig, aimAngleY, false, deliveredRof);
         // Squadmates spread across the lane instead of stacking on the hero's line.
         const squadOffsets = squadAimOffsets(this.squadRigs.length);
-        this.squadRigs.forEach((sq, i) => this.fireFromRig(sq, aimAngleY + squadOffsets[i], true, rof));
+        this.squadRigs.forEach((sq, i) => this.fireFromRig(sq, aimAngleY + squadOffsets[i], true, deliveredRof));
         if (this.ammo.inMagazine <= 0) this.beginReload();
       }
     }
