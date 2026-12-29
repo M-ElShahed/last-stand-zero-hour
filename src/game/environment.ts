@@ -346,7 +346,7 @@ export function createSkyBackdrop(actId: number, cityId?: CityId): THREE.Mesh {
   const cityTheme = getCityVisualTheme(cityId);
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  if (cityTheme && actId === 1) {
+  if (cityTheme) {
     grad.addColorStop(0.0, cityTheme.skyTop);
     grad.addColorStop(0.34, cityTheme.skyMid);
     grad.addColorStop(0.62, cityTheme.skyLow);
@@ -377,7 +377,7 @@ export function createSkyBackdrop(actId: number, cityId?: CityId): THREE.Mesh {
   ctx.fillRect(0, 0, 512, 512);
 
   // Glowing sun / moon orb
-  if (cityTheme && actId === 1) {
+  if (cityTheme) {
     const sunGrad = ctx.createRadialGradient(256, 332, 10, 256, 332, 145);
     sunGrad.addColorStop(0, cityTheme.sunGlowColor);
     sunGrad.addColorStop(0.45, cityTheme.sunGlowColor.replace(/[\d.]+\)$/, '0.25)'));
@@ -869,28 +869,28 @@ export function buildDetailedHighwaySegments(
 
   const gantrySignMat = new THREE.MeshBasicMaterial({
     map: createSignTexture(
-      cityTheme && actId === 1
+      cityTheme
         ? cityTheme.gantryTitle
         : actId === 1
           ? 'EXIT 42 • SAFE ZONE'
           : actId === 2
             ? 'DOWNTOWN SECTOR'
             : 'QUARANTINE BIO-LAB',
-      cityTheme && actId === 1
+      cityTheme
         ? cityTheme.gantrySubtitle
         : actId === 1
           ? '▲ KEEP MOVING ▲'
           : actId === 2
             ? '⚠ INFECTION ALERT ⚠'
             : 'LOCKDOWN LEVEL 5',
-      cityTheme && actId === 1
+      cityTheme
         ? cityTheme.gantryBg
         : actId === 1
           ? '#064e3b'
           : actId === 2
             ? '#1e1b4b'
             : '#450a0a',
-      cityTheme && actId === 1
+      cityTheme
         ? cityTheme.gantryAccent
         : actId === 1
           ? '#34d399'
