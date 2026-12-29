@@ -3,6 +3,8 @@
   flex-direction: column;
   gap: 8px;
   width: 100%;
+  /* Nothing inside the map panel may paint outside it. */
+  overflow: hidden;
   color: #e2e8f0;
 }
 
@@ -10,7 +12,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  /* The control rows keep their height. As a shrinking flex item the row could be squeezed to
+     nothing, and a squeezed scroll row paints its contents over the map underneath it. */
+  flex: 0 0 auto;
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 2px;
   scrollbar-width: none;
 }
@@ -280,6 +286,7 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  flex: 0 0 auto;
 }
 
 .wm-zoom-btn {
