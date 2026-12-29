@@ -1055,6 +1055,10 @@ export async function deleteBugReport(id: string): Promise<void> {
   }
 }
 
+// The warm read fired when the game opens and the read the modal does are the same read. Sharing it
+// means a player who taps the trophy while it is still in flight waits for one read, not two.
+const leaderboardReads = createReadCache<LeaderboardEntryDoc[]>(30_000);
+
 export async function syncLeaderboardEntry(profile: PlayerProfileDoc): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
@@ -1070,14 +1074,16 @@ export async function syncLeaderboardEntry(profile: PlayerProfileDoc): Promise<v
     selectedHeroId: validHeroSet.has(profile.selectedHeroId) ? profile.selectedHeroId : 'marcus',
     updatedAt: new Date().toISOString(),
   };
-  await setDoc(doc(db, 'leaderboard', user.uid), entry).catch((e) => {
-    console.warn('Leaderboard sync skipped:', e);
-  });
+  await setDoc(doc(db, 'leaderboard', user.uid), entry)
+    .then(() => {
+      // The player's own row just changed, so a shared read is now stale for them: a run that ends
+      // inside the window would otherwise open the board on the score it had before that run.
+      leaderboardReads.clear();
+    })
+    .catch((e) => {
+      console.warn('Leaderboard sync skipped:', e);
+    });
 }
-
-// The warm read fired when the game opens and the read the modal does are the same read. Sharing it
-// means a player who taps the trophy while it is still in flight waits for one read, not two.
-const leaderboardReads = createReadCache<LeaderboardEntryDoc[]>(30_000);
 
 export async function fetchLeaderboard(
   sortBy: 'endlessBestWave' | 'totalStars' = 'endlessBestWave',

@@ -53,6 +53,22 @@ test('keys do not share a read', async () => {
   assert.deepEqual(b, ['stars']);
 });
 
+/**
+ * A write invalidates the read: after the player's own row changes, the cached board is stale for
+ * them, and a run that ends inside the window would open the board on the score from before it.
+ */
+test('clearing every key drops the shared read for the next caller', async () => {
+  const cache = createReadCache(30_000);
+  let loads = 0;
+  const load = async () => { loads += 1; return [loads]; };
+  await cache.read('endless', load, 0);
+  await cache.read('stars', load, 0);
+  cache.clear();
+  await cache.read('endless', load, 1);
+  await cache.read('stars', load, 1);
+  assert.equal(loads, 4, 'both keys must read again after a write');
+});
+
 test('clearing forces the next read', async () => {
   const cache = createReadCache(30_000);
   let loads = 0;
