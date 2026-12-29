@@ -425,6 +425,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                 </div>
               </div>
 
+              {data.live.gameplay && data.live.gameplay.length > 0 && (
+                <div className="tactical-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                  <div className="card-title">
+                    <span>{isAr ? '🎯 الميزان والأداء لكل مدينة' : '🎯 Balance & FPS by City'}</span>
+                  </div>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+                      <thead>
+                        <tr style={{ color: '#94a3b8' }}>
+                          <th style={{ textAlign: 'start', padding: '4px 6px' }}>{isAr ? 'المدينة' : 'City'}</th>
+                          <th style={{ padding: '4px 6px' }}>{isAr ? 'محاولات' : 'Tries'}</th>
+                          <th style={{ padding: '4px 6px' }}>{isAr ? 'نسبة الفوز' : 'Clear %'}</th>
+                          <th style={{ padding: '4px 6px' }}>{isAr ? 'تقدم عند الموت' : 'Death %'}</th>
+                          <th style={{ padding: '4px 6px' }}>p50</th>
+                          <th style={{ padding: '4px 6px' }}>p10</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.live.gameplay.map((row) => (
+                          <tr key={row.cityId} style={{ borderTop: '1px solid rgba(148,163,184,0.18)' }}>
+                            <td style={{ padding: '4px 6px', fontWeight: 700 }}>{row.cityId}</td>
+                            <td style={{ padding: '4px 6px', textAlign: 'center' }}>{row.attempts}</td>
+                            <td style={{ padding: '4px 6px', textAlign: 'center' }}>{row.clearRatePct}%</td>
+                            <td style={{ padding: '4px 6px', textAlign: 'center' }}>{row.avgDeathProgressPct}%</td>
+                            <td style={{ padding: '4px 6px', textAlign: 'center' }}>{row.p50Fps}</td>
+                            <td style={{ padding: '4px 6px', textAlign: 'center' }}>{row.p10Fps}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               <div className="tactical-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
                 <div className="card-title">
                   <span>{isAr ? '📊 تقدم اللاعبين ونسبة الفوز بالمراحل' : '📊 Stage Drop-off & Win-Rate Funnel'}</span>

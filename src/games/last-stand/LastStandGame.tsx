@@ -33,6 +33,7 @@ import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
 import {
   addBreadcrumb,
+  flushGameplayTelemetry,
   trackCityClear,
   trackCityDeath,
   trackCityStart,
@@ -490,6 +491,17 @@ export default function LastStandGame(props: GameShellProps) {
             coinsRetained: result.goldEarned,
           });
         }
+        // One beacon per finished run: the server aggregates clears, deaths, death progress and
+        // FPS by city, which is what the balance table reads.
+        flushGameplayTelemetry({
+          cityId: cityKey,
+          stage: result.stageNumber,
+          outcome: result.victory ? 'clear' : 'death',
+          progressPct: result.victory ? 100 : result.progressPct,
+          durationSec: result.elapsedSec,
+          kills: result.kills,
+          stars: result.starsEarned,
+        });
         props.onPlatformRunComplete?.('last-stand', result.victory ? 75 : 40);
         if (!auth.currentUser) {
           try {

@@ -319,6 +319,17 @@ app.post('/api/telemetry/bug', (req, res) => {
   res.status(200).json({ ok: true });
 });
 
+import { createStore, recordGameplay, summarizeGameplay } from './server/gameplayTelemetry.js';
+
+/** Per-city gameplay aggregates; see server/gameplayTelemetry.js for the bounds and the reasoning. */
+const gameplayByCity = createStore();
+
+app.post('/api/telemetry/gameplay', (req, res) => {
+  const ok = recordGameplay(gameplayByCity, req.body || {});
+  res.set('Cache-Control', 'no-store');
+  res.status(ok ? 204 : 400).end();
+});
+
 app.get('/api/telemetry/summary', async (req, res) => {
   pruneSessions();
   const platforms = { ios: 0, android: 0, desktop: 0 };
@@ -354,6 +365,7 @@ app.get('/api/telemetry/summary', async (req, res) => {
   if (includeGuestDetails) {
     summary.guestCrashes = guestCrashes;
     summary.guestBugs = guestBugs;
+    summary.gameplay = summarizeGameplay(gameplayByCity);
   }
 
   res.set('Cache-Control', 'no-store');

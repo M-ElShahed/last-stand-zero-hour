@@ -1,3 +1,4 @@
+import { getGraphicsTier } from './platform/graphicsSettings';
 // Lightweight in-memory breadcrumbs + gameplay/performance telemetry (ROADMAP §2C).
 const MAX_BREADCRUMBS = 15;
 const MAX_GAMEPLAY_EVENTS = 60;
@@ -241,4 +242,89 @@ export function getPerformanceSnapshot(): {
     assetLoads: assetLoadMetrics.slice(),
     viewport: getViewportLabel(),
   };
+}
+
+// ===== Gameplay flush (client -> server) =====
+
+export interface GameplayRunReport {
+  cityId: string;
+  stage: number;
+  outcome: 'clear' | 'death';
+  progressPct: number;
+  durationSec: number;
+  kills: number;
+  stars: number;
+}
+
+/** Payload ceiling. A telemetry beacon must never be the reason a frame stalls. */
+const MAX_PAYLOAD_BYTES = 4096;
+let lastFlushAt = 0;
+
+function currentGraphicsTier(): string {
+  try {
+    return getGraphicsTier();
+  } catch {
+    return 'medium';
+  }
+}
+
+/**
+ * Sends one run's outcome to the server, fire-and-forget.
+ *
+ * Everything here is deliberately small: the point is a per-city clear/death and FPS signal the
+ * owner can tune from, not a session recording. No identifiers, no free text, no per-frame work.
+ * `sendBeacon` survives the page being closed, `fetch(keepalive)` is the fallback.
+ */
+export function flushGameplayTelemetry(report: GameplayRunReport): void {
+  if (typeof navigator === 'undefined' && typeof fetch === 'undefined') return;
+  const now = Date.now();
+  // Two beacons in the same second is a retry storm, not two runs.
+  if (now - lastFlushAt < 1000) return;
+  lastFlushAt = now;
+
+  const perf = getPerformanceSnapshot();
+  const payload = {
+    cityId: String(report.cityId || '').slice(0, 40),
+    stage: Math.max(1, Math.min(99, Math.round(Number(report.stage) || 1))),
+    outcome: report.outcome === 'clear' ? 'clear' : 'death',
+    progressPct: Math.max(0, Math.min(100, Math.round(Number(report.progressPct) || 0))),
+    durationSec: Math.max(0, Math.min(7200, Math.round(Number(report.durationSec) || 0))),
+    kills: Math.max(0, Math.min(100000, Math.round(Number(report.kills) || 0))),
+    stars: Math.max(0, Math.min(5, Math.round(Number(report.stars) || 0))),
+    graphicsTier: currentGraphicsTier(),
+    viewport: getViewportLabel(),
+    fps: {
+      p50: Math.max(0, Math.min(240, Math.round(perf.fps.p50Fps))),
+      p10: Math.max(0, Math.min(240, Math.round(perf.fps.p10Fps))),
+      samples: Math.max(0, Math.min(10000, Math.round(perf.fps.sampleCount))),
+    },
+    assetLoadMs: perf.assetLoads.slice(-5).map((a) => Math.round(a.durationMs)),
+  };
+
+  let body: string;
+  try {
+    body = JSON.stringify(payload);
+  } catch {
+    return;
+  }
+  if (body.length > MAX_PAYLOAD_BYTES) return;
+
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([body], { type: 'application/json' });
+      if (navigator.sendBeacon('/api/telemetry/gameplay', blob)) return;
+    }
+  } catch {
+    /* fall through to fetch */
+  }
+  try {
+    void fetch('/api/telemetry/gameplay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    });
+  } catch {
+    /* telemetry is best-effort by design */
+  }
 }
