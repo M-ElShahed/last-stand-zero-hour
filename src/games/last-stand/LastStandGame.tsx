@@ -2910,7 +2910,7 @@ export default function LastStandGame(props: GameShellProps) {
                 onSelectCity={(city) => {
                   sound.playUiClick();
                   setMapPreviewCityId(city.id);
-                  if (city.stageNumber && city.stageNumber <= profile.highestStage) {
+                  if (city.stageNumber && canLaunchStage(city.stageNumber, profile.highestStage)) {
                     setSelectedStage(city.stageNumber);
                   }
                 }}

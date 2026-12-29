@@ -38,8 +38,17 @@ test('a direct launch of a locked stage is refused', () => {
 
 test('the launch guard is in one place, and every path goes through it', async () => {
   const game = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+  // The rule is the shared function, not one comparison per caller: every screen that asks
+  // "may this start" calls canLaunchStage, and nobody re-writes the comparison by hand.
   const guards = [...game.matchAll(/canLaunchStage\(/g)].length;
-  assert.equal(guards, 1, 'the guard must exist once, not once per caller');
+  assert.ok(guards >= 1, 'the game must ask the shared guard');
+  assert.equal(
+    // "may this stage open" is canLaunchStage's question. The record check (`>= highestStage`
+    // in the results screen) asks a different one and is not a launch decision.
+    /<=\s*profile\.highestStage/.test(game),
+    false,
+    'the lock threshold must not be compared by hand in the game'
+  );
   const startMission = game.slice(game.indexOf('const startMission ='), game.indexOf('const startMission =') + 900);
   assert.ok(startMission.includes('canLaunchStage('), 'the guard belongs inside startMission');
   // Every launch path must call startMission rather than the engine directly.
@@ -52,8 +61,13 @@ test('the map button follows the same rule as the launch guard', async () => {
   const map = await readFile(new URL('../src/shared/map/WorldMap.tsx', import.meta.url), 'utf8');
   assert.ok(map.includes('highestStage'), 'the map must receive highestStage');
   assert.ok(
-    /selectedStageNumber > highestStage/.test(map),
-    'the map must disable on the same comparison the guard uses'
+    /canLaunchStage\(selectedStageNumber, highestStage\)/.test(map),
+    'the map must ask the same guard the launcher asks'
+  );
+  assert.equal(
+    /selectedStageNumber\s*>\s*highestStage/.test(map),
+    false,
+    'the map must not re-write the comparison by hand'
   );
   assert.equal(
     /disabled=\{selectedStatus === 'locked'\}/.test(map),
