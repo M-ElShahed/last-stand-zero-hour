@@ -583,7 +583,7 @@ export class GameEngine {
     this.squadGuardSec = 0;
     this.squadHealPulseSec = 0;
     this.squadPerks = aggregateSquadPerks([]);
-    this.currentChapter = getChapterById(params.stage.chapterId);
+    this.currentChapter = getChapterById(params.stage.actId);
     const activeCity =
       params.mode === 'campaign' ? findCityForCampaignStage(params.stage.stage) : null;
 

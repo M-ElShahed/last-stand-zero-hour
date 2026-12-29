@@ -338,7 +338,7 @@ export function createProceduralEnvMap(renderer: THREE.WebGLRenderer): THREE.Tex
 /**
  * Rich horizon sky + distant ruined city skyline backdrop rendered at the far end of the highway.
  */
-export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mesh {
+export function createSkyBackdrop(actId: number, cityId?: CityId): THREE.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -346,20 +346,20 @@ export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mes
   const cityTheme = getCityVisualTheme(cityId);
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  if (cityTheme && chapterId === 1) {
+  if (cityTheme) {
     grad.addColorStop(0.0, cityTheme.skyTop);
     grad.addColorStop(0.34, cityTheme.skyMid);
     grad.addColorStop(0.62, cityTheme.skyLow);
     grad.addColorStop(0.8, cityTheme.skyHorizon);
     grad.addColorStop(1.0, cityTheme.skyGround);
-  } else if (chapterId === 1) {
+  } else if (actId === 1) {
     // Cinematic Golden Hour sunset
     grad.addColorStop(0.0, '#1e3254');
     grad.addColorStop(0.32, '#435b82');
     grad.addColorStop(0.6, '#b8765b');
     grad.addColorStop(0.78, '#f0a663');
     grad.addColorStop(1.0, '#5c4742');
-  } else if (chapterId === 2) {
+  } else if (actId === 2) {
     // Neon Rainy Downtown dusk
     grad.addColorStop(0.0, '#091124');
     grad.addColorStop(0.4, '#132847');
@@ -377,21 +377,21 @@ export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mes
   ctx.fillRect(0, 0, 512, 512);
 
   // Glowing sun / moon orb
-  if (cityTheme && chapterId === 1) {
+  if (cityTheme) {
     const sunGrad = ctx.createRadialGradient(256, 332, 10, 256, 332, 145);
     sunGrad.addColorStop(0, cityTheme.sunGlowColor);
     sunGrad.addColorStop(0.45, cityTheme.sunGlowColor.replace(/[\d.]+\)$/, '0.25)'));
     sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, 170, 512, 270);
-  } else if (chapterId === 1) {
+  } else if (actId === 1) {
     const sunGrad = ctx.createRadialGradient(256, 330, 8, 256, 330, 130);
     sunGrad.addColorStop(0, 'rgba(255, 245, 210, 0.95)');
     sunGrad.addColorStop(0.25, 'rgba(255, 185, 110, 0.55)');
     sunGrad.addColorStop(1, 'rgba(255, 140, 80, 0)');
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, 180, 512, 260);
-  } else if (chapterId === 2) {
+  } else if (actId === 2) {
     const glowGrad = ctx.createRadialGradient(256, 350, 12, 256, 350, 160);
     glowGrad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
     glowGrad.addColorStop(0.5, 'rgba(99, 102, 241, 0.22)');
@@ -438,9 +438,9 @@ export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mes
 
   // Soft stylized clouds
   ctx.fillStyle =
-    chapterId === 1
+    actId === 1
       ? 'rgba(255, 214, 175, 0.16)'
-      : chapterId === 2
+      : actId === 2
         ? 'rgba(148, 197, 255, 0.1)'
         : 'rgba(248, 113, 113, 0.08)';
   for (let i = 0; i < 9; i++) {
@@ -455,7 +455,7 @@ export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mes
 
   // Distant ruined city skyline silhouette
   const skylineColor =
-    chapterId === 1 ? '#29222b' : chapterId === 2 ? '#0c1829' : '#0b0e14';
+    actId === 1 ? '#29222b' : actId === 2 ? '#0c1829' : '#0b0e14';
   ctx.fillStyle = skylineColor;
   let bx = 0;
   let idx = 0;
@@ -465,7 +465,7 @@ export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mes
     const topY = 415 - bh;
     ctx.fillRect(bx, topY, bw - 2, bh + 100);
     // Tiny lit skyscraper windows in the distance
-    ctx.fillStyle = chapterId === 2 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(253, 224, 71, 0.35)';
+    ctx.fillStyle = actId === 2 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(253, 224, 71, 0.35)';
     for (let wy = topY + 8; wy < 405; wy += 12) {
       for (let wx = bx + 4; wx < bx + bw - 8; wx += 7) {
         if ((wx * 13 + wy * 7 + idx) % 5 === 0) {
@@ -494,13 +494,13 @@ export function createSkyBackdrop(chapterId: number, cityId?: CityId): THREE.Mes
  * Generates high-clarity asphalt Color + Roughness textures with tire tracks,
  * cracks, wet sheen patches, bright double-yellow shoulders, and crisp lane dashes.
  */
-function createRoadTextures(chapterId: number, wetOverride = false): {
+function createRoadTextures(actId: number, wetOverride = false): {
   colorMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 } {
   const w = 512;
   const h = 512;
-  const isWet = wetOverride || chapterId === 2;
+  const isWet = wetOverride || actId === 2;
 
   const cCanvas = document.createElement('canvas');
   cCanvas.width = w;
@@ -513,7 +513,7 @@ function createRoadTextures(chapterId: number, wetOverride = false): {
   const rCtx = rCanvas.getContext('2d')!;
 
   // Base asphalt tone (crisp & lighter than before for high entity contrast)
-  ctx.fillStyle = isWet ? '#293240' : chapterId === 1 ? '#3b404a' : '#252b36';
+  ctx.fillStyle = isWet ? '#293240' : actId === 1 ? '#3b404a' : '#252b36';
   ctx.fillRect(0, 0, w, h);
 
   // Roughness base (Wet coastal/rain cities have glossy asphalt sheen!)
@@ -566,7 +566,7 @@ function createRoadTextures(chapterId: number, wetOverride = false): {
   }
 
   // Bright double-yellow highway shoulder lines (crystal-clear lane boundaries)
-  ctx.fillStyle = chapterId === 3 ? '#f59e0b' : '#facc15';
+  ctx.fillStyle = actId === 3 ? '#f59e0b' : '#facc15';
   ctx.fillRect(24, 0, 8, h);
   ctx.fillRect(36, 0, 5, h);
   ctx.fillRect(w - 32, 0, 8, h);
@@ -606,7 +606,7 @@ function createRoadTextures(chapterId: number, wetOverride = false): {
  * Generates architectural building facade textures with concrete bands, window grids,
  * warm/cool lit interiors, and storefront trim so buildings look authentic and sharp.
  */
-function createBuildingFacadeTexture(variant: number, chapterId: number): THREE.CanvasTexture {
+function createBuildingFacadeTexture(variant: number, actId: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 512;
@@ -619,7 +619,7 @@ function createBuildingFacadeTexture(variant: number, chapterId: number): THREE.
   ];
   const pal = palettes[variant % palettes.length];
 
-  ctx.fillStyle = chapterId === 3 ? '#2b313c' : pal.wall;
+  ctx.fillStyle = actId === 3 ? '#2b313c' : pal.wall;
   ctx.fillRect(0, 0, 256, 512);
 
   // Subtle concrete weathering
@@ -644,15 +644,15 @@ function createBuildingFacadeTexture(variant: number, chapterId: number): THREE.
       ctx.fillRect(wx - 2, wy - 2, 40, 32);
 
       // Lit vs dark glass
-      const hash = (row * 17 + col * 31 + variant * 13 + chapterId * 7) % 11;
+      const hash = (row * 17 + col * 31 + variant * 13 + actId * 7) % 11;
       if (hash < 3) {
         ctx.fillStyle = hash === 0 ? pal.litA : pal.litB;
-        ctx.globalAlpha = chapterId === 2 ? 0.92 : 0.72;
+        ctx.globalAlpha = actId === 2 ? 0.92 : 0.72;
         ctx.fillRect(wx, wy, 36, 28);
         ctx.globalAlpha = 1;
       } else if (hash < 6) {
         // Sky-reflecting glass
-        ctx.fillStyle = chapterId === 1 ? '#5b6b82' : '#2b425c';
+        ctx.fillStyle = actId === 1 ? '#5b6b82' : '#2b425c';
         ctx.fillRect(wx, wy, 36, 28);
       } else {
         // Dark/broken interior
@@ -815,20 +815,20 @@ function createDetailedCar(paintHex: number, isMilitary = false): THREE.Group {
  * Builds 4 high-detail scrolling highway segments tailored to each Chapter!
  */
 export function buildDetailedHighwaySegments(
-  chapterId: number,
+  actId: number,
   segLen = 24,
   cityId?: CityId
 ): THREE.Group[] {
   const cityTheme = getCityVisualTheme(cityId);
   const { colorMap, roughnessMap } = createRoadTextures(
-    chapterId,
+    actId,
     Boolean(cityTheme?.wetAsphalt)
   );
   const roadMat = new THREE.MeshStandardMaterial({
     map: colorMap,
     roughnessMap,
-    roughness: chapterId === 2 || cityTheme?.wetAsphalt ? 0.55 : 0.82,
-    metalness: chapterId === 2 || cityTheme?.wetAsphalt ? 0.22 : 0.1,
+    roughness: actId === 2 || cityTheme?.wetAsphalt ? 0.55 : 0.82,
+    metalness: actId === 2 || cityTheme?.wetAsphalt ? 0.22 : 0.1,
   });
 
   const barrierTex = createBarrierTexture();
@@ -838,7 +838,7 @@ export function buildDetailedHighwaySegments(
     metalness: 0.12,
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
-    color: chapterId === 3 ? 0x2a303b : 0x565d68,
+    color: actId === 3 ? 0x2a303b : 0x565d68,
     roughness: 0.88,
   });
   const poleMat = new THREE.MeshStandardMaterial({
@@ -850,14 +850,14 @@ export function buildDetailedHighwaySegments(
   const facadeMats = [0, 1, 2].map(
     (v) =>
       new THREE.MeshStandardMaterial({
-        map: createBuildingFacadeTexture(v, chapterId),
+        map: createBuildingFacadeTexture(v, actId),
         roughness: 0.72,
         metalness: 0.18,
       })
   );
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.88 });
 
-  const lampColor = chapterId === 3 ? 0xff4d5e : chapterId === 2 ? 0x7dd3fc : 0xffdf9a;
+  const lampColor = actId === 3 ? 0xff4d5e : actId === 2 ? 0x7dd3fc : 0xffdf9a;
   const lampGlowMat = new THREE.MeshBasicMaterial({ color: lampColor });
   const lampHaloMat = new THREE.MeshBasicMaterial({
     color: lampColor,
@@ -869,32 +869,32 @@ export function buildDetailedHighwaySegments(
 
   const gantrySignMat = new THREE.MeshBasicMaterial({
     map: createSignTexture(
-      cityTheme && chapterId === 1
+      cityTheme
         ? cityTheme.gantryTitle
-        : chapterId === 1
+        : actId === 1
           ? 'EXIT 42 • SAFE ZONE'
-          : chapterId === 2
+          : actId === 2
             ? 'DOWNTOWN SECTOR'
             : 'QUARANTINE BIO-LAB',
-      cityTheme && chapterId === 1
+      cityTheme
         ? cityTheme.gantrySubtitle
-        : chapterId === 1
+        : actId === 1
           ? '▲ KEEP MOVING ▲'
-          : chapterId === 2
+          : actId === 2
             ? '⚠ INFECTION ALERT ⚠'
             : 'LOCKDOWN LEVEL 5',
-      cityTheme && chapterId === 1
+      cityTheme
         ? cityTheme.gantryBg
-        : chapterId === 1
+        : actId === 1
           ? '#064e3b'
-          : chapterId === 2
+          : actId === 2
             ? '#1e1b4b'
             : '#450a0a',
-      cityTheme && chapterId === 1
+      cityTheme
         ? cityTheme.gantryAccent
-        : chapterId === 1
+        : actId === 1
           ? '#34d399'
-          : chapterId === 2
+          : actId === 2
             ? '#38bdf8'
             : '#f87171'
     ),
@@ -943,7 +943,7 @@ export function buildDetailedHighwaySegments(
       // Two distinct multi-story buildings per segment side
       for (let b = 0; b < 2; b++) {
         const bHeight =
-          chapterId === 3
+          actId === 3
             ? 8.5
             : 8.5 + (((i * 5 + b * 3 + (side > 0 ? 2 : 0)) % 5) * 2.4);
         const bDepth = segLen * 0.46;
@@ -959,7 +959,7 @@ export function buildDetailedHighwaySegments(
         ledge.position.set(side * 10.6, bHeight + 0.15, bZ);
         seg.add(ledge);
 
-        if (chapterId !== 3 && (i + b) % 2 === 0) {
+        if (actId !== 3 && (i + b) % 2 === 0) {
           const ac = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.95, 1.4), roofMat);
           ac.position.set(side * 9.8, bHeight + 0.75, bZ);
           seg.add(ac);
@@ -998,7 +998,7 @@ export function buildDetailedHighwaySegments(
     // 3. Overhead Highway Gantry Sign (every 2nd segment) or Quarantine Tunnel Roof (Ch 3)
     // Placed in a dedicated 'overhead' group with high clearance so GameEngine hides it
     // cleanly before it can ever intersect the camera frustum.
-    if (chapterId === 3) {
+    if (actId === 3) {
       const overhead = new THREE.Group();
       overhead.name = 'overhead';
       const arch = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.9, 1.8), poleMat);
