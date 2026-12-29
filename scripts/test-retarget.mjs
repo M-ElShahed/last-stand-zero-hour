@@ -132,6 +132,41 @@ test('the world-space delta survives a parent frame that differs between the rig
   assert.ok(drift < 0.5, `the corrected pose drifted ${drift.toFixed(2)} deg from the source's world delta`);
 });
 
+/**
+ * `hero_tarek` carries a 0.01 scale on its armature and the zombie bodies carry 1. Computing the
+ * correction from world *matrices* bakes that scale into the product, and `setFromRotationMatrix`
+ * reads the trace as though the basis were orthonormal - so on the shielder a 138 degree parent
+ * correction came out as 179.5, and its borrowed walk kept its arms above horizontal in every
+ * phase while the bodies playing the run clip looked fine. The correction has to be built from the
+ * world rotations, and this fixture fails if anyone goes back to matrices.
+ */
+test('a scale difference between the two rigs does not leak into the correction', () => {
+  const src = buildRig({
+    hipsQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.4),
+    legQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI),
+  });
+  const dst = buildRig({
+    hipsQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI * 0.9),
+    legQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI),
+  });
+  src.root.scale.setScalar(0.01);
+
+  const pose = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7);
+  const srcShinRest = worldQuat(src.shin);
+  const dstShinRest = worldQuat(dst.shin);
+  const expected = srcShinRest.clone().multiply(pose)
+    .multiply(srcShinRest.clone().invert())
+    .multiply(dstShinRest);
+
+  const out = retargetRotationClip(src.root, dst.root, clipWith('mixamorig:RightLeg', pose));
+  const v = out.tracks[0].values;
+  const qOut = new THREE.Quaternion(v[0], v[1], v[2], v[3]);
+  const actual = dstShinRest.clone().multiply(qOut);
+
+  const drift = angleBetween(expected, actual);
+  assert.ok(drift < 0.5, `the source's 0.01 scale leaked into the correction: drifted ${drift.toFixed(2)} deg`);
+});
+
 test('the corrected pose stays a unit quaternion, or the rig stretches', () => {
   const source = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
   const target = buildRig({ hipsQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), legQuat: new THREE.Quaternion() });

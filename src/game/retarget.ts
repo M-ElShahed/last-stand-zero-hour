@@ -47,12 +47,16 @@ export function retargetRotationClip(
 
     const srcParent = srcBone.parent ?? srcScene;
     const dstParent = dstBone.parent ?? dstScene;
-    const a = new THREE.Quaternion().setFromRotationMatrix(
-      new THREE.Matrix4().copy(dstParent.matrixWorld).invert().multiply(srcParent.matrixWorld)
-    );
-    const b = new THREE.Quaternion().setFromRotationMatrix(
-      new THREE.Matrix4().copy(srcBone.matrixWorld).invert().multiply(dstBone.matrixWorld)
-    );
+    // World *rotations*, not world matrices. `hero_tarek` carries a 0.01 scale on its armature and
+    // the zombie bodies do not, so `inv(dstParentWorld) * srcParentWorld` is a matrix with 0.01 of
+    // scale baked in - and `setFromRotationMatrix` does not remove scale, it reads the trace as if
+    // the basis were orthonormal. On the shielder that turned a 138 degree correction into 179.5
+    // and left its borrowed walk with the arms above horizontal in every phase. Decomposing to the
+    // rotation first makes the scale irrelevant.
+    const a = dstParent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    a.multiply(srcParent.getWorldQuaternion(new THREE.Quaternion()));
+    const b = srcBone.getWorldQuaternion(new THREE.Quaternion()).invert();
+    b.multiply(dstBone.getWorldQuaternion(new THREE.Quaternion()));
 
     const src = track.values;
     const out = new Float32Array(src.length);
