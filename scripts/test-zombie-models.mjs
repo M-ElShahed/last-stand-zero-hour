@@ -72,6 +72,7 @@ test('every body can walk, borrowed clips included', async () => {
   assert.ok(urls.length >= 1, 'at least one borrowed clip file is needed');
   let hasIdle = false;
   let hasWalk = false;
+  let hasRun = false;
   for (const url of urls) {
     const path = fileURLToPath(new URL(`../public${url}`, import.meta.url));
     const info = await stat(path).catch(() => null);
@@ -79,13 +80,19 @@ test('every body can walk, borrowed clips included', async () => {
     for (const anim of glbJson(path).animations || []) {
       const name = (anim.name || '').toLowerCase();
       if (name.includes('idle')) hasIdle = true;
-      if (name.includes('walk') || name.includes('run')) hasWalk = true;
+      if (name.includes('walk')) hasWalk = true;
+      if (name.includes('run')) hasRun = true;
     }
   }
   assert.ok(hasIdle, 'the borrowed set needs an idle clip');
   assert.ok(hasWalk, 'the borrowed set needs a walk or run clip');
+  assert.ok(hasRun, 'a runner asks for a run clip, so the borrowed set needs one');
   // The merge is what makes them count: a body with no clips must end up with the borrowed set.
-  assert.match(source, /own\.length > 0 \? \[\.\.\.own, \.\.\.borrowed\.filter/, 'the borrowed clips must be merged, not dropped');
+  assert.match(
+    source,
+    /\[\.\.\.own, \.\.\.borrowed\.filter\(\(c\) => !own\.some/,
+    'the borrowed clips must be merged into the body own clips, not dropped'
+  );
 });
 
 /** Reads a GLB's JSON chunk without a renderer. */
@@ -135,6 +142,26 @@ test('the borrowed clips name bones the zombie bodies actually have', () => {
     );
     assert.ok((json.animations || []).length > 0, `${url} carries no animation`);
   }
+});
+
+/**
+ * The rig asks a runner or a charger for a `run` clip and falls back to the first clip when it
+ * finds none - so a body whose only clip is an idle stands still while the lane moves under it.
+ * The lookup now falls back to `walk` first, which is a moving failure rather than a frozen one.
+ */
+test('a body with no run clip walks instead of freezing on its first clip', async () => {
+  const mesh = await readFile(new URL('../src/game/characterMesh.ts', import.meta.url), 'utf8');
+  const lookup = /const clip =\s*\n\s*animations\.find\([\s\S]{0,400}?animations\[0\];/.exec(mesh);
+  assert.ok(lookup, 'the clip lookup must still be findable');
+  assert.match(
+    lookup[0],
+    /wantRun \? animations\.find\(\(a\) => a\.name\.toLowerCase\(\)\.includes\('walk'\)\) : undefined/,
+    'a runner with no run clip must fall back to walk before animations[0]'
+  );
+});
+
+test('the walker keeps its own clips', () => {
+  assert.match(source, /key === 'walker'\s*\n\s*\? own/, 'the walker must not be given borrowed clips');
 });
 
 test('the converted models match the manifest', async () => {

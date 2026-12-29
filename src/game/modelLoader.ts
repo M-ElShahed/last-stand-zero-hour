@@ -121,9 +121,17 @@ export function zombieVariantFor(type: string): ZombieVariantKey {
  * The source has to be a `mixamorig:*` skeleton, not a Ready Player Me one: `rpm_idle.glb` and
  * `rpm_run.glb` name their bones `Hips` and `Spine` with no prefix, while every zombie body names
  * them `mixamorig:Hips`, and a track that names a bone the body does not have animates nothing.
- * `sara_anims.glb` is Mixamo, so its clips bind to the same bone names.
+ * `sara_anims.glb` binds, but carries only `Idle` and `Walking` - and the rig asks a runner for a
+ * `run` clip, so a runner given that set stands still on its idle. `hero_tarek.glb` is Mixamo and
+ * carries `idle`, `walk` and `run`.
  */
-const ZOMBIE_LOCOMOTION_URLS = ['/models/sara_anims.glb'];
+const ZOMBIE_LOCOMOTION_URLS = ['/models/hero_tarek.glb'];
+
+/** Only the locomotion clips are borrowed; a hero's gestures are not a zombie's business. */
+const isLocomotionClip = (clip: THREE.AnimationClip) => {
+  const name = (clip.name || '').toLowerCase();
+  return name.includes('idle') || name.includes('walk') || name.includes('run');
+};
 
 /**
  * Mixamo exports name their single clip after the service, `mixamo.com`. The rig looks clips up by
@@ -205,7 +213,7 @@ class ModelAssetStore {
     const locomotion = Promise.all(
       ZOMBIE_LOCOMOTION_URLS.map((url) =>
         this.loadRawGltf(url)
-          .then((g) => (g.animations || []).map(makeRotationOnlyClip))
+          .then((g) => (g.animations || []).map(makeRotationOnlyClip).filter(isLocomotionClip))
           .catch(() => [] as THREE.AnimationClip[])
       )
     ).then((lists) => lists.flat());
@@ -215,7 +223,12 @@ class ModelAssetStore {
           // The body's own clips win where they exist; the borrowed ones fill what is missing, so a
           // body with no animation at all still walks instead of standing frozen.
           const own = normalizeClipNames(asset.animations);
-          const merged = own.length > 0 ? [...own, ...borrowed.filter((c) => !own.some((o) => o.name === c.name))] : borrowed;
+          // The walker ships its own locomotion and keeps it; the four new bodies borrow what they
+          // are missing, which for the runner is everything.
+          const merged =
+            key === 'walker'
+              ? own
+              : [...own, ...borrowed.filter((c) => !own.some((o) => o.name === c.name))];
           this.zombies[key] = { ...asset, animations: merged };
           if (key === 'walker') this.zombie = this.zombies[key] ?? null;
         })
