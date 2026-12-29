@@ -77,11 +77,54 @@ const HERO_ASSET_CONFIGS: Record<HeroId, HeroAssetConfig> = {
   },
 };
 
-export type ZombieVariantKey = 'walker';
+/**
+ * The bodies the roster can draw from. One model per silhouette that has to read at a glance:
+ * a runner must not look like a walker at 360px, and a boss must not look like either.
+ */
+export type ZombieVariantKey = 'walker' | 'runner' | 'shielder' | 'charger' | 'boss';
 
 const ZOMBIE_VARIANT_URLS: Record<ZombieVariantKey, string> = {
   walker: '/models/zombie.glb',
+  runner: '/models/zombie_girl.glb',
+  shielder: '/models/zombie_fuz.glb',
+  charger: '/models/zombie_parasite.glb',
+  boss: '/models/zombie_skeleton.glb',
 };
+
+/**
+ * Which body an archetype wears. The kinds with no model of their own fall back to the walker
+ * rather than to nothing: a missing model is a procedural rig, and the run should not depend on
+ * how many assets shipped.
+ */
+export function zombieVariantFor(type: string): ZombieVariantKey {
+  switch (type) {
+    case 'runner':
+      return 'runner';
+    case 'shielder':
+      return 'shielder';
+    case 'charger':
+      return 'charger';
+    case 'boss':
+      return 'boss';
+    default:
+      return 'walker';
+  }
+}
+
+/**
+ * Mixamo exports name their single clip after the service, `mixamo.com`. The rig looks clips up by
+ * name - `idle`, then anything containing it - so an unrenamed clip leaves the body frozen on its
+ * first frame. Renaming here keeps the fix in one place instead of in every downloaded asset.
+ */
+export function normalizeClipNames(animations: THREE.AnimationClip[]): THREE.AnimationClip[] {
+  return animations.map((clip) => {
+    const name = clip.name.trim().toLowerCase();
+    if (name === 'mixamo.com' || name === 'mixamo' || name === '' || name === 'take 001') {
+      return new THREE.AnimationClip('idle', clip.duration, clip.tracks);
+    }
+    return clip;
+  });
+}
 
 function makeRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
   const rotTracks = clip.tracks.filter((t) => t.name.endsWith('.quaternion'));
@@ -143,12 +186,12 @@ class ModelAssetStore {
   /** One model per idle slot, with a frame between each, so the parse cost is spread out. */
   private async stageRemaining(heroes: HeroId[]): Promise<void> {
     const propIds = Object.keys(PROP_ASSET_CONFIGS) as PropAssetId[];
-    const zombieOrder: ZombieVariantKey[] = ['walker'];
+    const zombieOrder: ZombieVariantKey[] = ['walker', 'runner', 'shielder', 'charger', 'boss'];
     const steps: Array<() => Promise<void>> = [
       ...zombieOrder.map((key) => () =>
         this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0).then((asset) => {
-          this.zombies[key] = asset;
-          if (key === 'walker') this.zombie = asset;
+          this.zombies[key] = { ...asset, animations: normalizeClipNames(asset.animations) };
+          if (key === 'walker') this.zombie = this.zombies[key] ?? null;
         })
       ),
       ...heroes.map((h) => () => this.ensureHeroLoaded(h)),
@@ -272,9 +315,9 @@ class ModelAssetStore {
 
   /** Returns our cohesive straight-walking Mixamo zombie template for archetype differentiation. */
   public cloneZombie(
-    _archetype = 'walker'
+    archetype = 'walker'
   ): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
-    const asset = this.zombies.walker || this.zombie;
+    const asset = this.zombies[zombieVariantFor(archetype)] || this.zombies.walker || this.zombie;
     if (!asset) return null;
     const model = cloneSkinned(asset.scene);
     model.scale.setScalar(asset.normScale);
