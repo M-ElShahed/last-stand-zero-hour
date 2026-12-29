@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Lock, MapPin, Play, Skull, Star, CheckCircle2, Globe } from 'lucide-react';
 import { DEFAULT_WORLD_REGIONS, WORLD_VIEWBOX } from './worldData';
 import { canLaunchStage } from '../../game/stageAccess';
@@ -36,6 +36,22 @@ export const WorldMap: React.FC<WorldMapProps> = ({
 }) => {
   const [focus, setFocus] = useState<WorldRegionId | 'world'>(initialFocus);
   const [zoom, setZoom] = useState<ZoomLevel>('all');
+  // The invisible tap target is a fixed 44px on screen, so it has to be converted back into map
+  // units using the size the SVG is actually rendered at. In map units it shrank with every zoom.
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [svgBox, setSvgBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setSvgBox({ w: r.width, h: r.height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const [internalCityId, setInternalCityId] = useState<string | null>(() => {
     const firstOpen = regions.find((r) => r.unlocked)?.cities[0];
     return firstOpen?.id ?? null;
@@ -81,6 +97,14 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   // size is expressed in map units derived from the visible width, which keeps the rendered size
   // constant however far the map is zoomed.
   const viewBoxWidth = Number(viewBox.split(/\s+/)[2]) || 220;
+  // preserveAspectRatio="meet" fits whichever side runs out first, so the scale is the smaller of
+  // the two ratios; using the width alone over-sized the target on tall, narrow panels.
+  const viewBoxHeight = Number(viewBox.split(/\s+/)[3]) || 270;
+  const pxPerUnit =
+    svgBox.w > 0 && svgBox.h > 0
+      ? Math.min(svgBox.w / viewBoxWidth, svgBox.h / viewBoxHeight)
+      : 1;
+  const tapRadius = 22 / pxPerUnit;
   const labelFont = (9 * viewBoxWidth) / 220;
 
   const nodeRadius = (city: CityCheckpointDef) =>
@@ -222,6 +246,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
       {/* Interactive 2D SVG Map */}
       <div className="wm-stage">
         <svg
+          ref={svgRef}
           className="wm-svg"
           viewBox={viewBox}
           preserveAspectRatio="xMidYMid meet"
@@ -295,7 +320,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                   handleCityTap(city);
                 }}
               >
-                <circle r={20} fill="transparent" />
+                <circle r={tapRadius} fill="transparent" />
                 {status === 'active' && <circle r={r + 5} className="wm-pulse" />}
                 {isSelected && <circle r={r + 3.5} className="wm-ring" />}
                 <circle
