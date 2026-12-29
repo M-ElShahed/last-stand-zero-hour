@@ -1030,6 +1030,20 @@ body,
   gap: 8px;
 }
 
+/* At 360 the four readouts plus the pause button need about 365px in a 360px row, so the pause
+   button was being pushed off the screen. The readouts give up their padding before anything is
+   dropped: the numbers stay, the chrome shrinks. */
+@media (max-width: 380px) {
+  .hud-row {
+    gap: 5px;
+  }
+
+  .hud-row .pill {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+}
+
 .bar-wrap {
   flex: 1;
   /* The value sits inside the bar, so the bar needs room for the digits, not for a caption. */
