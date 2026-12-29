@@ -760,6 +760,13 @@ export class GameEngine {
         runEnded: engine.runEnded,
         destroyed: engine.destroyed,
         paused: engine.paused,
+        // The weapon and the rate actually being fired, so a measured gate flip can be attributed to
+        // the profile that produced it instead of assumed to be the default one.
+        weapon: engine.currentWeapon.id,
+        weaponPellets: engine.currentWeapon.pellets,
+        weaponFireRate: engine.currentWeapon.fireRate,
+        fireRateMult: engine.fireRateMult,
+        squad: engine.squadRigs.length,
         gates: engine.gates.map((g) => ({ x: g.x, z: g.z, kind: g.kind, value: g.value })),
         zombies: engine.zombies.filter((z) => !z.dying).map((z) => ({
           x: z.rig.root.position.x,
