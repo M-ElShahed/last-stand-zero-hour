@@ -44,6 +44,7 @@ import {
 import {
   adminResetPlayerProfile,
   auth,
+  fetchLeaderboard,
   formatSyncError,
   isEmbeddedWebview,
   normalizeLocalhostUrl,
@@ -172,6 +173,13 @@ export default function LastStandGame(props: GameShellProps) {
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+
+  // The Hall of Fame's first read pays for the Firestore channel: measured at 4.9s to first row on a
+  // cold session, of which 4.0s was the channel opening. Warming it when the game opens means the
+  // trophy tap reads a channel that is already up, and the board arrives instead of loading.
+  useEffect(() => {
+    void fetchLeaderboard().catch(() => {});
+  }, []);
 
   // Auth resolves a moment after the page loads, so `user` is null for a signed-in player too until
   // it does. Until this flips, the profile above is the default one, not the player's.
