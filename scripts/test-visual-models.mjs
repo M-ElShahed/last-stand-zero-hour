@@ -66,14 +66,22 @@ test('the city signage and the stage grid are wired to the city, not to the visu
     false,
     'the city theme must not be gated on the act: that is what hid the names of stages 6-15'
   );
+  // The campaign is one chapter of fifteen cities, so the dock lists every stage in order instead
+  // of grouping them. The act still exists (it drives the theme), but it must not filter the rail:
+  // a chapter or act filter here is what made stages 6-15 look like a second and third chapter.
   assert.ok(
-    /STAGES\.filter\(\(s\)\s*=>\s*s\.actId\s*===\s*selectedChapter\)/.test(uiSrc),
-    'the stage grid must group by actId; grouping by chapterId would collapse it into one group'
+    /STAGES\.map\(\(st\)\s*=>/.test(uiSrc),
+    'the campaign rail must list all fifteen stages in order'
+  );
+  assert.equal(
+    /STAGES\.filter\(\(s\)\s*=>\s*s\.(chapterId|actId)\s*===?\s*selectedChapter/.test(uiSrc),
+    false,
+    'a single Africa chapter must not filter the stage list by chapter or act'
   );
   assert.equal(
     /STAGES\.filter\(\(s\)\s*=>\s*s\.chapterId/.test(uiSrc),
     false,
-    'the stage grid must not group by chapterId'
+    'the stage list must never be grouped by chapterId'
   );
   assert.ok(
     /getChapterById\(params\.stage\.actId\)/.test(engineSrc),
