@@ -2061,7 +2061,7 @@ export default function LastStandGame(props: GameShellProps) {
                   }}
                 />
                 <div className="bar-label">
-                  HP {hud.hp}/{hud.maxHp}
+                  {hud.hp}/{hud.maxHp}
                 </div>
               </div>
 

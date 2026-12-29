@@ -629,6 +629,7 @@ export class GameEngine {
     this.maxCombo = 0;
     this.bestSquad = 1;
     this.runTime = 0;
+    this.lastInputAt = 0;
     this.wave = 1;
     this.firstGateSpawned = false;
     this.surgeTriggered = false;
@@ -2304,6 +2305,10 @@ export class GameEngine {
       // Endless stops its clock for a player who has gone quiet, so idling cannot escalate them
       // into a boss they are not fighting. Campaign keeps its timer running: its stages end on it.
       const idle = this.runMode === 'endless' && isIdle(this.runTime - this.lastInputAt);
+      // The window for boss events is the time actually elapsed this frame. While the clock is
+      // stopped it is empty, so a frozen clock sitting on a 120s or 300s multiple cannot spawn a
+      // boss on every frame.
+      const prevRunTime = this.runTime;
       this.runTime = advanceRunClock(this.runTime, dt, { paused: false, idle });
       if (this.cryoRoundsSec > 0) {
         this.cryoRoundsSec = Math.max(0, this.cryoRoundsSec - dt);
@@ -2546,7 +2551,7 @@ export class GameEngine {
         // Bosses come from the clock's cadence, not from the wave number: a mini-boss every
         // ENDLESS_MINI_BOSS_SEC and a main boss every ENDLESS_MAIN_BOSS_SEC, with the main boss
         // winning when the two land on the same second.
-        for (const event of bossEventsBetween(this.runTime - dt, this.runTime)) {
+        for (const event of bossEventsBetween(prevRunTime, this.runTime)) {
           this.spawnZombie('boss', 0, -42);
           sound.setMusicMode('boss');
           sound.haptic(event.kind === 'main' ? [60, 40, 80] : [40, 30, 60]);
@@ -3671,6 +3676,8 @@ export class GameEngine {
 
     const onPointerMove = (e: PointerEvent) => {
       if (!this.dragging) return;
+      // A held drag is the player aiming: without this, an aiming player reads as idle.
+      this.lastInputAt = this.runTime;
       const deltaX = e.clientX - this.lastPointerX;
       this.lastPointerX = e.clientX;
       if (this.mode === 'lobby') {
