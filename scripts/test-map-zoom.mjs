@@ -26,7 +26,7 @@ const { DEFAULT_WORLD_REGIONS } = await loadWorldRegions();
  * label drawn wider than the space reserved for it, and arrows that step somewhere other than the
  * neighbouring city. Each is checked against the real module the map uses.
  */
-const { LABEL_CHAR_W, labelFor, neighbourOf, parseViewBox, placeCityLabels, viewBoxFor, zoomBand } = await import(
+const { LABEL_CHAR_W, TAP_TARGET_PX, labelFor, neighbourOf, parseViewBox, placeCityLabels, tapRadiusFor, tapTargetPx, viewBoxFor, zoomBand } = await import(
   '../src/shared/map/zoom.ts'
 );
 
@@ -154,4 +154,46 @@ test('the map component routes its arrows and labels through those functions', a
   assert.ok(/labelFor\(/.test(source), 'the label must use labelFor');
   assert.ok(/viewBoxFor\(/.test(source), 'the viewBox must use viewBoxFor');
   assert.equal(/sliceBandY\(/.test(source), false, 'the zoom maths must live in zoom.ts, not inline');
+});
+
+/**
+ * The tap target is the one thing a test could not see: it is invisible, so nothing on screen shows
+ * when it shrinks. On a tall, narrow panel the height is the limiting side of preserveAspectRatio,
+ * and a width-only scale thinks the map is larger than it is, so the 44px target silently became
+ * about 37px. This states the rule in CSS pixels, on the panel shape that broke it.
+ */
+test('the tap target is 44px on screen on a tall, narrow panel, not just on a wide one', () => {
+  const vb = parseViewBox(africa.viewBox);
+  assert.ok(vb, 'the region viewBox must parse');
+  // 390x411 is the map panel measured in Arabic at 390x844 - taller than it is wide.
+  const panel = { w: 390, h: 411 };
+  const scale = Math.min(panel.w / vb.w, panel.h / vb.h);
+  const radius = tapRadiusFor(panel.w, panel.h, vb.w, vb.h);
+  assert.ok(Number.isFinite(radius) && radius > 0, 'the radius must be a positive number');
+  assert.ok(
+    Math.abs(tapTargetPx(radius, scale) - TAP_TARGET_PX) < 0.01,
+    `the target must measure ${TAP_TARGET_PX}px, measured ${tapTargetPx(radius, scale).toFixed(2)}`
+  );
+
+  // The width alone is the mistake this guards. The buggy code assumed the map was wider than it
+  // is, so it drew a smaller circle, and the target a player touched was 44 * scale / widthScale.
+  const widthOnlyScale = panel.w / vb.w;
+  const buggyRadius = TAP_TARGET_PX / 2 / widthOnlyScale;
+  const buggyTarget = tapTargetPx(buggyRadius, scale);
+  assert.ok(
+    buggyTarget < TAP_TARGET_PX - 1,
+    `a width-only scale must under-size the target on a tall panel (it gave ${buggyTarget.toFixed(2)}px), or this test guards nothing`
+  );
+});
+
+test('the tap radius stays finite before the first measurement', () => {
+  const r = tapRadiusFor(0, 0, 220, 270);
+  assert.ok(Number.isFinite(r) && r > 0, 'an unmeasured panel must still give a usable radius');
+  assert.equal(tapRadiusFor(0, 0, 220, 270), TAP_TARGET_PX / 2, 'one map unit is one pixel until measured');
+});
+
+test('the map component asks zoom.ts for the tap radius instead of computing it inline', async () => {
+  const source = await readFile(new URL('../src/shared/map/WorldMap.tsx', import.meta.url), 'utf8');
+  assert.ok(/tapRadiusFor\(/.test(source), 'the tap circle must use tapRadiusFor');
+  assert.equal(/pxPerUnit/.test(source), false, 'the scale maths must live in zoom.ts, not inline');
 });

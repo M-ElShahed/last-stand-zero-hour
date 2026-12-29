@@ -228,3 +228,37 @@ export function neighbourOf<T extends { id: string }>(
   if (index < 0) return null;
   return ordered[index + delta] ?? null;
 }
+
+/** The tap target's diameter on screen, in CSS pixels. 44 is the smallest comfortable touch. */
+export const TAP_TARGET_PX = 44;
+
+/**
+ * The invisible tap circle's radius in map units, from the size the SVG is actually rendered at.
+ *
+ * preserveAspectRatio="meet" fits whichever side runs out first, so the scale is the smaller of the
+ * two ratios. Taking the width alone over-sized the circle on a tall, narrow panel: the target read
+ * 44px on a wide phone and about 37px once the panel was taller than it was wide, because the
+ * height was the limiting side and the width-based scale thought the map was bigger than it was.
+ */
+export function tapRadiusFor(
+  renderedWidth: number,
+  renderedHeight: number,
+  viewBoxWidth: number,
+  viewBoxHeight: number,
+  targetPx: number = TAP_TARGET_PX
+): number {
+  const measurable =
+    renderedWidth > 0 && renderedHeight > 0 && viewBoxWidth > 0 && viewBoxHeight > 0;
+  // Before the first measurement one map unit is one pixel, which keeps the circle finite.
+  if (!measurable) return targetPx / 2;
+  const scale = Math.min(renderedWidth / viewBoxWidth, renderedHeight / viewBoxHeight);
+  return targetPx / 2 / scale;
+}
+
+/**
+ * The target size a given scale produces, in CSS pixels. The test uses it to state the rule in the
+ * units a player feels rather than in map units.
+ */
+export function tapTargetPx(radius: number, scale: number): number {
+  return radius * 2 * scale;
+}

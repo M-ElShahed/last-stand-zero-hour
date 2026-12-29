@@ -9,6 +9,7 @@ import {
   labelFor,
   neighbourOf,
   placeCityLabels,
+  tapRadiusFor,
   viewBoxFor,
   zoomBand,
   type LabelSlot,
@@ -100,11 +101,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   // preserveAspectRatio="meet" fits whichever side runs out first, so the scale is the smaller of
   // the two ratios; using the width alone over-sized the target on tall, narrow panels.
   const viewBoxHeight = Number(viewBox.split(/\s+/)[3]) || 270;
-  const pxPerUnit =
-    svgBox.w > 0 && svgBox.h > 0
-      ? Math.min(svgBox.w / viewBoxWidth, svgBox.h / viewBoxHeight)
-      : 1;
-  const tapRadius = 22 / pxPerUnit;
+  const tapRadius = tapRadiusFor(svgBox.w, svgBox.h, viewBoxWidth, viewBoxHeight);
   const labelFont = (9 * viewBoxWidth) / 220;
 
   const nodeRadius = (city: CityCheckpointDef) =>
