@@ -5,6 +5,7 @@ const {
   GATE_CHARGE_MAX_PER_SEC,
   GATE_CHARGE_MIN_PER_BULLET,
   GATE_SQUAD_CHARGE_WEIGHT,
+  gateAppliedValue,
   gateChargeCeiling,
   gateChargePerBullet,
   gateChargePerPull,
@@ -12,9 +13,11 @@ const {
   gateFlipSeconds,
 } = await import('../src/game/gateBalance.ts');
 
-const rifle = { pellets: 1, fireRate: 6 };
-const shotgun = { pellets: 5, fireRate: 1.2 };
-const smg = { pellets: 1, fireRate: 12 };
+// The four weapons the game ships, at their real fire rates (src/game/data.ts).
+const rifle = { pellets: 1, fireRate: 5.8 };
+const shotgun = { pellets: 5, fireRate: 2.15 };
+const smg = { pellets: 1, fireRate: 10 };
+const sniper = { pellets: 1, fireRate: 1.85 };
 
 /**
  * The bug this replaces: a five-pellet shotgun charged a gate +25 in one trigger pull and flipped
@@ -33,30 +36,93 @@ test('one trigger pull never charges more than one step, whatever the pellet cou
 /**
  * The number the balance is about: a gate has to stay open long enough to be a decision. Review
  * measured the first cut at 0.17-0.52s, which is a blink, not a choice.
+ *
+ * The law the fix produces: charge is 1.5 gate-steps per second whatever the weapon, so a gate
+ * crosses its own range in |value| / (1.5 * step) seconds. The -15 gate review measured takes
+ * 2.00s; a gate that starts at 10 with step 5 takes 1.33s; a -2 squad gate at step 1 takes 1.33s.
  */
-test('a -15 gate takes between 1.5 and 2.5 seconds to flip, across weapons and squad sizes', () => {
-  const cases = [
-    ['rifle', rifle, 0],
-    ['rifle with a full squad', rifle, 4],
-    ['shotgun', shotgun, 0],
-    ['shotgun with a full squad', shotgun, 4],
-    ['smg', smg, 0],
-    ['smg with a full squad', smg, 4],
+test('a -15 gate takes between 1.5 and 2.5 seconds to flip, on every weapon', () => {
+  const weapons = [
+    ['rifle', { pellets: 1, fireRate: 5.8 }],
+    ['smg', { pellets: 1, fireRate: 10 }],
+    ['shotgun', { pellets: 5, fireRate: 2.15 }],
+    ['sniper', { pellets: 1, fireRate: 1.85 }],
   ];
-  for (const [name, weapon, squad] of cases) {
-    const seconds = gateFlipSeconds(-15, 5, weapon, squad);
+  for (const [name, weapon] of weapons) {
+    const seconds = gateFlipSeconds(-15, 5, weapon);
     assert.ok(seconds >= 1.5 - 1e-9, `${name} flipped a -15 gate in ${seconds.toFixed(2)}s, under 1.5s`);
     assert.ok(seconds <= 2.5 + 1e-9, `${name} took ${seconds.toFixed(2)}s, over 2.5s`);
   }
 });
 
-test('no weapon and squad combination out-charges the cap', () => {
-  for (const weapon of [rifle, smg, { pellets: 1, fireRate: 40 }]) {
-    for (const squad of [0, 4, 9]) {
-      const rate = gateChargePerSecond(5, weapon, squad);
-      assert.ok(rate <= GATE_CHARGE_MAX_PER_SEC + 1e-9, `${weapon.fireRate}/s with ${squad} squad charged ${rate}/s`);
+test('every gate takes |value| / (1.5 * step) seconds, so the weapon never changes the time', () => {
+  // The real gates the engine builds: kind sets the step, the spawn sets the value.
+  const gates = [
+    ['-15 damage gate', -15, 5],
+    ['10 damage gate', 10, 5],
+    ['-2 squad gate', -2, 1],
+    ['5 explosive gate', 5, 1],
+  ];
+  for (const [name, value, step] of gates) {
+    const expected = Math.abs(value) / (1.5 * step);
+    for (const weapon of [rifle, smg, shotgun, sniper]) {
+      const seconds = gateFlipSeconds(value, step, weapon);
+      assert.ok(
+        Math.abs(seconds - expected) < 1e-9,
+        `${name} at ${weapon.fireRate}/s took ${seconds.toFixed(2)}s, expected ${expected.toFixed(2)}s`
+      );
     }
   }
+  // Nothing flips faster than the shortest gate: 1.33s, not the 0.17s review measured.
+  const fastest = Math.min(...gates.map(([, value, step]) => Math.abs(value) / (1.5 * step)));
+  assert.ok(fastest >= 1.3, `the fastest gate flips in ${fastest.toFixed(2)}s`);
+});
+
+/**
+ * Rule 1 is a ceiling, not a target: a weapon slower than 1.5 pulls/s charges less than 1.5 steps
+ * per second, so it takes longer than the law above. That is what a slow weapon should do, and no
+ * shipped weapon is that slow - the sniper at 1.85/s is the slowest.
+ */
+test('a weapon slower than 1.5 pulls/s charges slower than the reference, by design', () => {
+  const slow = { pellets: 1, fireRate: 1 };
+  const seconds = gateFlipSeconds(-15, 5, slow);
+  assert.ok(seconds > 2.5, `a 1/s weapon should charge slowly, it took ${seconds.toFixed(2)}s`);
+  assert.ok(gateChargePerPull(5, slow) <= 5 + 1e-9, 'its pull is still capped at one step');
+  assert.ok(sniper.fireRate >= 1.5, 'the slowest shipped weapon is above the floor where the law holds');
+});
+
+/**
+ * Review found the engine charging gates from every squadmate's bullets too, with no per-second
+ * cap in between: a rifle with four squadmates charged 22.5/s and flipped a -15 gate in 0.67s
+ * while this file's rate function claimed 10/s. The engine now calls the same per-bullet function,
+ * so the only way that holds is squad bullets charging nothing.
+ */
+test('squad bullets do not charge gates, so the rate function is the whole charge', () => {
+  assert.equal(GATE_SQUAD_CHARGE_WEIGHT, 0);
+  for (const weapon of [rifle, shotgun, smg]) {
+    assert.equal(gateChargePerBullet(5, { ...weapon, squad: true }), 0, `${weapon.pellets}/${weapon.fireRate} squad bullet charged a gate`);
+    assert.equal(gateChargePerPull(5, { ...weapon, squad: true }), 0);
+  }
+  for (const squad of [1, 4, 9]) {
+    assert.equal(
+      gateChargePerSecond(5, rifle, squad),
+      gateChargePerSecond(5, rifle, 0),
+      `${squad} squadmates changed the charge rate the engine can actually deliver`
+    );
+  }
+  // The floor that keeps a fast weapon charging must not resurrect a bullet weighted out of it.
+  assert.equal(gateChargePerBullet(1, { pellets: 1, fireRate: 40, squad: true }), 0);
+});
+
+test('no weapon out-charges the cap, and the cap is a guard rather than a live limit', () => {
+  for (const weapon of [rifle, smg, { pellets: 1, fireRate: 40 }, { pellets: 8, fireRate: 3 }]) {
+    const rate = gateChargePerSecond(5, weapon);
+    assert.ok(rate <= GATE_CHARGE_MAX_PER_SEC + 1e-9, `${weapon.fireRate}/s charged ${rate}/s`);
+  }
+  assert.ok(
+    gateChargePerSecond(5, rifle) < GATE_CHARGE_MAX_PER_SEC,
+    'the hero alone should not reach the cap, or the cap is doing work the charge model should own'
+  );
 });
 
 test('a faster weapon does not charge a gate faster than a normal one', () => {
@@ -65,10 +131,23 @@ test('a faster weapon does not charge a gate faster than a normal one', () => {
   assert.ok(Math.abs(fast - normal) < 1e-9, `a 30/s weapon charged ${fast}/s against the reference ${normal}/s`);
 });
 
-test('squad bullets charge at half weight and a bullet always charges something', () => {
-  const player = gateChargePerPull(5, rifle);
-  const squad = gateChargePerPull(5, { ...rifle, squad: true });
-  assert.equal(squad, player * GATE_SQUAD_CHARGE_WEIGHT, 'a squad pull charges half of the player pull');
+/**
+ * The engine fires faster than the weapon's base rate under a fire-rate buff or Overdrive, and it
+ * passes the rate it is actually firing, so the pull gets smaller and the second stays the same.
+ */
+test('a fire-rate buff shortens the pull, not the second', () => {
+  for (const boost of [1.65, 1.9, 2.6]) {
+    const buffed = { pellets: 1, fireRate: rifle.fireRate * boost };
+    const rate = gateChargePerSecond(5, buffed);
+    assert.ok(
+      Math.abs(rate - gateChargePerSecond(5, rifle)) < 1e-9,
+      `at ${boost}x fire rate the gate charged ${rate}/s instead of the reference`
+    );
+    assert.ok(gateFlipSeconds(-15, 5, buffed) >= 1.5 - 1e-9, 'a buff must not flip a gate inside the window');
+  }
+});
+
+test('a very wide, very fast weapon still charges the floor per bullet', () => {
   const absurd = gateChargePerBullet(5, { pellets: 400, fireRate: 400 });
   assert.equal(absurd, GATE_CHARGE_MIN_PER_BULLET, 'a very fast, very wide weapon still charges the floor');
 });
@@ -78,6 +157,22 @@ test('missing or broken weapon numbers do not produce a zero or negative charge'
     const charge = gateChargePerBullet(5, fire);
     assert.ok(Number.isFinite(charge) && charge > 0, `charge must stay positive for ${JSON.stringify(fire)}`);
   }
+});
+
+/**
+ * The board rounds its label, so the gate has to be resolved at the number it showed. Review
+ * found a gate reading "0" in green that still fired TRAP JAM, because activation read the raw
+ * -0.3. This function is the single place both the label and the effect take their number from.
+ */
+test('a gate resolves at the value it displays', () => {
+  assert.equal(gateAppliedValue(-14.799999999999999), -15);
+  assert.equal(gateAppliedValue(-0.3), 0, 'a gate reading 0 must resolve to 0, not to -0');
+  assert.equal(Object.is(gateAppliedValue(-0.3), -0), false, 'a negative zero would pass a >= 0 test and fail a < 0 test');
+  assert.equal(gateAppliedValue(-0.6), -1);
+  assert.equal(gateAppliedValue(-1.3), -1);
+  assert.equal(gateAppliedValue(1.5), 2);
+  assert.equal(gateAppliedValue(0), 0);
+  assert.equal(gateAppliedValue(NaN), 0, 'a broken value must not become NaN damage');
 });
 
 test('the charge ceiling keeps a squad gate from growing like a damage gate', () => {

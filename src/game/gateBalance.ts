@@ -24,10 +24,23 @@
 export const GATE_CHARGE_REFERENCE_FIRE_RATE = 6;
 /** Charge per second a weapon at the reference rate adds, chosen so a -15 gate takes about two seconds. */
 export const GATE_CHARGE_PER_SEC_AT_REFERENCE = 7.5;
-/** No combination of weapon and squad charges faster than this, so no gate flips inside 1.5s. */
+/**
+ * Ceiling on a second of gate charge. With squad bullets excluded the hero alone cannot reach it -
+ * the reference rate is the most a weapon adds - so this no longer binds; it stays as the guard
+ * that made the burst impossible, and a test asserts no weapon gets near it.
+ */
 export const GATE_CHARGE_MAX_PER_SEC = 10;
-/** Squad bullets are a bonus, not the player's own trigger; they charge at half weight. */
-export const GATE_SQUAD_CHARGE_WEIGHT = 0.5;
+/**
+ * Squad bullets charge a gate at zero weight.
+ *
+ * They used to charge at half weight, and in the engine that was not half of anything: the hero's
+ * bullets and every squadmate's bullets each called this module per bullet with no per-second cap
+ * in between, so a rifle with four squadmates charged 22.5/s and flipped a -15 gate in 0.67s while
+ * this file's own rate function promised 10/s. A gate asks the player whether to spend fire on it;
+ * fire the player did not aim is not an answer to that question. So the squad's bullets pass
+ * through gates without charging them, and the engine's per-bullet charge is exactly this file's.
+ */
+export const GATE_SQUAD_CHARGE_WEIGHT = 0;
 /** A bullet always charges something, however fast the weapon is. */
 export const GATE_CHARGE_MIN_PER_BULLET = 0.1;
 
@@ -53,6 +66,7 @@ const sane = (value: number, fallback: number) =>
 export function gateChargePerPull(step: number, fire: WeaponFireProfile): number {
   const fireRate = sane(fire.fireRate, 1);
   const weight = fire.squad ? GATE_SQUAD_CHARGE_WEIGHT : 1;
+  if (weight <= 0) return 0;
   const perSecondAtThisRate = (GATE_CHARGE_PER_SEC_AT_REFERENCE * step) / 5;
   const pull = perSecondAtThisRate / fireRate;
   return Math.min(step, pull) * weight;
@@ -63,8 +77,12 @@ export function gateChargePerPull(step: number, fire: WeaponFireProfile): number
  * charges the same as a one-pellet pull.
  */
 export function gateChargePerBullet(step: number, fire: WeaponFireProfile): number {
+  const pull = gateChargePerPull(step, fire);
+  // The floor is what keeps a fast weapon charging at all; it must not resurrect a bullet that is
+  // deliberately weighted out of charging.
+  if (pull <= 0) return 0;
   const pellets = sane(fire.pellets, 1);
-  return Math.max(GATE_CHARGE_MIN_PER_BULLET, gateChargePerPull(step, fire) / pellets);
+  return Math.max(GATE_CHARGE_MIN_PER_BULLET, pull / pellets);
 }
 
 /**
@@ -88,6 +106,19 @@ export function gateFlipSeconds(value: number, step: number, fire: WeaponFirePro
   const rate = gateChargePerSecond(step, fire, squadCount);
   const distance = Math.abs(Number.isFinite(value) ? value : 0);
   return rate > 0 ? distance / rate : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * The value a gate is *read* at when the player walks into it.
+ *
+ * The board rounds its label (`-14.799999999999999%` is a float artefact), so the gate has to be
+ * resolved at the number it showed. Rounding only the label let a gate read `0` in green and then
+ * fire `TRAP JAM` because the raw value was still -0.3. `|| 0` also folds -0 into 0 so nothing
+ * downstream can test `-0 < 0` and disagree with the label.
+ */
+export function gateAppliedValue(value: number): number {
+  const rounded = Math.round(Number.isFinite(value) ? value : 0);
+  return rounded === 0 ? 0 : rounded;
 }
 
 /** The cap a gate's value can reach from charging, by kind. */
