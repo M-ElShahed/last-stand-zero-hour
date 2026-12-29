@@ -32,6 +32,7 @@ import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
 import { startAntiCheatSession, verifyAntiCheatRun } from '../../shared/security/antiCheat';
+import { clampRunStage } from './runStage';
 import {
   addBreadcrumb,
   flushGameplayTelemetry,
@@ -475,8 +476,9 @@ export default function LastStandGame(props: GameShellProps) {
           updatedAt: new Date().toISOString(),
         };
         setProfile(updated);
-        const resolvedCity = result.mode === 'campaign' ? findCityForCampaignStage(result.stageNumber) : null;
-        const cityKey = resolvedCity ? resolvedCity.id : `${result.mode}_s${result.stageNumber}`;
+        const runStage = runMetaRef.current.stage ?? result.stageNumber;
+        const resolvedCity = result.mode === 'campaign' ? findCityForCampaignStage(runStage) : null;
+        const cityKey = resolvedCity ? resolvedCity.id : `${result.mode}_s${runStage}`;
         const attemptCount = attemptCountsRef.current[cityKey] || 1;
         if (result.victory) {
           trackCityClear({
@@ -532,12 +534,10 @@ export default function LastStandGame(props: GameShellProps) {
         // One beacon per finished run: the server aggregates clears, deaths, death progress and
         // FPS by city, which is what the balance table reads.
         flushGameplayTelemetry({
-          // In endless `stageNumber` is the wave, and a wave past 15 would be refused by the
-          // server's city allowlist. The key is the stage the run was opened with.
-          cityId: result.mode === 'endless'
-            ? `endless_s${runMetaRef.current.stage ?? result.stageNumber}`
-            : cityKey,
-          stage: runMetaRef.current.stage ?? result.stageNumber,
+          // Keyed by the stage the run was opened with, never by the wave: the server's allowlist
+          // stops at 15 and a wave past it would be dropped.
+          cityId: cityKey,
+          stage: runStage,
           outcome: result.victory ? 'clear' : 'death',
           progressPct: result.victory ? 100 : result.progressPct,
           durationSec: result.elapsedSec,
@@ -660,8 +660,11 @@ export default function LastStandGame(props: GameShellProps) {
       return;
     }
     const stageDef = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageNum - 1))];
-    const resolvedCity = mode === 'campaign' ? findCityForCampaignStage(stageNum) : null;
-    const cityKey = resolvedCity ? resolvedCity.id : `${mode}_s${stageNum}`;
+    // Instant Retry hands back the wave in endless, so this number can arrive as 40. The session,
+    // the run metadata and the telemetry key all use the stage the run actually opens on.
+    const launchStage = clampRunStage(stageDef.stage, STAGES.length);
+    const resolvedCity = mode === 'campaign' ? findCityForCampaignStage(launchStage) : null;
+    const cityKey = resolvedCity ? resolvedCity.id : `${mode}_s${launchStage}`;
     const attemptNumber = (attemptCountsRef.current[cityKey] || 0) + 1;
     attemptCountsRef.current[cityKey] = attemptNumber;
     const wLvl = profile.weaponLevels[currentWeapon.id] || 1;
@@ -673,7 +676,7 @@ export default function LastStandGame(props: GameShellProps) {
         getEffectiveWeaponDamage(currentWeapon, wLvl) * currentWeapon.fireRate * currentWeapon.pellets
       ),
     });
-    addBreadcrumb(`startRun:${mode}:s${stageNum}`);
+    addBreadcrumb(`startRun:${mode}:s${launchStage}`);
     const squadHeroes = HEROES.filter(
       (hero) => hero.id !== currentHero.id && (profile.unlockedHeroes || []).includes(hero.id)
     );
@@ -683,12 +686,12 @@ export default function LastStandGame(props: GameShellProps) {
     }
     setLastResult(null);
     setPaused(false);
-    runMetaRef.current = { mode, stage: stageNum };
+    runMetaRef.current = { mode, stage: launchStage };
     // Opened before the run starts, so the server has a start time to measure the run against.
     antiCheatSessionRef.current = await startAntiCheatSession({
       gameId: 'last-stand',
       mode,
-      stage: stageNum,
+      stage: launchStage,
       idToken: auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null,
     });
     setInCombat(true);
