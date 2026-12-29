@@ -1032,6 +1032,8 @@ body,
 
 .bar-wrap {
   flex: 1;
+  /* The value sits inside the bar, so the bar needs room for the digits, not for a caption. */
+  min-width: 76px;
   height: 22px;
   background: rgba(12, 30, 58, 0.86);
   border-radius: 999px;
@@ -1052,6 +1054,9 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.02em;

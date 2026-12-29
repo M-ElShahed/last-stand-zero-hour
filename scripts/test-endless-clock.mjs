@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const {
+  ENDLESS_AFK_SEC,
+  ENDLESS_MAIN_BOSS_SEC,
+  ENDLESS_MINI_BOSS_SEC,
+  ENDLESS_WAVE_SEC,
+  advanceRunClock,
+  bossEventsBetween,
+  bossMarkLabel,
+  endlessClockAt,
+  formatClock,
+  isIdle,
+} = await import('../src/game/endlessClock.ts');
+
+/**
+ * The cadence is the rule the player feels, so the test states it in seconds and fails if the
+ * numbers move. A comment saying "mini-boss every 120s" survives a change of the constant; this
+ * does not.
+ */
+test('the boss cadence is 120s for a mini-boss and 300s for a main boss', () => {
+  assert.equal(ENDLESS_MINI_BOSS_SEC, 120, 'a mini-boss is due every 120 seconds');
+  assert.equal(ENDLESS_MAIN_BOSS_SEC, 300, 'a main boss is due every 300 seconds');
+  assert.equal(ENDLESS_WAVE_SEC, 20, 'a wave lasts 20 seconds');
+});
+
+test('bosses fall due on the cadence, and a main boss replaces a mini-boss on the same second', () => {
+  const first = bossEventsBetween(0, 130);
+  assert.deepEqual(
+    first.map((e) => [e.at, e.kind]),
+    [[120, 'mini']],
+    'the first boss is the mini-boss at 120s'
+  );
+
+  const toMain = bossEventsBetween(0, 300);
+  assert.deepEqual(
+    toMain.map((e) => [e.at, e.kind]),
+    [[120, 'mini'], [240, 'mini'], [300, 'main']],
+    'main boss at 300s, no mini-boss doubled on top of it'
+  );
+
+  const sixHundred = bossEventsBetween(470, 600);
+  assert.deepEqual(
+    sixHundred.map((e) => [e.at, e.kind, e.mark]),
+    [[480, 'mini', 4], [600, 'main', 2]],
+    '600s is a main boss (Mk II), not two bosses at once'
+  );
+
+  const none = bossEventsBetween(300, 300);
+  assert.deepEqual(none, [], 'an empty window produces nothing');
+});
+
+test('the clock reports the wave, the countdown and the mark a HUD needs', () => {
+  assert.equal(endlessClockAt(0).wave, 1, 'a run starts on wave 1');
+  assert.equal(endlessClockAt(19.9).wave, 1, 'the wave turns over at 20s, not before');
+  assert.equal(endlessClockAt(20).wave, 2, '20s is wave 2');
+
+  const early = endlessClockAt(100);
+  assert.equal(early.nextBossInSec, 20, 'at 100s the mini-boss is 20s away');
+  assert.equal(early.nextBossKind, 'mini');
+
+  const afterMain = endlessClockAt(310);
+  assert.equal(afterMain.nextBossInSec, 50, 'after the 300s main boss the next boss is the 360s mini-boss');
+  assert.equal(afterMain.nextMainBossMark, 2, 'the second main boss is next');
+
+  assert.equal(endlessClockAt(0).clock, '00:00');
+  assert.equal(endlessClockAt(65).clock, '01:05');
+  assert.equal(endlessClockAt(600).clock, '10:00');
+  assert.equal(formatClock(-5), '00:00', 'a negative clock reads as zero');
+});
+
+test('main boss marks read as roman numerals', () => {
+  assert.equal(bossMarkLabel(1), 'I');
+  assert.equal(bossMarkLabel(2), 'II');
+  assert.equal(bossMarkLabel(4), 'IV');
+  assert.equal(bossMarkLabel(9), 'IX');
+  assert.equal(bossMarkLabel(0), 'I', 'a missing mark reads as the first one');
+});
+
+/**
+ * Pause is the one place where a clock can quietly cheat a player: if pausing banks time and
+ * resuming spends it, someone who pauses for a minute comes back to a wave they never fought.
+ */
+test('a pause banks nothing, so resuming cannot hand a player a wave they did not fight', () => {
+  let elapsed = 95;
+  const before = endlessClockAt(elapsed).wave;
+  // sixty seconds of pause, one frame at a time
+  for (let i = 0; i < 60; i++) elapsed = advanceRunClock(elapsed, 1, { paused: true, idle: false });
+  assert.equal(elapsed, 95, 'a paused run does not advance');
+  assert.equal(endlessClockAt(elapsed).wave, before, 'and the wave is exactly where it was');
+
+  // resuming advances again
+  elapsed = advanceRunClock(elapsed, 1, { paused: false, idle: false });
+  assert.equal(elapsed, 96, 'resuming advances by one second, not by the paused minute');
+});
+
+test('an idle player stops the Endless clock instead of escalating them into a boss', () => {
+  assert.equal(isIdle(ENDLESS_AFK_SEC - 0.1), false, 'just under the threshold is not idle');
+  assert.equal(isIdle(ENDLESS_AFK_SEC), true, 'at the threshold the player counts as idle');
+  const elapsed = advanceRunClock(118, 1, { paused: false, idle: true });
+  assert.equal(elapsed, 118, 'no time accrues while idle');
+  assert.equal(bossEventsBetween(118, 119).length, 0, 'so no boss is pulled forward');
+});
+
+/**
+ * The engine spawns bosses from the window between the previous frame and this one. A frozen clock
+ * must produce an empty window even when it sits exactly on a cadence multiple - otherwise a boss
+ * spawns every frame, which is what happened when the window was computed from the frame delta.
+ */
+test('a frozen clock on a cadence boundary produces no boss events, frame after frame', () => {
+  let prev = 300; // exactly a main-boss second
+  let fired = 0;
+  for (let frame = 0; frame < 300; frame++) {
+    const now = advanceRunClock(prev, 1 / 60, { paused: false, idle: true });
+    fired += bossEventsBetween(prev, now).length;
+    prev = now;
+  }
+  assert.equal(prev, 300, 'the clock did not advance while idle');
+  assert.equal(fired, 0, 'a frozen clock must not re-fire the boss on every frame');
+});
