@@ -50,21 +50,24 @@ test('an unnamed city is refused rather than filed under an empty key', () => {
 });
 
 test('the table stays bounded and drops the oldest city first', () => {
+  // The cap has to be exercised with ids the server accepts, or the test proves nothing about
+  // the bound: an unknown city is refused before it ever reaches the table.
   const store = createStore();
-  for (let i = 0; i < MAX_TRACKED_CITIES + 25; i += 1) {
-    recordGameplay(store, { cityId: `city_${i}`, outcome: 'clear' });
+  const ids = Array.from({ length: MAX_TRACKED_CITIES + 25 }, (_, i) => `campaign_s${i + 1}`);
+  for (const cityId of ids) {
+    assert.equal(recordGameplay(store, { cityId, outcome: 'clear' }), true, `${cityId} should be accepted`);
   }
   const rows = summarizeGameplay(store);
   assert.equal(rows.length, MAX_TRACKED_CITIES);
-  assert.equal(rows.some((r) => r.cityId === 'city_0'), false, 'the oldest entry should be gone');
-  assert.equal(rows.some((r) => r.cityId === `city_${MAX_TRACKED_CITIES + 24}`), true);
+  assert.equal(rows.some((r) => r.cityId === ids[0]), false, 'the oldest entry should be gone');
+  assert.equal(rows.some((r) => r.cityId === ids[ids.length - 1]), true);
 });
 
 test('rows come back busiest first', () => {
   const store = createStore();
-  recordGameplay(store, { cityId: 'quiet', outcome: 'clear' });
-  for (let i = 0; i < 3; i += 1) recordGameplay(store, { cityId: 'busy', outcome: 'death', progressPct: 10 });
-  assert.deepEqual(summarizeGameplay(store).map((r) => r.cityId), ['busy', 'quiet']);
+  recordGameplay(store, { cityId: 'cairo', outcome: 'clear' });
+  for (let i = 0; i < 3; i += 1) recordGameplay(store, { cityId: 'kigali', outcome: 'death', progressPct: 10 });
+  assert.deepEqual(summarizeGameplay(store).map((r) => r.cityId), ['kigali', 'cairo']);
 });
 
 test('the beacon limiter is the anti-cheat one, and it drops rather than queues', async () => {
@@ -78,4 +81,28 @@ test('the beacon limiter is the anti-cheat one, and it drops rather than queues'
   // A different key is unaffected, and the window slides.
   assert.equal(limiter.allow('uid:abc', now + 3), true);
   assert.equal(limiter.allow('ip:1.2.3.4', now + 60_001), true);
+});
+
+test('the server city list matches the campaign', async () => {
+  // The server cannot import TypeScript, so its allowlist is checked here instead of trusted.
+  const { readFile } = await import('node:fs/promises');
+  const ts = (await import('typescript')).default;
+  const src = await readFile(new URL('../src/game/cities.ts', import.meta.url), 'utf8');
+  const out = ts.transpileModule(src, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText;
+  const cities = await import(`data:text/javascript;base64,${Buffer.from(out).toString('base64')}`);
+  const { CITY_IDS } = await import('../server/cityIds.js');
+  assert.deepEqual([...CITY_IDS].sort(), cities.CITIES.map((c) => c.id).sort());
+});
+
+test('a city the campaign does not have is refused, a synthetic key is not', async () => {
+  const { isKnownCityId } = await import('../server/cityIds.js');
+  assert.equal(isKnownCityId('cairo'), true);
+  assert.equal(isKnownCityId('atlantis'), false);
+  assert.equal(isKnownCityId('campaign_s1'), true);
+  assert.equal(isKnownCityId('endless_s14'), true);
+  const store = createStore();
+  assert.equal(recordGameplay(store, { cityId: 'atlantis', outcome: 'clear' }), false);
+  assert.equal(recordGameplay(store, { cityId: 'cairo', outcome: 'clear' }), true);
 });

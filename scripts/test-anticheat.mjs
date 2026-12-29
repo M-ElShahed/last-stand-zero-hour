@@ -265,3 +265,28 @@ test('a token that was tampered with, or belongs to another player, is refused',
   assert.equal(someoneElse.status, 403);
   assert.deepEqual(someoneElse.flags, ['owner_mismatch']);
 });
+
+test('an expired session token is refused, and the clock is the only thing that changed', () => {
+  const secret = 'test-secret-expiry';
+  let now = 1_700_000_000_000;
+  const engine = createAntiCheatEngine({ secret, nowFn: () => now, fetchFn: async () => ({ ok: false }) });
+  const started = engine.startRunSession({ gameId: 'last-stand', mode: 'campaign', stage: 2, uid: 'u1' });
+
+  // Same secret, same token, a clock past the 45-minute session TTL.
+  const later = createAntiCheatEngine({
+    secret,
+    nowFn: () => now + 46 * 60 * 1000,
+    fetchFn: async () => ({ ok: false }),
+  });
+  const expired = later.verifyRunResult({
+    runId: started.runId,
+    sessionToken: started.sessionToken,
+    gameId: 'last-stand',
+    mode: 'campaign',
+    stage: 2,
+    stats: {},
+    uid: 'u1',
+  });
+  assert.equal(expired.status, 403);
+  assert.deepEqual(expired.flags, ['missing_session']);
+});

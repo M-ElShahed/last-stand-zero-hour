@@ -6,6 +6,8 @@
  * must do is stay bounded and never trust the client - every field is clamped on the way in.
  */
 
+import { isKnownCityId } from './cityIds.js';
+
 const MAX_TRACKED_CITIES = 200;
 
 function clampInt(value, min, max) {
@@ -25,6 +27,9 @@ function createStore() {
 function recordGameplay(store, body) {
   const cityId = cleanStr(body && body.cityId, 40).trim();
   if (!cityId) return false;
+  // An unknown id is a client that is out of date or a script inventing stages. Either way its
+  // numbers do not belong in a table someone will tune from.
+  if (!isKnownCityId(cityId)) return false;
   const outcome = body.outcome === 'clear' ? 'clear' : 'death';
   const tier = ['low', 'medium', 'high'].includes(body.graphicsTier) ? body.graphicsTier : 'medium';
   const fps = body.fps && typeof body.fps === 'object' ? body.fps : {};
