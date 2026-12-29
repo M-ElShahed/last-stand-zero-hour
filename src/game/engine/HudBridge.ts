@@ -74,6 +74,8 @@ export interface CombatHudSnapshot {
   nextBossKind: 'mini' | 'main';
   /** Roman mark of the next main boss, so the HUD can say Mk II. */
   nextBossMark: string;
+  /** Which mode the run is in, so the HUD can show Endless-only readouts. */
+  runMode: 'campaign' | 'endless';
 }
 
 export interface HudSource {
@@ -185,6 +187,7 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     objectiveProgress: objectiveProgress.value,
     objectiveTarget: objectiveProgress.target,
     objectiveComplete: objectiveProgress.complete,
+    runMode: src.runMode,
     runClock: endlessActive ? endlessClock.clock : '',
     nextBossInSec: endlessActive ? Math.ceil(endlessClock.nextBossInSec) : 0,
     nextBossKind: endlessClock.nextBossKind,
