@@ -1061,8 +1061,31 @@ export class GameEngine {
     return { combatGroup: this.combatGroup, zombiePool: this.zombiePool };
   }
 
+  /**
+   * Rigs built before their body finished loading are procedural, and the pool keeps them for the
+   * whole run - so a wave spawned early wears the placeholder forever while a wave spawned later
+   * wears the model. Dropping the pool when the set of loaded bodies changes means the first spawn
+   * after the load gets the real body.
+   */
+  private knownZombieVariants = 0;
+
   private acquireZombieRig(type: ZombieArchetype): ZombieRig {
+    const loaded = Object.keys(modelStore.zombies).length;
+    if (loaded !== this.knownZombieVariants) {
+      this.knownZombieVariants = loaded;
+      this.clearZombiePool();
+    }
     return acquireZombieRig(this.enemyPool(), type);
+  }
+
+  private clearZombiePool(): void {
+    for (const bucket of this.zombiePool.values()) {
+      for (const rig of bucket) {
+        this.combatGroup.remove(rig.root);
+        disposeTransientRoot(rig.root);
+      }
+      bucket.length = 0;
+    }
   }
 
   private releaseZombie(z: ZombieEntity): void {

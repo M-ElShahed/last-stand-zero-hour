@@ -1,0 +1,47 @@
+{
+  "note": "Optimised Mixamo zombie bodies. Source FBX was converted with FBX2glTF, then gltf-transform resize --width 512 --height 512, webp, and meshopt. The three FuzZombie-family bodies carry one clip each, named 'mixamo.com', which is renamed to 'idle' at load; zombie_girl.glb carries none and borrows its locomotion from hero_tarek.glb.",
+  "models": [
+    {
+      "file": "zombie_parasite.glb",
+      "source": "parasiteZombie.fbx",
+      "kilobytes": 323.2,
+      "triangles": 10856,
+      "meshes": 1,
+      "skins": 1,
+      "clips": [
+        "mixamo.com"
+      ]
+    },
+    {
+      "file": "zombie_skeleton.glb",
+      "source": "skeletonZombie.fbx",
+      "kilobytes": 266.2,
+      "triangles": 12486,
+      "meshes": 1,
+      "skins": 1,
+      "clips": [
+        "mixamo.com"
+      ]
+    },
+    {
+      "file": "zombie_fuz.glb",
+      "source": "FuzZombie.fbx",
+      "kilobytes": 311.1,
+      "triangles": 9845,
+      "meshes": 4,
+      "skins": 4,
+      "clips": [
+        "mixamo.com"
+      ]
+    },
+    {
+      "file": "zombie_girl.glb",
+      "source": "femaleZombie.fbx",
+      "kilobytes": 312.5,
+      "triangles": 7448,
+      "meshes": 3,
+      "skins": 3,
+      "clips": []
+    }
+  ]
+}

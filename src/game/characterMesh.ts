@@ -1152,6 +1152,9 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     const wantRun = type === 'runner' || type === 'charger';
     const clip =
       animations.find((a) => a.name.toLowerCase().includes(wantRun ? 'run' : 'walk')) ||
+      // A body with no run clip still has to move: walking fast is a better failure than standing
+      // frozen on whatever clip happens to be first.
+      (wantRun ? animations.find((a) => a.name.toLowerCase().includes('walk')) : undefined) ||
       animations[0];
     if (clip) {
       const action = mixer.clipAction(clip);
