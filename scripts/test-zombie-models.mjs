@@ -58,6 +58,25 @@ test('the walker body stays the default, so a missing variant never leaves a hol
   assert.match(source, /this\.zombies\[zombieVariantFor\(archetype\)\] \|\| this\.zombies\.walker \|\| this\.zombie/);
 });
 
+/**
+ * A body with no `run` or `walk` clip does not stand still politely - the rig falls back to its
+ * first clip, so it walks in an idle pose, and a body with no clips at all walks in its T-pose.
+ * Review caught this before the models shipped: three of the four carry only `idle`, and the
+ * runner carries nothing.
+ */
+test('every body can walk, borrowed clips included', async () => {
+  const borrowed = /const ZOMBIE_LOCOMOTION_URLS = \[([^\]]*)\]/.exec(source);
+  assert.ok(borrowed, 'the borrowed locomotion clips must be a literal list');
+  const urls = [...borrowed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 2, 'an idle and a run clip are both needed');
+  for (const url of urls) {
+    const info = await stat(fileURLToPath(new URL(`../public${url}`, import.meta.url))).catch(() => null);
+    assert.ok(info, `borrowed clip ${url} does not exist`);
+  }
+  // The merge is what makes them count: a body with no clips must end up with the borrowed set.
+  assert.match(source, /own\.length > 0 \? \[\.\.\.own, \.\.\.borrowed\.filter/, 'the borrowed clips must be merged, not dropped');
+});
+
 test('the converted models match the manifest', async () => {
   for (const model of manifest.models) {
     const path = fileURLToPath(new URL(`../public/models/${model.file}`, import.meta.url));

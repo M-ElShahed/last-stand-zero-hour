@@ -112,6 +112,16 @@ export function zombieVariantFor(type: string): ZombieVariantKey {
 }
 
 /**
+ * The clips the zombie bodies borrow until their own arrive.
+ *
+ * The four supplied bodies ship one clip each, and one of them ships none: the rig looks for
+ * `run`, then `walk`, then falls back to the first clip, so a body with only `idle` walks standing
+ * still and a body with nothing stands frozen in its T-pose. These two files are Mixamo clips on
+ * the same `mixamorig:*` skeleton the bodies use, so they retarget as rotation-only clips.
+ */
+const ZOMBIE_LOCOMOTION_URLS = ['/models/rpm_idle.glb', '/models/rpm_run.glb'];
+
+/**
  * Mixamo exports name their single clip after the service, `mixamo.com`. The rig looks clips up by
  * name - `idle`, then anything containing it - so an unrenamed clip leaves the body frozen on its
  * first frame. Renaming here keeps the fix in one place instead of in every downloaded asset.
@@ -187,10 +197,22 @@ class ModelAssetStore {
   private async stageRemaining(heroes: HeroId[]): Promise<void> {
     const propIds = Object.keys(PROP_ASSET_CONFIGS) as PropAssetId[];
     const zombieOrder: ZombieVariantKey[] = ['walker', 'runner', 'shielder', 'charger', 'boss'];
+    // Loaded once and shared: two clips that let every body walk and run, whatever it shipped with.
+    const locomotion = Promise.all(
+      ZOMBIE_LOCOMOTION_URLS.map((url) =>
+        this.loadRawGltf(url)
+          .then((g) => (g.animations || []).map(makeRotationOnlyClip))
+          .catch(() => [] as THREE.AnimationClip[])
+      )
+    ).then((lists) => lists.flat());
     const steps: Array<() => Promise<void>> = [
       ...zombieOrder.map((key) => () =>
-        this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0).then((asset) => {
-          this.zombies[key] = { ...asset, animations: normalizeClipNames(asset.animations) };
+        Promise.all([this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0), locomotion]).then(([asset, borrowed]) => {
+          // The body's own clips win where they exist; the borrowed ones fill what is missing, so a
+          // body with no animation at all still walks instead of standing frozen.
+          const own = normalizeClipNames(asset.animations);
+          const merged = own.length > 0 ? [...own, ...borrowed.filter((c) => !own.some((o) => o.name === c.name))] : borrowed;
+          this.zombies[key] = { ...asset, animations: merged };
           if (key === 'walker') this.zombie = this.zombies[key] ?? null;
         })
       ),
