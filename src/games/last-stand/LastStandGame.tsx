@@ -2323,32 +2323,6 @@ export default function LastStandGame(props: GameShellProps) {
             )}
           </div>
 
-          {/* Aim reticle: sits on the lane where the hero's fire converges (see COMBAT_CAMERA).
-              The Crosshair icon in the top bar is a static nav glyph, so this has to read as a
-              live targeting mark on the road: it tracks the hero's lane and kicks on a hit. */}
-          <div
-            className={`aim-reticle${hud.hitFlash > 0 ? ' hit' : ''}`}
-            style={{
-              left: `${hud.aimX}%`,
-              opacity: 0.55 + hud.hitFlash * 0.45,
-              transform: `translate(-50%, -50%) scale(${1 + hud.hitFlash * 0.3})`,
-            }}
-          >
-            <span className="aim-tick aim-tick-n" />
-            <span className="aim-tick aim-tick-s" />
-            <span className="aim-tick aim-tick-w" />
-            <span className="aim-tick aim-tick-e" />
-            <span className="aim-dot" />
-            {hud.hitFlash > 0 && (
-              <span className="hit-marker" style={{ opacity: hud.hitFlash }}>
-                <span className="hit-slash hit-slash-1" />
-                <span className="hit-slash hit-slash-2" />
-                <span className="hit-slash hit-slash-3" />
-                <span className="hit-slash hit-slash-4" />
-              </span>
-            )}
-          </div>
-
           <div className="combat-bottom">
             {/* Bottom-left: Dodge readiness + Reload button + Ammo indicator */}
             <div className="interactive" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
