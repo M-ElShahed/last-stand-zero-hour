@@ -19,6 +19,10 @@
   overflow-y: hidden;
   padding-bottom: 2px;
   scrollbar-width: none;
+  /* Isolate the row's painting. A chip's own layer could otherwise be composited outside this
+     box and repaint over the map band below it, which is what produced the stray chip seen in
+     review. Containment keeps every descendant's paint inside this element. */
+  contain: paint;
 }
 
 .wm-tabs::-webkit-scrollbar {
