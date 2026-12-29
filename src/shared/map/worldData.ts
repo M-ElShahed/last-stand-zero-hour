@@ -64,6 +64,8 @@ const africaCities: CityCheckpointDef[] = CITIES.map((city) => {
     order: city.stage,
     nameEn: city.nameEn,
     nameAr: city.nameAr,
+    shortEn: city.shortEn,
+    shortAr: city.shortAr,
     x: point.x,
     y: point.y,
     stageNumber: city.stage,

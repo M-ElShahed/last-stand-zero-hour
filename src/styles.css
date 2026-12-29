@@ -296,7 +296,11 @@ body,
 }
 
 .chapter-tabs.compact {
-  flex: 1;
+  /* The three chapter chips get their own row and share it: at 390px they used to wrap into
+     three stacked rows, one per chip. */
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+  gap: 4px;
 }
 
 .chip {
@@ -380,6 +384,239 @@ body,
 .stage-btn.locked {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+
+/* One continent, fifteen cities. The campaign is a single ordered route now, so the dock shows a
+   scrollable rail of the fifteen city checkpoints instead of five tiles per chapter. */
+.chapter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.chapter-chip.locked {
+  opacity: 0.6;
+  border-style: dashed;
+  background: rgba(15, 23, 42, 0.62);
+  color: #cbd5e1;
+}
+
+.chapter-chip.locked.noted {
+  opacity: 0.95;
+  border-color: rgba(226, 232, 240, 0.65);
+}
+
+.chapter-soon {
+  margin-inline-start: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+}
+
+.chapter-lock-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 1px dashed rgba(148, 163, 184, 0.42);
+  background: rgba(15, 23, 42, 0.7);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.city-rail {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding: 7px 2px 9px;
+  margin-bottom: 8px;
+  scrollbar-width: none;
+}
+
+.city-rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* The route itself: one line behind the nodes, fading as it leaves the liberated part. */
+.city-rail::before {
+  content: '';
+  z-index: 0;
+  position: absolute;
+  inset-inline: 10px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.55), rgba(148, 163, 184, 0.18));
+  pointer-events: none;
+}
+
+.city-node {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 58px;
+  padding: 6px 3px 5px;
+  border-radius: 12px;
+  border: 1px solid rgba(186, 230, 253, 0.22);
+  /* Opaque on purpose: the route line runs behind the tiles at the name row, and a translucent
+     tile turned that line into a strike-through on every city name. */
+  background: #0f213a;
+  color: #ffffff;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+  scroll-snap-align: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.city-node-stage {
+  font-size: 9px;
+  font-weight: 900;
+  color: #93c5fd;
+  letter-spacing: 0.4px;
+}
+
+.city-node-name {
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.city-node-stars {
+  display: flex;
+  gap: 0.5px;
+  margin-top: 1px;
+}
+
+.city-node-boss {
+  position: absolute;
+  top: -6px;
+  inset-inline-end: -3px;
+  font-size: 10px;
+}
+
+/* A corner badge, not a curtain: the lock used to cover the tile and the city name with it. */
+.city-node-lock {
+  position: absolute;
+  top: -5px;
+  inset-inline-start: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: #0b1729;
+  color: #cbd5e1;
+}
+
+.city-node.selected {
+  border-color: #fde047;
+  /* An opaque base under the amber wash: a translucent selected tile let the route line show
+     through the city name. */
+  background-color: #1c3554;
+  background-image: linear-gradient(180deg, rgba(251, 191, 36, 0.34), rgba(217, 119, 6, 0.42));
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+/* Dim the contents, never the tile: an opacity on the tile makes its background translucent again
+   and the route line comes back through the city names. */
+.city-node.locked {
+  cursor: not-allowed;
+}
+
+.city-node.locked .city-node-stage,
+.city-node.locked .city-node-name {
+  color: #7c8ba1;
+}
+
+.city-node.locked .city-node-stars {
+  opacity: 0.4;
+}
+
+.city-node.boss {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+/* The map is the campaign's main screen, not a side panel: near full-screen on a phone and tall
+   enough that fifteen checkpoints do not pile up on top of each other. */
+.map-screen {
+  width: min(560px, 95vw);
+  height: 88vh;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  text-align: start;
+  overflow: hidden;
+}
+
+.map-screen-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.map-screen-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #f8fafc;
+  /* One line: a wrapped title costs map height and tells the player nothing new. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-screen-head > div {
+  min-width: 0;
+}
+
+.map-screen-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.map-screen-close {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.map-screen .wm-root {
+  flex: 1;
+  min-height: 0;
 }
 
 .stage-stars {

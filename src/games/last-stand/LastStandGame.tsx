@@ -10,6 +10,7 @@ import {
   Flame,
   Gift,
   Globe,
+  Lock,
   LogOut,
   Pause,
   Play,
@@ -62,7 +63,6 @@ import { mutatorForWave } from '../../game/mutators';
 import { MAX_STAGE_STARS, REQUIRED_UNLOCK_STARS } from '../../game/starRating';
 import {
   BATTLE_PASS_TIERS,
-  CHAPTERS,
   DAILY_MISSIONS,
   DAILY_STREAK_REWARDS,
   getTodayDateKey,
@@ -141,7 +141,9 @@ export default function LastStandGame(props: GameShellProps) {
   const { user, lang, setLang, onExitToHub, onOpenAuth, onOpenAdmin, onOpenBugReport, onPlatformRunComplete, isAdmin } = props;
   const [tab, setTab] = useState<Tab>('play');
   const [missionsSubTab, setMissionsSubTab] = useState<'missions' | 'log'>('missions');
-  const [selectedChapter, setSelectedChapter] = useState<number>(1);
+  // Chapters 2 and 3 are not in this build: the tab is a locked signpost, so the only state it
+  // needs is which one the player tapped.
+  const [lockedChapterNote, setLockedChapterNote] = useState<number | null>(null);
   const [selectedStage, setSelectedStage] = useState<number>(1);
   const [hardcoreMode, setHardcoreMode] = useState<boolean>(false);
   const [showWorldMap, setShowWorldMap] = useState<boolean>(false);
@@ -648,6 +650,18 @@ export default function LastStandGame(props: GameShellProps) {
     };
   }, [profileReady, cacheReady, modelsReady, profile.selectedHeroId]);
 
+  // The campaign rail is fifteen cities wide, so the selected one has to be scrolled into view
+  // itself; without this the rail always opens on stage 1.
+  const cityRailRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const rail = cityRailRef.current;
+    if (!rail) return;
+    rail.querySelector<HTMLElement>('.city-node.selected')?.scrollIntoView({
+      inline: 'center',
+      block: 'nearest',
+    });
+  }, [selectedStage, tab]);
+
   const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number) => {
     if (!modelsReady || !profileReady) return;
     sound.unlock();
@@ -860,7 +874,6 @@ export default function LastStandGame(props: GameShellProps) {
         await adminResetPlayerProfile(fresh, isAdmin);
       }
       setProfile(fresh);
-      setSelectedChapter(1);
       setSelectedStage(1);
       setPreviewHeroId(null);
       setPreviewWeaponId(null);
@@ -1136,7 +1149,6 @@ export default function LastStandGame(props: GameShellProps) {
     persistProfile(next);
   };
 
-  const chapterStages = STAGES.filter((s) => s.actId === selectedChapter);
   const standaloneHref = typeof window !== 'undefined' ? window.location.href : '/';
 
   return (
@@ -1359,19 +1371,21 @@ export default function LastStandGame(props: GameShellProps) {
                 <>
                   <div className="dock-top-row">
                     <div className="chapter-tabs compact">
-                      {CHAPTERS.map((ch) => (
+                      <span className="chip active chapter-chip">
+                        {isAr ? '🌍 أفريقيا (1–15)' : '🌍 Africa (1–15)'}
+                      </span>
+                      {[2, 3].map((chId) => (
                         <button
-                          key={ch.id}
-                          className={`chip ${selectedChapter === ch.id ? 'active' : ''}`}
+                          key={chId}
+                          type="button"
+                          className={`chip chapter-chip locked ${lockedChapterNote === chId ? 'noted' : ''}`}
                           onClick={() => {
-                            setSelectedChapter(ch.id);
-                            const firstStage = (ch.id - 1) * 5 + 1;
-                            if (firstStage <= profile.highestStage) {
-                              setSelectedStage(firstStage);
-                            }
+                            sound.playUiClick();
+                            setLockedChapterNote((cur) => (cur === chId ? null : chId));
                           }}
                         >
-                          {isAr ? (ch.id === 1 ? '🌍 أفريقيا' : `فصل ${ch.id}`) : ch.id === 1 ? '🌍 Africa' : `Ch ${ch.id}`}
+                          <Lock size={10} />
+                          <span>{isAr ? `شابتر ${chId}` : `Ch ${chId}`}</span>
                         </button>
                       ))}
                     </div>
@@ -1414,38 +1428,57 @@ export default function LastStandGame(props: GameShellProps) {
                     </button>
                   </div>
 
-                  <div className="stage-grid compact">
-                    {chapterStages.map((st) => {
-                      const unlocked = st.stage <= profile.highestStage;
+                  {lockedChapterNote !== null && (
+                    <div className="chapter-lock-note">
+                      <Lock size={12} />
+                      <span>
+                        {isAr
+                          ? 'الحملة دلوقتي شابتر واحد: أفريقيا، 15 مدينة. الشباتر 2 و3 (الشرق الأوسط وأوروبا) لسه مش في البيلد.'
+                          : 'The campaign is one chapter now: Africa, fifteen cities. Chapters 2 and 3 (Middle East, Europe) are not in this build.'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="city-rail" ref={cityRailRef}>
+                    {STAGES.map((st) => {
+                      // One answer to "may this stage start": stageAccess owns the rule and every
+                      // caller asks it, instead of each screen comparing highestStage itself.
+                      const unlocked = canLaunchStage(st.stage, profile.highestStage);
                       const stars = profile.stageStars[`s${st.stage}`] || 0;
                       const city = findCityForCampaignStage(st.stage);
+                      const isSel = selectedStage === st.stage;
                       return (
                         <button
                           key={st.stage}
+                          type="button"
                           disabled={!unlocked}
-                          className={`stage-btn ${selectedStage === st.stage ? 'selected' : ''} ${
-                            !unlocked ? 'locked' : ''
+                          className={`city-node ${isSel ? 'selected' : ''} ${unlocked ? '' : 'locked'} ${
+                            st.hasBoss ? 'boss' : ''
                           }`}
                           onClick={() => setSelectedStage(st.stage)}
                           title={isAr ? st.titleAr : st.titleEn}
+                          aria-label={`${isAr ? 'المرحلة' : 'Stage'} ${st.stage}`}
                         >
-                          <span className="stage-num" style={{ fontSize: city ? 10 : undefined, lineHeight: 1.1 }}>
-                            {city
-                              ? `${st.hasBoss ? '💀' : ''}${isAr ? city.shortAr : city.shortEn}`
-                              : st.hasBoss
-                                ? `💀${st.stage}`
-                                : st.stage}
+                          <span className="city-node-stage">{st.stage}</span>
+                          <span className="city-node-name">
+                            {city ? (isAr ? city.shortAr : city.shortEn) : st.stage}
                           </span>
-                          <div className="stage-stars" style={{ gap: 1.5 }}>
+                          <span className="city-node-stars">
                             {[1, 2, 3, 4, 5].map((n) => (
                               <Star
                                 key={n}
-                                size={8}
+                                size={6}
                                 fill={stars >= n ? '#fbbf24' : 'transparent'}
                                 color={stars >= n ? '#fbbf24' : '#475569'}
                               />
                             ))}
-                          </div>
+                          </span>
+                          {st.hasBoss && <span className="city-node-boss">💀</span>}
+                          {!unlocked && (
+                            <span className="city-node-lock">
+                              <Lock size={9} />
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -2703,7 +2736,6 @@ export default function LastStandGame(props: GameShellProps) {
                             sound.playUiClick();
                             const nextStage = lastResult.stageNumber + 1;
                             setSelectedStage(nextStage);
-                            setSelectedChapter(Math.ceil(nextStage / 5));
                             startMission('campaign', nextStage);
                           }}
                         >
@@ -2783,7 +2815,6 @@ export default function LastStandGame(props: GameShellProps) {
                           sound.playUiClick();
                           const nextStage = lastResult.stageNumber + 1;
                           setSelectedStage(nextStage);
-                          setSelectedChapter(Math.ceil(nextStage / 5));
                           startMission('campaign', nextStage);
                         }}
                       >
@@ -2844,38 +2875,28 @@ export default function LastStandGame(props: GameShellProps) {
           profile.stageStars,
           selectedStage
         );
-        const activeTheme = CHAPTERS[Math.max(0, Math.min(CHAPTERS.length - 1, selectedChapter - 1))];
         return (
           <div className="modal-backdrop interactive" onClick={() => setShowWorldMap(false)}>
-            <div
-              className="modal-box"
-              style={{ maxWidth: 440, textAlign: 'start', maxHeight: '90vh', overflowY: 'auto' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <div className="modal-box map-screen" onClick={(e) => e.stopPropagation()}>
+              <div className="map-screen-head">
                 <div>
-                  <div style={{ fontSize: 15, fontWeight: 900, color: '#f8fafc' }}>
-                    {isAr ? '🌍 خريطة التحرير — الشابتر الأول' : '🌍 Chapter One Liberation Map'}
+                  <div className="map-screen-title">
+                    {isAr ? '🌍 خريطة أفريقيا — المراحل 1–15' : '🌍 Africa Liberation Map — Stages 1–15'}
                   </div>
-                  <div style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 700, marginTop: 2 }}>
+                  <div className="map-screen-sub">
                     {isAr
                       ? `مدن محررة: ${campaignProgress.liberatedCount}/${campaignProgress.totalCities}`
                       : `Cities Liberated: ${campaignProgress.liberatedCount}/${campaignProgress.totalCities}`}
                   </div>
                 </div>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: '#fca5a5',
-                    background: 'rgba(239, 68, 68, 0.14)',
-                    border: '1px solid rgba(248, 113, 113, 0.35)',
-                    borderRadius: 999,
-                    padding: '4px 9px',
-                  }}
+                <button
+                  type="button"
+                  className="map-screen-close"
+                  onClick={() => setShowWorldMap(false)}
+                  aria-label={isAr ? 'إغلاق الخريطة' : 'Close map'}
                 >
-                  💀 {isAr ? activeTheme.bossNameAr : activeTheme.bossNameEn}
-                </span>
+                  ✕
+                </button>
               </div>
 
               <WorldMap
@@ -2888,30 +2909,20 @@ export default function LastStandGame(props: GameShellProps) {
                 onSelectCity={(city) => {
                   sound.playUiClick();
                   setMapPreviewCityId(city.id);
-                  if (city.stageNumber && city.stageNumber <= profile.highestStage) {
+                  if (city.stageNumber && canLaunchStage(city.stageNumber, profile.highestStage)) {
                     setSelectedStage(city.stageNumber);
-                    setSelectedChapter(Math.ceil(city.stageNumber / 5));
                   }
                 }}
                 onLaunchCity={(city) => {
                   sound.playUiClick();
                   if (city.stageNumber) {
                     setSelectedStage(city.stageNumber);
-                    setSelectedChapter(Math.ceil(city.stageNumber / 5));
                     setShowWorldMap(false);
                     startMission('campaign', city.stageNumber);
                   }
                 }}
               />
 
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ width: '100%', marginTop: 10 }}
-                onClick={() => setShowWorldMap(false)}
-              >
-                {isAr ? 'إغلاق الخريطة' : 'Close Map'}
-              </button>
             </div>
           </div>
         );
