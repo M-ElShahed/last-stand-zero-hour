@@ -30,6 +30,7 @@ for admins too.
   - **One-time run session nonces** (`POST /api/anticheat/session` -> `POST /api/anticheat/verify-run`) blocking replay attacks.
   - Per-IP and per-UID rate limiting, minimum run durations, per-game plausibility envelopes, and HMAC-signed verification receipts.
   - `GET /api/anticheat/status` reports health, active runs, and anomaly flag count.
+- **Publishing the rules:** `firestore.rules` is enforced only after `firebase deploy --only firestore:rules` (the CLI reads `firebase.json`, which targets `last-stand-db`). A rules change merged to `main` is not live until that runs.
 - **Admin identity (`server.js`, `GET /api/admin/me`):** admin-only endpoints recognise the owner by **UID** (`ADMIN_UID`), never by an email address, and the address is no longer in the client bundle. With `ADMIN_UID` unset every caller is refused, which is the intended failure. The client asks `/api/admin/me` and fails closed.
 - **Firestore Security Rules (`firestore.rules`):**
   - Strict owner isolation, schema allowlists, backward-compatible expansion for Pull The Pin (30 stages / 90 stars) and Hero Tower Math (optional `critChance` & `attackSpeed` upgrades), plus per-write delta bounds to block blatant single-write tampering.

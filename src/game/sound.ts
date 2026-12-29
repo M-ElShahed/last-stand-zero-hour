@@ -19,7 +19,9 @@ class SoundEngine {
   private preloadPromise: Promise<number> | null = null;
   private roomSend: GainNode | null = null;
   private roomDelay: DelayNode | null = null;
-  public muted = false;
+  // Start from the Hub's setting: a player who muted the Hub must not be unmuted by opening a
+  // game, which is what `unlock()` did when this defaulted to false.
+  public muted = hubAudio.getPrefs().muted;
 
   private ensurePackRegistered(): void {
     if (this.packRegistered) return;

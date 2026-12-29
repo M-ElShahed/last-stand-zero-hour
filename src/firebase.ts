@@ -668,8 +668,32 @@ export async function grantLastStandGold(amount: number): Promise<number> {
   const path = `playerProfiles/${user.uid}`;
   try {
     const snapshot = await getDoc(doc(db, 'playerProfiles', user.uid));
-    if (!snapshot.exists()) throw new Error('No Last Stand profile to credit yet.');
-    const current = snapshot.data() as PlayerProfileDoc;
+    // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
+    // gold away silently while the modal still says it was credited, so seed the same profile the
+    // game creates on first launch, inside the create ceilings firestore.rules enforces.
+    const current: PlayerProfileDoc = snapshot.exists()
+      ? (snapshot.data() as PlayerProfileDoc)
+      : {
+          ownerId: user.uid,
+          displayName: (user.displayName || 'Commander').slice(0, 40),
+          gold: 0,
+          highestStage: 1,
+          totalStars: 0,
+          totalKills: 0,
+          endlessBestWave: 0,
+          selectedHeroId: 'marcus',
+          selectedWeaponId: 'ar_m4',
+          unlockedHeroes: ['marcus'],
+          unlockedWeapons: ['ar_m4'],
+          heroLevels: { marcus: 1, elena: 1, tarek: 1, sara: 1 },
+          weaponLevels: { ar_m4: 1, smg_mp5: 1, sg_m870: 1, sr_m24: 1 },
+          stageStars: {},
+          battlePassXp: 0,
+          battlePassClaimedTier: 0,
+          claimedMissions: [],
+          bestSquadReached: 1,
+          updatedAt: new Date().toISOString(),
+        };
     const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
     await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(next, user));
     return next.gold;
