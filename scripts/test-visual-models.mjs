@@ -81,7 +81,6 @@ test('the city signage and the stage grid are wired to the city, not to the visu
   );
 });
 
-test('every chapter city has a visual theme whose signage names that city, and no old region survives', () => {
 test('every chapter city has a visual theme whose signage names that city, and no old region survives', async () => {
   // The stage's signage is drawn in-world, so a theme still reading "DUBAI NEON HWY" while the
   // stage is Harare is a lie the player sees. This covers all fifteen, not the first five.
