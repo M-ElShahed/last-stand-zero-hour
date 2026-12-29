@@ -21,7 +21,7 @@
     "test:cities": "node --test scripts/test-cities.mjs",
     "test:boss": "node --test scripts/test-boss-phases.mjs",
     "test:visuals": "node --test scripts/test-visual-models.mjs",
-    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:telemetry && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:daily-reward && npm run test:cities && npm run test:map-parity && npm run test:boss && npm run test:visuals && npm run test:economy && npm run test:formations && npm run test:pickups && npm run test:spotlight && npm run test:dodge && npm run test:squad-roles && npm run test:mutators && npm run test:stars && npm run test:campaign && npm run test:hero-gates && npm run test:bestiary && npm run test:field-guide && npm run test:leaks && npm run test:bestiary-stages && npm run test:suite-coverage && npm run test:stage-access && npm run test:run-wiring && npm run test:map-zoom && npm run test:endless-clock && npm run test:gate-balance && npm run test:squad-fire && npm run test:opening",
+    "test:all": "npm run test:anticheat && npm run test:tactical && npm run test:gates && npm run test:crownfall && npm run test:hero-tower-math && npm run test:explosion && npm run test:ammo && npm run test:assets && npm run test:telemetry && npm run test:core-loop && npm run test:heroes && npm run test:attachments && npm run test:daily-reward && npm run test:cities && npm run test:map-parity && npm run test:boss && npm run test:visuals && npm run test:economy && npm run test:formations && npm run test:pickups && npm run test:spotlight && npm run test:dodge && npm run test:squad-roles && npm run test:mutators && npm run test:stars && npm run test:campaign && npm run test:hero-gates && npm run test:bestiary && npm run test:field-guide && npm run test:leaks && npm run test:bestiary-stages && npm run test:suite-coverage && npm run test:stage-access && npm run test:run-wiring && npm run test:map-zoom && npm run test:endless-clock && npm run test:gate-balance && npm run test:squad-fire && npm run test:opening && npm run test:gate-flip-sim",
     "test:explosion": "node --test scripts/test-explosion-budget.mjs",
     "test:economy": "node --test scripts/test-economy.mjs",
     "sim:progression": "node scripts/progression-sim.mjs",
@@ -50,7 +50,8 @@
     "test:endless-clock": "node --test scripts/test-endless-clock.mjs",
     "test:gate-balance": "node --test scripts/test-gate-balance.mjs",
     "test:squad-fire": "node --test scripts/test-squad-fire.mjs",
-    "test:opening": "node --test scripts/test-opening.mjs"
+    "test:opening": "node --test scripts/test-opening.mjs",
+    "test:gate-flip-sim": "node --test scripts/test-gate-flip-sim.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"
