@@ -571,6 +571,25 @@ body,
   padding: 12px;
   text-align: start;
   overflow: hidden;
+  /* The map's first paint could show a stray chip painted outside its row (#70). A short fade
+     throws that first paint away instead of showing it: the panel composites from transparent, so
+     the bad frame is never the one a player reads. Cosmetic, first paint only. */
+  animation: map-screen-in 150ms ease-out both;
+}
+
+@keyframes map-screen-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-screen {
+    animation: none;
+  }
 }
 
 .map-screen-head {
