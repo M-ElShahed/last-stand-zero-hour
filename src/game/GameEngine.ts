@@ -97,6 +97,7 @@ import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type Squad
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { gateChargeCeiling, gateChargePerBullet } from './gateBalance';
 import { squadAimOffsets } from './squadFire';
+import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
 import { leakDamage, leakLabel } from './leaks';
@@ -663,7 +664,9 @@ export class GameEngine {
     this.fireCooldown = 0.18;
     this.ammoConfig = getAmmoConfigWithAttachments(params.weapon.id, this.attachmentLevels);
     this.ammo = createAmmoState(this.ammoConfig);
-    this.nextSpawnTimer = 0.65;
+    // The road stays empty long enough to read the lane and pick a gate: 2.5s on stage 1, easing
+    // to 1.5s by stage 5, and half a second less on hardcore.
+    this.nextSpawnTimer = openingCalmSec(this.currentStage?.stage ?? 1, this.hardcore);
     this.nextEventTimer = 1.5;
     this.nextChargerAmbushTimer = activeCity
       ? activeCity.ambushInitialDelaySec
