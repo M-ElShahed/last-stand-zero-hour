@@ -199,3 +199,69 @@ test('rate limiter blocks excessive run session creation bursts', () => {
   }
   assert.equal(blocked, true);
 });
+
+test('a run survives the instance that started it', async () => {
+  // Cloud Run recycles containers. The run map lives in memory, so an honest run used to fail
+  // with missing_session the moment the instance changed. The signed session token is what makes
+  // that restart survivable.
+  const secret = 'test-secret-cold-start';
+  const first = createAntiCheatEngine({ secret, fetchFn: async () => ({ ok: false }) });
+  const started = first.startRunSession({ gameId: 'last-stand', mode: 'campaign', stage: 1, uid: 'u1' });
+  assert.equal(started.ok, true);
+  assert.ok(started.sessionToken, 'the session must come back with a token');
+
+  const second = createAntiCheatEngine({ secret, fetchFn: async () => ({ ok: false }) });
+  const verified = second.verifyRunResult({
+    runId: started.runId,
+    sessionToken: started.sessionToken,
+    gameId: 'last-stand',
+    mode: 'campaign',
+    stage: 1,
+    stats: { kills: 20, starsEarned: 3, rewardEarned: 120, xpGain: 40, wave: 1, elapsedMs: 60_000, victory: true },
+    uid: 'u1',
+  });
+  assert.notEqual(verified.status, 403, 'a restarted instance must not reject an honest run');
+  assert.equal(verified.ok, true);
+
+  // The same token replayed against that instance is still caught.
+  const replay = second.verifyRunResult({
+    runId: started.runId,
+    sessionToken: started.sessionToken,
+    gameId: 'last-stand',
+    mode: 'campaign',
+    stage: 1,
+    stats: { kills: 20, starsEarned: 3, rewardEarned: 120, xpGain: 40, wave: 1, elapsedMs: 60_000, victory: true },
+    uid: 'u1',
+  });
+  assert.equal(replay.status, 409);
+  assert.deepEqual(replay.flags, ['replay_attempt']);
+});
+
+test('a token that was tampered with, or belongs to another player, is refused', () => {
+  const secret = 'test-secret-tamper';
+  const engine = createAntiCheatEngine({ secret, fetchFn: async () => ({ ok: false }) });
+  const started = engine.startRunSession({ gameId: 'last-stand', mode: 'campaign', stage: 3, uid: 'u1' });
+  const other = createAntiCheatEngine({ secret: 'different-secret', fetchFn: async () => ({ ok: false }) });
+
+  const wrongSecret = other.verifyRunResult({
+    runId: started.runId, sessionToken: started.sessionToken,
+    gameId: 'last-stand', mode: 'campaign', stage: 3, stats: {}, uid: 'u1',
+  });
+  assert.equal(wrongSecret.status, 403, 'a token signed with another secret is not a session');
+
+  const tampered = `${started.sessionToken.split('.')[0]}.${'0'.repeat(64)}`;
+  const badSig = other.verifyRunResult({
+    runId: started.runId, sessionToken: tampered,
+    gameId: 'last-stand', mode: 'campaign', stage: 3, stats: {}, uid: 'u1',
+  });
+  assert.equal(badSig.status, 403);
+
+  // Same secret, different player: the token is valid but belongs to someone else.
+  const fresh = createAntiCheatEngine({ secret, fetchFn: async () => ({ ok: false }) });
+  const someoneElse = fresh.verifyRunResult({
+    runId: started.runId, sessionToken: started.sessionToken,
+    gameId: 'last-stand', mode: 'campaign', stage: 3, stats: {}, uid: 'u2',
+  });
+  assert.equal(someoneElse.status, 403);
+  assert.deepEqual(someoneElse.flags, ['owner_mismatch']);
+});

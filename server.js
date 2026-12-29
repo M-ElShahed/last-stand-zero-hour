@@ -68,6 +68,7 @@ app.post('/api/anticheat/verify-run', async (req, res) => {
   const body = req.body || {};
   const result = antiCheat.verifyRunResult({
     runId: cleanStr(body.runId, 64),
+    sessionToken: cleanStr(body.sessionToken, 2048),
     gameId: cleanStr(body.gameId, 32),
     mode: cleanStr(body.mode, 24),
     stage: body.stage,
