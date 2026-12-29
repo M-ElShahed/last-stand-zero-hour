@@ -95,7 +95,7 @@ import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, sep
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
-import { gateAppliedValue, gateChargeCeiling, gateChargePerBullet } from './gateBalance';
+import { deliveredFireRate, gateAppliedValue, gateChargeCeiling, gateChargePerBullet, nextShotInterval } from './gateBalance';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -2705,11 +2705,12 @@ export class GameEngine {
         this.fireCooldown = 1 / Math.max(1, rof);
         // Measure what the gun delivers, not what the buffs asked for.
         if (this.lastShotAtSec >= 0) {
-          const interval = this.shotClockSec - this.lastShotAtSec;
-          this.shotIntervalSec = this.shotIntervalSec > 0 ? this.shotIntervalSec * 0.7 + interval * 0.3 : interval;
+          // A jam, an empty lane or the run ending leaves a long gap; folding that into the average
+          // would make the next bullet charge a whole step, so it restarts the measurement instead.
+          this.shotIntervalSec = nextShotInterval(this.shotIntervalSec, this.shotClockSec - this.lastShotAtSec, rof);
         }
         this.lastShotAtSec = this.shotClockSec;
-        const deliveredRof = this.shotIntervalSec > 0 ? Math.min(rof, 1 / this.shotIntervalSec) : rof;
+        const deliveredRof = deliveredFireRate(rof, this.shotIntervalSec);
         this.fireFromRig(this.heroRig, aimAngleY, false, deliveredRof);
         // Squadmates spread across the lane instead of stacking on the hero's line.
         const squadOffsets = squadAimOffsets(this.squadRigs.length);

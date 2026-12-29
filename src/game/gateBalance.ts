@@ -126,6 +126,32 @@ export function gateAppliedValue(value: number): number {
   return rounded === 0 ? 0 : rounded;
 }
 
+/**
+ * The longest gap between two shots that still counts as firing.
+ *
+ * A gap longer than this is a pause, not a rate: a jammed weapon, an empty lane, a reload or the
+ * run ending. Folding a two-second pause into the moving average would tell the next bullet the gun
+ * fires every two seconds, and that bullet would then charge a whole step. Review found exactly
+ * that path before it shipped.
+ */
+export function isFiringGap(intervalSec: number, requestedRate: number): boolean {
+  const rate = Number.isFinite(requestedRate) && requestedRate > 0 ? requestedRate : 1;
+  return Number.isFinite(intervalSec) && intervalSec > 0 && intervalSec <= Math.max(0.25, 2 / rate);
+}
+
+/** Fold a measured shot interval into the average, or restart the average after a pause. */
+export function nextShotInterval(previousSec: number, intervalSec: number, requestedRate: number): number {
+  if (!isFiringGap(intervalSec, requestedRate)) return 0;
+  return previousSec > 0 ? previousSec * 0.7 + intervalSec * 0.3 : intervalSec;
+}
+
+/** The rate the gun is actually delivering, never above what the buffs asked for. */
+export function deliveredFireRate(requestedRate: number, shotIntervalSec: number): number {
+  const rate = Number.isFinite(requestedRate) && requestedRate > 0 ? requestedRate : 1;
+  if (!(shotIntervalSec > 0)) return rate;
+  return Math.min(rate, 1 / shotIntervalSec);
+}
+
 /** The cap a gate's value can reach from charging, by kind. */
 export function gateChargeCeiling(kind: string): number {
   return kind === 'squad' ? 2 : 30;

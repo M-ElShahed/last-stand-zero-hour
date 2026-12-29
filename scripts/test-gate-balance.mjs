@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 
 const {
   GATE_CHARGE_MAX_PER_SEC,
+  deliveredFireRate,
+  isFiringGap,
+  nextShotInterval,
   GATE_SQUAD_CHARGE_WEIGHT,
   gateAppliedValue,
   gateChargeCeiling,
@@ -239,6 +242,27 @@ test('a gate resolves at the value it displays', () => {
   assert.equal(gateAppliedValue(1.5), 2);
   assert.equal(gateAppliedValue(0), 0);
   assert.equal(gateAppliedValue(NaN), 0, 'a broken value must not become NaN damage');
+});
+
+/**
+ * The pause case review found before it shipped: a jam, an empty lane or the run ending leaves a
+ * gap of a second or more. Folded into the moving average, that gap tells the next bullet the gun
+ * fires once every two seconds, and the bullet charges a whole step.
+ */
+test('a pause is not a firing rate, so it restarts the measurement instead of inflating a bullet', () => {
+  const rof = 42.9;
+  // A 2s gap - a TRAP JAM, or the lane going quiet - is not firing.
+  assert.equal(isFiringGap(2.0, rof), false);
+  assert.equal(nextShotInterval(0.023, 2.0, rof), 0, 'a pause must reset the average, not feed it');
+  assert.equal(deliveredFireRate(rof, 0), rof, 'after a pause the gun is measured against what it asks for');
+  // And a normal gap between shots is firing.
+  assert.equal(isFiringGap(1 / 30, rof), true);
+  const averaged = nextShotInterval(1 / 30, 1 / 30, rof);
+  assert.ok(Math.abs(averaged - 1 / 30) < 1e-9);
+  assert.ok(Math.abs(deliveredFireRate(rof, averaged) - 30) < 1e-9, 'a 60fps gun delivering 30/s must report 30/s');
+  // The bullet that follows a pause charges a share of a step, never a whole one.
+  const perPull = gateChargePerPull(5, { pellets: 1, fireRate: deliveredFireRate(rof, 0) });
+  assert.ok(perPull < 1, `the first bullet after a pause charged ${perPull}, a whole step`);
 });
 
 test('the charge ceiling keeps a squad gate from growing like a damage gate', () => {
