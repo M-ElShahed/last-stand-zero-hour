@@ -4,18 +4,33 @@ import * as THREE from 'three';
 
 const { retargetRotationClip } = await import('../src/game/retarget.ts');
 
-/** Two bones with the same name and different rest rotations, as the two rigs really are. */
-const buildRig = (restQuat) => {
+/**
+ * A three-bone chain - Hips > RightUpLeg > RightLeg - so the bone under test sits below a parent
+ * whose world frame is not the identity. The two rigs are given different rest rotations at Hips
+ * and RightUpLeg, which is what the real bodies do: `hero_tarek` and the converted zombies do not
+ * share a hips orientation, and the thighs sit 180 degrees apart, so every bone below a thigh has
+ * a different parent world frame in the two rigs.
+ *
+ * The earlier fixture had both parents at identity in both rigs, which made the parent-frame
+ * correction (A) the identity and left the whole A term untested - deleting it kept the suite green.
+ */
+const buildRig = ({ hipsQuat, legQuat }) => {
   const root = new THREE.Group();
   root.name = 'Armature';
   const hips = new THREE.Group();
   hips.name = 'mixamorig:Hips';
+  hips.position.set(0, 1.05, 0);
   const leg = new THREE.Group();
   leg.name = 'mixamorig:RightUpLeg';
+  const shin = new THREE.Group();
+  shin.name = 'mixamorig:RightLeg';
+  shin.position.set(0, -0.42, 0);
+  leg.add(shin);
   hips.add(leg);
   root.add(hips);
-  leg.quaternion.copy(restQuat);
-  return { root, hips, leg };
+  hips.quaternion.copy(hipsQuat);
+  leg.quaternion.copy(legQuat);
+  return { root, hips, leg, shin };
 };
 
 const worldQuat = (obj) => {
@@ -45,8 +60,8 @@ const clipWith = (boneName, quat) =>
  */
 test('a matching rig is left alone', () => {
   const rest = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.3);
-  const source = buildRig(rest.clone());
-  const target = buildRig(rest.clone());
+  const source = buildRig({ hipsQuat: rest.clone(), legQuat: new THREE.Quaternion() });
+  const target = buildRig({ hipsQuat: rest.clone(), legQuat: new THREE.Quaternion() });
   const pose = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7);
   const out = retargetRotationClip(source.root, target.root, clipWith('mixamorig:RightUpLeg', pose));
   const v = out.tracks[0].values;
@@ -55,8 +70,8 @@ test('a matching rig is left alone', () => {
 });
 
 test('a 180 degree bind difference is corrected, and correcting back returns the original', () => {
-  const source = buildRig(new THREE.Quaternion());
-  const target = buildRig(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+  const source = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
+  const target = buildRig({ hipsQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), legQuat: new THREE.Quaternion() });
   const pose = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7);
 
   const there = retargetRotationClip(source.root, target.root, clipWith('mixamorig:RightUpLeg', pose));
@@ -76,9 +91,50 @@ test('a 180 degree bind difference is corrected, and correcting back returns the
   );
 });
 
+const angleBetween = (a, b) => THREE.MathUtils.radToDeg(2 * Math.acos(Math.min(1, Math.abs(a.dot(b)))));
+
+/**
+ * The parent-frame correction (A) is what re-expresses the source pose in the destination's parent
+ * frame. It is the identity whenever both rigs hold the same parent world frame, which is exactly
+ * the case the earlier fixture built - so a reviewer could delete the whole A term and the suite
+ * stayed green. This fixture gives the two rigs different rest rotations at Hips and at the thigh,
+ * so the bone under test (RightLeg) hangs below a parent frame that genuinely differs, and the
+ * assertion is the invariant A exists for: the destination bone's world rotation must equal the
+ * source bone's world-space delta from its own rest, applied to the destination's rest world.
+ */
+test('the world-space delta survives a parent frame that differs between the rigs', () => {
+  const src = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
+  const dst = buildRig({
+    hipsQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI * 0.9),
+    legQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI),
+  });
+  const pose = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7);
+
+  const srcShinRest = worldQuat(src.shin);
+  const dstShinRest = worldQuat(dst.shin);
+  assert.ok(
+    angleBetween(srcShinRest, dstShinRest) > 10,
+    'the fixture is useless unless the two rigs really do have different world frames at the bone'
+  );
+
+  const srcPosed = srcShinRest.clone().multiply(pose);
+  const expected = srcPosed
+    .clone()
+    .multiply(srcShinRest.clone().invert())
+    .multiply(dstShinRest);
+
+  const out = retargetRotationClip(src.root, dst.root, clipWith('mixamorig:RightLeg', pose));
+  const v = out.tracks[0].values;
+  const qOut = new THREE.Quaternion(v[0], v[1], v[2], v[3]);
+  const actual = dstShinRest.clone().multiply(qOut);
+
+  const drift = angleBetween(expected, actual);
+  assert.ok(drift < 0.5, `the corrected pose drifted ${drift.toFixed(2)} deg from the source's world delta`);
+});
+
 test('the corrected pose stays a unit quaternion, or the rig stretches', () => {
-  const source = buildRig(new THREE.Quaternion());
-  const target = buildRig(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+  const source = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
+  const target = buildRig({ hipsQuat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), legQuat: new THREE.Quaternion() });
   const out = retargetRotationClip(source.root, target.root, clipWith('mixamorig:RightUpLeg', new THREE.Quaternion(0.1, 0.2, 0.3, 0.9).normalize()));
   const v = out.tracks[0].values;
   const q = new THREE.Quaternion(v[0], v[1], v[2], v[3]);
@@ -86,8 +142,8 @@ test('the corrected pose stays a unit quaternion, or the rig stretches', () => {
 });
 
 test('bones the destination does not have are dropped rather than animated into nothing', () => {
-  const source = buildRig(new THREE.Quaternion());
-  const target = buildRig(new THREE.Quaternion());
+  const source = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
+  const target = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
   const clip = new THREE.AnimationClip('run', 1, [
     new THREE.QuaternionKeyframeTrack('mixamorig:RightUpLeg.quaternion', [0], [0, 0, 0, 1]),
     new THREE.QuaternionKeyframeTrack('mixamorig:MissingBone.quaternion', [0], [0, 0, 0, 1]),
@@ -99,8 +155,8 @@ test('bones the destination does not have are dropped rather than animated into 
 });
 
 test('the clip keeps its name and duration, so the rig still finds it by name', () => {
-  const source = buildRig(new THREE.Quaternion());
-  const target = buildRig(new THREE.Quaternion());
+  const source = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
+  const target = buildRig({ hipsQuat: new THREE.Quaternion(), legQuat: new THREE.Quaternion() });
   const out = retargetRotationClip(source.root, target.root, clipWith('mixamorig:RightUpLeg', new THREE.Quaternion()));
   assert.equal(out.name, 'run');
   assert.equal(out.duration, 1);
