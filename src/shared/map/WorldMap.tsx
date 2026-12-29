@@ -76,6 +76,13 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   // its neighbours: the descriptor lives in the card, the stage number on the checkpoint.
   const cityLabel = (city: CityCheckpointDef) => labelFor(city, isAr);
 
+  // Text in an SVG scales with the viewBox, so a zoom level magnified the names as well as the
+  // map: at South they were twice the size and drifted a hundred pixels from their own dot. The
+  // size is expressed in map units derived from the visible width, which keeps the rendered size
+  // constant however far the map is zoomed.
+  const viewBoxWidth = Number(viewBox.split(/\s+/)[2]) || 220;
+  const labelFont = (9 * viewBoxWidth) / 220;
+
   const nodeRadius = (city: CityCheckpointDef) =>
     city.isBoss ? 10 : focus === 'world' ? 5.4 : 8.4;
 
@@ -110,8 +117,9 @@ export const WorldMap: React.FC<WorldMapProps> = ({
       Number.isFinite(sliceY) && Number.isFinite(sliceH)
         ? { top: sliceY - sliceH * 0.3, bottom: sliceY + sliceH * 1.3 }
         : undefined,
-      isAr ? LABEL_CHAR_W_AR : LABEL_CHAR_W,
-      isAr
+      (isAr ? 0.62 : 0.58) * labelFont,
+      isAr,
+      labelFont * 1.35
     );
   }, [focus, zoom, focusedRegion, sliceBand, activeCityId, isAr]);
 
@@ -318,6 +326,8 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                   y={city.y + labelSlot.dy}
                   className="wm-city-label"
                   textAnchor={labelSlot.anchor}
+                  // Inline, not an attribute: the stylesheet's font-size would win over it.
+                  style={{ fontSize: labelFont }}
                 >
                   {cityLabel(city)}
                 </text>

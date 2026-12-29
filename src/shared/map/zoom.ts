@@ -103,7 +103,8 @@ export function placeCityLabels(
   boundsX?: { left: number; right: number },
   boundsY?: { top: number; bottom: number },
   charWidth: number = LABEL_CHAR_W,
-  rtl: boolean = false
+  rtl: boolean = false,
+  lineHeight: number = LABEL_H
 ): Map<string, LabelSlot> {
   const boxes: { x: number; y: number; w: number; h: number }[] = [];
   const nodes = cities.map((city) => {
@@ -142,25 +143,25 @@ export function placeCityLabels(
         dx: r + 3,
         dy: -r - 4,
         anchor: rtl ? 'end' : 'start',
-        box: { ...span(city.x + r + 3, rtl ? 'end' : 'start'), y: city.y - r - 4 - LABEL_H - 3, h: LABEL_H + 6 },
+        box: { ...span(city.x + r + 3, rtl ? 'end' : 'start'), y: city.y - r - 4 - lineHeight - 3, h: lineHeight + 6 },
       },
       {
         dx: -r - 3,
         dy: -r - 4,
         anchor: rtl ? 'start' : 'end',
-        box: { ...span(city.x - r - 3, rtl ? 'start' : 'end'), y: city.y - r - 4 - LABEL_H - 3, h: LABEL_H + 6 },
+        box: { ...span(city.x - r - 3, rtl ? 'start' : 'end'), y: city.y - r - 4 - lineHeight - 3, h: lineHeight + 6 },
       },
       {
         dx: r + 3,
         dy: r + 12,
         anchor: rtl ? 'end' : 'start',
-        box: { ...span(city.x + r + 3, rtl ? 'end' : 'start'), y: city.y + r + 3, h: LABEL_H + 6 },
+        box: { ...span(city.x + r + 3, rtl ? 'end' : 'start'), y: city.y + r + 3, h: lineHeight + 6 },
       },
       {
         dx: -r - 3,
         dy: r + 12,
         anchor: rtl ? 'start' : 'end',
-        box: { ...span(city.x - r - 3, rtl ? 'start' : 'end'), y: city.y + r + 3, h: LABEL_H + 6 },
+        box: { ...span(city.x - r - 3, rtl ? 'start' : 'end'), y: city.y + r + 3, h: lineHeight + 6 },
       },
     ];
     // A name near the right edge runs off the map, so the slots that point inward come first.
@@ -179,6 +180,14 @@ export function placeCityLabels(
       if (boundsY && (slot.box.y < boundsY.top || slot.box.y + slot.box.h > boundsY.bottom)) return false;
       if (boxes.some((b) => overlaps(slot.box, b))) return false;
       if (nodes.some((n) => n.id !== city.id && overlaps(slot.box, n))) return false;
+      // A name has to read as belonging to the checkpoint it sits next to. If its centre ends up
+      // nearer another checkpoint's centre than its own, it reads as that one's name.
+      const cx = slot.box.x + slot.box.w / 2;
+      const cy = slot.box.y + slot.box.h / 2;
+      const dist = (n: { x: number; y: number; w: number; h: number }) =>
+        Math.hypot(cx - (n.x + n.w / 2), cy - (n.y + n.h / 2));
+      const own = nodes.find((n) => n.id === city.id);
+      if (own && nodes.some((n) => n.id !== city.id && dist(n) < dist(own))) return false;
       return true;
     };
     const chosen = slots.find(fits) ?? (isSelected ? slots.find((slot) => {
