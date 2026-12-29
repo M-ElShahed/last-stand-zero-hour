@@ -222,7 +222,10 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             const isSelected = city.id === activeCityId;
             // Bigger targets: the node is the smallest thing a thumb has to hit on a phone.
             const r = city.isBoss ? 10 : focus === 'world' ? 5.4 : 8.4;
-            const showLabel = focus === city.regionId;
+            // Fifteen names on one continent collide into mush. The overview shows the stage
+            // number on each checkpoint; the name appears once a zoom level spreads them out.
+            const showLabel = focus === city.regionId && zoom !== 'all';
+            const labelAbove = city.order % 2 === 0;
             return (
               <g
                 key={city.id}
@@ -247,7 +250,11 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                   </text>
                 )}
                 {showLabel && (
-                  <text y={city.isBoss ? r + 11 : -r - 5} className="wm-city-label" textAnchor="middle">
+                  <text
+                    y={labelAbove ? -r - 5 : r + 12}
+                    className="wm-city-label"
+                    textAnchor="middle"
+                  >
                     {isAr ? city.nameAr : city.nameEn}
                   </text>
                 )}

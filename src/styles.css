@@ -405,6 +405,7 @@ body,
 }
 
 .chapter-soon {
+  margin-inline-start: 3px;
   font-size: 9px;
   font-weight: 800;
   padding: 1px 5px;
