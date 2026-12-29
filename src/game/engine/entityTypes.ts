@@ -64,6 +64,10 @@ export interface BulletEntity {
   explosive: boolean;
   life: number;
   hitIds: Set<number>;
+  /** The weapon that fired this bullet, so a gate is charged by fire rate and pellets, not by count. */
+  pellets: number;
+  fireRate: number;
+  isSquad: boolean;
 }
 
 export interface GateEntity {

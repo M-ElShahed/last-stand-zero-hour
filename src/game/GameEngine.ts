@@ -95,6 +95,9 @@ import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, sep
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
+import { deliveredFireRate, gateAppliedValue, gateChargeCeiling, gateChargePerBullet, nextShotInterval } from './gateBalance';
+import { squadAimOffsets } from './squadFire';
+import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
 import { leakDamage, leakLabel } from './leaks';
@@ -311,6 +314,19 @@ export class GameEngine {
   private pendingKillGold = 0;
   private lastKillGoldToastAt = -99;
   private fireCooldown = 0;
+  /**
+   * The rate the gun is actually delivering, measured from the shots themselves.
+   *
+   * `rof` above is what the buffs ask for, and it is not what the engine can give: the fire loop
+   * takes at most one shot per frame and resets its cooldown without carrying the remainder, so a
+   * 42.9/s request on a 60fps frame delivers about 30/s. A gate charged from the requested rate
+   * then charges slower than the model says (review measured 3.08s for a -15 gate). This is an
+   * exponential moving average of the interval between shots, which is what the gun actually does;
+   * it is reset on a reload so a magazine gap does not inflate the charge that follows it.
+   */
+  private shotIntervalSec = 0;
+  private shotClockSec = 0;
+  private lastShotAtSec = -1;
   private ammoConfig: AmmoConfig = ammoConfigFor('ar_m4');
   private ammo: AmmoState = createAmmoState(ammoConfigFor('ar_m4'));
   private droneFireCooldown = 0;
@@ -661,7 +677,9 @@ export class GameEngine {
     this.fireCooldown = 0.18;
     this.ammoConfig = getAmmoConfigWithAttachments(params.weapon.id, this.attachmentLevels);
     this.ammo = createAmmoState(this.ammoConfig);
-    this.nextSpawnTimer = 0.65;
+    // The road stays empty long enough to read the lane and pick a gate: 2.5s on stage 1, easing
+    // to 1.5s by stage 5, and half a second less on hardcore.
+    this.nextSpawnTimer = openingCalmSec(this.currentStage?.stage ?? 1, this.hardcore);
     this.nextEventTimer = 1.5;
     this.nextChargerAmbushTimer = activeCity
       ? activeCity.ambushInitialDelaySec
@@ -755,6 +773,13 @@ export class GameEngine {
         runEnded: engine.runEnded,
         destroyed: engine.destroyed,
         paused: engine.paused,
+        // The weapon and the rate actually being fired, so a measured gate flip can be attributed to
+        // the profile that produced it instead of assumed to be the default one.
+        weapon: engine.currentWeapon.id,
+        weaponPellets: engine.currentWeapon.pellets,
+        weaponFireRate: engine.currentWeapon.fireRate,
+        fireRateMult: engine.fireRateMult,
+        squad: engine.squadRigs.length,
         gates: engine.gates.map((g) => ({ x: g.x, z: g.z, kind: g.kind, value: g.value })),
         zombies: engine.zombies.filter((z) => !z.dying).map((z) => ({
           x: z.rig.root.position.x,
@@ -1273,7 +1298,11 @@ export class GameEngine {
   }
 
   private redrawGateCanvas(gate: GateEntity): void {
-    const { ctx, canvas, kind, value } = gate;
+    const { ctx, canvas, kind } = gate;
+    // Charge is fractional now (a pull can add 1.29), so the label rounds: a gate reading
+    // "-14.799999999999999%" is a floating-point artefact, not a number a player can use. The same
+    // function resolves the gate when the player walks into it, so the label and the effect agree.
+    const value = gateAppliedValue(gate.value);
     const positive = value >= 0;
     gate.topGlowMat.color.setHex(positive ? 0x34d399 : 0xf87171);
     const baseGlow = gate.group.children.find((child) => child instanceof THREE.Mesh && child.position.y < 0.2) as THREE.Mesh | undefined;
@@ -1923,6 +1952,9 @@ export class GameEngine {
   }
 
   private beginReload(): void {
+    // A magazine gap is not the gun's firing rate; the measurement restarts after it.
+    this.shotIntervalSec = 0;
+    this.lastShotAtSec = -1;
     // Overclock mutator: the magazine refills instead of costing a reload window.
     if (this.mutator.noReload) {
       this.ammo = createAmmoState(this.ammoConfig);
@@ -1949,7 +1981,7 @@ export class GameEngine {
     this.emitHud();
   }
 
-  private fireFromRig(rig: HumanoidRig, aimAngleY: number, isSquad: boolean): void {
+  private fireFromRig(rig: HumanoidRig, aimAngleY: number, isSquad: boolean, shotsPerSecond?: number): void {
     const weapon = this.currentWeapon;
     const heroMult = getEffectiveHeroDamageMult(this.currentHero, this.currentHeroLevel);
     const baseDmg = getWeaponDamageWithAttachments(weapon, this.currentWeaponLevel, this.attachmentLevels);
@@ -2029,6 +2061,11 @@ export class GameEngine {
         explosive: this.explosiveAmmo || isOverdrive,
         life: weapon.range / speed,
         hitIds: new Set<number>(),
+        pellets,
+        // The rate actually being fired, not the weapon's base rate: a fire-rate buff or Overdrive
+        // makes each pull smaller, so a gate still charges the same amount per second.
+        fireRate: shotsPerSecond ?? weapon.fireRate,
+        isSquad,
       });
     }
   }
@@ -2658,6 +2695,7 @@ export class GameEngine {
     // Auto-fire, gated on the magazine. Unlimited rounds gave the player a fixed kill rate, so the
     // lane either never filled or could never be recovered and where the fire went could not
     // matter. The squad fires on the same trigger pull, so a squad is not a way around the magazine.
+    this.shotClockSec += dt;
     if (!this.runEnded && targetObj && this.weaponJammedSec <= 0) {
       this.fireCooldown -= dt;
       if (this.fireCooldown <= 0 && consumeRound(this.ammo)) {
@@ -2665,8 +2703,18 @@ export class GameEngine {
         const overdriveBoost = this.overdriveSec > 0 ? 1.9 : 1.0;
         const rof = this.currentWeapon.fireRate * this.fireRateMult * tarekBoost * overdriveBoost;
         this.fireCooldown = 1 / Math.max(1, rof);
-        this.fireFromRig(this.heroRig, aimAngleY, false);
-        this.squadRigs.forEach((sq) => this.fireFromRig(sq, aimAngleY, true));
+        // Measure what the gun delivers, not what the buffs asked for.
+        if (this.lastShotAtSec >= 0) {
+          // A jam, an empty lane or the run ending leaves a long gap; folding that into the average
+          // would make the next bullet charge a whole step, so it restarts the measurement instead.
+          this.shotIntervalSec = nextShotInterval(this.shotIntervalSec, this.shotClockSec - this.lastShotAtSec, rof);
+        }
+        this.lastShotAtSec = this.shotClockSec;
+        const deliveredRof = deliveredFireRate(rof, this.shotIntervalSec);
+        this.fireFromRig(this.heroRig, aimAngleY, false, deliveredRof);
+        // Squadmates spread across the lane instead of stacking on the hero's line.
+        const squadOffsets = squadAimOffsets(this.squadRigs.length);
+        this.squadRigs.forEach((sq, i) => this.fireFromRig(sq, aimAngleY + squadOffsets[i], true, deliveredRof));
         if (this.ammo.inMagazine <= 0) this.beginReload();
       }
     }
@@ -2820,10 +2868,17 @@ export class GameEngine {
             Math.abs(b.mesh.position.x - g.x) < g.width * 0.48
           ) {
             b.hitIds.add(g.id);
-            g.value = Math.min(g.kind === 'squad' ? 2 : 30, g.value + g.step);
-            g.pulse = 1.0;
-            this.redrawGateCanvas(g);
-            this.spawnHitParticles(b.mesh.position, g.value >= 0 ? 0x10b981 : 0xf87171, 2);
+            // Charge by the weapon's fire profile, not by how many bullets happen to be in the air:
+            // a five-pellet pull charges the same as a single-pellet pull. Squad bullets come back
+            // at weight 0, so this per-bullet call is the whole charge model and there is no
+            // second place that adds charge the rate function does not know about.
+            const charge = gateChargePerBullet(g.step, { pellets: b.pellets, fireRate: b.fireRate, squad: b.isSquad });
+            if (charge > 0) {
+              g.value = Math.min(gateChargeCeiling(g.kind), g.value + charge);
+              g.pulse = 1.0;
+              this.redrawGateCanvas(g);
+              this.spawnHitParticles(b.mesh.position, gateAppliedValue(g.value) >= 0 ? 0x10b981 : 0xf87171, 2);
+            }
           }
         }
       }
@@ -2877,7 +2932,10 @@ export class GameEngine {
           }
         }
       }
-      const pos = g.value >= 0;
+      // Resolve at the number the board showed. Reading the raw value let a gate display "0" in
+      // green and then hand out TRAP JAM because the unrounded charge was still negative.
+      const appliedValue = gateAppliedValue(g.value);
+      const pos = appliedValue >= 0;
       sound.playGateBuff(pos);
       sound.haptic(pos ? 15 : 35);
 
@@ -2890,18 +2948,18 @@ export class GameEngine {
           this.damagePlayer(35, { bypassGrace: true, label: 'TRAP JAM!' });
         }
       } else if (g.kind === 'firerate') {
-        this.fireRateMult = THREE.MathUtils.clamp(this.fireRateMult + g.value / 100, 0.65, 1.65);
+        this.fireRateMult = THREE.MathUtils.clamp(this.fireRateMult + appliedValue / 100, 0.65, 1.65);
         this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'FIRE RATE UP!' : 'FIRE RATE DOWN!', pos ? '#10b981' : '#ef4444', true);
       } else if (g.kind === 'damage') {
-        this.damageMult = THREE.MathUtils.clamp(this.damageMult + g.value / 100, 0.65, 1.7);
+        this.damageMult = THREE.MathUtils.clamp(this.damageMult + appliedValue / 100, 0.65, 1.7);
         this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), pos ? 'DAMAGE UP!' : 'DAMAGE DOWN!', pos ? '#10b981' : '#ef4444', true);
       } else if (g.kind === 'squad') {
-        if (g.value > 0) {
+        if (appliedValue > 0) {
           const before = this.squadRigs.length;
           if (g.heroId) {
             this.addSquadmate(g.heroId);
           } else {
-            for (let s = 0; s < g.value; s++) this.addSquadmate();
+            for (let s = 0; s < appliedValue; s++) this.addSquadmate();
           }
           const added = this.squadRigs.length - before;
           if (added > 0) {
@@ -2920,8 +2978,8 @@ export class GameEngine {
               true
             );
           }
-        } else {
-          const loseCount = Math.abs(g.value);
+        } else if (appliedValue < 0) {
+          const loseCount = Math.abs(appliedValue);
           let lostAny = false;
           for (let s = 0; s < loseCount; s++) {
             if (this.removeSquadmate(true)) {
@@ -2933,9 +2991,12 @@ export class GameEngine {
           } else {
             this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `-${loseCount} SQUAD!`, '#ef4444', true);
           }
+        } else {
+          // The board reads 0, so the gate neither gives nor takes a squadmate.
+          this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), '0 SQUAD · NO CHANGE', '#94a3b8', true);
         }
       } else if (g.kind === 'heal') {
-        this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * (Math.max(15, g.value) / 100)));
+        this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * (Math.max(15, appliedValue) / 100)));
         this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'MEDKIT HEAL!', '#10b981', true);
       } else if (g.kind === 'explosive') {
         if (pos) {
