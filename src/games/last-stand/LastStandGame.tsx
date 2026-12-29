@@ -502,7 +502,10 @@ export default function LastStandGame(props: GameShellProps) {
           session: antiCheatSessionRef.current,
           gameId: 'last-stand',
           mode: result.mode,
-          stage: result.stageNumber,
+          // The session's own stage, not the result's. In endless the engine reports the wave as
+          // stageNumber, which is not what the session was opened with, and sending it made every
+          // endless run look like a session mismatch. The wave travels in `stats` instead.
+          stage: antiCheatSessionRef.current?.stage ?? result.stageNumber,
           stats: {
             kills: result.kills,
             starsEarned: result.starsEarned,

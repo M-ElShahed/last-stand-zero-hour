@@ -290,3 +290,39 @@ test('an expired session token is refused, and the clock is the only thing that 
   assert.equal(expired.status, 403);
   assert.deepEqual(expired.flags, ['missing_session']);
 });
+
+test('an endless run verifies against its session stage, not the wave it reached', () => {
+  // The engine reports the wave as stageNumber in endless mode. Verifying with that number made
+  // every endless run a session_mismatch, which reads as cheating in the flags.
+  const engine = createAntiCheatEngine({ secret: 'test-secret-endless', fetchFn: async () => ({ ok: false }) });
+  const started = engine.startRunSession({ gameId: 'last-stand', mode: 'run', stage: 1, uid: 'u1' });
+  assert.equal(started.ok, true);
+
+  const asWave = engine.verifyRunResult({
+    runId: started.runId,
+    sessionToken: started.sessionToken,
+    gameId: 'last-stand',
+    mode: 'run',
+    stage: 4,
+    stats: { kills: 40, starsEarned: 0, rewardEarned: 300, xpGain: 60, wave: 4, elapsedMs: 120_000, victory: false },
+    uid: 'u1',
+  });
+  assert.equal(asWave.status, 400, 'this is the bug the client used to hit');
+  assert.deepEqual(asWave.flags, ['session_mismatch']);
+
+  const fresh = createAntiCheatEngine({ secret: 'test-secret-endless', fetchFn: async () => ({ ok: false }) });
+  const again = fresh.startRunSession({ gameId: 'last-stand', mode: 'run', stage: 1, uid: 'u1' });
+  const correct = fresh.verifyRunResult({
+    runId: again.runId,
+    sessionToken: again.sessionToken,
+    gameId: 'last-stand',
+    mode: 'run',
+    stage: 1,
+    stats: { kills: 40, starsEarned: 0, rewardEarned: 300, xpGain: 60, wave: 4, elapsedMs: 120_000, victory: false },
+    uid: 'u1',
+  });
+  // The claim is that the session stage is what gets compared: any plausibility verdict is fine
+  // here, a session_mismatch is not.
+  assert.notEqual(correct.status, 400);
+  assert.equal(correct.flags.includes('session_mismatch'), false);
+});
