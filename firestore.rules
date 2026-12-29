@@ -111,10 +111,12 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // The owner is identified by UID. An address here would put the account to attack in the
+    // rules file, and the rules are readable in the repo; the UID only lets these rules
+    // recognise a token Firebase has already authenticated.
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.email == 'maghool1532@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.uid == 'cvkMK0qNNHVh5txQNqObw3pcgkE2';
     }
 
     function areImmutableFieldsUnchanged(fields) {

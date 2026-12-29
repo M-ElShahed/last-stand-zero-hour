@@ -16,6 +16,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   getFirestore,
   limit,
@@ -169,7 +170,6 @@ export function formatAuthError(err: unknown, isAr: boolean): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export const ADMIN_EMAIL = 'maghool1532@gmail.com';
 export const APP_VERSION = '3.0.0';
 
 export type PlatformType = 'ios' | 'android' | 'desktop';
@@ -645,10 +645,87 @@ export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void
   }
 }
 
-/** Strictly gated Admin QA action: deletes & re-seeds the admin owner's Last Stand profile cleanly. */
-export async function adminResetPlayerProfile(freshProfile: PlayerProfileDoc): Promise<void> {
+/**
+ * Admin QA action: deletes & re-seeds the admin owner's Last Stand profile cleanly.
+ *
+ * The gate lives outside this function now. An address comparison in the bundle proved
+ * nothing (the string was public) and the server's `/api/admin/me` is the only place that
+ * can answer the question, so the caller passes its verified answer in and firestore.rules
+ * stays authoritative for the write itself.
+ */
+/**
+ * Credits Last Stand gold from a Hub reward.
+ *
+ * The Hub promises the player gold, so it has to land on the same profile the game reads,
+ * inside the ceiling firestore.rules enforces (`gold <= prev.gold + 100000`). Returns the
+ * new balance so the Hub can show it immediately instead of waiting for a snapshot.
+ */
+export async function grantLastStandGold(amount: number): Promise<number> {
   const user = auth.currentUser;
-  if (!user || user.email !== ADMIN_EMAIL || !user.emailVerified) {
+  if (!user) throw new Error('Authentication required before granting gold.');
+  const granted = Math.max(0, Math.min(100000, Math.round(amount)));
+  if (granted === 0) return 0;
+  const path = `playerProfiles/${user.uid}`;
+  try {
+    const snapshot = await getDoc(doc(db, 'playerProfiles', user.uid));
+    // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
+    // gold away silently while the modal still says it was credited, so seed the same profile the
+    // game creates on first launch, inside the create ceilings firestore.rules enforces.
+    const current: PlayerProfileDoc = snapshot.exists()
+      ? (snapshot.data() as PlayerProfileDoc)
+      : {
+          ownerId: user.uid,
+          displayName: (user.displayName || 'Commander').slice(0, 40),
+          gold: 0,
+          highestStage: 1,
+          totalStars: 0,
+          totalKills: 0,
+          endlessBestWave: 0,
+          selectedHeroId: 'marcus',
+          selectedWeaponId: 'ar_m4',
+          unlockedHeroes: ['marcus'],
+          unlockedWeapons: ['ar_m4'],
+          heroLevels: { marcus: 1, elena: 1, tarek: 1, sara: 1 },
+          weaponLevels: { ar_m4: 1, smg_mp5: 1, sg_m870: 1, sr_m24: 1 },
+          stageStars: {},
+          battlePassXp: 0,
+          battlePassClaimedTier: 0,
+          claimedMissions: [],
+          bestSquadReached: 1,
+          updatedAt: new Date().toISOString(),
+        };
+    const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
+    await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(next, user));
+    return next.gold;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+    throw err;
+  }
+}
+
+/** Ask the server who this account is. Fails closed: any error means not an admin. */
+export async function resolveAdminStatus(): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user) return false;
+  try {
+    const token = await user.getIdToken();
+    const response = await fetch('/api/admin/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return false;
+    const data = await response.json();
+    return data?.isAdmin === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function adminResetPlayerProfile(
+  freshProfile: PlayerProfileDoc,
+  adminVerified: boolean
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !adminVerified) {
     throw new Error('Verified admin account required for QA profile reset.');
   }
   const path = `playerProfiles/${user.uid}`;

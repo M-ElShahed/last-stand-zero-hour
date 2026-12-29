@@ -1,27 +1,24 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard';
+import { creditGuestGold, GUEST_LAST_STAND_KEY, planDailyClaim } from './platform/dailyReward';
 import { AuthModal } from './components/AuthModal';
 import { BugReportModal } from './components/BugReportModal';
 import { DailyStreakModal } from './components/DailyStreakModal';
 import {
-  ADMIN_EMAIL,
   auth,
+  grantLastStandGold,
+  resolveAdminStatus,
   normalizeLocalhostUrl,
   onAuthStateChanged,
   savePlatformProfile,
   sendPresencePing,
-  subscribeToBridgeSniperProfile,
-  subscribeToCrowdClashProfile,
   subscribeToCrownfallProfile,
-  subscribeToHeroTowerProfile,
   subscribeToPlatformProfile,
   subscribeToPlayerProfile,
-  subscribeToPullThePinProfile,
   type PlatformProfileDoc,
   type User,
 } from './firebase';
 import {
-  DAILY_STREAK_REWARDS,
   getTodayDateKey,
   getYesterdayDateKey,
   type Lang,
@@ -121,14 +118,30 @@ export default function App() {
 
   const [showAuth, setShowAuth] = useState(false);
   const [showDaily, setShowDaily] = useState(false);
+  // What the last claim actually paid, so the modal can confirm both halves instead of the
+  // player having to take "reward" on faith.
+  const [dailyClaim, setDailyClaim] = useState<{ gold: number; xp: number } | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
+  // The server answers who is an admin; the bundle no longer carries the owner's address.
+  const [isAdmin, setIsAdmin] = useState(false);
   const [bugCtx, setBugCtx] = useState<BugReportContext | null>(null);
   const [savingPlatform, setSavingPlatform] = useState(false);
 
   const platformRef = useRef(platformProfile);
   platformRef.current = platformProfile;
   const isAr = lang === 'ar';
-  const isAdmin = !!user && user.email === ADMIN_EMAIL && user.emailVerified;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user) {
+      setIsAdmin(false);
+      return () => { cancelled = true; };
+    }
+    void resolveAdminStatus().then((allowed) => {
+      if (!cancelled) setIsAdmin(allowed);
+    });
+    return () => { cancelled = true; };
+  }, [user]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -154,26 +167,14 @@ export default function App() {
     let unsubPlat: (() => void) | null = null;
     let unsubLs: (() => void) | null = null;
     let unsubCf: (() => void) | null = null;
-    let unsubHt: (() => void) | null = null;
-    let unsubCc: (() => void) | null = null;
-    let unsubPtp: (() => void) | null = null;
-    let unsubBs: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       unsubPlat?.();
       unsubLs?.();
       unsubCf?.();
-      unsubHt?.();
-      unsubCc?.();
-      unsubPtp?.();
-      unsubBs?.();
       unsubPlat = null;
       unsubLs = null;
       unsubCf = null;
-      unsubHt = null;
-      unsubCc = null;
-      unsubPtp = null;
-      unsubBs = null;
       setUser(currentUser);
 
       if (!currentUser) {
@@ -216,37 +217,9 @@ export default function App() {
         () => undefined
       );
 
-      unsubHt = subscribeToHeroTowerProfile(
-        currentUser.uid,
-        (p) => {
-          if (p) setSummaries((prev) => ({ ...prev, 'hero-tower-math': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
-        },
-        () => undefined
-      );
 
-      unsubCc = subscribeToCrowdClashProfile(
-        currentUser.uid,
-        (p) => {
-          if (p) setSummaries((prev) => ({ ...prev, 'crowd-clash': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
-        },
-        () => undefined
-      );
 
-      unsubPtp = subscribeToPullThePinProfile(
-        currentUser.uid,
-        (p) => {
-          if (p) setSummaries((prev) => ({ ...prev, 'pull-the-pin': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
-        },
-        () => undefined
-      );
 
-      unsubBs = subscribeToBridgeSniperProfile(
-        currentUser.uid,
-        (p) => {
-          if (p) setSummaries((prev) => ({ ...prev, 'bridge-sniper': { highestStage: p.highestStage, totalStars: p.totalStars, currency: p.coins } }));
-        },
-        () => undefined
-      );
     });
 
     return () => {
@@ -254,10 +227,6 @@ export default function App() {
       unsubPlat?.();
       unsubLs?.();
       unsubCf?.();
-      unsubHt?.();
-      unsubCc?.();
-      unsubPtp?.();
-      unsubBs?.();
     };
   }, []);
 
@@ -307,11 +276,51 @@ export default function App() {
     return 0;
   }, [platformProfile.lastDailyClaimDate, platformProfile.dailyStreak, todayKey]);
 
+  /**
+   * Credits the claimed gold to the profile Last Stand actually reads.
+   *
+   * The modal has always promised gold; only XP was being written, so the promise was empty.
+   * Guests get it in the guest save (merged over the defaults when the game loads, so a
+   * partial write is safe), signed-in players get it through the same profile document the
+   * game syncs, inside the delta firestore.rules allows.
+   */
+  const creditLastStandGold = useCallback(async (amount: number) => {
+    if (amount <= 0) return;
+    if (auth.currentUser) {
+      try {
+        const balance = await grantLastStandGold(amount);
+        setSummaries((prev) => ({
+          ...prev,
+          'last-stand': {
+            highestStage: prev['last-stand']?.highestStage ?? 1,
+            totalStars: prev['last-stand']?.totalStars ?? 0,
+            currency: balance,
+          },
+        }));
+      } catch {
+        /* the claim still pays XP; a failed credit must not break the modal */
+      }
+      return;
+    }
+    try {
+      const { raw, balance } = creditGuestGold(localStorage.getItem(GUEST_LAST_STAND_KEY), amount);
+      localStorage.setItem(GUEST_LAST_STAND_KEY, raw);
+      setSummaries((prev) => ({
+        ...prev,
+        'last-stand': {
+          highestStage: prev['last-stand']?.highestStage ?? 1,
+          totalStars: prev['last-stand']?.totalStars ?? 0,
+          currency: balance,
+        },
+      }));
+    } catch {
+      /* storage unavailable: nothing to credit */
+    }
+  }, []);
+
   const handleClaimPlatformDaily = () => {
     if (!canClaimDaily) return;
-    const nextDay = (effectiveDailyStreak % 7) + 1;
-    const reward = DAILY_STREAK_REWARDS[nextDay - 1] || DAILY_STREAK_REWARDS[0];
-    const nextXp = (platformProfile.platformXp || 0) + reward.bpXp + Math.round(reward.gold / 2);
+    const { nextDay, reward, xpGain, nextXp } = planDailyClaim(effectiveDailyStreak, platformProfile.platformXp || 0);
     sound.unlock();
     sound.playVictory();
     void persistPlatform({
@@ -322,6 +331,8 @@ export default function App() {
       lastDailyClaimDate: todayKey,
       updatedAt: new Date().toISOString(),
     });
+    void creditLastStandGold(reward.gold);
+    setDailyClaim({ gold: reward.gold, xp: xpGain });
   };
 
   const refreshGuestSummaries = () => {
@@ -465,7 +476,11 @@ export default function App() {
           saving={savingPlatform}
           isAr={isAr}
           onClaim={handleClaimPlatformDaily}
-          onClose={() => setShowDaily(false)}
+          lastClaim={dailyClaim}
+          onClose={() => {
+            setShowDaily(false);
+            setDailyClaim(null);
+          }}
         />
       )}
 

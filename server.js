@@ -78,6 +78,20 @@ app.post('/api/anticheat/verify-run', async (req, res) => {
   res.status(result.status).json(result);
 });
 
+/**
+ * Who am I, as far as this server is concerned. The client asks instead of shipping an
+ * address, and the answer fails closed: no token, a bad token, or no configured owner UID
+ * all come back as `{ isAdmin: false }`.
+ */
+app.get('/api/admin/me', async (req, res) => {
+  try {
+    const isAdmin = await isVerifiedAdmin(req);
+    res.json({ isAdmin });
+  } catch {
+    res.json({ isAdmin: false });
+  }
+});
+
 app.get('/api/anticheat/status', (_req, res) => {
   const stats = antiCheat.getStats();
   res.status(200).json({
@@ -121,7 +135,13 @@ const firebaseWebConfig = (() => {
 })();
 
 const FIREBASE_API_KEY = String(process.env.FIREBASE_WEB_API_KEY || firebaseWebConfig.apiKey || '').trim();
-const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || 'maghool1532@gmail.com').trim().toLowerCase();
+// The owner's UID, not an address. An address in source ships to the browser bundle and
+// identifies the account an attacker would want; the UID only lets this server recognise a
+// token it already had to validate. Empty means nobody is an admin, which is the safe failure.
+const ADMIN_UID = String(process.env.ADMIN_UID || '').trim();
+if (!ADMIN_UID) {
+  console.warn('[admin] ADMIN_UID is not set: admin-only endpoints will refuse every caller.');
+}
 const ADMIN_CHECK_TTL_MS = 5 * 60_000;
 const ADMIN_CHECK_MAX_ENTRIES = 64;
 
@@ -135,10 +155,9 @@ function bearerToken(req) {
 }
 
 /**
- * True only for a signed-in Firebase account that matches ADMIN_EMAIL and has a
- * verified email. Google's own accounts:lookup validates the ID token, so no JWT
- * parsing happens here, and results are cached briefly to keep the lookup off
- * the hot path.
+ * True only for a signed-in Firebase account whose UID is the configured owner UID.
+ * Google's own accounts:lookup validates the ID token, so no JWT parsing happens
+ * here, and results are cached briefly to keep the lookup off the hot path.
  * @param {import('express').Request} req
  * @returns {Promise<boolean>}
  */
@@ -164,8 +183,8 @@ async function isVerifiedAdmin(req) {
     if (lookup.ok) {
       const data = await lookup.json();
       const account = Array.isArray(data?.users) ? data.users[0] : null;
-      const email = String(account?.email || '').trim().toLowerCase();
-      isAdmin = Boolean(email) && email === ADMIN_EMAIL && account?.emailVerified === true;
+      const uid = String(account?.localId || '').trim();
+      isAdmin = Boolean(ADMIN_UID) && uid === ADMIN_UID && account?.disabled !== true;
     }
   } catch {
     isAdmin = false;

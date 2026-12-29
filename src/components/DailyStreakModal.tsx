@@ -7,6 +7,8 @@ interface Props {
   canClaim: boolean;
   saving: boolean;
   isAr: boolean;
+  /** What the last claim paid, so the modal can confirm both halves. */
+  lastClaim?: { gold: number; xp: number } | null;
   onClaim: () => void;
   onClose: () => void;
 }
@@ -16,6 +18,7 @@ export const DailyStreakModal: React.FC<Props> = ({
   canClaim,
   saving,
   isAr,
+  lastClaim = null,
   onClaim,
   onClose,
 }) => {
@@ -60,6 +63,26 @@ export const DailyStreakModal: React.FC<Props> = ({
             );
           })}
         </div>
+
+        {lastClaim && (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: 'rgba(52, 211, 153, 0.12)',
+              border: '1px solid rgba(52, 211, 153, 0.35)',
+              color: '#a7f3d0',
+              fontSize: 12.5,
+              fontWeight: 800,
+              textAlign: 'center',
+            }}
+          >
+            {isAr
+              ? `اتضاف ${lastClaim.gold} 🪙 جولد لـ Last Stand و+${lastClaim.xp} XP`
+              : `+${lastClaim.gold} 🪙 gold added to Last Stand · +${lastClaim.xp} XP`}
+          </div>
+        )}
 
         <button
           type="button"
