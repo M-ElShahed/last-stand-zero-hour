@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   Bug,
@@ -10,6 +10,7 @@ import {
   Lock,
   LogOut,
   Play,
+  Settings,
   Star,
 } from 'lucide-react';
 import type {
@@ -19,6 +20,8 @@ import type {
 import { signOutUser } from '../firebase';
 import type { Lang } from '../shared/data/platformData';
 import { GAME_CATALOG } from './registry';
+import { clearGraphicsTierOverride, getGraphicsTier, setGraphicsTier, type GraphicsTier } from './graphicsSettings';
+import { hubAudio } from '../shared/audio';
 import { computePlatformLevel, type GameCardSummary, type PlayableGameId } from './types';
 
 interface Props {
@@ -51,6 +54,25 @@ export const AdGamesHub: React.FC<Props> = ({
   onOpenBugReport,
 }) => {
   const isAr = lang === 'ar';
+  // Quick settings: the two things a player wants without leaving the Hub. Both persist in the
+  // modules that already own them, and Last Stand reads the same tier, so the choice carries in.
+  const [showSettings, setShowSettings] = useState(false);
+  const [muted, setMuted] = useState(() => hubAudio.getPrefs().muted);
+  const [tier, setTier] = useState<GraphicsTier>(() => getGraphicsTier());
+
+  const applyMute = (next: boolean) => {
+    setMuted(next);
+    hubAudio.setMuted(next);
+  };
+  const applyTier = (next: GraphicsTier | 'auto') => {
+    if (next === 'auto') {
+      clearGraphicsTierOverride();
+      setTier(getGraphicsTier());
+      return;
+    }
+    setGraphicsTier(next);
+    setTier(next);
+  };
   const lvlInfo = computePlatformLevel(platformProfile.platformXp || 0);
   const displayName =
     user?.displayName ||
@@ -119,6 +141,15 @@ export const AdGamesHub: React.FC<Props> = ({
           <button
             type="button"
             className="hub-icon-btn"
+            onClick={() => setShowSettings((open) => !open)}
+            aria-label={isAr ? 'إعدادات سريعة' : 'Quick settings'}
+            aria-expanded={showSettings}
+          >
+            <Settings size={14} />
+          </button>
+          <button
+            type="button"
+            className="hub-icon-btn"
             onClick={() => setLang(isAr ? 'en' : 'ar')}
             aria-label="Language"
           >
@@ -126,6 +157,70 @@ export const AdGamesHub: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {showSettings && (
+        <div
+          className="interactive"
+          style={{
+            margin: '0 12px 10px',
+            padding: '10px 12px',
+            borderRadius: 12,
+            background: 'rgba(15, 23, 42, 0.92)',
+            border: '1px solid rgba(148, 163, 184, 0.28)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 800, color: '#e2e8f0' }}>
+              {isAr ? 'الصوت' : 'Sound'}
+            </span>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => applyMute(!muted)}
+              style={{ fontSize: 12, padding: '4px 10px', fontWeight: 800 }}
+            >
+              {muted ? (isAr ? '🔇 مكتوم' : '🔇 Muted') : (isAr ? '🔊 شغال' : '🔊 On')}
+            </button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 12.5, fontWeight: 800, color: '#e2e8f0' }}>
+              {isAr ? 'الجرافيك' : 'Graphics'}
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {(['low', 'medium', 'high', 'auto'] as const).map((option) => {
+                const active = option === 'auto' ? false : tier === option;
+                const label = option === 'auto'
+                  ? (isAr ? 'تلقائي' : 'Auto')
+                  : option === 'low'
+                    ? (isAr ? 'منخفض' : 'Low')
+                    : option === 'medium'
+                      ? (isAr ? 'متوسط' : 'Med')
+                      : (isAr ? 'عالي' : 'High');
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => applyTier(option)}
+                    style={{
+                      fontSize: 11.5,
+                      padding: '4px 8px',
+                      fontWeight: 800,
+                      opacity: active ? 1 : 0.72,
+                      borderColor: active ? 'rgba(251, 191, 36, 0.75)' : undefined,
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Scrollable Hub Content */}
       <div className="hub-scroll">

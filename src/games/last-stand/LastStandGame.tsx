@@ -793,7 +793,7 @@ export default function LastStandGame(props: GameShellProps) {
       try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
       if (activeUser) {
         saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, fresh);
-        await adminResetPlayerProfile(fresh);
+        await adminResetPlayerProfile(fresh, isAdmin);
       }
       setProfile(fresh);
       setSelectedChapter(1);

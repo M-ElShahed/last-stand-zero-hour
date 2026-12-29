@@ -8,12 +8,18 @@ Built with **Three.js + React + Vite + TypeScript + Firebase Auth + Firestore** 
 
 ## Live Games on the Platform (`src/platform/registry.ts`)
 
-1. **Last Stand: Zero Hour** (`src/games/last-stand/`, `src/game/`) — Tactical 3D Zombie Squad Shooter (15 stages + Endless).
-2. **Crownfall: King's Stand** (`src/games/crownfall/`) — Hybrid 3D Tower Defense + Action RPG (15 stages + Endless).
-3. **Hero Tower Math 3D** (`src/games/hero-tower-math/`) — Math Strategy + Tower Climbing Duel (30 floors).
-4. **Crowd Clash 3D** (`src/games/crowd-clash/`) — Gate Multiplier Army Rush & Castle Siege (10 stages).
-5. **Pull The Pin 3D** (`src/games/pull-the-pin/`) — Physics Puzzle & Treasure Adventure (expanding to 30 levels).
-6. **Bridge Sniper & Jam 3D** (`src/games/bridge-sniper/`) — Tactical Sniper & Bridge Traffic Puzzle (12 sectors).
+The catalogue holds six titles; the registry is the source of truth for which ones a player can
+open today. `playable: false` means the card is visible as Coming Soon and cannot be launched,
+for admins too.
+
+| Title | Folder | State |
+| --- | --- | --- |
+| **Last Stand: Zero Hour** | `src/games/last-stand/`, `src/game/` | **Live flagship** — tactical 3D zombie squad shooter, chapter 1 is 15 African stages, plus Endless |
+| **Crownfall: King's Stand** | `src/games/crownfall/` | **Beta** — hybrid 3D tower defense + action RPG, code-frozen until the quality gate passes |
+| Hero Tower Math 3D | `src/games/hero-tower-math/` | Coming Soon (`playable: false`) |
+| Crowd Clash 3D | `src/games/crowd-clash/` | Coming Soon (`playable: false`) |
+| Pull The Pin 3D | `src/games/pull-the-pin/` | Coming Soon (`playable: false`) |
+| Bridge Sniper & Jam 3D | `src/games/bridge-sniper/` | Coming Soon (`playable: false`) |
 
 ---
 
@@ -24,6 +30,7 @@ Built with **Three.js + React + Vite + TypeScript + Firebase Auth + Firestore** 
   - **One-time run session nonces** (`POST /api/anticheat/session` -> `POST /api/anticheat/verify-run`) blocking replay attacks.
   - Per-IP and per-UID rate limiting, minimum run durations, per-game plausibility envelopes, and HMAC-signed verification receipts.
   - `GET /api/anticheat/status` reports health, active runs, and anomaly flag count.
+- **Admin identity (`server.js`, `GET /api/admin/me`):** admin-only endpoints recognise the owner by **UID** (`ADMIN_UID`), never by an email address, and the address is no longer in the client bundle. With `ADMIN_UID` unset every caller is refused, which is the intended failure. The client asks `/api/admin/me` and fails closed.
 - **Firestore Security Rules (`firestore.rules`):**
   - Strict owner isolation, schema allowlists, backward-compatible expansion for Pull The Pin (30 stages / 90 stars) and Hero Tower Math (optional `critChance` & `attackSpeed` upgrades), plus per-write delta bounds to block blatant single-write tampering.
 
