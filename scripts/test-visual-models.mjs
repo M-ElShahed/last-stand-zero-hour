@@ -80,7 +80,9 @@ test('every chapter city has a visual theme whose signage names that city, and n
   ];
   for (const [file, source] of scanned) {
     for (const name of stale) {
-      const pattern = new RegExp(`\\b${name.replace(/ /g, '\\s+')}\\b`, 'i');
+      // `\b` counts `_` as a word character, so a snake_case id like rome_neon slipped past, and
+      // a hyphenated desert-passage did too. City ids and display names are written with both.
+      const pattern = new RegExp(`(?<![a-z0-9])${name.replace(/ /g, '[ _-]+')}(?![a-z0-9])`, 'i');
       assert.equal(
         pattern.test(source),
         false,
