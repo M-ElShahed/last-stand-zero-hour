@@ -125,3 +125,22 @@ test('a city the campaign does not have is refused, a synthetic key is not', asy
   assert.equal(recordGameplay(store, { cityId: 'atlantis', outcome: 'clear' }), false);
   assert.equal(recordGameplay(store, { cityId: 'cairo', outcome: 'clear' }), true);
 });
+
+test('an endless wave past the campaign is still a valid beacon key', () => {
+  // The engine reports the wave as stageNumber, so a run that reached wave 16 used to report
+  // endless_s16, which the allowlist refuses. The client keys off the stage the run was opened
+  // with, and this pins both halves of that.
+  const { isKnownCityId } = await import('../server/cityIds.js');
+  assert.equal(isKnownCityId('endless_s1'), true);
+  assert.equal(isKnownCityId('endless_s16'), false, 'the server must not accept an invented stage');
+  const store = createStore();
+  for (const wave of [3, 16, 40]) {
+    assert.equal(
+      recordGameplay(store, { cityId: 'endless_s1', outcome: 'death', progressPct: wave }),
+      true,
+      `a run that reached wave ${wave} still reports its opening stage`
+    );
+  }
+  const [row] = summarizeGameplay(store);
+  assert.equal(row.attempts, 3);
+});

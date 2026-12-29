@@ -498,24 +498,29 @@ export default function LastStandGame(props: GameShellProps) {
         }
         // The server's plausibility check, when a session exists. It never blocks the result
         // screen: an offline fallback or a rejection is recorded and the run still counts.
-        void verifyAntiCheatRun({
-          session: antiCheatSessionRef.current,
-          gameId: 'last-stand',
-          mode: result.mode,
-          // The session's own stage, not the result's. In endless the engine reports the wave as
-          // stageNumber, which is not what the session was opened with, and sending it made every
-          // endless run look like a session mismatch. The wave travels in `stats` instead.
-          stage: antiCheatSessionRef.current?.stage ?? result.stageNumber,
-          stats: {
-            kills: result.kills,
-            starsEarned: result.starsEarned,
-            rewardEarned: result.goldEarned,
-            xpGain: result.bpXpEarned,
-            wave: result.mode === 'endless' ? result.stageNumber : 1,
-            victory: result.victory,
-          },
-          idToken: null,
-        }).then((verification) => {
+        void (async () => {
+          const idToken = auth.currentUser
+            ? await auth.currentUser.getIdToken().catch(() => null)
+            : null;
+          return verifyAntiCheatRun({
+            session: antiCheatSessionRef.current,
+            gameId: 'last-stand',
+            mode: result.mode,
+            // The session's own stage, not the result's. In endless the engine reports the wave as
+            // stageNumber, so sending it made every endless run past wave 1 look like a session
+            // mismatch. The wave travels in `stats`.
+            stage: antiCheatSessionRef.current?.stage ?? runMetaRef.current.stage ?? result.stageNumber,
+            stats: {
+              kills: result.kills,
+              starsEarned: result.starsEarned,
+              rewardEarned: result.goldEarned,
+              xpGain: result.bpXpEarned,
+              wave: result.waveReached,
+              victory: result.victory,
+            },
+            idToken,
+          });
+        })().then((verification) => {
           antiCheatSessionRef.current = null;
           if (verification.flags.length > 0) {
             addBreadcrumb(`anticheat:flags:${verification.flags.join(',')}`);
@@ -527,8 +532,12 @@ export default function LastStandGame(props: GameShellProps) {
         // One beacon per finished run: the server aggregates clears, deaths, death progress and
         // FPS by city, which is what the balance table reads.
         flushGameplayTelemetry({
-          cityId: cityKey,
-          stage: result.stageNumber,
+          // In endless `stageNumber` is the wave, and a wave past 15 would be refused by the
+          // server's city allowlist. The key is the stage the run was opened with.
+          cityId: result.mode === 'endless'
+            ? `endless_s${runMetaRef.current.stage ?? result.stageNumber}`
+            : cityKey,
+          stage: runMetaRef.current.stage ?? result.stageNumber,
           outcome: result.victory ? 'clear' : 'death',
           progressPct: result.victory ? 100 : result.progressPct,
           durationSec: result.elapsedSec,
