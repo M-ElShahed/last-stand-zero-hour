@@ -1278,7 +1278,10 @@ export class GameEngine {
   }
 
   private redrawGateCanvas(gate: GateEntity): void {
-    const { ctx, canvas, kind, value } = gate;
+    const { ctx, canvas, kind } = gate;
+    // Charge is fractional now (a pull can add 1.29), so the label rounds: a gate reading
+    // "-14.799999999999999%" is a floating-point artefact, not a number a player can use.
+    const value = Math.round(gate.value);
     const positive = value >= 0;
     gate.topGlowMat.color.setHex(positive ? 0x34d399 : 0xf87171);
     const baseGlow = gate.group.children.find((child) => child instanceof THREE.Mesh && child.position.y < 0.2) as THREE.Mesh | undefined;

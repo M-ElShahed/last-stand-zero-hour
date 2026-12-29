@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const {
+  GATE_CHARGE_MAX_PER_SEC,
   GATE_CHARGE_MIN_PER_BULLET,
-  GATE_CHARGE_REFERENCE_FIRE_RATE,
   GATE_SQUAD_CHARGE_WEIGHT,
   gateChargeCeiling,
   gateChargePerBullet,
   gateChargePerPull,
   gateChargePerSecond,
+  gateFlipSeconds,
 } = await import('../src/game/gateBalance.ts');
 
 const rifle = { pellets: 1, fireRate: 6 };
@@ -21,7 +22,7 @@ const smg = { pellets: 1, fireRate: 12 };
  */
 test('one trigger pull never charges more than one step, whatever the pellet count', () => {
   for (const weapon of [rifle, shotgun, smg, { pellets: 12, fireRate: 1 }]) {
-    const perPull = gateChargePerPull(5, weapon) * (weapon.squad ? GATE_SQUAD_CHARGE_WEIGHT : 1);
+    const perPull = gateChargePerPull(5, weapon);
     assert.ok(perPull <= 5 + 1e-9, `a pull of ${weapon.pellets} pellets charged ${perPull.toFixed(2)}, more than one step`);
   }
   const shotgunPull = gateChargePerPull(5, shotgun);
@@ -29,17 +30,39 @@ test('one trigger pull never charges more than one step, whatever the pellet cou
   assert.ok(5 * shotgun.pellets >= 15, 'the old flat step would have flipped the gate in one pull');
 });
 
-test('a fast weapon cannot out-charge a normal one', () => {
-  const normal = gateChargePerSecond(5, rifle);
-  const fast = gateChargePerSecond(5, { pellets: 1, fireRate: 30 });
-  assert.ok(Math.abs(fast - normal) < 1e-9, `a 30/s weapon must charge like the 6/s reference, got ${fast}`);
-  assert.equal(gateChargePerSecond(5, rifle), 5 * GATE_CHARGE_REFERENCE_FIRE_RATE, 'the reference weapon charges step x reference per second');
+/**
+ * The number the balance is about: a gate has to stay open long enough to be a decision. Review
+ * measured the first cut at 0.17-0.52s, which is a blink, not a choice.
+ */
+test('a -15 gate takes between 1.5 and 2.5 seconds to flip, across weapons and squad sizes', () => {
+  const cases = [
+    ['rifle', rifle, 0],
+    ['rifle with a full squad', rifle, 4],
+    ['shotgun', shotgun, 0],
+    ['shotgun with a full squad', shotgun, 4],
+    ['smg', smg, 0],
+    ['smg with a full squad', smg, 4],
+  ];
+  for (const [name, weapon, squad] of cases) {
+    const seconds = gateFlipSeconds(-15, 5, weapon, squad);
+    assert.ok(seconds >= 1.5 - 1e-9, `${name} flipped a -15 gate in ${seconds.toFixed(2)}s, under 1.5s`);
+    assert.ok(seconds <= 2.5 + 1e-9, `${name} took ${seconds.toFixed(2)}s, over 2.5s`);
+  }
 });
 
-test('below the reference rate the charge follows the real fire rate', () => {
-  const slow = gateChargePerSecond(5, shotgun);
-  assert.ok(slow < gateChargePerSecond(5, rifle), 'a slower weapon charges a gate more slowly');
-  assert.ok(Math.abs(slow - 5 * shotgun.fireRate) < 1e-9, 'and it charges exactly step per pull');
+test('no weapon and squad combination out-charges the cap', () => {
+  for (const weapon of [rifle, smg, { pellets: 1, fireRate: 40 }]) {
+    for (const squad of [0, 4, 9]) {
+      const rate = gateChargePerSecond(5, weapon, squad);
+      assert.ok(rate <= GATE_CHARGE_MAX_PER_SEC + 1e-9, `${weapon.fireRate}/s with ${squad} squad charged ${rate}/s`);
+    }
+  }
+});
+
+test('a faster weapon does not charge a gate faster than a normal one', () => {
+  const normal = gateChargePerSecond(5, rifle);
+  const fast = gateChargePerSecond(5, { pellets: 1, fireRate: 30 });
+  assert.ok(Math.abs(fast - normal) < 1e-9, `a 30/s weapon charged ${fast}/s against the reference ${normal}/s`);
 });
 
 test('squad bullets charge at half weight and a bullet always charges something', () => {

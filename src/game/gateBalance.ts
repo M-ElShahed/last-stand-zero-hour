@@ -20,8 +20,12 @@
  * the first place.
  */
 
-/** Trigger pulls per second at which a pull charges a full step. Faster weapons are capped here. */
+/** Trigger pulls per second at which a weapon charges the reference rate. */
 export const GATE_CHARGE_REFERENCE_FIRE_RATE = 6;
+/** Charge per second a weapon at the reference rate adds, chosen so a -15 gate takes about two seconds. */
+export const GATE_CHARGE_PER_SEC_AT_REFERENCE = 7.5;
+/** No combination of weapon and squad charges faster than this, so no gate flips inside 1.5s. */
+export const GATE_CHARGE_MAX_PER_SEC = 10;
 /** Squad bullets are a bonus, not the player's own trigger; they charge at half weight. */
 export const GATE_SQUAD_CHARGE_WEIGHT = 0.5;
 /** A bullet always charges something, however fast the weapon is. */
@@ -39,12 +43,19 @@ export interface WeaponFireProfile {
 const sane = (value: number, fallback: number) =>
   Number.isFinite(value) && value > 0 ? value : fallback;
 
-/** The charge one trigger pull adds: a full step, capped by the reference fire rate. */
+/**
+ * The charge one trigger pull adds.
+ *
+ * A weapon at the reference fire rate charges the reference rate per second; a faster weapon
+ * charges less per pull so its second stays the same. A slow weapon's pull is capped at one step,
+ * so a slow weapon charges slowly rather than charging a whole gate per pull.
+ */
 export function gateChargePerPull(step: number, fire: WeaponFireProfile): number {
   const fireRate = sane(fire.fireRate, 1);
   const weight = fire.squad ? GATE_SQUAD_CHARGE_WEIGHT : 1;
-  const rateCap = Math.min(1, GATE_CHARGE_REFERENCE_FIRE_RATE / fireRate);
-  return step * rateCap * weight;
+  const perSecondAtThisRate = (GATE_CHARGE_PER_SEC_AT_REFERENCE * step) / 5;
+  const pull = perSecondAtThisRate / fireRate;
+  return Math.min(step, pull) * weight;
 }
 
 /**
@@ -56,10 +67,27 @@ export function gateChargePerBullet(step: number, fire: WeaponFireProfile): numb
   return Math.max(GATE_CHARGE_MIN_PER_BULLET, gateChargePerPull(step, fire) / pellets);
 }
 
-/** The charge a second of fire adds, which is what the rate cap bounds. */
-export function gateChargePerSecond(step: number, fire: WeaponFireProfile): number {
+/**
+ * The charge a second of fire adds, counting the squad as extra bullets at their own weight, and
+ * capped so no gate flips inside GATE_CHARGE_MAX_PER_SEC's worth of a second.
+ */
+export function gateChargePerSecond(step: number, fire: WeaponFireProfile, squadCount: number = 0): number {
   const fireRate = sane(fire.fireRate, 1);
-  return gateChargePerPull(step, fire) * fireRate;
+  const pellets = sane(fire.pellets, 1);
+  const squad = Number.isFinite(squadCount) && squadCount > 0 ? Math.floor(squadCount) : 0;
+  const heroRate = gateChargePerBullet(step, fire) * pellets * fireRate;
+  const squadRate = gateChargePerBullet(step, { ...fire, squad: true }) * pellets * fireRate * squad;
+  return Math.min(GATE_CHARGE_MAX_PER_SEC, heroRate + squadRate);
+}
+
+/**
+ * How long a gate at `value` takes to reach zero at this weapon's charge rate. The number the
+ * balance is actually about: a gate should pose a decision, which means it cannot flip in a blink.
+ */
+export function gateFlipSeconds(value: number, step: number, fire: WeaponFireProfile, squadCount: number = 0): number {
+  const rate = gateChargePerSecond(step, fire, squadCount);
+  const distance = Math.abs(Number.isFinite(value) ? value : 0);
+  return rate > 0 ? distance / rate : Number.POSITIVE_INFINITY;
 }
 
 /** The cap a gate's value can reach from charging, by kind. */
