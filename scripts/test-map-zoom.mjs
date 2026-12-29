@@ -26,7 +26,9 @@ const { DEFAULT_WORLD_REGIONS } = await loadWorldRegions();
  * label drawn wider than the space reserved for it, and arrows that step somewhere other than the
  * neighbouring city. Each is checked against the real module the map uses.
  */
-const { labelFor, neighbourOf, parseViewBox, viewBoxFor, zoomBand } = await import('../src/shared/map/zoom.ts');
+const { LABEL_CHAR_W, labelFor, neighbourOf, parseViewBox, placeCityLabels, viewBoxFor, zoomBand } = await import(
+  '../src/shared/map/zoom.ts'
+);
 
 const africa = DEFAULT_WORLD_REGIONS.find((region) => region.id === 'africa');
 const cities = [...africa.cities].sort((a, b) => a.order - b.order);
@@ -98,6 +100,42 @@ test('every drawn label is the short form of the city it belongs to', () => {
     assert.ok(city.shortEn.length <= 13, `${city.id}: "${city.shortEn}" is too long for a map label`);
     assert.ok(city.shortEn.length < city.nameEn.length, `${city.id}: the label must be shorter than the title`);
   }
+});
+
+test('the selected city is named without covering a neighbour\'s checkpoint', () => {
+  // Zaki's finding: at North zoom, Cairo's label was placed under Alexandria's dot and the dot
+  // painted over it, so the selected checkpoint looked unnamed.
+  const radius = (city) => (city.isBoss ? 10 : 8.4);
+  const band = zoomBand(africa.viewBox, 'north', cities);
+  assert.ok(band, 'the north band must resolve');
+  const inBand = new Set(
+    cities.filter((city) => city.y >= band.top && city.y <= band.bottom).map((city) => city.id)
+  );
+  const slots = placeCityLabels(
+    cities,
+    radius,
+    'cairo',
+    (city) => city.shortEn,
+    inBand,
+    band.left + band.width / 2,
+    { left: band.left + 1, right: band.left + band.width - 1 },
+    { top: band.top - band.height * 0.3, bottom: band.bottom + band.height * 0.3 },
+    LABEL_CHAR_W,
+    false
+  );
+  const cairo = slots.get('cairo');
+  assert.ok(cairo, 'the selected city must always be named');
+  const alexandria = cities.find((city) => city.id === 'alexandria');
+  assert.ok(alexandria, 'Alexandria must be in the data');
+  const r = radius(alexandria);
+  const dot = { x: alexandria.x - r, y: alexandria.y - r, w: r * 2, h: r * 2 };
+  const hit = !(
+    cairo.box.x + cairo.box.w <= dot.x ||
+    dot.x + dot.w <= cairo.box.x ||
+    cairo.box.y + cairo.box.h <= dot.y ||
+    dot.y + dot.h <= cairo.box.y
+  );
+  assert.equal(hit, false, 'the selected label must not sit on a neighbouring checkpoint');
 });
 
 test('the arrows step to the neighbouring city, and stop at the ends', () => {
