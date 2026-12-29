@@ -96,6 +96,7 @@ import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { gateChargeCeiling, gateChargePerBullet } from './gateBalance';
+import { squadAimOffsets } from './squadFire';
 import { calculateStageStars, computeKillRatePct } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
 import { leakDamage, leakLabel } from './leaks';
@@ -2670,7 +2671,9 @@ export class GameEngine {
         const rof = this.currentWeapon.fireRate * this.fireRateMult * tarekBoost * overdriveBoost;
         this.fireCooldown = 1 / Math.max(1, rof);
         this.fireFromRig(this.heroRig, aimAngleY, false);
-        this.squadRigs.forEach((sq) => this.fireFromRig(sq, aimAngleY, true));
+        // Squadmates spread across the lane instead of stacking on the hero's line.
+        const squadOffsets = squadAimOffsets(this.squadRigs.length);
+        this.squadRigs.forEach((sq, i) => this.fireFromRig(sq, aimAngleY + squadOffsets[i], true));
         if (this.ammo.inMagazine <= 0) this.beginReload();
       }
     }
