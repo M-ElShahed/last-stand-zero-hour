@@ -2102,10 +2102,10 @@ export default function LastStandGame(props: GameShellProps) {
                   <Clock size={14} color="#38bdf8" />
                   <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>{hud.runClock}</span>
-                    <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
+                    <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.06em', opacity: 0.72, whiteSpace: 'nowrap' }}>
                       {hud.nextBossKind === 'main'
-                        ? `${isAr ? 'بوس' : 'BOSS'} ${hud.nextBossMark} · ${hud.nextBossInSec}s`
-                        : `${isAr ? 'ميني' : 'MINI'} · ${hud.nextBossInSec}s`}
+                        ? `${isAr ? 'بوس' : 'BOSS'} ${hud.nextBossMark} ${hud.nextBossInSec}s`
+                        : `${isAr ? 'ميني' : 'MINI'} ${hud.nextBossInSec}s`}
                     </span>
                   </span>
                 </div>

@@ -102,3 +102,20 @@ test('an idle player stops the Endless clock instead of escalating them into a b
   assert.equal(elapsed, 118, 'no time accrues while idle');
   assert.equal(bossEventsBetween(118, 119).length, 0, 'so no boss is pulled forward');
 });
+
+/**
+ * The engine spawns bosses from the window between the previous frame and this one. A frozen clock
+ * must produce an empty window even when it sits exactly on a cadence multiple - otherwise a boss
+ * spawns every frame, which is what happened when the window was computed from the frame delta.
+ */
+test('a frozen clock on a cadence boundary produces no boss events, frame after frame', () => {
+  let prev = 300; // exactly a main-boss second
+  let fired = 0;
+  for (let frame = 0; frame < 300; frame++) {
+    const now = advanceRunClock(prev, 1 / 60, { paused: false, idle: true });
+    fired += bossEventsBetween(prev, now).length;
+    prev = now;
+  }
+  assert.equal(prev, 300, 'the clock did not advance while idle');
+  assert.equal(fired, 0, 'a frozen clock must not re-fire the boss on every frame');
+});

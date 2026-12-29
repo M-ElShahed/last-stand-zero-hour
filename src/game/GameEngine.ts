@@ -261,6 +261,8 @@ export class GameEngine {
   private runTime = 0;
   /** Run time of the player's last input, so Endless can tell an idle player from a busy one. */
   private lastInputAt = 0;
+  /** Run time at the start of the current frame, so boss windows never re-fire on a frozen clock. */
+  private prevRunTime = 0;
   private wave = 1;
   private nextSpawnTimer = 0.6;
   private nextEventTimer = 1.6;
@@ -629,6 +631,7 @@ export class GameEngine {
     this.maxCombo = 0;
     this.bestSquad = 1;
     this.runTime = 0;
+    this.prevRunTime = 0;
     this.lastInputAt = 0;
     this.wave = 1;
     this.firstGateSpawned = false;
@@ -2308,7 +2311,7 @@ export class GameEngine {
       // The window for boss events is the time actually elapsed this frame. While the clock is
       // stopped it is empty, so a frozen clock sitting on a 120s or 300s multiple cannot spawn a
       // boss on every frame.
-      const prevRunTime = this.runTime;
+      this.prevRunTime = this.runTime;
       this.runTime = advanceRunClock(this.runTime, dt, { paused: false, idle });
       if (this.cryoRoundsSec > 0) {
         this.cryoRoundsSec = Math.max(0, this.cryoRoundsSec - dt);
@@ -2551,7 +2554,7 @@ export class GameEngine {
         // Bosses come from the clock's cadence, not from the wave number: a mini-boss every
         // ENDLESS_MINI_BOSS_SEC and a main boss every ENDLESS_MAIN_BOSS_SEC, with the main boss
         // winning when the two land on the same second.
-        for (const event of bossEventsBetween(prevRunTime, this.runTime)) {
+        for (const event of bossEventsBetween(this.prevRunTime, this.runTime)) {
           this.spawnZombie('boss', 0, -42);
           sound.setMusicMode('boss');
           sound.haptic(event.kind === 'main' ? [60, 40, 80] : [40, 30, 60]);
