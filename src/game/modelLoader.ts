@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { retargetRotationClip } from './retarget';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { HeroId } from './data';
 
@@ -209,26 +210,31 @@ class ModelAssetStore {
   private async stageRemaining(heroes: HeroId[]): Promise<void> {
     const propIds = Object.keys(PROP_ASSET_CONFIGS) as PropAssetId[];
     const zombieOrder: ZombieVariantKey[] = ['walker', 'runner', 'shielder', 'charger', 'boss'];
-    // Loaded once and shared: two clips that let every body walk and run, whatever it shipped with.
+    // Loaded once and shared: the source scene and its clips, retargeted per body below.
     const locomotion = Promise.all(
       ZOMBIE_LOCOMOTION_URLS.map((url) =>
         this.loadRawGltf(url)
-          .then((g) => (g.animations || []).map(makeRotationOnlyClip).filter(isLocomotionClip))
-          .catch(() => [] as THREE.AnimationClip[])
+          .then((g) => ({ scene: g.scene, clips: (g.animations || []).filter(isLocomotionClip) }))
+          .catch(() => null)
       )
-    ).then((lists) => lists.flat());
+    ).then((list) => list.filter((x) => x !== null) as Array<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] }>);
     const steps: Array<() => Promise<void>> = [
       ...zombieOrder.map((key) => () =>
-        Promise.all([this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0), locomotion]).then(([asset, borrowed]) => {
-          // The body's own clips win where they exist; the borrowed ones fill what is missing, so a
-          // body with no animation at all still walks instead of standing frozen.
+        Promise.all([this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0), locomotion]).then(([asset, sources]) => {
           const own = normalizeClipNames(asset.animations);
           // The walker ships its own locomotion and keeps it; the four new bodies borrow what they
-          // are missing, which for the runner is everything.
-          const merged =
+          // are missing, which for the runner is everything. Borrowed clips are retargeted onto
+          // this body's bind pose - copying quaternions straight across folds the legs, because
+          // the two rigs' thighs sit 180 degrees apart.
+          const borrowed =
             key === 'walker'
-              ? own
-              : [...own, ...borrowed.filter((c) => !own.some((o) => o.name === c.name))];
+              ? []
+              : sources.flatMap((src) =>
+                  src.clips
+                    .map((clip) => retargetRotationClip(src.scene, asset.scene, makeRotationOnlyClip(clip)))
+                    .filter((clip) => clip.tracks.length > 0)
+                );
+          const merged = [...own, ...borrowed.filter((c) => !own.some((o) => o.name === c.name))];
           this.zombies[key] = { ...asset, animations: merged };
           if (key === 'walker') this.zombie = this.zombies[key] ?? null;
         })

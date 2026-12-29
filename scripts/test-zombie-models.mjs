@@ -161,7 +161,11 @@ test('a body with no run clip walks instead of freezing on its first clip', asyn
 });
 
 test('the walker keeps its own clips', () => {
-  assert.match(source, /key === 'walker'\s*\n\s*\? own/, 'the walker must not be given borrowed clips');
+  assert.match(
+    source,
+    /key === 'walker'\s*\n\s*\? \[\]/,
+    'the walker must not be given borrowed clips'
+  );
 });
 
 test('the converted models match the manifest', async () => {
