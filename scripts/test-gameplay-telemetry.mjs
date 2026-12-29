@@ -126,7 +126,7 @@ test('a city the campaign does not have is refused, a synthetic key is not', asy
   assert.equal(recordGameplay(store, { cityId: 'cairo', outcome: 'clear' }), true);
 });
 
-test('an endless wave past the campaign is still a valid beacon key', () => {
+test('an endless wave past the campaign is still a valid beacon key', async () => {
   // The engine reports the wave as stageNumber, so a run that reached wave 16 used to report
   // endless_s16, which the allowlist refuses. The client keys off the stage the run was opened
   // with, and this pins both halves of that.
