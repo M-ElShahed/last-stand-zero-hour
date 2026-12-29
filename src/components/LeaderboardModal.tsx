@@ -48,7 +48,7 @@ export const LeaderboardModal: React.FC<Props> = ({
   const [rows, setRows] = useState<Array<LeaderboardEntryDoc | HeroTowerLeaderboardEntryDoc | CasualLeaderboardEntryDoc>>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = async (mode: 'endlessBestWave' | 'highestStage' | 'totalStars') => {
+  const load = async (mode: 'endlessBestWave' | 'highestStage' | 'totalStars', options: { fresh?: boolean } = {}) => {
     setLoading(true);
     const stageMode = mode === 'totalStars' ? 'totalStars' : 'highestStage';
     const endlessMode = mode === 'highestStage' ? 'endlessBestWave' : mode;
@@ -63,7 +63,7 @@ export const LeaderboardModal: React.FC<Props> = ({
               ? await fetchBridgeSniperLeaderboard(stageMode)
               : gameId === 'crownfall'
                 ? await fetchCrownfallLeaderboard(endlessMode)
-                : await fetchLeaderboard(endlessMode);
+                : await fetchLeaderboard(endlessMode, options);
     setRows(data);
     setLoading(false);
   };
@@ -93,7 +93,8 @@ export const LeaderboardModal: React.FC<Props> = ({
             <button
               type="button"
               className="icon-btn"
-              onClick={() => void load(sortBy)}
+              // The refresh button is the one caller that must not be served the shared read.
+              onClick={() => void load(sortBy, { fresh: true })}
               disabled={loading}
               style={{ width: 30, height: 30 }}
               aria-label="Refresh"
