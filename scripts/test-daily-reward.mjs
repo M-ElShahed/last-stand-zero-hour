@@ -16,7 +16,18 @@ async function transpileToUrl(relPath) {
   return `data:text/javascript;base64,${Buffer.from(out).toString('base64')}`;
 }
 
-const platformUrl = await transpileToUrl('../src/shared/data/platformData.ts');
+// platformData imports the balance constants, so that specifier has to resolve to a data URL
+// too; a bare relative import cannot be followed from a data: module.
+const balanceUrl = await transpileToUrl('../src/shared/data/balanceConfig.ts');
+const platformSrc = (await readFile(new URL('../src/shared/data/platformData.ts', import.meta.url), 'utf8')).replace(
+  /from '\.\/balanceConfig'/,
+  `from '${balanceUrl}'`
+);
+const platformUrl = `data:text/javascript;base64,${Buffer.from(
+  ts.transpileModule(platformSrc, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText
+).toString('base64')}`;
 const rewardSrc = (await readFile(new URL('../src/platform/dailyReward.ts', import.meta.url), 'utf8')).replace(
   "from '../shared/data/platformData'",
   `from '${platformUrl}'`
