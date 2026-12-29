@@ -38,6 +38,16 @@ async function loadTs(relPath) {
       JSON.stringify(`data:text/javascript;base64,${Buffer.from(dataOut).toString('base64')}`)
     );
   }
+  if (source.includes('./platform/graphicsSettings')) {
+    const gfxSrc = await readFile(new URL('../src/platform/graphicsSettings.ts', import.meta.url), 'utf8');
+    const gfxOut = ts.transpileModule(gfxSrc, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+    }).outputText;
+    source = source.replace(
+      /['"]\.\/platform\/graphicsSettings['"]/g,
+      JSON.stringify(`data:text/javascript;base64,${Buffer.from(gfxOut).toString('base64')}`)
+    );
+  }
   if (source.includes('./weaponAmmo')) {
     const ammoSrc = await readFile(new URL('../src/game/weaponAmmo.ts', import.meta.url), 'utf8');
     const ammoOut = ts.transpileModule(ammoSrc, {
