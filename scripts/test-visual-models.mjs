@@ -65,14 +65,28 @@ test('every chapter city has a visual theme whose signage names that city, and n
   for (const cityId of cityIds) {
     assert.ok(environmentSrc.includes(`${cityId}: {`), `Missing visual theme for city '${cityId}'`);
   }
-  const stale = ['RIYADH', 'DOHA', 'BEIRUT', 'DUBAI', 'ATHENS', 'ROME', 'VIENNA', 'PARIS', 'BERLIN',
-    'AMMAN', 'DESERT PASSAGE', 'MASMAK', 'ACROPOLIS', 'DANUBE', 'SEINE', 'BRANDENBURG'];
-  for (const name of stale) {
-    assert.equal(
-      environmentSrc.includes(name),
-      false,
-      `environment signage still names ${name}, a region that is not in chapter one`
-    );
+  // Case-insensitive, word-bounded, and over every file that can carry a city name. The first
+  // version of this check only looked at environment.ts in capitals, so a lowercase leftover or
+  // a stale name in worldData.ts passed it - a check that looked like a check.
+  const stale = ['riyadh', 'doha', 'beirut', 'dubai', 'athens', 'rome', 'vienna', 'paris',
+    'berlin', 'amman', 'istanbul', 'madrid', 'london', 'desert passage', 'masmak', 'acropolis',
+    'danube', 'seine', 'brandenburg'];
+  const worldDataSrc = await readFile(new URL('../src/shared/map/worldData.ts', import.meta.url), 'utf8');
+  const citiesSrc = await readFile(new URL('../src/game/cities.ts', import.meta.url), 'utf8');
+  const scanned = [
+    ['environment.ts', environmentSrc],
+    ['worldData.ts', worldDataSrc],
+    ['cities.ts', citiesSrc],
+  ];
+  for (const [file, source] of scanned) {
+    for (const name of stale) {
+      const pattern = new RegExp(`\\b${name.replace(/ /g, '\\s+')}\\b`, 'i');
+      assert.equal(
+        pattern.test(source),
+        false,
+        `${file} still names "${name}", a region that is not in chapter one`
+      );
+    }
   }
   assert.ok(environmentSrc.includes("modelStore.cloneProp('armoredPickup')"));
   assert.ok(engineSrc.includes("modelStore.cloneProp('barrel')"));
