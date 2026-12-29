@@ -95,6 +95,7 @@ import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, sep
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
+import { gateChargeCeiling, gateChargePerBullet } from './gateBalance';
 import { calculateStageStars, computeKillRatePct } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
 import { leakDamage, leakLabel } from './leaks';
@@ -2029,6 +2030,9 @@ export class GameEngine {
         explosive: this.explosiveAmmo || isOverdrive,
         life: weapon.range / speed,
         hitIds: new Set<number>(),
+        pellets,
+        fireRate: weapon.fireRate,
+        isSquad,
       });
     }
   }
@@ -2820,7 +2824,12 @@ export class GameEngine {
             Math.abs(b.mesh.position.x - g.x) < g.width * 0.48
           ) {
             b.hitIds.add(g.id);
-            g.value = Math.min(g.kind === 'squad' ? 2 : 30, g.value + g.step);
+            // Charge by the weapon's fire profile, not by how many bullets happen to be in the air:
+            // a five-pellet pull charges the same as a single-pellet pull.
+            g.value = Math.min(
+              gateChargeCeiling(g.kind),
+              g.value + gateChargePerBullet(g.step, { pellets: b.pellets, fireRate: b.fireRate, squad: b.isSquad })
+            );
             g.pulse = 1.0;
             this.redrawGateCanvas(g);
             this.spawnHitParticles(b.mesh.position, g.value >= 0 ? 0x10b981 : 0xf87171, 2);
