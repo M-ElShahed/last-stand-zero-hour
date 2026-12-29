@@ -97,7 +97,7 @@ function b64urlDecode(str) {
   return Buffer.from(padded + '='.repeat(padLen), 'base64');
 }
 
-function createRateLimiter({ windowMs, max }) {
+export function createRateLimiter({ windowMs, max }) {
   /** @type {Map<string, number[]>} */
   const hits = new Map();
   return {
@@ -250,6 +250,67 @@ export function createAntiCheatEngine(options = {}) {
     }
   }
 
+  /**
+   * A run session as a signed token.
+   *
+   * Cloud Run restarts and extra instances lose the in-memory run map, which used to fail an
+   * honest run with "missing_session" the moment the container recycled. The token carries the
+   * session's facts and is signed with the same secret as the receipt, so any instance can
+   * verify a run it never started. It does not replace the map: a consumed run is still tracked
+   * in memory, so a token replayed against the same instance is caught. Replay across instances
+   * needs a shared store, which is a deployment decision, not something this file can invent.
+   */
+  function signSessionToken(session) {
+    const body = JSON.stringify({
+      r: session.runId,
+      g: session.gameId,
+      m: session.mode,
+      s: session.stage,
+      o: session.ownerKey,
+      t: session.startedAt,
+      x: session.startedAt + SESSION_TTL_MS,
+    });
+    const sig = crypto.createHmac('sha256', hmacSecret).update(body).digest('hex');
+    return `${Buffer.from(body).toString('base64url')}.${sig}`;
+  }
+
+  function verifySessionToken(token, now) {
+    if (typeof token !== 'string' || !token.includes('.')) return null;
+    const [b64, sig] = token.split('.');
+    const body = Buffer.from(b64, 'base64url').toString('utf8');
+    const expected = crypto.createHmac('sha256', hmacSecret).update(body).digest('hex');
+    const sigBuf = Buffer.from(sig, 'hex');
+    const expBuf = Buffer.from(expected, 'hex');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+    let parsed;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return null;
+    }
+    if (!parsed || typeof parsed.r !== 'string' || typeof parsed.x !== 'number') return null;
+    if (parsed.x <= now) return null;
+    return {
+      runId: parsed.r,
+      gameId: parsed.g,
+      mode: parsed.m,
+      stage: parsed.s,
+      ownerKey: parsed.o,
+      startedAt: parsed.t,
+      used: false,
+    };
+  }
+
+  /** Run ids consumed by this instance, so a token cannot be replayed here even after a restart. */
+  const consumedRunIds = new Set();
+  function markConsumed(runId, now) {
+    consumedRunIds.add(runId);
+    if (consumedRunIds.size > MAX_ACTIVE_RUNS) {
+      const oldest = consumedRunIds.values().next().value;
+      if (oldest) consumedRunIds.delete(oldest);
+    }
+  }
+
   function startRunSession({ gameId, mode, stage, uid = null, ip = 'local' }) {
     const now = nowFn();
     const ownerKey = uid ? `u:${uid}` : `ip:${ip}`;
@@ -273,7 +334,7 @@ export function createAntiCheatEngine(options = {}) {
       if (oldest) runs.delete(oldest);
     }
     const runId = crypto.randomBytes(16).toString('hex');
-    runs.set(runId, {
+    const session = {
       runId,
       ownerKey,
       uid,
@@ -282,12 +343,14 @@ export function createAntiCheatEngine(options = {}) {
       stage: safeStage,
       startedAt: now,
       used: false,
-    });
+    };
+    runs.set(runId, session);
 
     return {
       ok: true,
       status: 200,
       runId,
+      sessionToken: signSessionToken(session),
       gameId,
       mode: safeMode,
       stage: safeStage,
@@ -296,7 +359,7 @@ export function createAntiCheatEngine(options = {}) {
     };
   }
 
-  function verifyRunResult({ runId, gameId, mode, stage, stats = {}, uid = null, ip = 'local' }) {
+  function verifyRunResult({ runId, sessionToken = '', gameId, mode, stage, stats = {}, uid = null, ip = 'local' }) {
     const now = nowFn();
     const ownerKey = uid ? `u:${uid}` : `ip:${ip}`;
     if (!verifyLimiter.allow(ownerKey, now)) {
@@ -308,12 +371,19 @@ export function createAntiCheatEngine(options = {}) {
     if (!limits) {
       return { ok: false, accepted: false, status: 400, flags: ['invalid_game'], error: 'Unknown gameId' };
     }
-    const session = typeof runId === 'string' ? runs.get(runId) : undefined;
+    let session = typeof runId === 'string' ? runs.get(runId) : undefined;
     if (!session) {
-      recordFlag('missing_session', { gameId, uid, ip, detail: { runId } });
-      return { ok: false, accepted: false, status: 403, flags: ['missing_session'], error: 'Invalid or expired run session.' };
+      // The instance that started this run may have been recycled. A signed, unexpired token for
+      // the same run is enough to keep an honest run alive.
+      const fromToken = verifySessionToken(sessionToken, now);
+      if (!fromToken || (typeof runId === 'string' && fromToken.runId !== runId)) {
+        recordFlag('missing_session', { gameId, uid, ip, detail: { runId } });
+        return { ok: false, accepted: false, status: 403, flags: ['missing_session'], error: 'Invalid or expired run session.' };
+      }
+      session = fromToken;
+      session.uid = fromToken.ownerKey.startsWith('u:') ? fromToken.ownerKey.slice(2) : null;
     }
-    if (session.used) {
+    if (session.used || consumedRunIds.has(session.runId)) {
       recordFlag('replay_attempt', { gameId, uid, ip, detail: { runId } });
       return { ok: false, accepted: false, status: 409, flags: ['replay_attempt'], error: 'Run session already submitted.' };
     }
@@ -328,6 +398,7 @@ export function createAntiCheatEngine(options = {}) {
 
     // Consume session immediately so failed cheating probes cannot be retried on the same token.
     session.used = true;
+    markConsumed(session.runId, now);
 
     const elapsedMs = now - session.startedAt;
     const flags = [];

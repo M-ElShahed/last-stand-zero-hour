@@ -95,7 +95,17 @@ test('Ambush Chargers target nearest lane and block frontal stationary bursts un
   );
 });
 
-const telemetryMod = await loadTs('../src/telemetry.ts');
+// telemetry.ts now imports the graphics settings for the run beacon, so that specifier has to
+// resolve to a data URL like the other cross-module loads in this suite.
+const graphicsSrc = await readFile(new URL('../src/platform/graphicsSettings.ts', import.meta.url), 'utf8');
+const graphicsUrl = `data:text/javascript;base64,${Buffer.from(
+  ts.transpileModule(graphicsSrc, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText
+).toString('base64')}`;
+const telemetryMod = await loadTs('../src/telemetry.ts', [
+  ["from './platform/graphicsSettings'", `from '${graphicsUrl}'`],
+]);
 const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
 
 test('gameplay & FPS telemetry record city lifecycle and p50/p10 frame stats cleanly', () => {

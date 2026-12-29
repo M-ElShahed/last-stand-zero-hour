@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAntiCheatEngine } from './server/antiCheat.js';
+import { createAntiCheatEngine, createRateLimiter } from './server/antiCheat.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,6 +68,7 @@ app.post('/api/anticheat/verify-run', async (req, res) => {
   const body = req.body || {};
   const result = antiCheat.verifyRunResult({
     runId: cleanStr(body.runId, 64),
+    sessionToken: cleanStr(body.sessionToken, 2048),
     gameId: cleanStr(body.gameId, 32),
     mode: cleanStr(body.mode, 24),
     stage: body.stage,
@@ -319,6 +320,39 @@ app.post('/api/telemetry/bug', (req, res) => {
   res.status(200).json({ ok: true });
 });
 
+import { createStore, recordGameplay, summarizeGameplay } from './server/gameplayTelemetry.js';
+
+/** Per-city gameplay aggregates; see server/gameplayTelemetry.js for the bounds and the reasoning. */
+const gameplayByCity = createStore();
+
+/**
+ * The beacon is public by design - a guest mid-run has no session to prove - so volume is what
+ * protects the table. This is the same sliding-window limiter the anti-cheat uses, not a second
+ * one: two limiters that disagree is how two enemy tables happened.
+ *
+ * Both keys are checked: the address, and the account when there is one, so neither rotating
+ * accounts nor rotating addresses is free. A dropped beacon still answers 204 - the client has
+ * nothing useful to do with a rejection - and every drop is counted, so an attack shows up as a
+ * number instead of vanishing.
+ */
+const gameplayLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
+let gameplayDropped = 0;
+
+app.post('/api/telemetry/gameplay', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const ip = clientIp(req);
+  const { uid } = await resolveOptionalUid(req);
+  const withinBudget =
+    gameplayLimiter.allow(`ip:${ip}`) && (!uid || gameplayLimiter.allow(`uid:${uid}`));
+  if (!withinBudget) {
+    gameplayDropped += 1;
+    res.status(204).end();
+    return;
+  }
+  const ok = recordGameplay(gameplayByCity, req.body || {});
+  res.status(ok ? 204 : 400).end();
+});
+
 app.get('/api/telemetry/summary', async (req, res) => {
   pruneSessions();
   const platforms = { ios: 0, android: 0, desktop: 0 };
@@ -354,6 +388,8 @@ app.get('/api/telemetry/summary', async (req, res) => {
   if (includeGuestDetails) {
     summary.guestCrashes = guestCrashes;
     summary.guestBugs = guestBugs;
+    summary.gameplay = summarizeGameplay(gameplayByCity);
+    summary.gameplayDropped = gameplayDropped;
   }
 
   res.set('Cache-Control', 'no-store');

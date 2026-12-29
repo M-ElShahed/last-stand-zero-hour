@@ -374,6 +374,20 @@ export interface LiveTelemetrySummary {
   liveGuests: number;
   platforms: { ios: number; android: number; desktop: number };
   liveByGame?: Record<string, number>;
+  /** Per-city balance and FPS aggregates; admin only, because they are tuning data. */
+  /** Beacons refused by the server's volume window; a spike here means someone is skewing the table. */
+  gameplayDropped?: number;
+  gameplay?: Array<{
+    cityId: string;
+    attempts: number;
+    clears: number;
+    deaths: number;
+    clearRatePct: number;
+    avgDeathProgressPct: number;
+    p50Fps: number;
+    p10Fps: number;
+    p50ByTier: Record<string, number>;
+  }>;
   /** Guest crash/bug entries come back only for the verified admin. */
   guestCrashCount?: number;
   guestBugCount?: number;

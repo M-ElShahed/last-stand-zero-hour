@@ -2,6 +2,12 @@ import type { PlayableGameId } from '../../platform/types';
 
 export interface RunSessionHandle {
   runId: string;
+  /**
+   * The session as a signed token. The server's run map lives in memory, so a Cloud Run restart
+   * loses it; the token is what lets another instance finish an honest run. Absent when the
+   * server is an older build, in which case verification falls back to the run id alone.
+   */
+  sessionToken?: string;
   gameId: PlayableGameId;
   mode: string;
   stage: number;
@@ -50,10 +56,11 @@ export async function startAntiCheatSession(params: {
       }),
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as Partial<RunSessionHandle> & { ok?: boolean };
+    const data = (await res.json()) as Partial<RunSessionHandle> & { ok?: boolean; sessionToken?: string };
     if (!data.ok || !data.runId) return null;
     return {
       runId: data.runId,
+      sessionToken: typeof data.sessionToken === 'string' ? data.sessionToken : undefined,
       gameId: params.gameId,
       mode: data.mode || params.mode,
       stage: data.stage || params.stage,
@@ -89,6 +96,7 @@ export async function verifyAntiCheatRun(params: {
       headers,
       body: JSON.stringify({
         runId: params.session.runId,
+        sessionToken: params.session.sessionToken,
         gameId: params.gameId,
         mode: params.mode,
         stage: params.stage,
