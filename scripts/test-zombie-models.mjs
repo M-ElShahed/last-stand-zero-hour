@@ -168,6 +168,26 @@ test('the walker keeps its own clips', () => {
   );
 });
 
+/**
+ * A rig created before its body finished loading is procedural, and the pool hands it out for the
+ * rest of the run. So the first waves keep the placeholder while later waves wear the model - the
+ * same invisibility as a frozen body, and just as invisible to a test that spawns after load.
+ */
+test('the pool is dropped when the set of loaded bodies changes', async () => {
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+  assert.match(
+    engine,
+    /const loaded = Object\.keys\(modelStore\.zombies\)\.length;\s*\n\s*if \(loaded !== this\.knownZombieVariants\) \{[\s\S]{0,120}?this\.clearZombiePool\(\);/,
+    'a change in loaded bodies must clear the pool'
+  );
+  assert.match(engine, /private clearZombiePool\(\): void \{/, 'the pool clear must exist');
+  assert.match(
+    engine,
+    /private clearZombiePool\(\): void \{[\s\S]{0,400}?bucket\.length = 0;/,
+    'clearing must empty the buckets, not just stop handing them out'
+  );
+});
+
 test('the converted models match the manifest', async () => {
   for (const model of manifest.models) {
     const path = fileURLToPath(new URL(`../public/models/${model.file}`, import.meta.url));
