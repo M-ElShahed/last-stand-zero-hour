@@ -95,6 +95,7 @@ import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, sep
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
+import { redGateStartValue } from './redGate';
 import { deliveredFireRate, gateAppliedValue, gateChargeCeiling, gateChargePerBullet, nextShotInterval } from './gateBalance';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
@@ -1153,8 +1154,13 @@ export class GameEngine {
       // face real red-gate penalties unless they actively shoot one lane open first.
       const dualChallenge = encounterStage >= 2 && Math.random() < 0.45;
 
+      // A red gate starts further from zero as the stage climbs, so the same decision costs more
+      // fire late in a run than it did on stage 2. See redGate.ts for the ramp and the seconds.
+      const redStart = redGateStartValue(encounterStage);
+      // Both lanes start red on a challenge pair, heal included: a red medkit is the pair's whole
+      // point, and it used to be spelled out twice with the same number on both sides.
       const leftInit = dualChallenge
-        ? (leftKind === 'heal' ? -10 : -10)
+        ? redStart
         : leftKind === 'heal'
           ? 18
           : encounterStage >= 3
