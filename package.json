@@ -43,7 +43,8 @@
     "test:stage-access": "node --test scripts/test-stage-access.mjs",
     "test:map-parity": "node --test scripts/test-map-parity.mjs",
     "test:daily-reward": "node --test scripts/test-daily-reward.mjs",
-    "test:telemetry": "node --test scripts/test-gameplay-telemetry.mjs"
+    "test:telemetry": "node --test scripts/test-gameplay-telemetry.mjs",
+    "quality-gate": "node scripts/quality-gate.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

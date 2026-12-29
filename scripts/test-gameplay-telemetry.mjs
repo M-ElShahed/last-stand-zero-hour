@@ -66,3 +66,16 @@ test('rows come back busiest first', () => {
   for (let i = 0; i < 3; i += 1) recordGameplay(store, { cityId: 'busy', outcome: 'death', progressPct: 10 });
   assert.deepEqual(summarizeGameplay(store).map((r) => r.cityId), ['busy', 'quiet']);
 });
+
+test('the beacon limiter is the anti-cheat one, and it drops rather than queues', async () => {
+  const { createRateLimiter } = await import('../server/antiCheat.js');
+  const limiter = createRateLimiter({ windowMs: 60_000, max: 3 });
+  const now = 1_000_000;
+  assert.equal(limiter.allow('ip:1.2.3.4', now), true);
+  assert.equal(limiter.allow('ip:1.2.3.4', now + 1), true);
+  assert.equal(limiter.allow('ip:1.2.3.4', now + 2), true);
+  assert.equal(limiter.allow('ip:1.2.3.4', now + 3), false, 'the fourth beacon in the window is over budget');
+  // A different key is unaffected, and the window slides.
+  assert.equal(limiter.allow('uid:abc', now + 3), true);
+  assert.equal(limiter.allow('ip:1.2.3.4', now + 60_001), true);
+});

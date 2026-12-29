@@ -430,6 +430,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onClose, isAr })
                   <div className="card-title">
                     <span>{isAr ? '🎯 الميزان والأداء لكل مدينة' : '🎯 Balance & FPS by City'}</span>
                   </div>
+                  <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>
+                    {isAr
+                      ? 'أرقام إرشادية: بتتصفّر مع كل cold start ومش بتتجمع بين النسخ'
+                      : 'Indicative only: resets on a cold start and does not aggregate across instances'}
+                    {typeof data.live.gameplayDropped === 'number' && data.live.gameplayDropped > 0
+                      ? isAr
+                        ? ` · تم رفض ${data.live.gameplayDropped} بعثة بسبب الحد`
+                        : ` · ${data.live.gameplayDropped} beacons dropped by the volume limit`
+                      : ''}
+                  </div>
                   <div style={{ overflowX: 'auto' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
                       <thead>

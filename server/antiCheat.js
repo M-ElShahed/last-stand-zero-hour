@@ -97,7 +97,7 @@ function b64urlDecode(str) {
   return Buffer.from(padded + '='.repeat(padLen), 'base64');
 }
 
-function createRateLimiter({ windowMs, max }) {
+export function createRateLimiter({ windowMs, max }) {
   /** @type {Map<string, number[]>} */
   const hits = new Map();
   return {

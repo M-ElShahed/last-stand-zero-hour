@@ -375,6 +375,8 @@ export interface LiveTelemetrySummary {
   platforms: { ios: number; android: number; desktop: number };
   liveByGame?: Record<string, number>;
   /** Per-city balance and FPS aggregates; admin only, because they are tuning data. */
+  /** Beacons refused by the server's volume window; a spike here means someone is skewing the table. */
+  gameplayDropped?: number;
   gameplay?: Array<{
     cityId: string;
     attempts: number;
