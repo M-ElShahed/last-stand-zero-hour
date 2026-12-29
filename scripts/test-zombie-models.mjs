@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -68,13 +69,72 @@ test('every body can walk, borrowed clips included', async () => {
   const borrowed = /const ZOMBIE_LOCOMOTION_URLS = \[([^\]]*)\]/.exec(source);
   assert.ok(borrowed, 'the borrowed locomotion clips must be a literal list');
   const urls = [...borrowed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.ok(urls.length >= 2, 'an idle and a run clip are both needed');
+  assert.ok(urls.length >= 1, 'at least one borrowed clip file is needed');
+  let hasIdle = false;
+  let hasWalk = false;
   for (const url of urls) {
-    const info = await stat(fileURLToPath(new URL(`../public${url}`, import.meta.url))).catch(() => null);
+    const path = fileURLToPath(new URL(`../public${url}`, import.meta.url));
+    const info = await stat(path).catch(() => null);
     assert.ok(info, `borrowed clip ${url} does not exist`);
+    for (const anim of glbJson(path).animations || []) {
+      const name = (anim.name || '').toLowerCase();
+      if (name.includes('idle')) hasIdle = true;
+      if (name.includes('walk') || name.includes('run')) hasWalk = true;
+    }
   }
+  assert.ok(hasIdle, 'the borrowed set needs an idle clip');
+  assert.ok(hasWalk, 'the borrowed set needs a walk or run clip');
   // The merge is what makes them count: a body with no clips must end up with the borrowed set.
   assert.match(source, /own\.length > 0 \? \[\.\.\.own, \.\.\.borrowed\.filter/, 'the borrowed clips must be merged, not dropped');
+});
+
+/** Reads a GLB's JSON chunk without a renderer. */
+const glbJson = (path) => {
+  const buf = readFileSync(path);
+  const chunkLength = buf.readUInt32LE(12);
+  return JSON.parse(buf.subarray(20, 20 + chunkLength).toString('utf8'));
+};
+
+/**
+ * A clip only animates a body whose bones it names. Ready Player Me names its bones `Hips` and
+ * `Spine`; every zombie body here names them `mixamorig:Hips`. Borrowing an RPM clip would load
+ * cleanly, find no matching bones and leave the body exactly as frozen as before - so the source
+ * skeleton is checked, not assumed.
+ */
+test('the borrowed clips name bones the zombie bodies actually have', () => {
+  const borrowed = /const ZOMBIE_LOCOMOTION_URLS = \[([^\]]*)\]/.exec(source);
+  assert.ok(borrowed, 'the borrowed locomotion clips must be a literal list');
+  const urls = [...borrowed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 1);
+
+  const boneNames = (json) => new Set((json.nodes || []).map((n) => n.name).filter(Boolean));
+  const bodyBones = new Set();
+  for (const model of manifest.models) {
+    const json = glbJson(fileURLToPath(new URL(`../public/models/${model.file}`, import.meta.url)));
+    for (const name of boneNames(json)) bodyBones.add(name);
+  }
+  assert.ok(bodyBones.has('mixamorig:Hips'), 'the zombie bodies must use the mixamo skeleton');
+
+  for (const url of urls) {
+    const json = glbJson(fileURLToPath(new URL(`../public${url}`, import.meta.url)));
+    // Only the nodes a clip actually animates matter: a clip that animates a bone the body does
+    // not have moves nothing.
+    const animated = new Set();
+    for (const anim of json.animations || []) {
+      for (const channel of anim.channels || []) {
+        const name = json.nodes?.[channel.target?.node]?.name;
+        if (name) animated.add(name);
+      }
+    }
+    assert.ok(animated.size > 0, `${url} animates no nodes`);
+    const missing = [...animated].filter((n) => !bodyBones.has(n));
+    assert.equal(
+      missing.length,
+      0,
+      `${url} names ${missing.length} bones the bodies do not have, starting with ${missing.slice(0, 3).join(', ')}`
+    );
+    assert.ok((json.animations || []).length > 0, `${url} carries no animation`);
+  }
 });
 
 test('the converted models match the manifest', async () => {

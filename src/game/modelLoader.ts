@@ -116,10 +116,14 @@ export function zombieVariantFor(type: string): ZombieVariantKey {
  *
  * The four supplied bodies ship one clip each, and one of them ships none: the rig looks for
  * `run`, then `walk`, then falls back to the first clip, so a body with only `idle` walks standing
- * still and a body with nothing stands frozen in its T-pose. These two files are Mixamo clips on
- * the same `mixamorig:*` skeleton the bodies use, so they retarget as rotation-only clips.
+ * still and a body with nothing stands frozen in its T-pose.
+ *
+ * The source has to be a `mixamorig:*` skeleton, not a Ready Player Me one: `rpm_idle.glb` and
+ * `rpm_run.glb` name their bones `Hips` and `Spine` with no prefix, while every zombie body names
+ * them `mixamorig:Hips`, and a track that names a bone the body does not have animates nothing.
+ * `sara_anims.glb` is Mixamo, so its clips bind to the same bone names.
  */
-const ZOMBIE_LOCOMOTION_URLS = ['/models/rpm_idle.glb', '/models/rpm_run.glb'];
+const ZOMBIE_LOCOMOTION_URLS = ['/models/sara_anims.glb'];
 
 /**
  * Mixamo exports name their single clip after the service, `mixamo.com`. The rig looks clips up by
