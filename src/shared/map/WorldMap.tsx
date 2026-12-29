@@ -3,25 +3,13 @@ import { ChevronLeft, ChevronRight, Lock, MapPin, Play, Skull, Star, CheckCircle
 import { DEFAULT_WORLD_REGIONS, WORLD_VIEWBOX } from './worldData';
 import { canLaunchStage } from '../../game/stageAccess';
 import type { CityCheckpointDef, CityStatus, WorldMapProps, WorldRegionId } from './types';
+import { labelFor, neighbourOf, viewBoxFor, zoomBand, type ZoomLevel } from './zoom';
 import './world-map.css';
 
 function buildRoutePath(cities: CityCheckpointDef[]): string {
   if (cities.length < 2) return '';
   const ordered = [...cities].sort((a, b) => a.order - b.order);
   return ordered.map((c, idx) => `${idx === 0 ? 'M' : 'L'}${c.x},${c.y}`).join(' ');
-}
-
-/**
- * The vertical third a zoom level shows. Width is decided in the component, because it is centred
- * on the cities of that third rather than on the whole continent: a window centred on the region
- * cuts off the left side and leaves the cities on it no room to name themselves.
- */
-function sliceBandY(viewBox: string, part: 'north' | 'center' | 'south'): { top: number; height: number } | null {
-  const [, y, , h] = viewBox.split(/\s+/).map(Number);
-  if (![y, h].every((n) => Number.isFinite(n))) return null;
-  const height = h * 0.34;
-  const top = part === 'north' ? y : part === 'center' ? y + h * 0.33 : y + h * 0.66;
-  return { top, height };
 }
 
 /** Rough box for an SVG label at the map's label size; used only to avoid collisions. */
@@ -149,7 +137,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   className = '',
 }) => {
   const [focus, setFocus] = useState<WorldRegionId | 'world'>(initialFocus);
-  const [zoom, setZoom] = useState<'all' | 'north' | 'center' | 'south'>('all');
+  const [zoom, setZoom] = useState<ZoomLevel>('all');
   const [internalCityId, setInternalCityId] = useState<string | null>(() => {
     const firstOpen = regions.find((r) => r.unlocked)?.cities[0];
     return firstOpen?.id ?? null;
@@ -162,26 +150,16 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     [focus, regions],
   );
 
-  const sliceBand = useMemo(() => {
-    if (!focusedRegion || zoom === 'all') return null;
-    const band = sliceBandY(focusedRegion.viewBox, zoom);
-    if (!band) return null;
-    const inside = focusedRegion.cities.filter(
-      (city) => city.y >= band.top - 4 && city.y <= band.top + band.height + 4
-    );
-    const [regionX, , regionW] = focusedRegion.viewBox.split(/\s+/).map(Number);
-    const width = regionW * 0.62;
-    const meanX = inside.length
-      ? inside.reduce((sum, city) => sum + city.x, 0) / inside.length
-      : regionX + regionW / 2;
-    const left = Math.min(Math.max(meanX - width / 2, regionX), regionX + regionW - width);
-    return { top: band.top - 4, bottom: band.top + band.height + 4, left, width, height: band.height };
-  }, [focusedRegion, zoom]);
+  const sliceBand = useMemo(
+    () =>
+      focusedRegion && zoom !== 'all'
+        ? zoomBand(focusedRegion.viewBox, zoom, focusedRegion.cities)
+        : null,
+    [focusedRegion, zoom]
+  );
 
   const viewBox = focusedRegion
-    ? zoom === 'all' || !sliceBand
-      ? focusedRegion.viewBox
-      : `${sliceBand.left} ${sliceBand.top + 4} ${sliceBand.width} ${sliceBand.height}`
+    ? viewBoxFor(focusedRegion.viewBox, zoom, focusedRegion.cities)
     : WORLD_VIEWBOX;
 
   const allCities = useMemo(() => regions.flatMap((r) => r.cities), [regions]);
@@ -198,8 +176,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   // "Kampala Floodway" is how a label ends up clipped at the map edge.
   // The label drawn is the label measured, and at a magnified zoom only a short name fits next to
   // its neighbours: the descriptor lives in the card, the stage number on the checkpoint.
-  const cityLabel = (city: CityCheckpointDef) =>
-    isAr ? city.shortAr ?? city.nameAr : city.shortEn ?? city.nameEn;
+  const cityLabel = (city: CityCheckpointDef) => labelFor(city, isAr);
 
   const nodeRadius = (city: CityCheckpointDef) =>
     city.isBoss ? 10 : focus === 'world' ? 5.4 : 8.4;
@@ -270,7 +247,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   const orderedCities = focus === 'world' ? allCities : focusedCities;
   const selectedIndex = orderedCities.findIndex((c) => c.id === activeCityId);
   const stepCity = (delta: number) => {
-    const next = orderedCities[selectedIndex + delta];
+    const next = neighbourOf(orderedCities, activeCityId, delta);
     if (next) handleCityTap(next);
   };
 
