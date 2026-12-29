@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Lock, MapPin, Play, Skull, Star, CheckCircle2, Globe } from 'lucide-react';
 import { DEFAULT_WORLD_REGIONS, WORLD_VIEWBOX } from './worldData';
+import { canLaunchStage } from '../../game/stageAccess';
 import type { CityCheckpointDef, CityStatus, WorldMapProps, WorldRegionId } from './types';
 import './world-map.css';
 
@@ -15,9 +16,92 @@ function sliceViewBox(viewBox: string, part: 'all' | 'north' | 'center' | 'south
   if (part === 'all') return viewBox;
   const [x, y, w, h] = viewBox.split(/\s+/).map(Number);
   if (![x, y, w, h].every((n) => Number.isFinite(n))) return viewBox;
-  const height = h * 0.46;
-  const top = part === 'north' ? y : part === 'center' ? y + h * 0.27 : y + h * 0.54;
+  // Thirds, not overlapping halves: a taller band packed the centre with eleven names at once,
+  // which is the pile zoom is supposed to undo.
+  const height = h * 0.34;
+  const top = part === 'north' ? y : part === 'center' ? y + h * 0.33 : y + h * 0.66;
   return `${x} ${top} ${w} ${height}`;
+}
+
+/** Rough box for an SVG label at the map's label size; used only to avoid collisions. */
+const LABEL_CHAR_W = 5.5;
+const LABEL_H = 12;
+
+interface LabelSlot {
+  dx: number;
+  dy: number;
+  anchor: 'start' | 'end';
+}
+
+/**
+ * Choose which city names can be drawn without landing on each other or on a checkpoint.
+ *
+ * Two names on one continent, or a name across a neighbouring node, is what the map looked like
+ * before: every city in the region was labelled because the region was focused, and the names
+ * piled up. This places the selected city and the bosses first, tries four slots around each node,
+ * and simply does not draw a name that fits nowhere. Numbers always stay, so nothing is lost.
+ */
+function placeCityLabels(
+  cities: CityCheckpointDef[],
+  radius: (city: CityCheckpointDef) => number,
+  selectedId: string | null | undefined,
+  labelOf: (city: CityCheckpointDef) => string,
+  placeOnly?: Set<string>,
+  centerX?: number,
+  boundsX?: { left: number; right: number },
+  boundsY?: { top: number; bottom: number }
+): Map<string, LabelSlot> {
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  const nodes = cities.map((city) => {
+    const r = radius(city);
+    return { id: city.id, x: city.x - r, y: city.y - r, w: r * 2, h: r * 2 };
+  });
+  const overlaps = (
+    a: { x: number; y: number; w: number; h: number },
+    b: { x: number; y: number; w: number; h: number }
+  ) => !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+
+  const order = [...cities].sort((a, b) => {
+    if (a.id === selectedId) return -1;
+    if (b.id === selectedId) return 1;
+    if (Boolean(a.isBoss) !== Boolean(b.isBoss)) return a.isBoss ? -1 : 1;
+    return a.order - b.order;
+  });
+
+  const placed = new Map<string, LabelSlot>();
+  for (const city of order) {
+    // Every checkpoint on screen is an obstacle, including the ones outside the band: a label
+    // that lands on a neighbouring checkpoint is the same defect as a label on a label.
+    if (placeOnly && !placeOnly.has(city.id)) continue;
+    const r = radius(city);
+    // Painted labels carry a 3px stroke halo, so the box the eye sees is wider than the glyphs.
+    const w = labelOf(city).length * LABEL_CHAR_W + 6;
+    const slots: (LabelSlot & { box: { x: number; y: number; w: number; h: number } })[] = [
+      { dx: r + 3, dy: -r - 4, anchor: 'start', box: { x: city.x + r + 3, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 } },
+      { dx: -r - 3, dy: -r - 4, anchor: 'end', box: { x: city.x - r - 3 - w, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 } },
+      { dx: r + 3, dy: r + 12, anchor: 'start', box: { x: city.x + r + 3, y: city.y + r + 3, w, h: LABEL_H + 6 } },
+      { dx: -r - 3, dy: r + 12, anchor: 'end', box: { x: city.x - r - 3 - w, y: city.y + r + 3, w, h: LABEL_H + 6 } },
+    ];
+    // A name near the right edge runs off the map, so the slots that point inward come first.
+    if (centerX !== undefined) {
+      const wantsLeft = city.x > centerX;
+      const inward = slots.filter((s) => (wantsLeft ? s.anchor === 'end' : s.anchor === 'start'));
+      const outward = slots.filter((s) => (wantsLeft ? s.anchor === 'start' : s.anchor === 'end'));
+      slots.length = 0;
+      slots.push(...inward, ...outward);
+    }
+    for (const slot of slots) {
+      // A name that would run off the map edge is dropped rather than clipped in half.
+      if (boundsX && (slot.box.x < boundsX.left || slot.box.x + slot.box.w > boundsX.right)) continue;
+      if (boundsY && (slot.box.y < boundsY.top || slot.box.y + slot.box.h > boundsY.bottom)) continue;
+      if (boxes.some((b) => overlaps(slot.box, b))) continue;
+      if (nodes.some((n) => n.id !== city.id && overlaps(slot.box, n))) continue;
+      boxes.push(slot.box);
+      placed.set(city.id, { dx: slot.dx, dy: slot.dy, anchor: slot.anchor });
+      break;
+    }
+  }
+  return placed;
 }
 
 export const WorldMap: React.FC<WorldMapProps> = ({
@@ -50,6 +134,15 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     ? sliceViewBox(focusedRegion.viewBox, zoom)
     : WORLD_VIEWBOX;
 
+  // The vertical band a zoom level actually shows. Labels belong to the checkpoints inside it:
+  // naming all fifteen because the region is focused is the same pile with a smaller map.
+  const sliceBand = useMemo(() => {
+    if (!focusedRegion || zoom === 'all') return null;
+    const [, y, , h] = viewBox.split(/\s+/).map(Number);
+    if (![y, h].every((n) => Number.isFinite(n))) return null;
+    return { top: y - 4, bottom: y + h + 4 };
+  }, [focusedRegion, zoom, viewBox]);
+
   const allCities = useMemo(() => regions.flatMap((r) => r.cities), [regions]);
 
   const resolveStatus = (city: CityCheckpointDef): CityStatus => {
@@ -59,6 +152,33 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     if (!region?.unlocked) return 'locked';
     return city.order === 1 ? 'active' : 'locked';
   };
+
+  const nodeRadius = (city: CityCheckpointDef) =>
+    city.isBoss ? 10 : focus === 'world' ? 5.4 : 8.4;
+
+  const labelSlots = useMemo(() => {
+    if (focus === 'world' || zoom === 'all' || !focusedRegion) return new Map<string, LabelSlot>();
+    const inBand = new Set(
+      focusedRegion.cities
+        .filter((city) => !sliceBand || (city.y >= sliceBand.top && city.y <= sliceBand.bottom))
+        .map((city) => city.id)
+    );
+    const [regionX, , regionW] = focusedRegion.viewBox.split(/\s+/).map(Number);
+    return placeCityLabels(
+      focusedRegion.cities,
+      nodeRadius,
+      activeCityId,
+      // The map needs the city, not the checkpoint's full title: "Kampala" fits where
+      // "Kampala Floodway" collides, and the stage number already says which checkpoint it is.
+      (city) => (isAr ? city.nameAr : city.nameEn).split(' ')[0],
+      inBand,
+      Number.isFinite(regionX) && Number.isFinite(regionW) ? regionX + regionW / 2 : undefined,
+      Number.isFinite(regionX) && Number.isFinite(regionW)
+        ? { left: regionX - regionW * 0.09, right: regionX + regionW * 1.09 }
+        : undefined,
+      sliceBand ?? undefined
+    );
+  }, [focus, zoom, focusedRegion, sliceBand, activeCityId, isAr]);
 
   const selectedCity = useMemo(
     () => allCities.find((c) => c.id === activeCityId) ?? null,
@@ -221,11 +341,11 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             const status = resolveStatus(city);
             const isSelected = city.id === activeCityId;
             // Bigger targets: the node is the smallest thing a thumb has to hit on a phone.
-            const r = city.isBoss ? 10 : focus === 'world' ? 5.4 : 8.4;
+            const r = nodeRadius(city);
             // Fifteen names on one continent collide into mush. The overview shows the stage
-            // number on each checkpoint; the name appears once a zoom level spreads them out.
-            const showLabel = focus === city.regionId && zoom !== 'all';
-            const labelAbove = city.order % 2 === 0;
+            // number on each checkpoint; a zoom level names only the checkpoints inside the band
+            // it is showing, which is the whole point of zooming in.
+            const labelSlot = labelSlots.get(city.id);
             return (
               <g
                 key={city.id}
@@ -249,11 +369,12 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                     {city.stageNumber ?? city.order}
                   </text>
                 )}
-                {showLabel && (
+                {labelSlot && (
                   <text
-                    y={labelAbove ? -r - 5 : r + 12}
+                    x={labelSlot.dx}
+                    y={labelSlot.dy}
                     className="wm-city-label"
-                    textAnchor="middle"
+                    textAnchor={labelSlot.anchor}
                   >
                     {isAr ? city.nameAr : city.nameEn}
                   </text>
@@ -367,7 +488,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             const selectedStageNumber = selectedCity.stageNumber ?? selectedCity.order;
             const launchBlocked =
               highestStage !== undefined
-                ? selectedStageNumber > highestStage
+                ? !canLaunchStage(selectedStageNumber, highestStage)
                 : selectedStatus === 'locked';
             return (
             <button

@@ -1386,7 +1386,7 @@ export default function LastStandGame(props: GameShellProps) {
                         >
                           <Lock size={10} />
                           <span>{isAr ? `شابتر ${chId}` : `Ch ${chId}`}</span>
-                          <span className="chapter-soon">{isAr ? 'قريباً' : 'soon'}</span>
+                          <span className="chapter-soon">{isAr ? 'مش في البيلد' : 'not yet'}</span>
                         </button>
                       ))}
                     </div>
@@ -1434,19 +1434,17 @@ export default function LastStandGame(props: GameShellProps) {
                       <Lock size={12} />
                       <span>
                         {isAr
-                          ? lockedChapterNote === 2
-                            ? 'الشابتر 2 (الشرق الأوسط) بيفتح بعد تحرير كيب تاون — آخر مدينة في أفريقيا.'
-                            : 'الشابتر 3 (أوروبا) بيفتح بعد الشابتر 2.'
-                          : lockedChapterNote === 2
-                            ? 'Chapter 2 (Middle East) opens after Cape Town, the last African city.'
-                            : 'Chapter 3 (Europe) opens after Chapter 2.'}
+                          ? 'الحملة دلوقتي شابتر واحد: أفريقيا، 15 مدينة. الشباتر 2 و3 (الشرق الأوسط وأوروبا) لسه مش في البيلد.'
+                          : 'The campaign is one chapter now: Africa, fifteen cities. Chapters 2 and 3 (Middle East, Europe) are not in this build.'}
                       </span>
                     </div>
                   )}
 
                   <div className="city-rail" ref={cityRailRef}>
                     {STAGES.map((st) => {
-                      const unlocked = st.stage <= profile.highestStage;
+                      // One answer to "may this stage start": stageAccess owns the rule and every
+                      // caller asks it, instead of each screen comparing highestStage itself.
+                      const unlocked = canLaunchStage(st.stage, profile.highestStage);
                       const stars = profile.stageStars[`s${st.stage}`] || 0;
                       const city = findCityForCampaignStage(st.stage);
                       const isSel = selectedStage === st.stage;

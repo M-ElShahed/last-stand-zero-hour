@@ -448,6 +448,7 @@ body,
 /* The route itself: one line behind the nodes, fading as it leaves the liberated part. */
 .city-rail::before {
   content: '';
+  z-index: 0;
   position: absolute;
   inset-inline: 10px;
   top: 50%;
@@ -465,7 +466,9 @@ body,
   padding: 6px 3px 5px;
   border-radius: 12px;
   border: 1px solid rgba(186, 230, 253, 0.22);
-  background: rgba(15, 33, 58, 0.94);
+  /* Opaque on purpose: the route line runs behind the tiles at the name row, and a translucent
+     tile turned that line into a strike-through on every city name. */
+  background: #0f213a;
   color: #ffffff;
   font-family: inherit;
   display: flex;
@@ -504,26 +507,44 @@ body,
   font-size: 10px;
 }
 
+/* A corner badge, not a curtain: the lock used to cover the tile and the city name with it. */
 .city-node-lock {
   position: absolute;
-  inset: 0;
+  top: -5px;
+  inset-inline-start: -4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  background: rgba(2, 6, 23, 0.62);
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: #0b1729;
   color: #cbd5e1;
 }
 
 .city-node.selected {
   border-color: #fde047;
-  background: linear-gradient(180deg, rgba(251, 191, 36, 0.32), rgba(217, 119, 6, 0.44));
+  /* An opaque base under the amber wash: a translucent selected tile let the route line show
+     through the city name. */
+  background-color: #1c3554;
+  background-image: linear-gradient(180deg, rgba(251, 191, 36, 0.34), rgba(217, 119, 6, 0.42));
   box-shadow: 0 0 12px rgba(251, 191, 36, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
+/* Dim the contents, never the tile: an opacity on the tile makes its background translucent again
+   and the route line comes back through the city names. */
 .city-node.locked {
-  opacity: 0.52;
   cursor: not-allowed;
+}
+
+.city-node.locked .city-node-stage,
+.city-node.locked .city-node-name {
+  color: #7c8ba1;
+}
+
+.city-node.locked .city-node-stars {
+  opacity: 0.4;
 }
 
 .city-node.boss {
