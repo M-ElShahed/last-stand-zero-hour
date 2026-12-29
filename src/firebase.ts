@@ -31,6 +31,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 import { BESTIARY } from './game/bestiary';
+import { createReadCache } from './shared/readCache';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -1074,11 +1075,25 @@ export async function syncLeaderboardEntry(profile: PlayerProfileDoc): Promise<v
   });
 }
 
-export async function fetchLeaderboard(sortBy: 'endlessBestWave' | 'totalStars' = 'endlessBestWave'): Promise<LeaderboardEntryDoc[]> {
+// The warm read fired when the game opens and the read the modal does are the same read. Sharing it
+// means a player who taps the trophy while it is still in flight waits for one read, not two.
+const leaderboardReads = createReadCache<LeaderboardEntryDoc[]>(30_000);
+
+export async function fetchLeaderboard(
+  sortBy: 'endlessBestWave' | 'totalStars' = 'endlessBestWave',
+  options: { fresh?: boolean } = {}
+): Promise<LeaderboardEntryDoc[]> {
+  if (options.fresh) leaderboardReads.clear(sortBy);
   try {
-    const q = query(collection(db, 'leaderboard'), orderBy(sortBy, 'desc'), limit(20));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as LeaderboardEntryDoc);
+    return await leaderboardReads.read(
+      sortBy,
+      async () => {
+        const q = query(collection(db, 'leaderboard'), orderBy(sortBy, 'desc'), limit(20));
+        const snap = await getDocs(q);
+        return snap.docs.map((d) => d.data() as LeaderboardEntryDoc);
+      },
+      Date.now()
+    );
   } catch (err) {
     console.warn('Leaderboard fetch failed:', err);
     return [];
