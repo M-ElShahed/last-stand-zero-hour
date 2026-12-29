@@ -1386,7 +1386,6 @@ export default function LastStandGame(props: GameShellProps) {
                         >
                           <Lock size={10} />
                           <span>{isAr ? `شابتر ${chId}` : `Ch ${chId}`}</span>
-                          <span className="chapter-soon">{isAr ? 'مش في البيلد' : 'not yet'}</span>
                         </button>
                       ))}
                     </div>

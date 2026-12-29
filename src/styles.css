@@ -296,7 +296,11 @@ body,
 }
 
 .chapter-tabs.compact {
-  flex: 1;
+  /* The three chapter chips get their own row and share it: at 390px they used to wrap into
+     three stacked rows, one per chip. */
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+  gap: 4px;
 }
 
 .chip {
@@ -388,8 +392,12 @@ body,
 .chapter-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .chapter-chip.locked {

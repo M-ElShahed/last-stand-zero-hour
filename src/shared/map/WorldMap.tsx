@@ -11,20 +11,23 @@ function buildRoutePath(cities: CityCheckpointDef[]): string {
   return ordered.map((c, idx) => `${idx === 0 ? 'M' : 'L'}${c.x},${c.y}`).join(' ');
 }
 
-/** Split a region viewBox into thirds so a phone can zoom without pinch gestures. */
-function sliceViewBox(viewBox: string, part: 'all' | 'north' | 'center' | 'south'): string {
-  if (part === 'all') return viewBox;
-  const [x, y, w, h] = viewBox.split(/\s+/).map(Number);
-  if (![x, y, w, h].every((n) => Number.isFinite(n))) return viewBox;
-  // Thirds, not overlapping halves: a taller band packed the centre with eleven names at once,
-  // which is the pile zoom is supposed to undo.
+/**
+ * The vertical third a zoom level shows. Width is decided in the component, because it is centred
+ * on the cities of that third rather than on the whole continent: a window centred on the region
+ * cuts off the left side and leaves the cities on it no room to name themselves.
+ */
+function sliceBandY(viewBox: string, part: 'north' | 'center' | 'south'): { top: number; height: number } | null {
+  const [, y, , h] = viewBox.split(/\s+/).map(Number);
+  if (![y, h].every((n) => Number.isFinite(n))) return null;
   const height = h * 0.34;
   const top = part === 'north' ? y : part === 'center' ? y + h * 0.33 : y + h * 0.66;
-  return `${x} ${top} ${w} ${height}`;
+  return { top, height };
 }
 
 /** Rough box for an SVG label at the map's label size; used only to avoid collisions. */
 const LABEL_CHAR_W = 5.5;
+/** Arabic glyphs run wider than Latin ones at the same size; a shared width under-measures them. */
+const LABEL_CHAR_W_AR = 9.2;
 const LABEL_H = 12;
 
 interface LabelSlot {
@@ -49,7 +52,9 @@ function placeCityLabels(
   placeOnly?: Set<string>,
   centerX?: number,
   boundsX?: { left: number; right: number },
-  boundsY?: { top: number; bottom: number }
+  boundsY?: { top: number; bottom: number },
+  charWidth: number = LABEL_CHAR_W,
+  rtl: boolean = false
 ): Map<string, LabelSlot> {
   const boxes: { x: number; y: number; w: number; h: number }[] = [];
   const nodes = cities.map((city) => {
@@ -72,15 +77,37 @@ function placeCityLabels(
   for (const city of order) {
     // Every checkpoint on screen is an obstacle, including the ones outside the band: a label
     // that lands on a neighbouring checkpoint is the same defect as a label on a label.
-    if (placeOnly && !placeOnly.has(city.id)) continue;
+    if (placeOnly && !placeOnly.has(city.id) && city.id !== selectedId) continue;
     const r = radius(city);
     // Painted labels carry a 3px stroke halo, so the box the eye sees is wider than the glyphs.
-    const w = labelOf(city).length * LABEL_CHAR_W + 6;
+    const w = labelOf(city).length * charWidth + 6;
     const slots: (LabelSlot & { box: { x: number; y: number; w: number; h: number } })[] = [
-      { dx: r + 3, dy: -r - 4, anchor: 'start', box: { x: city.x + r + 3, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 } },
-      { dx: -r - 3, dy: -r - 4, anchor: 'end', box: { x: city.x - r - 3 - w, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 } },
-      { dx: r + 3, dy: r + 12, anchor: 'start', box: { x: city.x + r + 3, y: city.y + r + 3, w, h: LABEL_H + 6 } },
-      { dx: -r - 3, dy: r + 12, anchor: 'end', box: { x: city.x - r - 3 - w, y: city.y + r + 3, w, h: LABEL_H + 6 } },
+      // In an RTL run `text-anchor: start` grows leftwards, so the box has to mirror with it or
+      // the model measures one side and the browser paints the other.
+      {
+        dx: r + 3,
+        dy: -r - 4,
+        anchor: 'start',
+        box: { x: rtl ? city.x + r + 3 - w : city.x + r + 3, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 },
+      },
+      {
+        dx: -r - 3,
+        dy: -r - 4,
+        anchor: 'end',
+        box: { x: rtl ? city.x - r - 3 : city.x - r - 3 - w, y: city.y - r - 4 - LABEL_H - 3, w, h: LABEL_H + 6 },
+      },
+      {
+        dx: r + 3,
+        dy: r + 12,
+        anchor: 'start',
+        box: { x: rtl ? city.x + r + 3 - w : city.x + r + 3, y: city.y + r + 3, w, h: LABEL_H + 6 },
+      },
+      {
+        dx: -r - 3,
+        dy: r + 12,
+        anchor: 'end',
+        box: { x: rtl ? city.x - r - 3 : city.x - r - 3 - w, y: city.y + r + 3, w, h: LABEL_H + 6 },
+      },
     ];
     // A name near the right edge runs off the map, so the slots that point inward come first.
     if (centerX !== undefined) {
@@ -90,12 +117,17 @@ function placeCityLabels(
       slots.length = 0;
       slots.push(...inward, ...outward);
     }
+    const isSelected = city.id === selectedId;
     for (const slot of slots) {
       // A name that would run off the map edge is dropped rather than clipped in half.
       if (boundsX && (slot.box.x < boundsX.left || slot.box.x + slot.box.w > boundsX.right)) continue;
       if (boundsY && (slot.box.y < boundsY.top || slot.box.y + slot.box.h > boundsY.bottom)) continue;
-      if (boxes.some((b) => overlaps(slot.box, b))) continue;
-      if (nodes.some((n) => n.id !== city.id && overlaps(slot.box, n))) continue;
+      // The checkpoint the player picked is always named: an empty map is worse than a name
+      // that sits close to a neighbour, and the selection is what the card underneath describes.
+      if (!isSelected) {
+        if (boxes.some((b) => overlaps(slot.box, b))) continue;
+        if (nodes.some((n) => n.id !== city.id && overlaps(slot.box, n))) continue;
+      }
       boxes.push(slot.box);
       placed.set(city.id, { dx: slot.dx, dy: slot.dy, anchor: slot.anchor });
       break;
@@ -130,18 +162,27 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     [focus, regions],
   );
 
-  const viewBox = focusedRegion
-    ? sliceViewBox(focusedRegion.viewBox, zoom)
-    : WORLD_VIEWBOX;
-
-  // The vertical band a zoom level actually shows. Labels belong to the checkpoints inside it:
-  // naming all fifteen because the region is focused is the same pile with a smaller map.
   const sliceBand = useMemo(() => {
     if (!focusedRegion || zoom === 'all') return null;
-    const [, y, , h] = viewBox.split(/\s+/).map(Number);
-    if (![y, h].every((n) => Number.isFinite(n))) return null;
-    return { top: y - 4, bottom: y + h + 4 };
-  }, [focusedRegion, zoom, viewBox]);
+    const band = sliceBandY(focusedRegion.viewBox, zoom);
+    if (!band) return null;
+    const inside = focusedRegion.cities.filter(
+      (city) => city.y >= band.top - 4 && city.y <= band.top + band.height + 4
+    );
+    const [regionX, , regionW] = focusedRegion.viewBox.split(/\s+/).map(Number);
+    const width = regionW * 0.62;
+    const meanX = inside.length
+      ? inside.reduce((sum, city) => sum + city.x, 0) / inside.length
+      : regionX + regionW / 2;
+    const left = Math.min(Math.max(meanX - width / 2, regionX), regionX + regionW - width);
+    return { top: band.top - 4, bottom: band.top + band.height + 4, left, width, height: band.height };
+  }, [focusedRegion, zoom]);
+
+  const viewBox = focusedRegion
+    ? zoom === 'all' || !sliceBand
+      ? focusedRegion.viewBox
+      : `${sliceBand.left} ${sliceBand.top + 4} ${sliceBand.width} ${sliceBand.height}`
+    : WORLD_VIEWBOX;
 
   const allCities = useMemo(() => regions.flatMap((r) => r.cities), [regions]);
 
@@ -153,30 +194,49 @@ export const WorldMap: React.FC<WorldMapProps> = ({
     return city.order === 1 ? 'active' : 'locked';
   };
 
+  // One formatter for both measuring and painting: measuring "Kampala" and then drawing
+  // "Kampala Floodway" is how a label ends up clipped at the map edge.
+  // The label drawn is the label measured, and at a magnified zoom only a short name fits next to
+  // its neighbours: the descriptor lives in the card, the stage number on the checkpoint.
+  const cityLabel = (city: CityCheckpointDef) =>
+    isAr ? city.shortAr ?? city.nameAr : city.shortEn ?? city.nameEn;
+
   const nodeRadius = (city: CityCheckpointDef) =>
     city.isBoss ? 10 : focus === 'world' ? 5.4 : 8.4;
 
   const labelSlots = useMemo(() => {
-    if (focus === 'world' || zoom === 'all' || !focusedRegion) return new Map<string, LabelSlot>();
+    if (focus === 'world' || zoom === 'all' || !focusedRegion || !sliceBand) return new Map<string, LabelSlot>();
     const inBand = new Set(
       focusedRegion.cities
         .filter((city) => !sliceBand || (city.y >= sliceBand.top && city.y <= sliceBand.bottom))
         .map((city) => city.id)
     );
-    const [regionX, , regionW] = focusedRegion.viewBox.split(/\s+/).map(Number);
+    const sliceX = sliceBand?.left ?? 0;
+    const sliceW = sliceBand?.width ?? 0;
+    const sliceY = sliceBand?.top ?? 0;
+    const sliceH = sliceBand ? sliceBand.bottom - sliceBand.top : 0;
     return placeCityLabels(
       focusedRegion.cities,
       nodeRadius,
       activeCityId,
       // The map needs the city, not the checkpoint's full title: "Kampala" fits where
       // "Kampala Floodway" collides, and the stage number already says which checkpoint it is.
-      (city) => (isAr ? city.nameAr : city.nameEn).split(' ')[0],
+      cityLabel,
       inBand,
-      Number.isFinite(regionX) && Number.isFinite(regionW) ? regionX + regionW / 2 : undefined,
-      Number.isFinite(regionX) && Number.isFinite(regionW)
-        ? { left: regionX - regionW * 0.09, right: regionX + regionW * 1.09 }
+      Number.isFinite(sliceX) && Number.isFinite(sliceW) ? sliceX + sliceW / 2 : undefined,
+      // Horizontally the viewBox is exactly the visible width (preserveAspectRatio="meet" fits
+      // the wider side), so a name outside it is clipped mid-word. Vertically the box is padded,
+      // so a name may spill into the padding and still be readable.
+      // A zoom level magnifies now, so the slice itself keeps names inside the frame; the edge
+      // check only guards the seam, and a name that still does not fit is dropped below.
+      Number.isFinite(sliceX) && Number.isFinite(sliceW)
+        ? { left: sliceX + 1, right: sliceX + sliceW - 1 }
         : undefined,
-      sliceBand ?? undefined
+      Number.isFinite(sliceY) && Number.isFinite(sliceH)
+        ? { top: sliceY - sliceH * 0.3, bottom: sliceY + sliceH * 1.3 }
+        : undefined,
+      isAr ? LABEL_CHAR_W_AR : LABEL_CHAR_W,
+      isAr
     );
   }, [focus, zoom, focusedRegion, sliceBand, activeCityId, isAr]);
 
@@ -376,7 +436,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                     className="wm-city-label"
                     textAnchor={labelSlot.anchor}
                   >
-                    {isAr ? city.nameAr : city.nameEn}
+                    {cityLabel(city)}
                   </text>
                 )}
               </g>

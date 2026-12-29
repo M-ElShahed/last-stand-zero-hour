@@ -8,6 +8,9 @@ export interface CityCheckpointDef {
   order: number;
   nameEn: string;
   nameAr: string;
+  /** The city alone, without the checkpoint's descriptor ("Cairo", not "Cairo Outskirts"). */
+  shortEn?: string;
+  shortAr?: string;
   /** Map coordinate inside the 1000x520 SVG world viewBox */
   x: number;
   y: number;
