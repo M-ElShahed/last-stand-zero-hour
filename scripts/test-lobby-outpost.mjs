@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const { OUTPOST_PROPS, OUTPOST_MATERIALS, lobbyFrameNdc, LOBBY_CAMERA } = await import('../src/game/lobbyFrame.ts');
+const { OUTPOST_PROPS, OUTPOST_MATERIALS, HERO_SILHOUETTE, lobbyFrameNdc, LOBBY_CAMERA } = await import(
+  '../src/game/lobbyFrame.ts'
+);
 const { HORIZON_LAYERS } = await import('../src/game/lobbyHorizon.ts');
 const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
 const env = await readFile(new URL('../src/game/environment.ts', import.meta.url), 'utf8');
@@ -123,4 +125,36 @@ test('the masts stay visible against the near skyline layer', () => {
   const ratio = contrastOf(OUTPOST_MATERIALS.mast, nearLayer.color);
   assert.ok(ratio >= 2.2, `mast against the near layer is ${ratio.toFixed(2)}:1: a dark mast on dark buildings disappears`);
   assert.ok(lumOf(OUTPOST_MATERIALS.mast) > lumOf(nearLayer.color), 'the mast must be the lighter of the two');
+});
+
+test('the helipad marking is not standing behind the hero', () => {
+  // The gap Zaki found on the render: contrast passed, the frame passed, and the letter itself was
+  // behind the character. Anything the frame is meant to show has to clear the body in front of it.
+  for (const [w, h] of ASPECTS) {
+    const aspect = w / h;
+    const heroLeft = lobbyFrameNdc(-HERO_SILHOUETTE.halfWidth, 1, HERO_SILHOUETTE.z, aspect).x;
+    const heroRight = lobbyFrameNdc(HERO_SILHOUETTE.halfWidth, 1, HERO_SILHOUETTE.z, aspect).x;
+    for (const p of OUTPOST_PROPS.filter((prop) => prop.name.startsWith('helipad') && prop.kind === 'slab')) {
+      const left = lobbyFrameNdc(p.x - p.width / 2, p.y, p.z, aspect).x;
+      const right = lobbyFrameNdc(p.x + p.width / 2, p.y, p.z, aspect).x;
+      const clear = left >= heroRight + 0.01 || right <= heroLeft - 0.01;
+      assert.ok(
+        clear,
+        `${p.name} spans ${left.toFixed(2)}..${right.toFixed(2)} and the hero covers ${heroLeft.toFixed(2)}..${heroRight.toFixed(2)} on ${w}x${h}`
+      );
+    }
+  }
+});
+
+test('the pad reads as a deck: a light rim under a darker deck', () => {
+  const ring = OUTPOST_PROPS.find((p) => p.name === 'helipadRing');
+  const disc = OUTPOST_PROPS.find((p) => p.name === 'helipadDisc');
+  assert.ok(ring && disc, 'the deck needs its rim');
+  assert.ok(ring.width > disc.width, 'the rim has to peek out past the deck');
+  assert.ok(ring.y < disc.y, 'the rim sits under the deck');
+  assert.ok(lumOf(OUTPOST_MATERIALS.deckRing) > lumOf(OUTPOST_MATERIALS.padDeck), 'the rim must be the lighter one');
+  assert.ok(
+    contrastOf(OUTPOST_MATERIALS.deckRing, OUTPOST_MATERIALS.padDeck) >= 2.5,
+    'a rim that does not read against its deck is not a rim'
+  );
 });

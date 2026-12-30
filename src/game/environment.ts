@@ -1115,7 +1115,14 @@ export function buildOutpostProps(): THREE.Group {
     metalness: 0.2,
   });
 
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.deckRing,
+    roughness: 0.75,
+    metalness: 0.05,
+  });
+
   const materialFor = (prop: OutpostProp): THREE.MeshStandardMaterial => {
+    if (prop.name === 'helipadRing') return ringMat;
     if (prop.kind === 'disc') return padMat;
     if (prop.name.startsWith('helipad')) return markingMat;
     if (prop.kind === 'mast') return mastMat;

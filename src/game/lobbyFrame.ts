@@ -96,10 +96,14 @@ export interface OutpostProp {
 
 export const OUTPOST_PROPS: readonly OutpostProp[] = [
   { name: 'apron', kind: 'slab', x: 0, y: -0.32, z: -6.2, width: 9, height: 0.3, depth: 6.4 },
+  { name: 'helipadRing', kind: 'disc', x: 0.4, y: -0.2, z: -6.9, width: 4.0, height: 0.05, depth: 4.0 },
   { name: 'helipadDisc', kind: 'disc', x: 0.4, y: -0.15, z: -6.9, width: 3.6, height: 0.06, depth: 3.6 },
-  { name: 'helipadBarA', kind: 'slab', x: -0.05, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
-  { name: 'helipadBarB', kind: 'slab', x: 0.85, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
-  { name: 'helipadCross', kind: 'slab', x: 0.4, y: -0.11, z: -6.9, width: 0.9, height: 0.03, depth: 0.22 },
+  // The H sits on the right half of the disc on purpose. Centred, its left bar stood exactly where
+  // the hero stands and the marking read as one white stripe beside his leg: the contrast and the
+  // frame tests both passed while the letter was behind the character.
+  { name: 'helipadBarA', kind: 'slab', x: 1.42, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
+  { name: 'helipadBarB', kind: 'slab', x: 1.9, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
+  { name: 'helipadCross', kind: 'slab', x: 1.66, y: -0.11, z: -6.9, width: 0.48, height: 0.03, depth: 0.22 },
   { name: 'radarMast', kind: 'mast', x: -1.9, y: 1.05, z: -9.2, width: 0.1, height: 2.3, depth: 0.1 },
   { name: 'radarDish', kind: 'housing', x: -1.9, y: 2.2, z: -9.2, width: 0.44, height: 0.34, depth: 0.2 },
   { name: 'antennaShort', kind: 'mast', x: 1.35, y: 0.95, z: -9.0, width: 0.07, height: 2.0, depth: 0.07 },
@@ -124,9 +128,21 @@ export const OUTPOST_PROPS: readonly OutpostProp[] = [
  */
 export const OUTPOST_MATERIALS = {
   apron: 0x5c6572,
-  padDeck: 0x3b4452,
+  padDeck: 0x47525f,
+  // A light rim peeking out from under the deck: on its own the dark disc read as a cut-out, not
+  // as something the hero is standing above.
+  deckRing: 0xcbd8e6,
   marking: 0xe8eef5,
   mast: 0x9aa7b6,
   head: 0x6b7889,
   barrier: 0xf59e0b,
 } as const;
+
+/**
+ * The hero's silhouette, as a box the tests can project.
+ *
+ * This is the gap Zaki found: the marking's contrast and the frame both passed while the letter
+ * itself stood behind the character. Anything the frame is supposed to show has to be checked
+ * against the body in front of it, not only against the screen edges.
+ */
+export const HERO_SILHOUETTE = { halfWidth: 0.55, top: 2.0, z: 0 } as const;
