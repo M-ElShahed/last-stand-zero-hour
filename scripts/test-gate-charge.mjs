@@ -100,3 +100,24 @@ test('the panel draws the pips, and redraws them when the charge lands', () => {
     'a hit that lands charge must redraw the panel, or the pips freeze'
   );
 });
+
+test('the pips are readable at 390: tall, spaced, off the border, and countable when full', () => {
+  // Zaki measured the first version on the gate canvas: a 7px strip against the panel edge. "Some
+  // lit" against "all lit" survived that size; "how many" did not, and when the gate flipped the gaps
+  // closed up and the row became one white bar - at exactly the moment the count matters most.
+  assert.match(engine, /const pipH = 16;/, 'pips are taller than the 12px strip that was too thin');
+  assert.match(engine, /const pipGap = 10;/, 'and further apart than 6px');
+  assert.match(engine, /const pipY = lockBarVisible \? 140 : 150;/, 'the row sits off the bottom border');
+  assert.doesNotMatch(engine, /const pipY = lockBarVisible \? 146 : 164;/, 'the old position against the border is gone');
+  // Every pip keeps a dark edge, lit or not, so the full state still reads as separate pips.
+  assert.match(engine, /ctx\.strokeStyle = lit \? 'rgba\(2, 6, 23, 0\.9\)' : 'rgba\(248, 250, 252, 0\.45\)';/);
+  assert.doesNotMatch(engine, /#ffffff' : '#fbbf24'/, 'white-on-light was the least readable state in the row');
+});
+
+test('the big label is drawn once, with no shadow doubling it', () => {
+  // The gate in Zaki's frame showed -10% twice, one faint behind the other: an 8px shadow under a
+  // 48px label. The dark outline carries the contrast; the shadow only drew a second number.
+  assert.match(engine, /ctx\.shadowColor = 'transparent';\s*ctx\.shadowBlur = 0;/, 'no shadow behind the label');
+  const draws = (engine.match(/ctx\.fillText\(bigText/g) ?? []).length;
+  assert.equal(draws, 1, 'the big number is filled exactly once');
+});
