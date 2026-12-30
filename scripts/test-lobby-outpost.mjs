@@ -1,3 +1,9 @@
+// Legibility first, then occlusion.
+//
+// The helipad H survived a contrast test, a hero-occlusion test and a pole-occlusion fix, and was
+// unreadable through all three: the lobby camera looks down at about 7.6 degrees, which foreshortens
+// ground paint by 7.6x, so a letter on the floor never reads as a letter. When a prop's job is to be
+// read, test legibility at the actual view angle before testing what covers it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

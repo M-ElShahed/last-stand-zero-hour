@@ -81,6 +81,22 @@ export const OUTPOST_ANCHORS = {
  * thin and tall - a mast, a pole, an antenna. Nothing is wide and tall, because that is a grey wall
  * with a picture painted behind it.
  */
+/**
+ * READ THIS BEFORE ADDING A FLAT MARKING.
+ *
+ * The helipad H took three rounds to kill. A contrast test passed (8.42:1), then a hero-occlusion
+ * test passed once the letter was moved out from behind the character, then a mast crossed it and a
+ * barrier clipped its leg. Every one of those tests was green while the letter was unreadable,
+ * because none of them asked the first question: can this thing be seen at all from where the
+ * camera actually is?
+ *
+ * The lobby camera looks down at about 7.6 degrees. Ground paint is foreshortened by that same
+ * factor, so a letter on the floor cannot read as a letter from this view at any placement, in any
+ * colour, at any size. If a prop's job is to be read, the first test is legibility at the actual
+ * view angle - and for this camera that means raised geometry the camera sees face-on, not paint.
+ * Occlusion tests come after that, never instead of it.
+ */
+
 export type OutpostPropKind = 'slab' | 'disc' | 'mast' | 'housing' | 'post';
 
 export interface OutpostProp {
