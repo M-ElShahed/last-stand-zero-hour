@@ -11,6 +11,7 @@ const { mod: armory } = await loadTsGraph('../src/game/armoryAttachments.ts');
 const { ATTACHMENT_COSTS } = attachments;
 const { attachmentOffer, buyNextAttachmentTier } = armory;
 const screen = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 
 test('the button shows the price the cost table charges', () => {
   for (const slot of ['magazine', 'tactical']) {
@@ -93,4 +94,51 @@ test('the screen buys through this path, and the purchase reaches the showcase',
   assert.match(screen, /attachmentLevels: res\.levels/, 'the purchase has to persist the new tiers');
   assert.match(screen, /engineRef\.current\?\.setAttachments\(profile\.attachmentLevels \|\| \{\}\)/, 'the engine has to be told');
   assert.match(screen, /\}, \[inCombat, profileReady, showcasedHero, showcasedWeapon, profile\.attachmentLevels\]\);/, 'and the showcase effect has to depend on them');
+});
+
+test('the purchase row is in the Armory tab, not in Heroes', () => {
+  // The first version of this row shipped inside the Heroes block: the buttons existed, the wiring
+  // test passed, and the Armory showed nothing. So the position is asserted, not just the presence.
+  const armoryStart = screen.indexOf("{tab === 'armory' && (() => {");
+  const passStart = screen.indexOf("{/* TAB: BATTLE PASS */}");
+  const heroesStart = screen.indexOf("{tab === 'heroes' && (() => {");
+  assert.ok(armoryStart > 0 && passStart > armoryStart && heroesStart > 0 && heroesStart < armoryStart);
+
+  const inArmory = screen.slice(armoryStart, passStart);
+  const inHeroes = screen.slice(heroesStart, armoryStart);
+  assert.match(inArmory, /className="attachment-row"/, 'the attachment row has to be rendered inside the Armory tab');
+  assert.ok(!inHeroes.includes('attachment-row'), 'and it must not be rendered in the Heroes tab');
+});
+
+test('the button text is readable on the gold button it sits on', () => {
+  const lum = (hex) => {
+    const v = hex.replace('#', '').match(/../g).map((h) => parseInt(h, 16) / 255);
+    const c = v.map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => {
+    const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+    return (x + 0.05) / (y + 0.05);
+  };
+  const goldRule = styles.slice(styles.indexOf('.mini-btn.gold {'));
+  const goldBody = goldRule.slice(0, goldRule.indexOf('}'));
+  // Only the gradient stops sit behind the text; the border colours are beside it, not under it.
+  const gradient = (goldBody.match(/background:[^;]+;/) ?? [''])[0];
+  const stops = gradient.match(/#[0-9a-fA-F]{6}/g) ?? [];
+  assert.ok(stops.length >= 2, 'the gold button background has to be readable from the stylesheet');
+
+  const block = styles.slice(styles.indexOf('.attachment-buy {'));
+  const rule = block.slice(0, block.indexOf('.attachment-buy:disabled'));
+  const colours = [...rule.matchAll(/color:\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1]);
+  assert.ok(colours.length >= 3, 'the row declares its text colours explicitly');
+  for (const colour of colours) {
+    for (const stop of stops) {
+      assert.ok(ratio(colour, stop) >= 4.5, `${colour} on ${stop} is ${ratio(colour, stop).toFixed(2)}:1, below AA`);
+    }
+  }
+});
+
+test('a maxed slot reads as a tier, not as the next one', () => {
+  assert.match(screen, /offer\.maxed \? `T\$\{offer\.tier\}` : `\$\{offer\.tier\}→\$\{offer\.tier \+ 1\}`/,
+    'a maxed slot must not advertise a tier it cannot buy');
 });

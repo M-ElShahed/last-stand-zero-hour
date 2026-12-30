@@ -1630,36 +1630,6 @@ export default function LastStandGame(props: GameShellProps) {
                         )}
                       </div>
                     </div>
-
-                    <div className="attachment-row">
-                      {(['magazine', 'tactical'] as AttachmentSlot[]).map((slot) => {
-                        const offer = attachmentOffer(slot, profile.attachmentLevels, profile.gold);
-                        const label =
-                          slot === 'magazine'
-                            ? isAr
-                              ? 'مخزن'
-                              : 'MAG'
-                            : isAr
-                              ? 'تكتيكال'
-                              : 'TAC';
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            className="mini-btn gold attachment-buy"
-                            disabled={offer.maxed || !offer.affordable || saving}
-                            onClick={() => handleBuyAttachment(slot)}
-                            aria-label={`${label} ${isAr ? 'الترقية للمستوى' : 'upgrade to tier'} ${offer.tier + 1}`}
-                          >
-                            <span className="attachment-label">{label}</span>
-                            <span className="attachment-tier">{`${offer.tier}→${offer.tier + 1}`}</span>
-                            <span className="attachment-cost">
-                              {offer.maxed ? (isAr ? 'أقصى' : 'MAX') : offer.nextCost}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
                   </>
                 );
               })()}
@@ -1752,6 +1722,43 @@ export default function LastStandGame(props: GameShellProps) {
                           </button>
                         )}
                       </div>
+                    </div>
+
+
+                    <div className="attachment-row">
+                      {(['magazine', 'tactical'] as AttachmentSlot[]).map((slot) => {
+                        const offer = attachmentOffer(slot, profile.attachmentLevels, profile.gold);
+                        const label =
+                          slot === 'magazine'
+                            ? isAr
+                              ? 'مخزن'
+                              : 'MAG'
+                            : isAr
+                              ? 'تكتيكال'
+                              : 'TAC';
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            className="mini-btn gold attachment-buy"
+                            disabled={offer.maxed || !offer.affordable || saving}
+                            onClick={() => handleBuyAttachment(slot)}
+                            aria-label={
+                              offer.maxed
+                                ? `${label} ${isAr ? 'أقصى مستوى' : 'at max tier'} ${offer.tier}`
+                                : `${label} ${isAr ? 'الترقية للمستوى' : 'upgrade to tier'} ${offer.tier + 1}`
+                            }
+                          >
+                            <span className="attachment-label">{label}</span>
+                            <span className="attachment-tier">
+                              {offer.maxed ? `T${offer.tier}` : `${offer.tier}→${offer.tier + 1}`}
+                            </span>
+                            <span className="attachment-cost">
+                              {offer.maxed ? (isAr ? 'أقصى' : 'MAX') : offer.nextCost}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 );

@@ -2440,18 +2440,24 @@ body,
   font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
+  /* .mini-btn.gold is a bright yellow button with dark text; anything lighter than #1c1404 on it
+     drops below AA. The three parts are told apart by weight, not by colour. */
+  color: #1c1404;
 }
 
 .attachment-buy .attachment-label {
-  color: #e0f2fe;
+  color: #1c1404;
+  font-weight: 800;
 }
 
 .attachment-buy .attachment-tier {
-  color: #fef08a;
+  color: #1c1404;
+  font-weight: 900;
 }
 
 .attachment-buy .attachment-cost {
-  color: #fbbf24;
+  color: #1c1404;
+  font-weight: 900;
 }
 
 .attachment-buy:disabled {
