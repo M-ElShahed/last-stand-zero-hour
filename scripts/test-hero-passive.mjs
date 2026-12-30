@@ -31,8 +31,13 @@ const roles = rolesModule.mod;
 // that was just loaded - the labels still read the real constants, not copies of them.
 const passiveModule = await loadTs('../src/game/heroPassive.ts', [["'./squadRoles'", `'${rolesModule.url}'`]]);
 const passive = passiveModule.mod;
-const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
-const lobby = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+// Line endings are normalised before matching: a Windows checkout has CRLF, and a multi-line regex
+// written with \n then fails for a reason that has nothing to do with the code (the harness ticket
+// closes this properly; #110 is not allowed to be the PR that breaks on Windows).
+const readSource = async (relPath) =>
+  (await readFile(new URL(relPath, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+const engine = await readSource('../src/game/GameEngine.ts');
+const lobby = await readSource('../src/games/last-stand/LastStandGame.tsx');
 
 test('every hero with a squad perk has a line, and the line carries the real number', () => {
   const values = roles.SQUAD_PERK_VALUES;

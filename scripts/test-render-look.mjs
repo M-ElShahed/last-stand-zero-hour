@@ -149,6 +149,16 @@ test('the combat rim is placed where a rim works, not merely behind', () => {
   assert.equal(look.rimPlacementWorks(eyeLevel), false, 'a light at eye level lights the back, not the edge');
 });
 
+test('the frame cannot be scaled to black while every relation still holds', () => {
+  // Zaki's note: every other assertion here is a relation between constants in the same module, so
+  // multiplying the whole rig by 0.1 keeps them all true and the frame almost black. The relations are
+  // not the point; the magnitudes are. These are floors, not ratios.
+  assert.ok(look.KEY_LIGHT.intensity >= 1.5, `the key is ${look.KEY_LIGHT.intensity}, below the floor of 1.5`);
+  const combat = look.rimLightFor('combat');
+  assert.ok(combat.intensity >= 0.8, `the combat rim is ${combat.intensity}, too faint to read at 390px`);
+  assert.ok(look.AMBIENT_LIGHT.intensity >= 0.4, 'ambient below 0.4 leaves the shadow side with no information');
+});
+
 test('the engine delegates the write instead of keeping a second copy', () => {
   assert.match(engine, /applyRimTo\(this\.rimLight, mode\);/, 'one writer, so a test can prove it lands');
   assert.doesNotMatch(engine, /this\.rimLight\.intensity = spec\.intensity;/, 'no second copy of the assignments');
