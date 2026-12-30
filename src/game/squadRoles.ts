@@ -30,10 +30,13 @@ export interface SquadPerks {
   armorShredMult: number;
   /** Elena: extra damage against the ranged and charging specialists. */
   specialDamageMult: number;
+  /** Marcus: damage multiplier for everything the squad's shots land on. */
+  squadDamageMult: number;
 }
 
 /** Values are the plan's, kept in one place so a balance pass edits one line. */
 export const SQUAD_PERK_VALUES = {
+  marcusSquadDamageBonus: 0.1,
   saraHealShare: 0.04,
   saraIntervalSec: 12,
   tarekBreachReduction: 0.2,
@@ -52,6 +55,7 @@ export function aggregateSquadPerks(heroIds: readonly string[]): SquadPerks {
     breachDamageMult: 1,
     armorShredMult: 1,
     specialDamageMult: 1,
+    squadDamageMult: 1,
   };
   for (const id of heroIds) {
     if (id === 'sara') {
@@ -62,6 +66,10 @@ export function aggregateSquadPerks(heroIds: readonly string[]): SquadPerks {
       perks.armorShredMult = 1 + SQUAD_PERK_VALUES.nourArmorShred;
     } else if (id === 'elena') {
       perks.specialDamageMult = 1 + SQUAD_PERK_VALUES.elenaSpecialBonus;
+    } else if (id === 'marcus') {
+      // The commander's contribution is the squad's damage, not his own: he is the hero the player
+      // starts with, and until now taking him as a mate bought one more gun and nothing else.
+      perks.squadDamageMult = 1 + SQUAD_PERK_VALUES.marcusSquadDamageBonus;
     }
   }
   return perks;

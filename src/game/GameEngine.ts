@@ -1911,6 +1911,11 @@ export class GameEngine {
     if (isSpecialTarget(z.type) && this.squadPerks.specialDamageMult !== 1) {
       effectiveDmg *= this.squadPerks.specialDamageMult;
     }
+    // Marcus: the commander raises the squad's damage on everything, not on a kind of target. Applied
+    // here with the other composition rewards so a single number decides what a hit is worth.
+    if (this.squadPerks.squadDamageMult !== 1) {
+      effectiveDmg *= this.squadPerks.squadDamageMult;
+    }
     let blocked = false;
     if (z.type === 'shielder' && !ignoreShield) {
       const isFlank = shotOriginX !== undefined && Math.abs(shotOriginX - z.rig.root.position.x) > 1.35;

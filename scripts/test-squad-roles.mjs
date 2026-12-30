@@ -45,6 +45,16 @@ test('duplicates do not stack', () => {
   assert.equal(one.healPulseShare, two.healPulseShare);
 });
 
+test('a duplicated Marcus is still one Marcus', () => {
+  // The commander's perk is the squad's damage, so a second Marcus would double it if the fold
+  // multiplied instead of assigning. Two of the same hero is a composition the squad can actually
+  // field, which is why this is proved rather than assumed.
+  const one = m.aggregateSquadPerks(['marcus']);
+  const two = m.aggregateSquadPerks(['marcus', 'marcus']);
+  assert.equal(one.squadDamageMult, 1 + m.SQUAD_PERK_VALUES.marcusSquadDamageBonus);
+  assert.equal(two.squadDamageMult, one.squadDamageMult, 'two Marcuses cannot buy the squad more damage');
+});
+
 test('Elena only bonuses the specialists', () => {
   assert.ok(m.isSpecialTarget('spitter'));
   assert.ok(m.isSpecialTarget('charger'));
