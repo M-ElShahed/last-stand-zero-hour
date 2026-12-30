@@ -104,6 +104,7 @@ import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type Squad
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { redGateStartValue } from './redGate';
 import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
+import { gatePipCount, gatePipsFilled, gateAtFlipPoint } from './gateCharge';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -1433,6 +1434,7 @@ export class GameEngine {
       ctx,
       kind,
       value: initVal,
+      chargeStart: initVal,
       heroId: heroOffer ? heroOffer.heroId : undefined,
       lockHp: heroOffer ? heroOffer.lockHp : undefined,
       lockMaxHp: heroOffer ? heroOffer.lockHp : undefined,
@@ -1563,6 +1565,28 @@ export class GameEngine {
       ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
       ctx.lineWidth = 2;
       ctx.strokeRect(barX, barY, barW, 14);
+    }
+
+    // How many pulls are left before this gate flips.
+    //
+    // The panel printed a percentage that moved by fractions, so the only way to read it was to
+    // remember the previous number and do arithmetic on it while being shot at - Mahmoud asked for
+    // any visual tell that answers "how many hits left", and a number was not required. One pip per
+    // pull: the pips fill as the charge lands, so what is left is countable without reading a value.
+    const pips = gatePipCount(gate.chargeStart, gate.step);
+    const filled = gatePipsFilled(gate.chargeStart, gate.value, gate.step);
+    const flipped = gateAtFlipPoint(gate.chargeStart, gate.value);
+    const lockBarVisible = lockMax > 0 && (gate.lockHp ?? 0) > 0;
+    const pipY = lockBarVisible ? 146 : 164;
+    const pipGap = 6;
+    const pipW = (canvas.width - 56 - pipGap * (pips - 1)) / pips;
+    for (let i = 0; i < pips; i += 1) {
+      const pipX = 28 + i * (pipW + pipGap);
+      ctx.fillStyle = i < filled ? (flipped ? '#ffffff' : '#fbbf24') : 'rgba(2, 6, 23, 0.66)';
+      ctx.fillRect(pipX, pipY, pipW, 12);
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(pipX, pipY, pipW, 12);
     }
 
     gate.texture.needsUpdate = true;
