@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
+import { ultimateBurstPlan, type GraphicsTier } from './ultimateVfx';
+import { damageElementFor, damageNumberStyle } from './damageNumbers';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
 import {
@@ -927,6 +929,24 @@ export class GameEngine {
       this.thermobaricTimer = 0.05;
       this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'THERMOBARIC!', '#f97316', true);
     }
+    // The visual half of the cast: an element-coloured ring and a burst, clamped to the particle
+    // room this frame actually has. The ring always plays - it is one mesh, not particles - so a
+    // cast on a phone at low quality still reads as something happening.
+    const room = Math.max(0, this.graphics.particleBudget - this.particles.length);
+    const plan = ultimateBurstPlan(id, room, this.graphics.tier as GraphicsTier);
+    for (let i = 0; i < plan.bursts.length; i++) {
+      const angle = (Math.PI * 2 * i) / Math.max(1, plan.bursts.length);
+      const radius = 1.15;
+      this.particlePool.spawnBurst({
+        x: this.playerX + Math.cos(angle) * radius,
+        y: 0.7,
+        z: PLAYER_Z + Math.sin(angle) * radius,
+        kind: plan.bursts[i].kind,
+        count: plan.bursts[i].count,
+        speed: 5.4,
+      });
+    }
+    this.createShockwave(this.playerX, PLAYER_Z, plan.ringRadius, plan.ringColor);
     this.emitHud();
   }
 
@@ -1643,7 +1663,7 @@ export class GameEngine {
         this.shakeIntensity = Math.max(this.shakeIntensity, amount);
       },
       damageZombie: (z, dmg, crit, knockback, ignoreShield, fromBarrel) =>
-        this.damageZombie(z, dmg, crit, knockback, ignoreShield, fromBarrel),
+        this.damageZombie(z, dmg, crit, knockback, ignoreShield, fromBarrel, undefined, 'explosive'),
     };
   }
 
@@ -1699,7 +1719,8 @@ export class GameEngine {
     knockback: number,
     ignoreShield = false,
     fromBarrel = false,
-    shotOriginX?: number
+    shotOriginX?: number,
+    element?: 'burn' | 'acid' | 'explosive'
   ): void {
     if (z.dying) return;
 
@@ -1856,11 +1877,22 @@ export class GameEngine {
       // The reference this pass is aimed at prints a number on every landed shot, not one in
       // three: the number is the feedback. Cost is one DOM element per hit, which the floating
       // text pool already handles.
+      // The number carries what caused it, so a burning hit, an acid splash and a plain shot do not
+      // print the same white text.
+      const numberStyle = damageNumberStyle(
+        damageElementFor({
+          crit,
+          blocked: blocked || shieldBlockedFull,
+          burning: element === 'burn',
+          acid: element === 'acid',
+          explosive: element === 'explosive',
+        })
+      );
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
-        crit ? `${phaseAppliedDmg}!` : `${phaseAppliedDmg}`,
-        crit ? '#fbbf24' : '#f8fafc',
-        crit
+        `${phaseAppliedDmg}${numberStyle.suffix}`,
+        numberStyle.color,
+        numberStyle.big
       );
     }
 
@@ -2029,7 +2061,7 @@ export class GameEngine {
     for (const z of targets) {
       // Finish surviving bloaters through damageZombie so kills, kill-gold, combo,
       // death collapse, and the bloater's own acid explosion trigger cleanly once.
-      this.damageZombie(z, z.hp + 1, true, 0, true, true);
+      this.damageZombie(z, z.hp + 1, true, 0, true, true, undefined, 'acid');
     }
   }
 
