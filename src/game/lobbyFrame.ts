@@ -71,5 +71,45 @@ export const OUTPOST_ANCHORS = {
   antennaTall: { x: 1.95, y: 1.6, z: -9.0 },
   floodlightWest: { x: -1.5, y: 1.8, z: -5.4 },
   floodlightEast: { x: 1.5, y: 1.8, z: -5.4 },
-  farWall: { x: 0, y: 0.55, z: -11.8 },
 } as const;
+
+/**
+ * The outpost props that stand on the apron, with their sizes.
+ *
+ * The rule these encode, and the reason the two earlier attempts failed: nothing here may wall off
+ * the skyline. A prop is either wide and low - the apron, the helipad marking, the barrier - or
+ * thin and tall - a mast, a pole, an antenna. Nothing is wide and tall, because that is a grey wall
+ * with a picture painted behind it.
+ */
+export type OutpostPropKind = 'slab' | 'disc' | 'mast' | 'housing' | 'post';
+
+export interface OutpostProp {
+  name: string;
+  kind: OutpostPropKind;
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+}
+
+export const OUTPOST_PROPS: readonly OutpostProp[] = [
+  { name: 'apron', kind: 'slab', x: 0, y: -0.32, z: -6.2, width: 9, height: 0.3, depth: 6.4 },
+  { name: 'helipadDisc', kind: 'disc', x: 0.4, y: -0.15, z: -6.9, width: 3.6, height: 0.06, depth: 3.6 },
+  { name: 'helipadBarA', kind: 'slab', x: -0.05, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
+  { name: 'helipadBarB', kind: 'slab', x: 0.85, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
+  { name: 'helipadCross', kind: 'slab', x: 0.4, y: -0.11, z: -6.9, width: 0.9, height: 0.03, depth: 0.22 },
+  { name: 'radarMast', kind: 'mast', x: -1.9, y: 1.05, z: -9.2, width: 0.1, height: 2.3, depth: 0.1 },
+  { name: 'radarDish', kind: 'housing', x: -1.9, y: 2.2, z: -9.2, width: 0.44, height: 0.34, depth: 0.2 },
+  { name: 'antennaShort', kind: 'mast', x: 1.35, y: 0.95, z: -9.0, width: 0.07, height: 2.0, depth: 0.07 },
+  { name: 'antennaTall', kind: 'mast', x: 1.95, y: 1.2, z: -9.0, width: 0.07, height: 2.5, depth: 0.07 },
+  { name: 'floodlightWest', kind: 'mast', x: -1.5, y: 1.05, z: -5.4, width: 0.12, height: 2.2, depth: 0.12 },
+  { name: 'floodlightEast', kind: 'mast', x: 1.5, y: 1.05, z: -5.4, width: 0.12, height: 2.2, depth: 0.12 },
+  { name: 'floodlightHeadW', kind: 'housing', x: -1.42, y: 2.12, z: -5.4, width: 0.22, height: 0.16, depth: 0.22 },
+  { name: 'floodlightHeadE', kind: 'housing', x: 1.42, y: 2.12, z: -5.4, width: 0.22, height: 0.16, depth: 0.22 },
+  { name: 'barrierA', kind: 'post', x: -1.6, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+  { name: 'barrierB', kind: 'post', x: -0.55, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+  { name: 'barrierC', kind: 'post', x: 0.55, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+  { name: 'barrierD', kind: 'post', x: 1.6, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+];
