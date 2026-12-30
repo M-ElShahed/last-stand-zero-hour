@@ -22,9 +22,9 @@ const pct = (share: number): number => Math.round(share * 100);
 /**
  * The perk a hero adds to the squad, or null when the hero brings none.
  *
- * Marcus returns null on purpose: he has no squad perk in `aggregateSquadPerks`, and inventing a
- * line for him would be a lie the first time a player checked. The gate falls back to his ultimate,
- * which is real.
+ * Every hero has a line now. Marcus was the exception for one evening: he had no squad perk, and a
+ * written line for him would have been a lie, so the gate showed his ultimate instead. The owner chose
+ * to give him one rather than leave the gap, and `aggregateSquadPerks` applies it.
  */
 export function heroPassive(heroId: string): HeroPassiveText | null {
   switch (heroId) {
@@ -47,6 +47,13 @@ export function heroPassive(heroId: string): HeroPassiveText | null {
       return {
         en: `+${pct(SQUAD_PERK_VALUES.elenaSpecialBonus)}% damage vs specialists`,
         ar: `+${pct(SQUAD_PERK_VALUES.elenaSpecialBonus)}% ضرر على المتخصصين`,
+      };
+    case 'marcus':
+      // The owner's decision, after being told he had none: give the commander a perk. His is the
+      // squad's damage, which is the one effect a player can see change on every hit.
+      return {
+        en: `+${pct(SQUAD_PERK_VALUES.marcusTeamDamageBonus)}% squad damage`,
+        ar: `+${pct(SQUAD_PERK_VALUES.marcusTeamDamageBonus)}% ضرر للفريق`,
       };
     default:
       return null;
