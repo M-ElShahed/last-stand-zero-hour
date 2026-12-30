@@ -26,9 +26,15 @@ async function loadTs(relPath) {
   return import(`data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`);
 }
 
+// Line endings are normalised before anything is matched. A checkout on Windows has CRLF, and a
+// regex written with \n against CRLF text fails for a reason that has nothing to do with the code -
+// it took a Windows run to find that, which is one run too many.
+const readSource = async (relPath) =>
+  (await readFile(new URL(relPath, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+
 const charge = await loadTs('../src/game/gateCharge.ts');
-const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
-const types = await readFile(new URL('../src/game/engine/entityTypes.ts', import.meta.url), 'utf8');
+const engine = await readSource('../src/game/GameEngine.ts');
+const types = await readSource('../src/game/engine/entityTypes.ts');
 
 test('a -15 gate with a 5 step takes three pulls, so it draws three pips', () => {
   assert.equal(charge.gatePullsTotal(-15, 5), 3);
