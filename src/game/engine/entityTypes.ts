@@ -49,6 +49,9 @@ export interface ZombieEntity {
   bossFollowUpLaneX?: number;
   bossThrowTimer?: number;
   bossSlamTimer?: number;
+  /** Set on a boss escort: the lane it holds and the boss it walks ahead of. */
+  escortLane?: number;
+  escortOf?: number;
   /** Armour plate in front of the health; only plated archetypes carry one. */
   plating?: Plating;
   breached: boolean;

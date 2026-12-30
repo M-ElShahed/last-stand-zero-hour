@@ -116,8 +116,17 @@ test('every chapter city has a visual theme whose signage names that city, and n
   for (const [file, source] of scanned) {
     for (const name of stale) {
       // `\b` counts `_` as a word character, so a snake_case id like rome_neon slipped past, and
-      // a hyphenated desert-passage did too. City ids and display names are written with both.
-      const pattern = new RegExp(`(?<![a-z0-9])${name.replace(/ /g, '[ _-]+')}(?![a-z0-9])`, 'i');
+      // a hyphenated desert-passage did too. City ids and display names are written with both, and
+      // with neither: `dubaiHighway` and `desertPassage` are camelCase, and the old `i` flag made
+      // the trailing boundary reject the capital that follows the name. The name is matched with
+      // per-letter case classes instead, so the boundary can tell a capital from a continuation.
+      const letters = (word) =>
+        word
+          .split('')
+          .map((ch) => (/[a-z]/i.test(ch) ? `[${ch.toLowerCase()}${ch.toUpperCase()}]` : ch))
+          .join('');
+      const body = name.split(' ').map(letters).join('[ _-]*');
+      const pattern = new RegExp(`(?<![A-Za-z0-9])${body}(?![a-z0-9])`);
       assert.equal(
         pattern.test(source),
         false,
