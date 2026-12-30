@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { daylightCssColor } from './daylight';
-import { HORIZON_LAYERS, LOBBY_SKY, WIDEST_PORTRAIT_HALF_WIDTH, horizonBlocks } from './lobbyHorizon';
+import {
+  HORIZON_LAYERS,
+  LOBBY_SKY,
+  LOBBY_SKY_GROUND,
+  LOBBY_SKY_STOPS,
+  WIDEST_PORTRAIT_HALF_WIDTH,
+  blockWindows,
+  horizonBlocks,
+  type WindowPane,
+} from './lobbyHorizon';
 import { BARRIER_PROFILE, POLE_PROFILE, ROAD_PROFILE, ROAD_PROFILE_WET, SIDEWALK_PROFILE } from './roadMaterials';
 import type { CityId } from './cities';
 import { modelStore } from './modelLoader';
@@ -1068,63 +1077,97 @@ export function createLobbyStageBackdrop(): {
 
   // 1. Sky dome + three skyline distances.
   //
-  // The panel that used to sit here was one plane at one depth, and its edges showed as a cut. A
-  // dome has no edges at any angle, and the skyline is three separate layers at three depths, each
-  // lighter the farther it is, so the eye reads distance instead of a wall.
-  const skyCanvas = document.createElement('canvas');
-  skyCanvas.width = 256;
-  skyCanvas.height = 512;
-  const skyCtx = skyCanvas.getContext('2d')!;
-
-  const bgGrad = skyCtx.createLinearGradient(0, 0, 0, 512);
-  for (const [stop, color] of LOBBY_SKY.stops) bgGrad.addColorStop(stop, color);
-  skyCtx.fillStyle = bgGrad;
-  skyCtx.fillRect(0, 0, 256, 512);
-
-  // A warm sun halo and a few soft clouds, kept from the painted version: they are what stops the
-  // sky reading as a flat colour ramp.
-  const haloGrad = skyCtx.createRadialGradient(128, 300, 10, 128, 300, 120);
-  haloGrad.addColorStop(0, 'rgba(255, 251, 235, 0.7)');
-  haloGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.2)');
-  haloGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-  skyCtx.fillStyle = haloGrad;
-  skyCtx.fillRect(0, 120, 256, 260);
-
-  skyCtx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-  for (const [cx, cy, rx, ry] of [
-    [84, 216, 30, 9],
-    [104, 210, 22, 8],
-    [176, 232, 32, 9],
-    [158, 228, 20, 7],
-    [128, 194, 25, 7],
-  ] as const) {
-    skyCtx.beginPath();
-    skyCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    skyCtx.fill();
-  }
-
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(LOBBY_SKY.radius, 32, 24),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
-  );
+  // The sky is a gradient in elevation, not in texture coordinates. The lobby camera looks slightly
+  // down at the hero, so only the band from the horizon up to about 12 degrees is ever on screen;
+  // a texture ramp put that band on its pale end and the frame read as buildings under a white
+  // wall. Here the turquoise lives inside the band the camera shows and the deep blue is above it.
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    // Authored values are the design: ACES tone mapping desaturates exactly the turquoise this
+    // frame is built on.
+    toneMapped: false,
+    uniforms: {
+      uElev: { value: LOBBY_SKY_STOPS.map((s) => s.elevation) },
+      uColor: { value: LOBBY_SKY_STOPS.map((s) => new THREE.Vector3(s.color.r / 255, s.color.g / 255, s.color.b / 255)) },
+      uGround: {
+        value: new THREE.Vector3(
+          LOBBY_SKY_GROUND.r / 255,
+          LOBBY_SKY_GROUND.g / 255,
+          LOBBY_SKY_GROUND.b / 255
+        ),
+      },
+      uStopCount: { value: LOBBY_SKY_STOPS.length },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uElev[${LOBBY_SKY_STOPS.length}];
+      uniform vec3 uColor[${LOBBY_SKY_STOPS.length}];
+      uniform vec3 uGround;
+      varying vec3 vDir;
+      float ss(float a, float b, float v) {
+        float t = clamp((v - a) / max(b - a, 0.0001), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+      }
+      void main() {
+        float e = degrees(asin(clamp(normalize(vDir).y, -1.0, 1.0)));
+        vec3 c;
+        if (e <= 0.0) {
+          c = mix(uGround, uColor[0], ss(-6.0, 0.0, e));
+        } else {
+          c = uColor[0];
+          for (int i = 1; i < ${LOBBY_SKY_STOPS.length}; i++) {
+            c = mix(c, uColor[i], ss(uElev[i - 1], uElev[i], e));
+          }
+        }
+        gl_FragColor = vec4(c, 1.0);
+      }
+    `,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(LOBBY_SKY.radius, 32, 24), skyMat);
   group.add(sky);
 
   // Three skyline layers, far to near. Each runs past the widest portrait frame so its ends are
-  // never on screen: a visible end is exactly the cut edge the panel had.
+  // never on screen: a visible end is the cut edge the painted panel had. Bodies and windows are
+  // instanced, so a skyline of ~30 blocks costs two draw calls per layer.
+  const matrix = new THREE.Matrix4();
   for (const layer of HORIZON_LAYERS) {
-    const bodyMat = new THREE.MeshBasicMaterial({ color: layer.color, fog: false });
-    const windowMat = new THREE.MeshBasicMaterial({ color: layer.windowColor, fog: false });
-    for (const block of horizonBlocks(layer, WIDEST_PORTRAIT_HALF_WIDTH)) {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(block.width, block.height, 0.4), bodyMat);
-      body.position.set(block.x, block.height / 2 - 0.28, layer.z);
-      group.add(body);
+    const blocks = horizonBlocks(layer, WIDEST_PORTRAIT_HALF_WIDTH);
+    const bodies = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 0.4),
+      new THREE.MeshBasicMaterial({ color: layer.color, fog: false, toneMapped: false }),
+      blocks.length
+    );
+    const panes: WindowPane[] = [];
+    blocks.forEach((block, i) => {
+      matrix.makeScale(block.width, block.height, 1);
+      matrix.setPosition(block.x, block.height / 2 - 0.28, layer.z);
+      bodies.setMatrixAt(i, matrix);
+      panes.push(...blockWindows(layer, block));
+    });
+    bodies.instanceMatrix.needsUpdate = true;
+    group.add(bodies);
 
-      // One lit band per block near the top: a plain box reads as a slab without it.
-      const band = new THREE.Mesh(new THREE.BoxGeometry(block.width * 0.62, 0.1, 0.42), windowMat);
-      band.position.set(block.x, block.height * 0.72 - 0.28, layer.z);
-      group.add(band);
+    if (panes.length > 0) {
+      const windows = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 0.42),
+        new THREE.MeshBasicMaterial({ color: layer.windowColor, fog: false, toneMapped: false }),
+        panes.length
+      );
+      panes.forEach((pane, i) => {
+        matrix.makeScale(pane.width, pane.height, 1);
+        matrix.setPosition(pane.x, pane.y - 0.28, layer.z);
+        windows.setMatrixAt(i, matrix);
+      });
+      windows.instanceMatrix.needsUpdate = true;
+      group.add(windows);
     }
   }
 

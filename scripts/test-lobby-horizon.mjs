@@ -2,68 +2,107 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const { HORIZON_LAYERS, LOBBY_SKY, horizonBlocks, WIDEST_PORTRAIT_HALF_WIDTH } = await import(
-  '../src/game/lobbyHorizon.ts'
-);
-const { lobbyFrameNdc } = await import('../src/game/lobbyFrame.ts');
+const {
+  HORIZON_LAYERS,
+  LOBBY_SKY,
+  LOBBY_SKY_STOPS,
+  horizonBlocks,
+  blockWindows,
+  skyColorAt,
+  WIDEST_PORTRAIT_HALF_WIDTH,
+} = await import('../src/game/lobbyHorizon.ts');
+const { lobbyFrameNdc, LOBBY_CAMERA } = await import('../src/game/lobbyFrame.ts');
 
-const luminance = (hex) => {
-  const channel = (v) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel((hex >> 16) & 0xff) + 0.7152 * channel((hex >> 8) & 0xff) + 0.0722 * channel(hex & 0xff);
+const channel = (v) => {
+  const c = v / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+const lumRgb = ({ r, g, b }) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+const lumHex = (hex) => lumRgb({ r: (hex >> 16) & 0xff, g: (hex >> 8) & 0xff, b: hex & 0xff });
+const satRgb = ({ r, g, b }) => {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  return max === 0 ? 0 : (max - min) / max;
 };
 
-test('the horizon is three distances, not one', () => {
-  assert.equal(HORIZON_LAYERS.length, 3, 'a backdrop needs three distances to read as a place');
-  const depths = HORIZON_LAYERS.map((l) => l.z);
-  assert.equal(new Set(depths).size, 3, 'the three layers must sit at three distinct depths');
-  for (const layer of HORIZON_LAYERS) assert.ok(layer.z < -3.6, `${layer.name} must be behind the framing pillars`);
+/** The highest elevation the lobby frame shows: the camera pitch plus half the vertical fov. */
+const topOfFrameElevation = () => {
+  const pitch = (Math.atan2(LOBBY_CAMERA.lookAtY - LOBBY_CAMERA.height, LOBBY_CAMERA.distance) * 180) / Math.PI;
+  return pitch + LOBBY_CAMERA.fov / 2;
+};
+
+test('the top of the frame is turquoise sky, not white', () => {
+  const top = skyColorAt(topOfFrameElevation());
+  assert.ok(topOfFrameElevation() > 8 && topOfFrameElevation() < 18, 'the frame shows a thin sky band');
+  assert.ok(satRgb(top) >= 0.35, `the sky band is washed out: saturation ${satRgb(top).toFixed(2)}`);
+  assert.ok(lumRgb(top) < 0.55, `the sky band is too bright: luminance ${lumRgb(top).toFixed(2)}`);
+  assert.ok(top.b > top.r && top.b > top.g, 'a daylight sky reads blue, not grey');
 });
 
-test('atmosphere runs the right way: the farthest layer is the lightest', () => {
-  const byDepth = [...HORIZON_LAYERS].sort((a, b) => a.z - b.z); // farthest first
+test('the light sits in the sky, and the sky has tone across the visible band', () => {
+  const band = [];
+  for (let e = 0.5; e <= topOfFrameElevation(); e += 0.5) band.push(lumRgb(skyColorAt(e)));
+  const median = band.sort((a, b) => a - b)[Math.floor(band.length / 2)];
+  assert.ok(median >= 0.2 && median <= 0.55, `sky band median luminance ${median.toFixed(2)} is out of range`);
+  assert.ok(lumRgb(skyColorAt(0)) > lumRgb(skyColorAt(6)), 'the horizon must be lighter than the sky above it');
+  assert.ok(lumRgb(skyColorAt(6)) > lumRgb(skyColorAt(40)), 'the sky must keep deepening above the frame');
+});
+
+test('the buildings are a mass with colour, not haze', () => {
+  const skyAtHorizon = lumRgb(skyColorAt(0.5));
+  for (const layer of HORIZON_LAYERS) {
+    const lum = lumHex(layer.color);
+    assert.ok(lum < skyAtHorizon, `${layer.name} is lighter than the sky it sits under`);
+    const { r, g, b } = { r: (layer.color >> 16) & 0xff, g: (layer.color >> 8) & 0xff, b: layer.color & 0xff };
+    assert.ok(satRgb({ r, g, b }) >= 0.2, `${layer.name} has no colour in it: saturation ${satRgb({ r, g, b }).toFixed(2)}`);
+  }
+  const byDepth = [...HORIZON_LAYERS].sort((a, b) => a.z - b.z);
   for (let i = 1; i < byDepth.length; i++) {
     assert.ok(
-      luminance(byDepth[i - 1].color) > luminance(byDepth[i].color),
-      `${byDepth[i - 1].name} (${byDepth[i - 1].z}) must be lighter than ${byDepth[i].name} (${byDepth[i].z})`
+      lumHex(byDepth[i - 1].color) > lumHex(byDepth[i].color),
+      `${byDepth[i - 1].name} must stay lighter than ${byDepth[i].name}`
     );
   }
 });
 
-test('no skyline layer ends on screen: the cut edge was the whole problem', () => {
+test('windows read as windows, not as one bright band', () => {
+  for (const layer of HORIZON_LAYERS) {
+    const blocks = horizonBlocks(layer, WIDEST_PORTRAIT_HALF_WIDTH);
+    const block = blocks[1];
+    const panes = blockWindows(layer, block);
+    assert.equal(panes.length, layer.windowRows * layer.windowCols, `${layer.name}: one pane per grid cell`);
+    assert.ok(panes.length >= 4, `${layer.name}: a single pane per building is a dash, not a window row`);
+    for (const pane of panes) {
+      assert.ok(pane.width < block.width * 0.6, `${layer.name}: a pane spanning the facade is a band`);
+      assert.ok(pane.height < block.height * 0.5, `${layer.name}: a pane this tall is a band`);
+    }
+    assert.ok(lumHex(layer.windowColor) > lumHex(layer.color), `${layer.name}: a window has to be lighter than its wall`);
+    assert.ok(lumHex(layer.windowColor) < 0.75, `${layer.name}: window glare, luminance ${lumHex(layer.windowColor).toFixed(2)}`);
+  }
+});
+
+test('no skyline layer ends on screen, and the horizon stays three distances', () => {
+  assert.equal(HORIZON_LAYERS.length, 3);
+  assert.equal(new Set(HORIZON_LAYERS.map((l) => l.z)).size, 3);
   for (const [w, h] of [[360, 844], [390, 844]]) {
     const aspect = w / h;
     for (const layer of HORIZON_LAYERS) {
       const blocks = horizonBlocks(layer, WIDEST_PORTRAIT_HALF_WIDTH);
       const first = blocks[0];
       const last = blocks[blocks.length - 1];
-      const leftEdge = first.x - first.width / 2;
-      const rightEdge = last.x + last.width / 2;
-      const leftNdc = lobbyFrameNdc(leftEdge, 1, layer.z, aspect).x;
-      const rightNdc = lobbyFrameNdc(rightEdge, 1, layer.z, aspect).x;
-      assert.ok(leftNdc < -1, `${layer.name} starts at ndc.x ${leftNdc.toFixed(2)} on ${w}x${h}: its end is visible`);
-      assert.ok(rightNdc > 1, `${layer.name} ends at ndc.x ${rightNdc.toFixed(2)} on ${w}x${h}: its end is visible`);
+      assert.ok(lobbyFrameNdc(first.x - first.width / 2, 1, layer.z, aspect).x < -1, `${layer.name} starts on screen`);
+      assert.ok(lobbyFrameNdc(last.x + last.width / 2, 1, layer.z, aspect).x > 1, `${layer.name} ends on screen`);
     }
   }
 });
 
-test('the sky dome is far enough out that its surface is never in frame', () => {
-  assert.ok(LOBBY_SKY.radius > 20, 'a dome this close would clip through the framing pillars');
-  const sky = LOBBY_SKY.stops.map(([, color]) => color);
-  assert.ok(sky.length >= 4, 'a flat two-stop ramp reads as a band');
-  const toLum = (css) => parseInt(css.slice(1), 16);
-  assert.ok(
-    luminance(toLum(LOBBY_SKY.stops[3][1])) > luminance(toLum(LOBBY_SKY.stops[0][1])),
-    'the horizon must be lighter than the zenith, or the sky reads as a wall'
-  );
-});
-
-test('the dome and the layers are what the backdrop actually builds', async () => {
+test('the dome is an elevation shader and the painted plane is gone', async () => {
   const env = await readFile(new URL('../src/game/environment.ts', import.meta.url), 'utf8');
-  assert.match(env, /new THREE\.SphereGeometry\(LOBBY_SKY\.radius/, 'the sky must be a dome, not a plane');
-  assert.match(env, /for \(const layer of HORIZON_LAYERS\)/, 'the layers must come from the module');
-  assert.match(env, /horizonBlocks\(layer, WIDEST_PORTRAIT_HALF_WIDTH\)/);
+  assert.ok(LOBBY_SKY.radius > 20, 'a dome this close would clip through the framing pillars');
+  assert.match(env, /new THREE\.SphereGeometry\(LOBBY_SKY\.radius/, 'the sky must be a dome');
+  assert.match(env, /degrees\(asin\(/, 'the sky gradient must be computed from elevation');
   assert.doesNotMatch(env, /PlaneGeometry\(18, 14\)/, 'the single painted plane must be gone');
+  assert.doesNotMatch(env, /const skyTex = new THREE\.CanvasTexture/, 'a texture ramp put the visible band on its pale end');
+  assert.match(env, /new THREE\.InstancedMesh/, 'a skyline of this many blocks must not be one mesh each');
+  assert.ok(LOBBY_SKY_STOPS.length >= 5, 'a two stop ramp reads as a band');
 });
