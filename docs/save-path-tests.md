@@ -72,6 +72,23 @@ that key does not exist after first load or after entering the game - a fresh pr
 The key is written only after the first successful guest save, so there is nothing to read before
 that. Three attempts failed on exactly this.
 
+### The pattern, for any guest-state test
+
+This is the general shape, not a recipe for this one key. A guest-state test needs three things:
+
+1. **Stop the app from quietly becoming a non-guest.** Anonymous sign-in succeeds in a fresh
+   browser, and once there is a user the app takes the cloud path and your local key is never read
+   or written. Block `*firestore.googleapis.com*`, `*identitytoolkit.googleapis.com*` and
+   `*securetoken.googleapis.com*` over CDP before the first navigation.
+2. **Write the key before the game loads, not after.** These keys are written by a save, so a
+   fresh profile has none of them. Reading first and seeding second only works after a save has
+   already happened, which is not the state you want to test.
+3. **A partial profile is legitimate.** The stored value is merged over `createInitial()`
+   (`{ ...createInitial(), ...parsed }` in `src/shared/hooks/useGameProfileSync.ts`), so seed only
+   the fields the test turns on and let the rest fill themselves in.
+
+The next key will be different. The three steps will not be.
+
 What works, repeatably:
 
 1. Launch Chrome with a fresh `--user-data-dir`, and block `*firestore.googleapis.com*`,
