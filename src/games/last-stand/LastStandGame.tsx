@@ -88,7 +88,8 @@ import {
   normalizeAttachmentTier,
   type AttachmentSlot,
 } from '../../game/attachments';
-import { attachmentOffer, purchaseAttachmentWithSave } from '../../game/armoryAttachments';
+import { attachmentOffer } from '../../game/armoryAttachments';
+import { requestAttachmentPurchase } from '../../game/armoryPurchaseFlow';
 import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
@@ -981,36 +982,28 @@ export default function LastStandGame(props: GameShellProps) {
   };
 
   const handleBuyAttachment = (slot: AttachmentSlot) => {
-    // Purchases are serialised, so a second tap waits for the first save instead of being applied
-    // locally and never written. Nothing touches profileRef, the state or the sound until the save
-    // has settled: the profile the player ends up with is whatever purchaseAttachmentWithSave
-    // returns, which is the purchase when the write landed and the original when it did not.
-    void purchaseQueueRef.current.run(async () => {
-      const base = profileRef.current;
-      if (!(await waitForSaveIdle())) {
+    // The order lives in requestAttachmentPurchase, so a test drives the same function the button
+    // does. Nothing touches profileRef, the state or the sound until the save has settled.
+    void requestAttachmentPurchase(slot, {
+      queue: purchaseQueueRef.current,
+      readProfile: () => profileRef.current,
+      writeProfileRef: (next) => {
+        profileRef.current = next;
+      },
+      applyProfile: (next) => setProfile(next),
+      waitForSaveIdle,
+      save: (next) => persistProfile(next, undefined, profileRef.current),
+      onNotice: (notice) =>
         setSyncNotice(
-          isArRef.current
-            ? 'فيه حفظ شغال، جرّب تاني بعد لحظة.'
-            : 'A save is in progress - try again in a moment.'
-        );
-        return;
-      }
-      const result = await purchaseAttachmentWithSave(base, slot, (next) =>
-        persistProfile(next, undefined, base)
-      );
-      profileRef.current = result.profile;
-      if (result.ok) {
-        sound.playClaimReward();
-        return;
-      }
-      if (result.rolledBack) {
-        setProfile(result.profile);
-        setSyncNotice(
-          isArRef.current
-            ? 'الحفظ فشل — الذهب والمستوى رجعوا زي ما كانوا.'
-            : 'The save failed - your gold and tier are unchanged.'
-        );
-      }
+          notice === 'busy'
+            ? isArRef.current
+              ? 'فيه حفظ شغال، جرّب تاني بعد لحظة.'
+              : 'A save is in progress - try again in a moment.'
+            : isArRef.current
+              ? 'الحفظ فشل — الذهب والمستوى رجعوا زي ما كانوا.'
+              : 'The save failed - your gold and tier are unchanged.'
+        ),
+      onPurchased: () => sound.playClaimReward(),
     });
   };
 
