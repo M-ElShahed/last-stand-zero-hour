@@ -6,6 +6,7 @@ import {
 } from './weaponGeometry';
 import type { HeroDef, WeaponDef } from './data';
 import { modelStore } from './modelLoader';
+import { SHADOW_PLANE, shadowTransform } from './unitShadow';
 
 export interface HumanoidRig {
   root: THREE.Group;
@@ -84,8 +85,11 @@ function createSoftShadowTexture(): THREE.CanvasTexture | null {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
-  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.16)');
+  // A wider soft band than before: the edge of a shadow on asphalt is where the light wraps, and a
+  // hard edge is what made the disc read as a painted circle rather than as a shadow.
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.46)');
+  grad.addColorStop(0.42, 'rgba(0, 0, 0, 0.24)');
+  grad.addColorStop(0.74, 'rgba(0, 0, 0, 0.07)');
   grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
@@ -94,8 +98,12 @@ function createSoftShadowTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
+/** Seeds each unit's shadow, so a crowd varies while a given build stays reproducible. */
+let shadowSeed = 0;
+
 const shadowTex = createSoftShadowTexture();
-const shadowDiscGeo = new THREE.PlaneGeometry(1.15, 1.15);
+// The plane is an ellipse with its long axis along the unit's facing, not a circle: see unitShadow.ts.
+const shadowDiscGeo = new THREE.PlaneGeometry(SHADOW_PLANE.width, SHADOW_PLANE.length);
 const shadowDiscMat = new THREE.MeshBasicMaterial({
   color: 0xffffff,
   map: shadowTex ?? undefined,
@@ -356,8 +364,12 @@ export function createHeroRig(
   root.scale.setScalar(baseScale);
 
   const contactShadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
-  contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = 0.03;
+  {
+    const shape = shadowTransform(`hero:${hero.id}:${shadowSeed++}`);
+    contactShadow.rotation.set(shape.rotationX, 0, shape.yaw);
+    contactShadow.position.y = shape.positionY;
+    contactShadow.scale.set(shape.scaleX, shape.scaleZ, 1);
+  }
   root.add(contactShadow);
 
   // Prefer each Hero's UNIQUE rigged 3D GLB model when loaded, including for unlocked squadmates.
@@ -922,9 +934,12 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
   root.scale.set(scaleX, scaleY, scaleZ);
 
   const contactShadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
-  contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = 0.03;
-  contactShadow.scale.setScalar(1.05);
+  {
+    const shape = shadowTransform(`zombie:${type}:${shadowSeed++}`);
+    contactShadow.rotation.set(shape.rotationX, 0, shape.yaw);
+    contactShadow.position.y = shape.positionY;
+    contactShadow.scale.set(shape.scaleX * 1.05, shape.scaleZ * 1.05, 1);
+  }
   root.add(contactShadow);
 
   // Distinct GLB body per archetype so waves read as real zombie classes, not scaled clones.
