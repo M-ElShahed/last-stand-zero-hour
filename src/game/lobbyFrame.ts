@@ -71,5 +71,62 @@ export const OUTPOST_ANCHORS = {
   antennaTall: { x: 1.95, y: 1.6, z: -9.0 },
   floodlightWest: { x: -1.5, y: 1.8, z: -5.4 },
   floodlightEast: { x: 1.5, y: 1.8, z: -5.4 },
-  farWall: { x: 0, y: 0.55, z: -11.8 },
+} as const;
+
+/**
+ * The outpost props that stand on the apron, with their sizes.
+ *
+ * The rule these encode, and the reason the two earlier attempts failed: nothing here may wall off
+ * the skyline. A prop is either wide and low - the apron, the helipad marking, the barrier - or
+ * thin and tall - a mast, a pole, an antenna. Nothing is wide and tall, because that is a grey wall
+ * with a picture painted behind it.
+ */
+export type OutpostPropKind = 'slab' | 'disc' | 'mast' | 'housing' | 'post';
+
+export interface OutpostProp {
+  name: string;
+  kind: OutpostPropKind;
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+}
+
+export const OUTPOST_PROPS: readonly OutpostProp[] = [
+  { name: 'apron', kind: 'slab', x: 0, y: -0.32, z: -6.2, width: 9, height: 0.3, depth: 6.4 },
+  { name: 'helipadDisc', kind: 'disc', x: 0.4, y: -0.15, z: -6.9, width: 3.6, height: 0.06, depth: 3.6 },
+  { name: 'helipadBarA', kind: 'slab', x: -0.05, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
+  { name: 'helipadBarB', kind: 'slab', x: 0.85, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
+  { name: 'helipadCross', kind: 'slab', x: 0.4, y: -0.11, z: -6.9, width: 0.9, height: 0.03, depth: 0.22 },
+  { name: 'radarMast', kind: 'mast', x: -1.9, y: 1.05, z: -9.2, width: 0.1, height: 2.3, depth: 0.1 },
+  { name: 'radarDish', kind: 'housing', x: -1.9, y: 2.2, z: -9.2, width: 0.44, height: 0.34, depth: 0.2 },
+  { name: 'antennaShort', kind: 'mast', x: 1.35, y: 0.95, z: -9.0, width: 0.07, height: 2.0, depth: 0.07 },
+  { name: 'antennaTall', kind: 'mast', x: 1.95, y: 1.2, z: -9.0, width: 0.07, height: 2.5, depth: 0.07 },
+  { name: 'floodlightWest', kind: 'mast', x: -1.5, y: 1.05, z: -5.4, width: 0.12, height: 2.2, depth: 0.12 },
+  { name: 'floodlightEast', kind: 'mast', x: 1.5, y: 1.05, z: -5.4, width: 0.12, height: 2.2, depth: 0.12 },
+  { name: 'floodlightHeadW', kind: 'housing', x: -1.42, y: 2.12, z: -5.4, width: 0.22, height: 0.16, depth: 0.22 },
+  { name: 'floodlightHeadE', kind: 'housing', x: 1.42, y: 2.12, z: -5.4, width: 0.22, height: 0.16, depth: 0.22 },
+  { name: 'barrierA', kind: 'post', x: -1.6, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+  { name: 'barrierB', kind: 'post', x: -0.55, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+  { name: 'barrierC', kind: 'post', x: 0.55, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+  { name: 'barrierD', kind: 'post', x: 1.6, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
+];
+
+/**
+ * Outpost materials, by hex, so the legibility checks can read them.
+ *
+ * The first render of the props shipped the helipad disc in the same white as its own H marking:
+ * white on white, the H disappeared and the pad read as a flat white disc behind the hero's knees.
+ * The disc is dark concrete now and only the marking is white. The masts are galvanised rather than
+ * dark steel, because against the dark near skyline layer a dark mast is invisible.
+ */
+export const OUTPOST_MATERIALS = {
+  apron: 0x5c6572,
+  padDeck: 0x3b4452,
+  marking: 0xe8eef5,
+  mast: 0x9aa7b6,
+  head: 0x6b7889,
+  barrier: 0xf59e0b,
 } as const;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { daylightCssColor } from './daylight';
+import { OUTPOST_MATERIALS, OUTPOST_PROPS, type OutpostProp } from './lobbyFrame';
 import {
   HORIZON_LAYERS,
   LOBBY_CLOUDS,
@@ -1070,6 +1071,77 @@ export function buildDetailedHighwaySegments(
 }
 
 /**
+ * The outpost props on the apron: a low slab, the helipad marking, a radar mast, two antennae, two
+ * floodlight poles and a row of low barrier posts.
+ *
+ * Everything is PBR and receives the hero's shadow, and everything is either wide and low or thin
+ * and tall - never wide and tall, which is the grey wall this backdrop has been rejected for twice.
+ * The sizes and positions come from OUTPOST_PROPS so the frame and openness checks read the same
+ * numbers the geometry is built from.
+ */
+export function buildOutpostProps(): THREE.Group {
+  const group = new THREE.Group();
+
+  const apronMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.apron,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+  // The pad deck is dark and only its marking is white: white on white erased the H on the first
+  // render, and the pad read as a flat disc behind the hero's knees.
+  const padMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.padDeck,
+    roughness: 0.82,
+    metalness: 0.06,
+  });
+  const markingMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.marking,
+    roughness: 0.7,
+    metalness: 0.02,
+  });
+  const mastMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.mast,
+    roughness: 0.38,
+    metalness: 0.8,
+  });
+  const headMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.head,
+    roughness: 0.45,
+    metalness: 0.7,
+  });
+  const barrierMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.barrier,
+    roughness: 0.55,
+    metalness: 0.2,
+  });
+
+  const materialFor = (prop: OutpostProp): THREE.MeshStandardMaterial => {
+    if (prop.kind === 'disc') return padMat;
+    if (prop.name.startsWith('helipad')) return markingMat;
+    if (prop.kind === 'mast') return mastMat;
+    if (prop.kind === 'housing') return headMat;
+    if (prop.kind === 'post') return barrierMat;
+    return apronMat;
+  };
+
+  for (const prop of OUTPOST_PROPS) {
+    const geometry =
+      prop.kind === 'disc'
+        ? new THREE.CylinderGeometry(prop.width / 2, prop.width / 2, prop.height, 32)
+        : new THREE.BoxGeometry(prop.width, prop.height, prop.depth);
+    const mesh = new THREE.Mesh(geometry, materialFor(prop));
+    mesh.position.set(prop.x, prop.y, prop.z);
+    // Wide flat pieces take the shadow; thin masts cast one, which is what makes them read as
+    // standing on the apron rather than pasted over it.
+    if (prop.kind === 'slab' || prop.kind === 'disc') mesh.receiveShadow = true;
+    else mesh.castShadow = true;
+    group.add(mesh);
+  }
+
+  return group;
+}
+
+/**
  * Builds a bright, cheerful AAA Daylight Tactical Outpost Lobby Backdrop so the 3D Heroes
  * pop vividly against a clear sky, fluffy clouds, modern sunlit skyline, and clean metallic deck.
  */
@@ -1236,6 +1308,9 @@ export function createLobbyStageBackdrop(): {
     sprite.scale.set(cloud.size * 2, cloud.size, 1);
     group.add(sprite);
   }
+
+  // 1b. The outpost itself, on the apron, low and open so it never walls off the skyline.
+  group.add(buildOutpostProps());
 
   // 2. Clean modern light-steel outpost framing pillars
   const pillarMat = new THREE.MeshStandardMaterial({

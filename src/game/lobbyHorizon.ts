@@ -210,9 +210,9 @@ export interface CloudDef {
 export const CLOUD_RADIUS = 30;
 
 export const LOBBY_CLOUDS: readonly CloudDef[] = [
-  { azimuth: -5, elevation: 8, size: 4.2, opacity: 0.62 },
-  { azimuth: 5.5, elevation: 6, size: 3.4, opacity: 0.5 },
-  { azimuth: 0.5, elevation: 10.5, size: 2.6, opacity: 0.38 },
+  { azimuth: -5, elevation: 8, size: 4.2, opacity: 0.84 },
+  { azimuth: 5.5, elevation: 6, size: 3.4, opacity: 0.74 },
+  { azimuth: 0.5, elevation: 10.5, size: 2.6, opacity: 0.6 },
 ];
 
 export interface Point3 {

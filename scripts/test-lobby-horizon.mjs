@@ -118,7 +118,9 @@ test('there are clouds on screen, inside the band the frame shows', () => {
   const top = topOfFrameElevation();
   for (const cloud of LOBBY_CLOUDS) {
     assert.ok(cloud.elevation > 0 && cloud.elevation <= top, `a cloud at ${cloud.elevation} degrees is above the frame`);
-    assert.ok(cloud.opacity < 0.8, 'a cloud this opaque is a white blob, not a cloud');
+    // Zaki's note on the first approved render: at 0.62 the clouds could read as compression noise
+    // on a weak screen, so they carry real opacity now - but not so much that they blow out.
+    assert.ok(cloud.opacity >= 0.55 && cloud.opacity <= 0.9, `cloud opacity ${cloud.opacity} is either invisible or blown out`);
     const p = cloudPosition(cloud);
     for (const [w, h] of [[360, 844], [390, 844]]) {
       const ndc = lobbyFrameNdc(p.x, p.y, p.z, w / h);
