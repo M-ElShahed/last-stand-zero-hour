@@ -65,7 +65,7 @@ test('the gate value is clamped to the kind ceiling where it is charged', async 
   const gateBalance = await readFile(new URL('../src/game/gateBalance.ts', import.meta.url), 'utf8');
   assert.match(
     gateBalance,
-    /const next = Math\.min\(gateChargeCeiling\(kind\), value \+ charge\);/,
+    /const next = Math\.min\(gateChargeCeiling\(kind\), current \+ charge\);/,
     'charge must stop at the gate kind ceiling, in the one place that adds it'
   );
   assert.doesNotMatch(

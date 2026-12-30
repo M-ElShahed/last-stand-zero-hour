@@ -190,8 +190,9 @@ export function applyBulletToGate({
   fireRate,
   squad,
 }: GateBulletHitInput): GateBulletHitResult {
+  const current = Number.isFinite(value) ? value : 0;
   const charge = gateChargePerBullet(step, { pellets, fireRate, squad });
-  if (charge <= 0) return { value, charge: 0, changed: false };
-  const next = Math.min(gateChargeCeiling(kind), value + charge);
-  return { value: next, charge, changed: next !== value };
+  if (!Number.isFinite(charge) || charge <= 0) return { value: current, charge: 0, changed: false };
+  const next = Math.min(gateChargeCeiling(kind), current + charge);
+  return { value: next, charge, changed: next !== current };
 }

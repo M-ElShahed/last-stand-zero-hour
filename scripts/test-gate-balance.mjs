@@ -306,6 +306,11 @@ test('a bullet landing on a gate clamps at that gate ceiling and says so', () =>
   assert.equal(squadBullet.value, 0);
   assert.equal(squadBullet.changed, false);
   assert.equal(GATE_SQUAD_CHARGE_WEIGHT, 0, 'and that weight is the reason');
+
+  // A gate whose value has gone non-finite must not propagate the NaN into the charge.
+  const brokenValue = applyBulletToGate({ step: 5, kind: 'damage', value: Number.NaN, pellets: 1, fireRate: rifle.fireRate, squad: false });
+  assert.ok(Number.isFinite(brokenValue.value), `a broken gate value produced ${brokenValue.value}`);
+  assert.equal(brokenValue.changed, true);
 });
 
 test('the delivered rate is capped by the interval the gun actually fired at, on every real weapon', () => {
@@ -321,6 +326,12 @@ test('the delivered rate is capped by the interval the gun actually fired at, on
     const faster = deliveredFireRate(w.fireRate, 1 / (w.fireRate * 2));
     assert.ok(faster <= w.fireRate + 1e-9, `${id}: a buff cannot deliver more than was asked for`);
     assert.equal(deliveredFireRate(w.fireRate, 0), w.fireRate, `${id}: no measurement yet means the asked rate`);
+    assert.equal(
+      deliveredFireRate(w.fireRate, 1 / (w.fireRate * 30)),
+      w.fireRate,
+      `${id}: a measured interval far faster than the request cannot raise it`
+    );
+    assert.equal(deliveredFireRate(0, 0), 1, `${id}: a nonsense request falls back to one shot a second`);
   }
 });
 
