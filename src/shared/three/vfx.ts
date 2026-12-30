@@ -223,6 +223,20 @@ export class ParticleBurstPool {
     }
   }
 
+  /** How many pooled particles are alive right now. */
+  public activeCount(): number {
+    let active = 0;
+    for (let i = 0; i < this.pool.length; i++) {
+      if (this.pool[i].active) active++;
+    }
+    return active;
+  }
+
+  /** What a cast can still ask for without pushing the pool past its own capacity. */
+  public room(): number {
+    return Math.max(0, this.pool.length - this.activeCount());
+  }
+
   public spawnBurst(opts: ParticleSpawnOptions): void {
     const count = Math.max(1, Math.min(18, opts.count ?? 6));
     const speed = opts.speed ?? (opts.kind === 'muzzle' ? 5.2 : 4.2);

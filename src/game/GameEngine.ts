@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
+import { ULTIMATE_VFX, ultimateBurstPlan, type GraphicsTier, type UltimateBurstPlan } from './ultimateVfx';
+import { damageElementFor, damageNumberStyle } from './damageNumbers';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
 import {
@@ -897,8 +899,10 @@ export class GameEngine {
     sound.haptic(35);
     this.ultimateCharge = 0;
     this.weaponJammedSec = 0; // Ultimate clears weapon jam!
-    this.vfxShake.addTrauma(0.32);
-    this.shakeIntensity = 0.32;
+    // The cast's own shake, from its spec, rather than one number for all five.
+    const castShake = ULTIMATE_VFX[this.currentHero.id]?.shake ?? 0.2;
+    this.vfxShake.addTrauma(castShake);
+    this.shakeIntensity = castShake;
 
     const id = this.currentHero.id;
     const spec = getHeroUltimateSpec(id);
@@ -906,27 +910,50 @@ export class GameEngine {
       this.ultimateActiveSec = spec.durationSec;
       this.airstrikeStrikesLeft = 6;
       this.airstrikeTimer = 0.05;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'AIRSTRIKE!', '#f59e0b', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'AIRSTRIKE!', ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'elena') {
       this.ultimateActiveSec = spec.durationSec;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BULLET TIME!', '#38bdf8', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BULLET TIME!', ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'tarek') {
       this.ultimateActiveSec = spec.durationSec;
       if (this.heroRig?.shieldMesh) this.heroRig.shieldMesh.visible = true;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'OVERDRIVE SHIELD!', '#ef4444', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'OVERDRIVE SHIELD!', ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'sara') {
       this.ultimateActiveSec = spec.durationSec;
       const healAmt = Math.round(this.maxHp * 0.45);
       this.hp = Math.min(this.maxHp, this.hp + healAmt);
       this.addSquadmate();
       if (this.heroRig?.droneGroup) this.heroRig.droneGroup.visible = true;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${healAmt} HP & DRONE!`, '#10b981', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${healAmt} HP & DRONE!`, ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'nour') {
       this.ultimateActiveSec = spec.durationSec;
       this.thermobaricChargesLeft = 3;
       this.thermobaricTimer = 0.05;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'THERMOBARIC!', '#f97316', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'THERMOBARIC!', ULTIMATE_VFX[id].labelColor, true);
     }
+    // The visual half of the cast: an element-coloured ring and a burst, clamped to the particle
+    // room this frame actually has. The ring always plays - it is one mesh, not particles - so a
+    // cast on a phone at low quality still reads as something happening.
+    // The room is what the burst pool can still take, and what the graphics budget allows on top of
+    // the meshes already alive. Both, because the pool has its own fixed capacity.
+    const room = Math.min(
+      this.particlePool.room(),
+      Math.max(0, this.graphics.particleBudget - this.particles.length)
+    );
+    const plan = ultimateBurstPlan(id, room, this.graphics.tier as GraphicsTier);
+    for (let i = 0; i < plan.bursts.length; i++) {
+      const angle = (Math.PI * 2 * i) / Math.max(1, plan.bursts.length);
+      const radius = 1.15;
+      this.particlePool.spawnBurst({
+        x: this.playerX + Math.cos(angle) * radius,
+        y: 0.7,
+        z: PLAYER_Z + Math.sin(angle) * radius,
+        kind: plan.bursts[i].kind,
+        count: plan.bursts[i].count,
+        speed: 5.4,
+      });
+    }
+    this.spawnUltimateRing(plan);
     this.emitHud();
   }
 
@@ -1643,7 +1670,7 @@ export class GameEngine {
         this.shakeIntensity = Math.max(this.shakeIntensity, amount);
       },
       damageZombie: (z, dmg, crit, knockback, ignoreShield, fromBarrel) =>
-        this.damageZombie(z, dmg, crit, knockback, ignoreShield, fromBarrel),
+        this.damageZombie(z, dmg, crit, knockback, ignoreShield, fromBarrel, undefined, 'explosive'),
     };
   }
 
@@ -1668,6 +1695,42 @@ export class GameEngine {
       count: 10,
       speed: 6.8,
     });
+  }
+
+  /**
+   * The cast's ring. Under a tight particle budget this is the whole of what the player sees, so the
+   * five shapes have to be readable on their own: a flat shockwave, a pair that contracts, a pillar
+   * that rises, a heavy rim that drops, and a two-beat spread.
+   */
+  private spawnUltimateRing(plan: UltimateBurstPlan): void {
+    const ring = plan.ring;
+    const flat = ring.shape !== 'pillar';
+    for (let i = 0; i < ring.rings; i++) {
+      const mesh = new THREE.Mesh(
+        this.shockwaveGeo,
+        new THREE.MeshBasicMaterial({
+          color: plan.ringColor,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+        })
+      );
+      // A pillar stands up; everything else lies on the ground.
+      mesh.rotation.x = flat ? -Math.PI / 2 : 0;
+      const lift = ring.lift + (ring.shape === 'pillar' ? ring.height * 0.25 * (i + 1) : i * 0.12);
+      mesh.position.set(this.playerX, 0.14 + lift, PLAYER_Z);
+      this.combatGroup.add(mesh);
+      const contracting = ring.shape === 'contract_pair' && i === 1;
+      const delayed = ring.shape === 'two_step' && i === 1;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(0, ring.shape === 'drop_heavy' ? -3.4 : 0, 0),
+        life: ring.durationSec * (delayed ? 0.72 : 1),
+        maxLife: ring.durationSec * (delayed ? 0.72 : 1),
+        scaleRate: contracting ? -plan.ringRadius * ring.growth : plan.ringRadius * ring.growth,
+        gravity: ring.shape === 'drop_heavy' ? 9.5 : 0,
+      });
+    }
   }
 
   private createShockwave(x: number, z: number, radius: number, color: number): void {
@@ -1699,7 +1762,8 @@ export class GameEngine {
     knockback: number,
     ignoreShield = false,
     fromBarrel = false,
-    shotOriginX?: number
+    shotOriginX?: number,
+    element?: 'burn' | 'acid' | 'explosive'
   ): void {
     if (z.dying) return;
 
@@ -1836,31 +1900,47 @@ export class GameEngine {
       count: crit ? 7 : 4,
     });
 
+    // One decision for every branch below, so a shield hit, a phase hit and a body hit cannot end up
+    // with three different ideas of what this damage was. An incendiary hit IS a fire hit: the perk
+    // is what sets the burn, so the number says fire even though the bullet is lead.
+    const burning = element === 'burn' || (this.activePerks.has('incendiary') && !fromBarrel && z.hp > 0);
+    const damageElement = damageElementFor({
+      blocked: blocked || shieldBlockedFull,
+      phased: shieldBlockedFull,
+      burning,
+      acid: element === 'acid',
+      explosive: element === 'explosive',
+    });
     if (shieldBlockedFull) {
       if (Math.random() < 0.35) {
+        const shieldStyle = damageNumberStyle(damageElement);
         this.emitFloating(
           new THREE.Vector3(z.rig.root.position.x, 3.2, z.rig.root.position.z),
           '🛡 PHASE SHIELD',
-          '#fbbf24',
+          shieldStyle.color,
           false
         );
       }
     } else if (blocked && Math.random() < 0.45) {
+      const shieldStyle = damageNumberStyle(damageElement);
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, 2.0, z.rig.root.position.z),
         `SHIELD ${phaseAppliedDmg}`,
-        '#38bdf8',
+        shieldStyle.color,
         false
       );
     } else {
       // The reference this pass is aimed at prints a number on every landed shot, not one in
       // three: the number is the feedback. Cost is one DOM element per hit, which the floating
       // text pool already handles.
+      // The number carries what caused it, so a burning hit, an acid splash and a plain shot do not
+      // print the same white text.
+      const numberStyle = damageNumberStyle(damageElement, crit);
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
-        crit ? `${phaseAppliedDmg}!` : `${phaseAppliedDmg}`,
-        crit ? '#fbbf24' : '#f8fafc',
-        crit
+        `${phaseAppliedDmg}${numberStyle.suffix}`,
+        numberStyle.color,
+        numberStyle.big
       );
     }
 
@@ -2029,7 +2109,7 @@ export class GameEngine {
     for (const z of targets) {
       // Finish surviving bloaters through damageZombie so kills, kill-gold, combo,
       // death collapse, and the bloater's own acid explosion trigger cleanly once.
-      this.damageZombie(z, z.hp + 1, true, 0, true, true);
+      this.damageZombie(z, z.hp + 1, true, 0, true, true, undefined, 'acid');
     }
   }
 
@@ -3290,7 +3370,8 @@ export class GameEngine {
         }
         if (z.rig.hpBarFill) z.rig.hpBarFill.scale.x = Math.max(0.01, z.hp / z.maxHp);
         if (z.hp <= 0) {
-          this.damageZombie(z, 1, false, 0, true, true);
+          // A death by burning is a fire hit, not a plain one.
+          this.damageZombie(z, 1, false, 0, true, true, undefined, 'burn');
           continue;
         }
       }
