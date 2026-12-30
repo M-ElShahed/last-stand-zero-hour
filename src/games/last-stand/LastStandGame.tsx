@@ -10,6 +10,7 @@ import {
   Flame,
   Gift,
   Globe,
+  Settings,
   Lock,
   LogOut,
   Pause,
@@ -24,8 +25,6 @@ import {
   TrendingUp,
   Trophy,
   Users,
-  Volume2,
-  VolumeX,
   Zap, Clock } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
@@ -104,6 +103,8 @@ import {
 import { sound } from '../../game/sound';
 import { modelStore } from '../../game/modelLoader';
 import { getGraphicsTier, setGraphicsTier, type GraphicsTier } from '../../platform/graphicsSettings';
+import { getAudioPrefs, toggleAudioChannel, type AudioPrefs } from '../../game/audioPrefs';
+import { SettingsModal } from './SettingsModal';
 import { cachedProfileSource, loadCachedProfile, saveCachedAccountProfile } from '../../platform/profileCache';
 import {
   AssetDownloadOverlay,
@@ -149,7 +150,8 @@ export default function LastStandGame(props: GameShellProps) {
   const [showWorldMap, setShowWorldMap] = useState<boolean>(false);
   const [showFieldGuide, setShowFieldGuide] = useState<boolean>(false);
   const [mapPreviewCityId, setMapPreviewCityId] = useState<string | null>(null);
-  const [muted, setMuted] = useState<boolean>(false);
+  const [audioPrefs, setAudioPrefsState] = useState<AudioPrefs>(() => getAudioPrefs());
+  const [showSettings, setShowSettings] = useState(false);
   const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
   const [previewWeaponId, setPreviewWeaponId] = useState<WeaponId | null>(null);
 
@@ -737,9 +739,18 @@ export default function LastStandGame(props: GameShellProps) {
     engineRef.current?.showLobbyHero(currentHero, currentWeapon);
   };
 
-  const toggleMute = () => {
-    sound.setMuted(!muted);
-    setMuted(!muted);
+  // One panel for sound, language and graphics. The sound engine follows the audio switches on its
+  // own through the prefs subscription, so nothing here has to remember to call it.
+  const handleToggleAudio = (channel: keyof AudioPrefs) => {
+    const next = toggleAudioChannel(channel);
+    setAudioPrefsState(next);
+    if (channel === 'master') sound.setMuted(!next.master);
+  };
+
+  const handleGraphicsTier = (tier: GraphicsTier) => {
+    setGraphicsTier(tier);
+    setGraphicsTierState(tier);
+    engineRef.current?.applyGraphicsTier();
   };
 
   const handleSignInClick = () => {
@@ -1281,15 +1292,13 @@ export default function LastStandGame(props: GameShellProps) {
                     </button>
                   </>
                 )}
-                <button className="icon-btn" onClick={toggleMute} aria-label="Mute">
-                  {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                </button>
                 <button
                   className="icon-btn"
-                  onClick={() => setLang(isAr ? 'en' : 'ar')}
-                  aria-label="Language"
+                  onClick={() => setShowSettings(true)}
+                  aria-label={isAr ? 'الإعدادات' : 'Settings'}
+                  title={isAr ? 'الإعدادات' : 'Settings'}
                 >
-                  <Globe size={16} />
+                  <Settings size={16} />
                 </button>
               </div>
             </div>
@@ -2457,37 +2466,28 @@ export default function LastStandGame(props: GameShellProps) {
         </div>
       )}
 
+      <SettingsModal
+        open={showSettings}
+        lang={lang}
+        audio={audioPrefs}
+        graphicsTier={graphicsTier}
+        onClose={() => setShowSettings(false)}
+        onToggleAudio={handleToggleAudio}
+        onLanguage={(next) => setLang(next)}
+        onGraphicsTier={handleGraphicsTier}
+      />
+
       {/* PAUSE MODAL */}
       {inCombat && paused && !lastResult && (
         <div className="modal-backdrop">
           <div className="modal-box">
             <h2 style={{ margin: '0 0 14px' }}>{isAr ? 'إيقاف مؤقت' : 'PAUSED'}</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginTop: 2 }}>
-                {isAr ? 'جودة الرسوميات' : 'Graphics Quality'}
-              </div>
-              <div className="gfx-tier-row" role="group" aria-label={isAr ? 'جودة الرسوميات' : 'Graphics quality'}>
-                {(['low', 'medium', 'high'] as GraphicsTier[]).map((tier) => (
-                  <button
-                    key={tier}
-                    type="button"
-                    className={`gfx-tier-btn ${graphicsTier === tier ? 'active' : ''}`}
-                    onClick={() => {
-                      setGraphicsTier(tier);
-                      setGraphicsTierState(tier);
-                      engineRef.current?.applyGraphicsTier();
-                    }}
-                  >
-                    {isAr
-                      ? tier === 'low'
-                        ? 'منخفضة'
-                        : tier === 'medium'
-                          ? 'متوسطة'
-                          : 'عالية'
-                      : tier.toUpperCase()}
-                  </button>
-                ))}
-              </div>
+              {/* One entry point to the same panel the lobby's gear opens: sound, language and
+                  graphics in one place, instead of the graphics row living alone here. */}
+              <button className="btn-secondary" onClick={() => setShowSettings(true)}>
+                {isAr ? 'الإعدادات' : 'Settings'}
+              </button>
               <button
                 className="btn-primary"
                 onClick={() => {

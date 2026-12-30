@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+// A tiny localStorage and window, set before the module is imported: audioPrefs reads storage once
+// at import time, the same way it does in the browser.
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+globalThis.window = new EventTarget();
+
+const audio = await import('../src/game/audioPrefs.ts');
+const model = await import('../src/games/last-stand/settingsModel.ts');
+const soundSrc = await readFile(new URL('../src/game/sound.ts', import.meta.url), 'utf8');
+const game = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+const modal = await readFile(new URL('../src/games/last-stand/SettingsModal.tsx', import.meta.url), 'utf8');
+const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+
+test('every channel starts on: a player who never opened settings hears the game', () => {
+  audio.resetAudioPrefs();
+  const prefs = audio.getAudioPrefs();
+  assert.deepEqual(prefs, { master: true, music: true, sfx: true });
+});
+
+test('a switch persists and survives a reload', async () => {
+  audio.resetAudioPrefs();
+  audio.toggleAudioChannel('music');
+  assert.equal(audio.getAudioPrefs().music, false);
+  const stored = JSON.parse(store.get('ls-audio-prefs'));
+  assert.equal(stored.music, false, 'the choice must be written to storage');
+  assert.equal(stored.sfx, true, 'turning one channel off must not touch the others');
+});
+
+test('a malformed stored record never silences a channel', () => {
+  store.set('ls-audio-prefs', '{not json');
+  audio.resetAudioPrefs();
+  store.set('ls-audio-prefs', JSON.stringify({ music: false }));
+  const fresh = audio.getAudioPrefs();
+  assert.equal(fresh.master, true);
+  assert.equal(fresh.sfx, true);
+  audio.resetAudioPrefs();
+});
+
+test('the engine follows the switches by itself', () => {
+  assert.match(soundSrc, /onAudioPrefsChange\(\(prefs\) => sound\.applyAudioPrefs\(prefs\)\)/);
+  assert.match(soundSrc, /private get musicAudible\(\): boolean \{\s*return !this\.muted && this\.prefs\.music;/);
+  assert.match(soundSrc, /private get sfxAudible\(\): boolean \{\s*return !this\.muted && this\.prefs\.sfx;/);
+  // A channel gate that only reads the master mute would ignore its own switch.
+  const sfxGuards = [...soundSrc.matchAll(/public (play\w+)\([^)]*\): void \{\n\s*if \(([^\n]+)\) return;/g)];
+  assert.ok(sfxGuards.length >= 8, `expected the sound effects to be gated, found ${sfxGuards.length}`);
+  for (const [, name, guard] of sfxGuards) {
+    assert.match(guard, /sfxAudible/, `${name} ignores the effects switch: ${guard}`);
+  }
+});
+
+test('one gear opens one panel, and the old separate buttons are gone', () => {
+  assert.equal((game.match(/onClick=\{\(\) => setShowSettings\(true\)\}/g) || []).length, 2, 'lobby gear and pause menu');
+  assert.doesNotMatch(game, /onClick=\{toggleMute\}/, 'the separate mute button is replaced by the panel');
+  assert.doesNotMatch(game, /onClick=\{\(\) => setLang\(isAr \? 'en' : 'ar'\)\}/, 'the separate language button is replaced');
+  assert.match(game, /<Settings size=\{16\} \/>/, 'the gear must be the settings icon');
+  assert.match(game, /setGraphicsTier\(tier\);[\s\S]{0,120}engineRef\.current\?\.applyGraphicsTier\(\)/, 'a tier change has to reach the engine');
+});
+
+test('both languages carry the whole panel, not just the title', () => {
+  for (const lang of model.LANGUAGES) {
+    const copy = model.settingsCopy(lang);
+    for (const key of ['title', 'close', 'audio', 'master', 'music', 'sfx', 'language', 'arabic', 'english', 'graphics', 'on', 'off']) {
+      assert.ok(copy[key] && copy[key].length > 0, `${lang} is missing ${key}`);
+    }
+    for (const channel of model.AUDIO_CHANNELS) {
+      assert.ok(model.channelLabel(channel, lang).length > 0, `${lang} has no label for ${channel}`);
+    }
+    for (const tier of model.GRAPHICS_TIERS) {
+      assert.ok(model.tierLabel(tier, lang).length > 0, `${lang} has no label for ${tier}`);
+    }
+  }
+  assert.equal(model.otherLanguage('ar'), 'en');
+  assert.equal(model.otherLanguage('en'), 'ar');
+});
+
+test('the panel adds no lobby styling of its own', () => {
+  const classes = new Set();
+  for (const m of modal.matchAll(/className="([^"]+)"/g)) {
+    for (const token of m[1].split(/\s+/)) if (token) classes.add(token);
+  }
+  assert.ok(classes.size >= 3, 'the panel should be built from the existing shell');
+  for (const token of classes) {
+    assert.match(css, new RegExp(`\\.${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`), `${token} is not in styles.css: the panel must not add lobby styling`);
+  }
+  assert.match(modal, /dir=\{lang === 'ar' \? 'rtl' : 'ltr'\}/, 'the panel has to follow the language direction');
+});

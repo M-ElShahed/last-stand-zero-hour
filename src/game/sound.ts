@@ -1,3 +1,4 @@
+import { getAudioPrefs, onAudioPrefsChange, type AudioPrefs } from './audioPrefs';
 import {
   hubAudio,
   LAST_STAND_AUDIO_MANIFEST,
@@ -22,6 +23,24 @@ class SoundEngine {
   // Start from the Hub's setting: a player who muted the Hub must not be unmuted by opening a
   // game, which is what `unlock()` did when this defaulted to false.
   public muted = hubAudio.getPrefs().muted;
+  /** Music and effects are separate switches on top of the master mute, from the settings panel. */
+  private prefs: AudioPrefs = getAudioPrefs();
+
+  /** Re-read the switches. Called when the settings panel changes one, and once at construction. */
+  public applyAudioPrefs(prefs: AudioPrefs = getAudioPrefs()): void {
+    const musicWasAudible = this.musicAudible;
+    this.prefs = prefs;
+    if (!this.musicAudible) this.stopMusicLoop();
+    else if (!musicWasAudible && this.musicMode !== 'none') this.startMusicLoop();
+  }
+
+  private get musicAudible(): boolean {
+    return !this.muted && this.prefs.music;
+  }
+
+  private get sfxAudible(): boolean {
+    return !this.muted && this.prefs.sfx;
+  }
 
   private ensurePackRegistered(): void {
     if (this.packRegistered) return;
@@ -32,13 +51,15 @@ class SoundEngine {
   public unlock(): void {
     this.ensurePackRegistered();
     hubAudio.setMuted(this.muted);
-    if (this.muted) return;
+    // Unlocking the context is not an effects-only concern: music needs it too, so only skip when
+    // the master switch is off or both channels are.
+    if (this.muted || (!this.prefs.sfx && !this.prefs.music)) return;
     hubAudio.unlock();
     if (!this.preloadStarted) {
       this.preloadStarted = true;
       this.preloadPromise = hubAudio.preloadPack(LAST_STAND_AUDIO_PACK_ID);
       void this.preloadPromise.then((loaded) => {
-        if (loaded > 0 && !this.muted && (this.musicMode === 'combat' || this.musicMode === 'boss')) {
+        if (loaded > 0 && this.musicAudible && (this.musicMode === 'combat' || this.musicMode === 'boss')) {
           if (hubAudio.playAmbience('ls_ambience_street')) {
             this.stopMusicLoop();
           }
@@ -113,7 +134,7 @@ class SoundEngine {
   }
 
   public playShot(type: 'ar' | 'smg' | 'shotgun' | 'sniper'): void {
-    if (this.muted) return;
+    if (!this.sfxAudible) return;
     if (!this.isOfflineRender) {
       const id =
         type === 'smg'
@@ -209,7 +230,7 @@ class SoundEngine {
   }
 
   public playHit(crit: boolean, armored = false): void {
-    if (this.muted) return;
+    if (!this.sfxAudible) return;
     // Skip rapid normal flesh taps so AR bursts stay clean gunfire rather than metallic chatter.
     if (!crit && !armored) return;
     if (!this.isOfflineRender) {
@@ -235,30 +256,30 @@ class SoundEngine {
   }
 
   public playZombieDeath(): void {
-    if (this.muted || this.isOfflineRender) return;
+    if (!this.sfxAudible || this.isOfflineRender) return;
     hubAudio.playSfx('ls_zombie_death');
   }
 
   public playReload(finished: boolean): void {
-    if (this.muted || this.isOfflineRender) return;
+    if (!this.sfxAudible || this.isOfflineRender) return;
     hubAudio.playSfx(finished ? 'ls_reload_done' : 'ls_reload_start');
   }
 
   public playUiClick(): void {
-    if (this.muted || this.isOfflineRender) return;
+    if (!this.sfxAudible || this.isOfflineRender) return;
     if (!this.preloadStarted) this.unlock();
     hubAudio.playSfx('ls_ui_click');
   }
 
   public playClaimReward(): void {
-    if (this.muted || this.isOfflineRender) return;
+    if (!this.sfxAudible || this.isOfflineRender) return;
     if (!this.ctx || !this.preloadStarted) {
       this.unlock();
     }
     if (hubAudio.playSfx('ls_claim_coins', { force: true })) return;
     if (this.preloadPromise) {
       void this.preloadPromise.then(() => {
-        if (!this.muted && hubAudio.hasBuffer('ls_claim_coins')) {
+        if (this.sfxAudible && hubAudio.hasBuffer('ls_claim_coins')) {
           hubAudio.playSfx('ls_claim_coins', { force: true });
         }
       });
@@ -286,7 +307,7 @@ class SoundEngine {
   }
 
   public playExplosion(): void {
-    if (this.muted) return;
+    if (!this.sfxAudible) return;
     if (!this.isOfflineRender && hubAudio.playSfx('ls_explosion')) return;
     if (!this.ctx || !this.noiseBuffer) return;
     const now = this.now();
@@ -322,7 +343,7 @@ class SoundEngine {
   }
 
   public playGateBuff(positive: boolean): void {
-    if (this.muted) return;
+    if (!this.sfxAudible) return;
     if (!this.isOfflineRender && hubAudio.playSfx(positive ? 'ls_gate_good' : 'ls_gate_bad')) return;
     if (!this.ctx) return;
     const now = this.now();
@@ -344,7 +365,7 @@ class SoundEngine {
   }
 
   public playUltimate(): void {
-    if (this.muted || !this.ctx) return;
+    if (!this.sfxAudible || !this.ctx) return;
     const now = this.now();
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -361,7 +382,7 @@ class SoundEngine {
   }
 
   public playVictory(): void {
-    if (this.muted || !this.ctx) return;
+    if (!this.sfxAudible || !this.ctx) return;
     const now = this.now();
     [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
       if (!this.ctx) return;
@@ -389,7 +410,7 @@ class SoundEngine {
     if (val) {
       this.stopMusicLoop();
       hubAudio.stopAmbience();
-    } else if (this.musicMode !== 'none') {
+    } else if (this.musicMode !== 'none' && this.prefs.music) {
       if ((this.musicMode === 'combat' || this.musicMode === 'boss') && hubAudio.playAmbience('ls_ambience_street')) {
         this.stopMusicLoop();
       } else {
@@ -404,13 +425,13 @@ class SoundEngine {
     this.musicStep = 0;
     this.stopMusicLoop();
     if (mode === 'combat' || mode === 'boss') {
-      if (!this.muted && hubAudio.playAmbience('ls_ambience_street')) {
+      if (this.musicAudible && hubAudio.playAmbience('ls_ambience_street')) {
         return;
       }
     } else {
       hubAudio.stopAmbience();
     }
-    if (mode !== 'none' && !this.muted) {
+    if (mode !== 'none' && this.musicAudible) {
       this.startMusicLoop();
     }
   }
@@ -431,7 +452,7 @@ class SoundEngine {
       boss: [98, 98, 146.83, 138.59, 98, 196, 185, 146.83],
     };
     this.musicTimer = window.setInterval(() => {
-      if (this.muted || !this.ctx || this.ctx.state !== 'running' || this.musicMode === 'none') return;
+      if (!this.musicAudible || !this.ctx || this.ctx.state !== 'running' || this.musicMode === 'none') return;
       const notes = patterns[this.musicMode];
       const freq = notes[this.musicStep % notes.length];
       const step = this.musicStep++;
@@ -561,7 +582,7 @@ class SoundEngine {
   }
 
   public haptic(pattern: number | number[] = 12): void {
-    if (this.muted) return;
+    if (!this.sfxAudible) return;
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate(pattern);
@@ -573,3 +594,7 @@ class SoundEngine {
 }
 
 export const sound = new SoundEngine();
+
+// The settings panel writes the switches; the engine follows without anyone having to remember to
+// call it, so a toggle in the UI and a toggle in the engine cannot drift apart.
+onAudioPrefsChange((prefs) => sound.applyAudioPrefs(prefs));
