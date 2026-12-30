@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -16,7 +17,19 @@ import { fileURLToPath } from 'node:url';
  */
 
 const serverPath = fileURLToPath(new URL('../server.js', import.meta.url));
-const PORT = 18100 + Math.floor(Math.random() * 400);
+
+/** A port the kernel says is free, rather than a random one that may be somebody else's. */
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 
 async function startServer() {

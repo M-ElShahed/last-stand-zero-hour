@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
+import { readSource, repoPath } from './lib-repo-source.mjs';
 
 /**
  * The light rig, checked as a shape rather than as numbers.
@@ -18,7 +19,7 @@ import ts from 'typescript';
  */
 
 async function loadTs(relPath) {
-  const source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+  const source = await readSource(relPath);
   const transpiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
@@ -27,11 +28,9 @@ async function loadTs(relPath) {
 
 // Line endings are normalised before matching: a Windows checkout has CRLF and a multi-line regex
 // written with \n would fail for a reason that has nothing to do with the code.
-const readSource = async (relPath) =>
-  (await readFile(new URL(relPath, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 
 const look = await loadTs('../src/game/renderLook.ts');
-const engine = await readSource('../src/game/GameEngine.ts');
+const engine = await readSource('src/game/GameEngine.ts');
 
 test('the key is warm and the rim is cool, so the frame has two sides', () => {
   assert.ok(look.keyIsWarm(look.KEY_LIGHT), 'the sun is the warm light');

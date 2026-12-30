@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { readSource, repoPath } from './lib-repo-source.mjs';
 
 /**
  * The perk drop, rendered.

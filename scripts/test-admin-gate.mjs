@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readSource } from './lib-repo-source.mjs';
 import { isOwnerAccount } from '../src/platform/adminGate.js';
 
 /**
@@ -16,7 +16,7 @@ import { isOwnerAccount } from '../src/platform/adminGate.js';
  */
 
 const OWNER_UID = 'cvkMK0qNNHVh5txQNqObw3pcgkE2';
-const source = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+const source = await readSource('../server.js');
 
 test('the owner account is an admin', () => {
   assert.equal(isOwnerAccount(OWNER_UID, { localId: OWNER_UID }), true);
