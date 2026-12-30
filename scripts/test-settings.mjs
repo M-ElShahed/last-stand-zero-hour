@@ -18,6 +18,8 @@ const soundSrc = await readFile(new URL('../src/game/sound.ts', import.meta.url)
 const game = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
 const modal = await readFile(new URL('../src/games/last-stand/SettingsModal.tsx', import.meta.url), 'utf8');
 const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const langPrefs = await import('../src/platform/languagePrefs.ts');
 
 test('every channel starts on: a player who never opened settings hears the game', () => {
   audio.resetAudioPrefs();
@@ -46,8 +48,8 @@ test('a malformed stored record never silences a channel', () => {
 
 test('the engine follows the switches by itself', () => {
   assert.match(soundSrc, /onAudioPrefsChange\(\(prefs\) => sound\.applyAudioPrefs\(prefs\)\)/);
-  assert.match(soundSrc, /private get musicAudible\(\): boolean \{\s*return !this\.muted && this\.prefs\.music;/);
-  assert.match(soundSrc, /private get sfxAudible\(\): boolean \{\s*return !this\.muted && this\.prefs\.sfx;/);
+  assert.match(soundSrc, /private get musicAudible\(\): boolean \{[\s\S]{0,260}this\.prefs\.music;/);
+  assert.match(soundSrc, /private get sfxAudible\(\): boolean \{[\s\S]{0,260}this\.prefs\.sfx;/);
   // A channel gate that only reads the master mute would ignore its own switch.
   const sfxGuards = [...soundSrc.matchAll(/public (play\w+)\([^)]*\): void \{\n\s*if \(([^\n]+)\) return;/g)];
   assert.ok(sfxGuards.length >= 8, `expected the sound effects to be gated, found ${sfxGuards.length}`);
@@ -91,4 +93,34 @@ test('the panel adds no lobby styling of its own', () => {
     assert.match(css, new RegExp(`\\.${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`), `${token} is not in styles.css: the panel must not add lobby styling`);
   }
   assert.match(modal, /dir=\{lang === 'ar' \? 'rtl' : 'ltr'\}/, 'the panel has to follow the language direction');
+});
+
+test('the panel opens above the pause menu, not behind it', () => {
+  // Both are .modal-backdrop, so source order decides the stacking: the panel has to be drawn after
+  // the pause menu, or pressing Settings during a run opens a panel nobody can click.
+  const pause = game.indexOf('{/* PAUSE MODAL */}');
+  const panel = game.indexOf('<SettingsModal');
+  assert.ok(pause > -1 && panel > -1, 'both must exist');
+  assert.ok(panel > pause, 'SettingsModal is drawn before the pause menu and will be covered by it');
+  assert.match(
+    game,
+    /inCombat && paused && !lastResult && !showSettings/,
+    'the pause menu has to step aside while the panel is open'
+  );
+});
+
+test('the language survives a reload', () => {
+  langPrefs.storeLang('ar');
+  assert.equal(store.get('ls-lang'), 'ar');
+  assert.equal(langPrefs.readStoredLang('en'), 'ar');
+  store.set('ls-lang', 'nonsense');
+  assert.equal(langPrefs.readStoredLang('en'), 'en', 'an unknown stored value must fall back, not crash');
+  assert.match(app, /useState<Lang>\(\(\) => readStoredLang\(\)\)/, 'the app has to read the stored language');
+  assert.match(app, /storeLang\(lang\)/, 'and write every change back');
+});
+
+test('the master switch counts even when it comes from storage', () => {
+  assert.match(soundSrc, /private get musicAudible\(\): boolean \{[\s\S]{0,220}this\.prefs\.master/, 'music ignores a stored master=false');
+  assert.match(soundSrc, /private get sfxAudible\(\): boolean \{[\s\S]{0,220}this\.prefs\.master/, 'effects ignore a stored master=false');
+  assert.match(soundSrc, /public muted = hubAudio\.getPrefs\(\)\.muted \|\| !getAudioPrefs\(\)\.master/);
 });

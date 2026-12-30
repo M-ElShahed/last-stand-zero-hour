@@ -2466,19 +2466,8 @@ export default function LastStandGame(props: GameShellProps) {
         </div>
       )}
 
-      <SettingsModal
-        open={showSettings}
-        lang={lang}
-        audio={audioPrefs}
-        graphicsTier={graphicsTier}
-        onClose={() => setShowSettings(false)}
-        onToggleAudio={handleToggleAudio}
-        onLanguage={(next) => setLang(next)}
-        onGraphicsTier={handleGraphicsTier}
-      />
-
       {/* PAUSE MODAL */}
-      {inCombat && paused && !lastResult && (
+      {inCombat && paused && !lastResult && !showSettings && (
         <div className="modal-backdrop">
           <div className="modal-box">
             <h2 style={{ margin: '0 0 14px' }}>{isAr ? 'إيقاف مؤقت' : 'PAUSED'}</h2>
@@ -2504,6 +2493,17 @@ export default function LastStandGame(props: GameShellProps) {
           </div>
         </div>
       )}
+
+      <SettingsModal
+        open={showSettings}
+        lang={lang}
+        audio={audioPrefs}
+        graphicsTier={graphicsTier}
+        onClose={() => setShowSettings(false)}
+        onToggleAudio={handleToggleAudio}
+        onLanguage={(next) => setLang(next)}
+        onGraphicsTier={handleGraphicsTier}
+      />
 
       {/* VICTORY / DEFEAT MODAL WITH SMART UPGRADE COACH */}
       {lastResult && (() => {

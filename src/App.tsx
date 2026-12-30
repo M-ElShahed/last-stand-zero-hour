@@ -1,3 +1,4 @@
+import { readStoredLang, storeLang } from './platform/languagePrefs';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { creditGuestGold, GUEST_LAST_STAND_KEY, planDailyClaim } from './platform/dailyReward';
@@ -98,7 +99,11 @@ function createInitialPlatformProfile(uid = '', displayName = 'Player'): Platfor
 }
 
 export default function App() {
-  const [lang, setLang] = useState<Lang>('en');
+  // Read once, write on every change: a language choice that dies on reload is not a setting.
+  const [lang, setLang] = useState<Lang>(() => readStoredLang());
+  useEffect(() => {
+    storeLang(lang);
+  }, [lang]);
   const [activeGame, setActiveGame] = useState<PlayableGameId | null>(null);
   const [user, setUser] = useState<User | null>(null);
 

@@ -22,7 +22,7 @@ class SoundEngine {
   private roomDelay: DelayNode | null = null;
   // Start from the Hub's setting: a player who muted the Hub must not be unmuted by opening a
   // game, which is what `unlock()` did when this defaulted to false.
-  public muted = hubAudio.getPrefs().muted;
+  public muted = hubAudio.getPrefs().muted || !getAudioPrefs().master;
   /** Music and effects are separate switches on top of the master mute, from the settings panel. */
   private prefs: AudioPrefs = getAudioPrefs();
 
@@ -35,11 +35,13 @@ class SoundEngine {
   }
 
   private get musicAudible(): boolean {
-    return !this.muted && this.prefs.music;
+    // The master switch lives in two places: the Hub's mute and the panel's master. Reading only
+    // this.muted would let a stored master=false start the game audible.
+    return !this.muted && this.prefs.master && this.prefs.music;
   }
 
   private get sfxAudible(): boolean {
-    return !this.muted && this.prefs.sfx;
+    return !this.muted && this.prefs.master && this.prefs.sfx;
   }
 
   private ensurePackRegistered(): void {
