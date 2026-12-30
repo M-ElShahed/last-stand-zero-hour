@@ -45,7 +45,7 @@ import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/Ca
 import { LOBBY_CAMERA } from './lobbyFrame';
 import { daylightSkyHex } from './daylight';
 import { buildHudSnapshot } from './engine/HudBridge';
-import { perkOfferDue, pickPerkChoices } from './perkOffer';
+import { offerHand, perkOfferDue } from './perkOffer';
 import {
   spawnAcidPool,
   spawnCircleHazard,
@@ -252,6 +252,11 @@ export class GameEngine {
   private perkOffersTaken = 0;
   /** A drop is owed and the HUD is showing the chip. One at a time, however many kills go by. */
   private perkOfferPending = false;
+  /**
+   * The cards already dealt for this drop. Held so opening the chip twice shows the same three: a
+   * hand that re-rolls on every open is a reroll machine, and the choice stops being a choice.
+   */
+  private perkOfferHand: PerkDef[] | null = null;
   private perkCritBonus = 0;
   private perkDroneCooldown = 0;
   private bossKilledThisRun = false;
@@ -615,6 +620,7 @@ export class GameEngine {
     this.activePerks.clear();
     this.perkOffersTaken = 0;
     this.perkOfferPending = false;
+    this.perkOfferHand = null;
     this.perkCritBonus = 0;
     this.perkDroneCooldown = 0;
     this.bossKilledThisRun = false;
@@ -850,6 +856,7 @@ export class GameEngine {
     this.activePerks.add(id);
     this.perkOfferPending = false;
     this.perkOffersTaken += 1;
+    this.perkOfferHand = null;
     sound.unlock();
     sound.playGateBuff(true);
     sound.haptic([18, 25, 22]);
@@ -887,12 +894,13 @@ export class GameEngine {
   public offerPerkChoices(): PerkDef[] | null {
     if (this.runEnded) return null;
     if (!this.perkOfferPending) return null;
-    const choices = pickPerkChoices(PERKS, this.activePerks);
+    const choices = offerHand(this.perkOfferHand, PERKS, this.activePerks);
     if (choices.length === 0) {
       this.perkOfferPending = false;
       this.emitHud();
       return null;
     }
+    this.perkOfferHand = choices;
     this.paused = true;
     return choices;
   }
@@ -2037,6 +2045,7 @@ export class GameEngine {
       // only raises the flag here; the player opens the picker from the HUD chip.
       if (!this.perkOfferPending && perkOfferDue(this.kills, this.perkOffersTaken)) {
         this.perkOfferPending = true;
+        this.perkOfferHand = null;
         this.emitFloating(
           new THREE.Vector3(this.playerX, 2.9, PLAYER_Z - 1),
           '🎁 SUPPLY DROP',

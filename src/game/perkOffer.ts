@@ -60,3 +60,25 @@ export function pickPerkChoices<T extends { id: string }>(
   }
   return shuffled.slice(0, Math.max(0, Math.min(count, shuffled.length)));
 }
+
+/**
+ * The hand for a drop that is already open.
+ *
+ * The engine raises the flag once and the player opens the chip when they like, so the hand must not
+ * be re-rolled on every open: a player who opens it, closes it and opens it again would otherwise be
+ * running a reroll machine, and the choice stops being a choice. `previous` is the hand already dealt
+ * for this drop; it is returned unchanged unless one of its cards has since been taken.
+ */
+export function offerHand<T extends { id: string }>(
+  previous: readonly T[] | null,
+  pool: readonly T[],
+  activeIds: Iterable<string>,
+  roll: () => number = Math.random,
+  count: number = PERK_CHOICE_COUNT
+): T[] {
+  if (previous && previous.length > 0) {
+    const active = new Set(activeIds);
+    if (previous.every((card) => !active.has(card.id))) return [...previous];
+  }
+  return pickPerkChoices(pool, activeIds, roll, count);
+}

@@ -150,7 +150,7 @@ test('the engine never opens the picker itself: only the player does', () => {
 test('opening a drop deals a real hand and pauses; taking one resumes and counts', () => {
   assert.match(
     engineSource,
-    /public offerPerkChoices\(\): PerkDef\[\] \| null \{[\s\S]{0,600}?if \(!this\.perkOfferPending\) return null;[\s\S]{0,400}?pickPerkChoices\(PERKS, this\.activePerks\)[\s\S]{0,200}?this\.paused = true;/,
+    /public offerPerkChoices\(\): PerkDef\[\] \| null \{[\s\S]{0,600}?if \(!this\.perkOfferPending\) return null;[\s\S]{0,400}?offerHand\(this\.perkOfferHand, PERKS, this\.activePerks\)[\s\S]{0,300}?this\.paused = true;/,
     'the picker hands out cards from the perk pool and pauses the run'
   );
   assert.match(
@@ -171,32 +171,28 @@ test('the HUD carries the flag from the engine to the component', () => {
   assert.match(hudSource, /perkReady: Boolean\(src\.perkReady\),/, 'the bridge must map it');
 });
 
-test('the component opens the picker from a chip the player taps, and applies the choice', () => {
-  assert.match(gameSource, /import \{ PerkPickerModal \} from '\.\.\/\.\.\/components\/PerkPickerModal';/);
-  assert.match(
-    gameSource,
-    /hud\.perkReady && \([\s\S]{0,300}?onClick=\{openPerkPicker\}/,
-    'the chip must be gated on the engine flag and open the picker when tapped'
-  );
-  assert.match(
-    gameSource,
-    /const choices = engineRef\.current\?\.offerPerkChoices\(\);/,
-    'the chip must ask the engine for the hand, not build one in the component'
-  );
-  assert.match(gameSource, /setPerkChoices\(choices\);/, 'the hand must reach the picker state');
-  assert.match(
-    gameSource,
-    /<PerkPickerModal choices=\{perkChoices\} isAr=\{isAr\} onSelect=\{handleSelectPerk\} \/>/,
-    'the picker must be rendered with the hand and the select handler'
-  );
-  assert.match(
-    gameSource,
-    /const handleSelectPerk = \(id: PerkId\) => \{[\s\S]{0,200}?setPerkChoices\(null\);[\s\S]{0,120}?engineRef\.current\?\.selectPerk\(id\);/,
-    'choosing a card must close the picker and apply the perk through the engine'
-  );
+test('the engine deals the hand once per drop, so opening the chip twice is not a reroll', () => {
+  // Zaki opened the chip twice and got two different hands. The choice stops being a choice if the
+  // hand re-rolls on every open, so the engine holds the cards for the life of the drop.
+  const first = perkOffer.offerHand(null, POOL, [], () => 0.3);
+  const again = perkOffer.offerHand(first, POOL, [], () => 0.9);
+  assert.deepEqual(again.map((p) => p.id), first.map((p) => p.id), 'a second open must show the same cards');
+  const afterTaking = perkOffer.offerHand(first, POOL, [first[0].id], () => 0.3);
+  assert.ok(!afterTaking.some((p) => p.id === first[0].id), 'a taken card leaves the table');
+  assert.notDeepEqual(afterTaking.map((p) => p.id), first.map((p) => p.id), 'and the next drop deals fresh');
 });
 
-test('the chip is tappable: it sits in an interactive element', () => {
-  const chip = /hud\.perkReady && \(\s*<button[\s\S]{0,400}?className="[^"]*interactive[^"]*"/.exec(gameSource);
-  assert.ok(chip, 'the chip must be a button with the interactive class, or the HUD swallows the tap');
+test('the engine holds that hand and clears it when a card is taken', () => {
+  assert.match(engineSource, /private perkOfferHand: PerkDef\[\] \| null = null;/, 'the hand must be held');
+  assert.match(
+    engineSource,
+    /const choices = offerHand\(this\.perkOfferHand, PERKS, this\.activePerks\);/,
+    'the offer must go through the tested hand function'
+  );
+  assert.match(engineSource, /this\.perkOfferHand = choices;/, 'and be remembered for the next open');
+  assert.match(
+    engineSource,
+    /public selectPerk\(id: PerkId\): void \{[\s\S]{0,200}?this\.perkOfferHand = null;/,
+    'taking a card must clear the held hand'
+  );
 });

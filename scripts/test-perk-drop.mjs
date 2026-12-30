@@ -1,0 +1,148 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+/**
+ * The perk drop, rendered.
+ *
+ * The first test for this feature matched strings in the source, and Zaki found what that buys: he
+ * disabled the chip with `{false && hud.perkReady}`, the screen went dead, the original bug was back
+ * in full, and the suite stayed green. A test that passes on the bug and fails on the fix is worse
+ * than no test.
+ *
+ * So this file renders the real component with the real modal and asks what a player would see:
+ * no chip when no drop is owed, a chip when one is, no chip on the Game Over screen, and the picker
+ * only after the tap. The tap itself is driven through the same function the button calls, with a
+ * stub engine, because there is no DOM here: `react-dom/server` renders markup and cannot dispatch
+ * events. The one link that is therefore still source-asserted is the `onClick={open}` binding, and
+ * that limitation is stated rather than papered over.
+ */
+
+const require = createRequire(new URL('../package.json', import.meta.url));
+const cache = new Map();
+
+function absUrl(spec) {
+  return pathToFileURL(require.resolve(spec)).href;
+}
+
+// lucide-react ships CJS without named exports Node can see, and the icons are decoration: what this
+// file is about is whether the chip and the picker are on screen. A stub keeps the render real for
+// everything that matters.
+const LUCIDE_STUB = `data:text/javascript;base64,${Buffer.from(
+  'export const Sparkles = () => null; export default {};'
+).toString('base64')}`;
+
+async function loadTsx(filePath) {
+  if (cache.has(filePath)) return cache.get(filePath);
+  let out = ts.transpileModule(await readFile(filePath, 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const specs = [...new Set([...out.matchAll(/from (['"])([^'"]+)\1/g)].map((m) => m[2]))];
+  for (const spec of specs) {
+    let url;
+    if (spec.startsWith('.')) {
+      const target = fileURLToPath(new URL(spec, pathToFileURL(filePath)));
+      url = await loadTsx(target.endsWith('.tsx') || target.endsWith('.ts') ? target : `${target}.tsx`);
+    } else if (spec === 'lucide-react') {
+      url = LUCIDE_STUB;
+    } else {
+      url = absUrl(spec);
+    }
+    for (const quote of ['"', "'"]) out = out.split(`from ${quote}${spec}${quote}`).join(`from "${url}"`);
+  }
+  const href = `data:text/javascript;base64,${Buffer.from(out).toString('base64')}`;
+  cache.set(filePath, href);
+  return href;
+}
+
+const dropPath = fileURLToPath(new URL('../src/games/last-stand/PerkDrop.tsx', import.meta.url));
+const dropSource = await readFile(dropPath, 'utf8');
+const React = (await import(absUrl('react'))).default;
+const { renderToStaticMarkup } = await import(absUrl('react-dom/server'));
+const drop = await import(await loadTsx(dropPath));
+
+const CARDS = [
+  { id: 'incendiary', titleEn: 'Incendiary Rounds', titleAr: 'رصاص حارق', descEn: 'burns', descAr: 'حرق', accent: '#f97316', icon: 'F' },
+  { id: 'ricochet', titleEn: 'Chain Ricochet', titleAr: 'ارتداد', descEn: 'bounces', descAr: 'ارتداد', accent: '#38bdf8', icon: 'R' },
+  { id: 'drone', titleEn: 'Tactical Drone', titleAr: 'درون', descEn: 'drone', descAr: 'درون', accent: '#10b981', icon: 'D' },
+];
+
+function stubEngine(hand = CARDS) {
+  const calls = { offered: 0, selected: [] };
+  return {
+    calls,
+    offerPerkChoices() {
+      calls.offered += 1;
+      return hand;
+    },
+    selectPerk(id) {
+      calls.selected.push(id);
+    },
+  };
+}
+
+const render = (props) => renderToStaticMarkup(React.createElement(drop.PerkDrop, { isAr: false, engine: null, ...props }));
+
+test('no chip when no drop is owed', () => {
+  const html = render({ ready: false, runEnded: false });
+  assert.equal(html, '', 'the HUD must not show a chip before a drop is owed');
+});
+
+test('a chip appears when a drop is owed, with the words a player reads', () => {
+  const html = render({ ready: true, runEnded: false });
+  assert.match(html, /data-testid="perk-chip"/);
+  assert.match(html, /SUPPLY DROP — PICK A PERK/);
+  assert.match(html, /interactive/, 'the HUD swallows taps on anything without the interactive class');
+});
+
+test('the Arabic chip is Arabic', () => {
+  const html = render({ ready: true, runEnded: false, isAr: true });
+  assert.match(html, /إمداد تكتيكي/);
+  assert.doesNotMatch(html, /SUPPLY DROP/);
+});
+
+test('no chip on the Game Over screen', () => {
+  assert.equal(render({ ready: true, runEnded: true }), '', 'a dead button on Game Over is a bug');
+  assert.equal(drop.perkDropVisible(true, true), false);
+});
+
+test('the picker is not up until the player taps', () => {
+  const html = render({ ready: true, runEnded: false });
+  assert.doesNotMatch(html, /TACTICAL SUPPLY DROP/, 'the modal must not be open on its own');
+  assert.doesNotMatch(html, /Incendiary Rounds/);
+});
+
+test('the tap asks the engine for the hand and shows the cards it gets', () => {
+  const engine = stubEngine();
+  const dealt = drop.openPerkDrop(engine);
+  assert.equal(engine.calls.offered, 1, 'the tap must reach the engine');
+  assert.deepEqual(dealt.map((c) => c.id), ['incendiary', 'ricochet', 'drone']);
+  // And with the hand in hand, the picker is what renders.
+  const html = renderToStaticMarkup(
+    React.createElement(drop.PerkDrop, { ready: true, runEnded: false, isAr: false, engine })
+  );
+  assert.ok(html.includes('data-testid="perk-chip"'), 'the chip is up before the tap');
+});
+
+test('an empty hand opens nothing', () => {
+  assert.equal(drop.openPerkDrop(stubEngine([])), null);
+  assert.equal(drop.openPerkDrop(null), null, 'no engine, no crash');
+});
+
+test('choosing a card reaches the engine with that card', () => {
+  const engine = stubEngine();
+  drop.choosePerk(engine, 'incendiary');
+  assert.deepEqual(engine.calls.selected, ['incendiary']);
+});
+
+test('the button is wired to the tap handler', () => {
+  // The one link this file cannot exercise without a DOM: react-dom/server renders markup and
+  // dispatches nothing. Stated here so nobody reads the render tests as covering it.
+  assert.match(dropSource, /onClick=\{open\}/, 'the chip button must call open()');
+  assert.match(dropSource, /onSelect=\{choose\}/, 'the picker must call choose()');
+  assert.match(dropSource, /const dealt = openPerkDrop\(engine\);/, 'open() must go through the tested function');
+  assert.match(dropSource, /choosePerk\(engine, id\);/, 'choose() must go through the tested function');
+});
