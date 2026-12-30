@@ -2,7 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { reportCrash } from './firebase';
+import { prewarmLeaderboard, reportCrash } from './firebase';
+import { scheduleIdleOnce } from './shared/idle';
 import { addBreadcrumb } from './telemetry';
 import './styles.css';
 
@@ -55,3 +56,16 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+// Warm the Hall of Fame's Firestore channel after the app has painted, so the trophy tap does not
+// pay for it. Measured cold cost of that first read on the shipped build: 4.4 to 15.5 seconds.
+scheduleIdleOnce(() => {
+  void prewarmLeaderboard();
+}, {
+  requestIdleCallback:
+    typeof window !== 'undefined' && 'requestIdleCallback' in window
+      ? (cb, opts) => window.requestIdleCallback(cb, opts)
+      : undefined,
+  setTimeout: (cb, ms) => window.setTimeout(cb, ms),
+  clearTimeout: (id) => window.clearTimeout(id),
+});

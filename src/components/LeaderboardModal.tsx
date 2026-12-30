@@ -6,6 +6,7 @@ import {
   fetchCrownfallLeaderboard,
   fetchHeroTowerLeaderboard,
   fetchLeaderboard,
+  getLeaderboardSnapshot,
   fetchPullThePinLeaderboard,
   type CasualLeaderboardEntryDoc,
   type HeroTowerLeaderboardEntryDoc,
@@ -45,8 +46,13 @@ export const LeaderboardModal: React.FC<Props> = ({
   const [sortBy, setSortBy] = useState<'endlessBestWave' | 'highestStage' | 'totalStars'>(
     isStageBased ? 'highestStage' : 'endlessBestWave'
   );
-  const [rows, setRows] = useState<Array<LeaderboardEntryDoc | HeroTowerLeaderboardEntryDoc | CasualLeaderboardEntryDoc>>([]);
-  const [loading, setLoading] = useState(true);
+  // Draw the last board this device saw on the first frame. On a cold session the live read takes
+  // seconds to open its channel, and an empty "Loading" line for that long reads as a broken screen.
+  const initialSnapshot = gameId === 'last-stand' ? getLeaderboardSnapshot(isStageBased ? 'totalStars' : 'endlessBestWave') : null;
+  const [rows, setRows] = useState<Array<LeaderboardEntryDoc | HeroTowerLeaderboardEntryDoc | CasualLeaderboardEntryDoc>>(
+    initialSnapshot ? (initialSnapshot.rows as Array<LeaderboardEntryDoc>) : []
+  );
+  const [loading, setLoading] = useState(!initialSnapshot);
 
   const load = async (mode: 'endlessBestWave' | 'highestStage' | 'totalStars', options: { fresh?: boolean } = {}) => {
     setLoading(true);
@@ -135,7 +141,7 @@ export const LeaderboardModal: React.FC<Props> = ({
         </div>
 
         <div className="admin-scroll">
-          {loading ? (
+          {loading && rows.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 28, color: '#bae6fd', fontSize: 13 }}>
               {isAr ? 'جاري التحميل...' : 'Loading commanders...'}
             </div>
