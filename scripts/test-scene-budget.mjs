@@ -133,11 +133,11 @@ function combatEnvironment() {
 const { group: combatScene, segments } = combatEnvironment();
 const combat = measure(combatScene);
 
-// The budget, anchored to the measurement this file prints: 149 draw calls, 2,206 triangles and 21
+// The budget, anchored to the measurement this file prints: 109 draw calls, 3,158 triangles and 21
 // materials for the sky and four road segments - the static combat scene, assembled by the engine's own
-// call.
+// call, after each segment is baked to one mesh per material.
 //
-// Draw calls are frozen at 149. Each one is a separate submission with its own matrix and material, and
+// Draw calls are frozen at 109. The merge brought this from 149 and nothing may raise it. Each one is a separate submission with its own matrix and material, and
 // 20 materials means 20 shader states before a single zombie is drawn. Nothing may raise it.
 //
 // This number used to be 163 because the measurement added `buildOutpostProps()`, which is lobby
@@ -145,7 +145,7 @@ const combat = measure(combatScene);
 // calls, 412 triangles and 6 materials of headroom nobody earned, in a budget about the frame the
 // player's device draws. The lobby keeps its own test; this one measures a fight.
 //
-// Triangles get 40,000 against today's 2,206. The environment is boxes and a box is twelve triangles,
+// Triangles get 40,000 against today's 3,158. The environment is boxes and a box is twelve triangles,
 // so there is no triangle pressure at all: a ceiling near the measurement would block the cornices and
 // window bays that are the point of the pass. The pressure is draw calls, not polygons.
 //
@@ -153,7 +153,7 @@ const combat = measure(combatScene);
 // frame, not proof of a dropped one.
 //
 const BUDGET = {
-  drawCalls: 149,
+  drawCalls: 109,
   triangles: 40_000,
 };
 
