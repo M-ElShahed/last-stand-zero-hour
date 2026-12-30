@@ -33,6 +33,13 @@ export interface SquadPerks {
 }
 
 /** Values are the plan's, kept in one place so a balance pass edits one line. */
+/**
+ * The four squad effects, and the gap next to them: **Marcus has none**, on purpose and visibly - his
+ * gate shows his ultimate instead of a perk rather than a line that would be a lie. Taking him as a
+ * squadmate buys one more gun and no effect, which is a design decision the owner has been asked to
+ * make (see `docs/squad-perks.md`). Do not invent a value for him here; a number nobody can read on
+ * screen is worse than a named gap.
+ */
 export const SQUAD_PERK_VALUES = {
   saraHealShare: 0.04,
   saraIntervalSec: 12,
