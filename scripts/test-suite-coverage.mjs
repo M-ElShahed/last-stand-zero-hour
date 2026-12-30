@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 
 /**
  * A test that exists but is not in `test:all` is a test CI never runs, and a green
@@ -27,4 +27,24 @@ test('every wired test script points at a file that exists', async () => {
       assert.fail(`${name} points at ${match[1]}, which does not exist`);
     });
   }
+});
+
+/**
+ * The other direction, which is the one that bit: a test file on disk that no script points at.
+ *
+ * `test:boss-hp` was written, reviewed and left out of `package.json`, so `test:all` never ran it
+ * and CI stayed green while the regression it was written to catch came back. Checking only the
+ * scripts against `test:all` cannot see a file that has no script at all.
+ */
+test('every test file on disk is wired into a script that test:all runs', async () => {
+  const dir = new URL('../scripts/', import.meta.url);
+  const files = (await readdir(dir)).filter((name) => /^test-.*\.mjs$/.test(name));
+  const wiredPaths = new Set();
+  for (const [, command] of Object.entries(scripts)) {
+    for (const match of command.matchAll(/node --test (\S+)/g)) wiredPaths.add(match[1]);
+  }
+  const missing = files
+    .map((name) => `scripts/${name}`)
+    .filter((path) => !wiredPaths.has(path));
+  assert.deepEqual(missing, [], `test files no script runs: ${missing.join(', ')}`);
 });
