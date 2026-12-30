@@ -133,8 +133,8 @@ test('the engine raises the flag from the kill path, through the tested ladder',
   );
   assert.match(
     engineSource,
-    /this\.kills \+= 1;[\s\S]{0,400}?if \(!this\.perkOfferPending && perkOfferDue\(this\.kills, this\.perkOffersTaken\)\) \{\s*this\.perkOfferPending = true;/,
-    'a kill must raise the drop flag, guarded so an ignored chip keeps one waiting instead of stacking'
+    /this\.kills \+= 1;[\s\S]{0,900}?if \(!this\.perkOfferPending && perkOfferDue\(this\.kills, this\.perkOffersTaken\) && !perksExhausted\(PERKS, this\.activePerks\)\) \{\s*this\.perkOfferPending = true;/,
+    'a kill must raise the drop flag, guarded so an ignored chip keeps one waiting instead of stacking, and only while the pool has cards'
   );
 });
 
