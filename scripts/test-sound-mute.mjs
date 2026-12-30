@@ -32,8 +32,17 @@ export const hubAudio = {
 `;
   globalThis.__soundMuteCalls = calls;
   const stubDataUrl = `data:text/javascript;base64,${Buffer.from(stubSource).toString('base64')}`;
+  // The engine also reads the three audio switches from ./audioPrefs. This test is about the master
+  // mute staying in step with the Hub, so the switches are stubbed open here and covered by
+  // scripts/test-settings.mjs.
+  const prefsStub = `
+export const getAudioPrefs = () => ({ master: true, music: true, sfx: true });
+export const onAudioPrefsChange = () => () => {};
+`;
+  const prefsDataUrl = `data:text/javascript;base64,${Buffer.from(prefsStub).toString('base64')}`;
   let src = await readFile(new URL('../src/game/sound.ts', import.meta.url), 'utf8');
   src = src.replace(/['"]\.\.\/shared\/audio['"]/, JSON.stringify(stubDataUrl));
+  src = src.replace(/['"]\.\/audioPrefs['"]/, JSON.stringify(prefsDataUrl));
   const out = ts.transpileModule(src, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
