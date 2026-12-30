@@ -305,7 +305,7 @@ body,
   padding: 6px 6px;
   border-radius: 10px;
   border: 1px solid rgba(186, 230, 253, 0.24);
-  background: rgba(30, 68, 118, 0.65);
+  background: #1e4476;
   color: #e0f2fe;
   font-family: inherit;
   font-size: 11.5px;
@@ -315,7 +315,9 @@ body,
 }
 
 .chip.active {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  /* White at 11.5px/800 measured 4.04:1 on the old gradient (#38bdf8 to #0284c7), under the 4.5
+     AA floor, because the label sits on the chip fill and not on the dock fill behind it. */
+  background: #0369a1;
   border-color: #bae6fd;
   color: #ffffff;
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.38);

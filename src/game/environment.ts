@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { daylightCssColor } from './daylight';
-import { OUTPOST_ANCHORS } from './lobbyFrame';
 import { BARRIER_PROFILE, POLE_PROFILE, ROAD_PROFILE, ROAD_PROFILE_WET, SIDEWALK_PROFILE } from './roadMaterials';
 import type { CityId } from './cities';
 import { modelStore } from './modelLoader';
@@ -1056,119 +1055,6 @@ export function buildDetailedHighwaySegments(
 }
 
 /**
- * The tactical outpost the hero stands in front of: a concrete apron, a helipad with its marking, a
- * radar mast, two antennae, two floodlight poles, a low far wall and the stepped towers behind it.
- *
- * All of it is real geometry with PBR materials rather than a painted panel, so the daylight rig
- * lights it, the hero's shadow falls across it, and the eye reads distance between the pedestal and
- * the wall instead of seeing one flat picture.
- */
-export function buildTacticalOutpost(): THREE.Group {
-  const group = new THREE.Group();
-
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.86, metalness: 0.04 });
-  const darkConcrete = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.9, metalness: 0.03 });
-  const towerMat = new THREE.MeshStandardMaterial({ color: 0x556070, roughness: 0.92, metalness: 0.02 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.78 });
-  const paint = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.72, metalness: 0 });
-  const hazard = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.55, metalness: 0.2 });
-
-  // The apron: a real slab the pedestal sits at the edge of.
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(12, 0.36, 9.5), concrete);
-  apron.position.set(OUTPOST_ANCHORS.apron.x, OUTPOST_ANCHORS.apron.y, OUTPOST_ANCHORS.apron.z);
-  apron.receiveShadow = true;
-  group.add(apron);
-
-  // Helipad, with the H that makes it read as one at a glance.
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 0.08, 36), darkConcrete);
-  pad.position.set(OUTPOST_ANCHORS.helipad.x, OUTPOST_ANCHORS.helipad.y, OUTPOST_ANCHORS.helipad.z);
-  pad.receiveShadow = true;
-  group.add(pad);
-  for (const dx of [-0.42, 0.42]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.02, 1.5), paint);
-    bar.position.set(OUTPOST_ANCHORS.helipad.x + dx, 0.07, OUTPOST_ANCHORS.helipad.z);
-    group.add(bar);
-  }
-  const crossBar = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.02, 0.24), paint);
-  crossBar.position.set(OUTPOST_ANCHORS.helipad.x, 0.07, OUTPOST_ANCHORS.helipad.z);
-  group.add(crossBar);
-
-  // Radar mast with its dish: the silhouette that says "outpost" rather than "wall".
-  const radarMast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.2, 10), steel);
-  radarMast.position.set(OUTPOST_ANCHORS.radarMast.x, OUTPOST_ANCHORS.radarMast.y, OUTPOST_ANCHORS.radarMast.z);
-  radarMast.castShadow = true;
-  group.add(radarMast);
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.6, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2.6), steel);
-  dish.position.set(OUTPOST_ANCHORS.radarDish.x, OUTPOST_ANCHORS.radarDish.y, OUTPOST_ANCHORS.radarDish.z);
-  dish.rotation.x = -0.5;
-  dish.castShadow = true;
-  group.add(dish);
-
-  // Antennae: two thin masts with crossbars, deliberately at different heights.
-  for (const [anchor, height] of [
-    [OUTPOST_ANCHORS.antennaShort, 2.3],
-    [OUTPOST_ANCHORS.antennaTall, 3.2],
-  ] as const) {
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, height, 8), steel);
-    mast.position.set(anchor.x, height / 2, anchor.z);
-    mast.castShadow = true;
-    group.add(mast);
-    for (const y of [height * 0.55, height * 0.78]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 0.03), steel);
-      arm.position.set(anchor.x, y, anchor.z);
-      group.add(arm);
-    }
-  }
-
-  // Floodlight poles flanking the apron, aimed in at the pedestal.
-  for (const anchor of [OUTPOST_ANCHORS.floodlightWest, OUTPOST_ANCHORS.floodlightEast]) {
-    const sign = Math.sign(anchor.x) || 1;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 10), steel);
-    pole.position.set(anchor.x, anchor.y, anchor.z);
-    pole.castShadow = true;
-    group.add(pole);
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.3), steel);
-    housing.position.set(anchor.x - sign * 0.18, 3.6, anchor.z);
-    housing.rotation.z = sign * 0.28;
-    housing.castShadow = true;
-    group.add(housing);
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.04), hazard);
-    lens.position.set(anchor.x - sign * 0.22, 3.56, anchor.z + 0.16);
-    lens.rotation.z = sign * 0.28;
-    group.add(lens);
-  }
-
-  // The far wall stays low: a tall slab at this distance filled the frame with flat grey and hid
-  // everything behind it.
-  const farWall = new THREE.Mesh(new THREE.BoxGeometry(14, 1.5, 0.5), darkConcrete);
-  farWall.position.set(OUTPOST_ANCHORS.farWall.x, OUTPOST_ANCHORS.farWall.y, OUTPOST_ANCHORS.farWall.z);
-  farWall.receiveShadow = true;
-  group.add(farWall);
-
-  // Stepped towers behind the wall, so the horizon behind the hero is a skyline with depth rather
-  // than one grey band under a plain blue rectangle. Heights and offsets differ on purpose.
-  const towers: ReadonlyArray<readonly [number, number, number, number]> = [
-    // x, z, width, height
-    [-2.3, -10.8, 0.9, 3.4],
-    [-1.2, -11.4, 1.1, 4.2],
-    [0.1, -10.6, 0.8, 2.6],
-    [1.3, -11.2, 1.0, 3.8],
-    [2.35, -10.9, 0.85, 2.9],
-  ];
-  for (const [x, z, width, height] of towers) {
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.6), towerMat);
-    tower.position.set(x, height / 2 + 0.3, z);
-    group.add(tower);
-    // One lit band near the top of each tower: a plain box reads as a slab without it.
-    const band = new THREE.Mesh(new THREE.BoxGeometry(width * 0.7, 0.12, 0.62), paint);
-    band.position.set(x, height * 0.82, z);
-    group.add(band);
-  }
-
-  return group;
-}
-
-/**
  * Builds a bright, cheerful AAA Daylight Tactical Outpost Lobby Backdrop so the 3D Heroes
  * pop vividly against a clear sky, fluffy clouds, modern sunlit skyline, and clean metallic deck.
  */
@@ -1179,12 +1065,74 @@ export function createLobbyStageBackdrop(): {
 } {
   const group = new THREE.Group();
 
-  // The flat painted sky that used to sit here is gone. A 2D panel seven units behind the hero
-  // cannot hold depth: everything in front of it reads as a cut-out, and the hero casts no shadow
-  // onto a picture. The lobby's sky is the scene background now, and what stands behind the
-  // pedestal is real geometry with real materials.
-  const outpost = buildTacticalOutpost();
-  group.add(outpost);
+  // 1. Vibrant clear daylight sky + fluffy sunlit clouds + crisp skyline
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 512);
+  bgGrad.addColorStop(0.0, '#0284c7');
+  bgGrad.addColorStop(0.45, '#0ea5e9');
+  bgGrad.addColorStop(0.66, '#7dd3fc');
+  bgGrad.addColorStop(0.84, '#e0f2fe');
+  bgGrad.addColorStop(1.0, '#cbd5e1');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle warm sun halo behind the hero silhouette
+  const haloGrad = ctx.createRadialGradient(256, 330, 14, 256, 330, 175);
+  haloGrad.addColorStop(0, 'rgba(255, 251, 235, 0.78)');
+  haloGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.24)');
+  haloGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = haloGrad;
+  ctx.fillRect(0, 130, 512, 340);
+
+  // Crisp bright daytime clouds positioned cleanly inside the portrait sky band
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+  const clouds = [
+    [168, 252, 46, 13],
+    [194, 246, 34, 12],
+    [332, 268, 48, 13],
+    [306, 263, 30, 11],
+    [248, 228, 38, 11],
+  ];
+  for (const [cx, cy, rx, ry] of clouds) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Sunlit modern city skyline silhouette in soft atmospheric blue-slate
+  let x = 0;
+  let idx = 0;
+  while (x < 512) {
+    const w = 22 + ((idx * 23) % 34);
+    const h = 50 + ((idx * 37) % 105);
+    const topY = 435 - h;
+    ctx.fillStyle = idx % 2 === 0 ? '#475569' : '#64748b';
+    ctx.fillRect(x, topY, w - 3, h + 80);
+    // Bright sunlit glass reflections on skyscraper windows
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+    for (let wy = topY + 10; wy < 415; wy += 14) {
+      for (let wx = x + 4; wx < x + w - 8; wx += 7) {
+        if ((wx * 11 + wy * 5 + idx) % 3 !== 0) {
+          ctx.fillRect(wx, wy, 4, 6);
+        }
+      }
+    }
+    x += w;
+    idx++;
+  }
+
+  const skyTex = new THREE.CanvasTexture(canvas);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  const backdropMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 14),
+    new THREE.MeshBasicMaterial({ map: skyTex, fog: false })
+  );
+  backdropMesh.position.set(0, 2.8, -7.2);
+  group.add(backdropMesh);
 
   // 2. Clean modern light-steel outpost framing pillars
   const pillarMat = new THREE.MeshStandardMaterial({

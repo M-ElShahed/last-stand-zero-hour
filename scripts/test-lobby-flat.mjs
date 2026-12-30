@@ -72,3 +72,15 @@ test('the lobby dock draws icons, not emoji', () => {
   assert.doesNotMatch(mapTitle[0], EMOJI, 'the map title must not carry an emoji globe');
   assert.match(mapTitle[0], /<Globe size=\{14\} \/>/);
 });
+
+test('the active chapter chip clears AA on its own fill, not on the dock behind it', () => {
+  const active = rule('.chip.active');
+  assert.doesNotMatch(active, /linear-gradient/, 'a gradient means the label sits on a moving fill');
+  const fill = active.match(/background:\s*(#[0-9a-fA-F]{6})/)[1];
+  const ratio = contrast(fill, '#ffffff');
+  assert.ok(ratio >= 4.5, `white on ${fill} is ${ratio.toFixed(2)}:1, under the AA floor`);
+  const chip = rule('.chip');
+  const chipFill = chip.match(/background:\s*(#[0-9a-fA-F]{6})/);
+  assert.ok(chipFill, 'the resting chip must be an opaque fill too');
+  assert.ok(contrast(chipFill[1], '#e0f2fe') >= 4.5, 'resting chip label must clear AA');
+});

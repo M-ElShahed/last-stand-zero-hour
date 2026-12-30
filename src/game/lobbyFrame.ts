@@ -49,12 +49,18 @@ const normalise = (a: number[]): [number, number, number] => {
 /**
  * Where each piece of the outpost stands.
  *
- * These are not free choices: the lobby camera is the combat camera parked close to the hero, and
- * on a portrait phone the horizontal field is narrow enough that a prop at x = -3.6 is simply off
- * the side of the screen. The first version of this outpost put the radar, the antennae and the
- * floodlights exactly there and nothing but a flat wall showed behind the hero on 360 and 390.
- * Every anchor here is checked against this module's projection at the shipping aspect ratios, so a
- * future "that looks better wider" edit fails the suite instead of quietly leaving the frame.
+ * The frame budget for the lobby outpost, kept as a guard rather than as shipped geometry.
+ *
+ * The lobby camera is the combat camera parked close to the hero, and on a portrait phone the
+ * horizontal field is narrow enough that a prop at x = -3.6 is simply off the side of the screen:
+ * at 360x844 the visible half-width is 2.3 at z=-6.5 and 2.76 at z=-9. A first attempt at the
+ * outpost placed the radar, the antennae and the floodlights outside that and was withdrawn.
+ *
+ * Nothing builds from these anchors today - the lobby backdrop is the painted panel again. They
+ * stay so the next attempt starts inside the frame instead of rediscovering it, and the test
+ * projects each one at the shipping aspect ratios. Being inside the frame is necessary, never
+ * sufficient: a projection that passes can still read as a wall, which is why the next attempt
+ * starts from a render rather than from this file.
  */
 export const OUTPOST_ANCHORS = {
   apron: { x: 0, y: -0.24, z: -6.4 },
