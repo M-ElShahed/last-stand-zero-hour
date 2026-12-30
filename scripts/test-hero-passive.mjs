@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
-import { readSource, repoPath } from './lib-repo-source.mjs';
+import { codeOnly, readSource, repoPath } from './lib-repo-source.mjs';
 
 /**
  * The hero passive, in words, and the end of the bare `+2` on a squad gate.
@@ -51,7 +51,7 @@ test('every hero with a squad perk has a line, and the line carries the real num
   assert.ok(passive.heroPassive('nour').en.includes(String(Math.round(values.nourArmorShred * 100))));
   assert.ok(passive.heroPassive('elena').en.includes(String(Math.round(values.elenaSpecialBonus * 100))));
   assert.ok(
-    passive.heroPassive('marcus').en.includes(String(Math.round(values.marcusTeamDamageBonus * 100))),
+    passive.heroPassive('marcus').en.includes(String(Math.round(values.marcusSquadDamageBonus * 100))),
     'the commander\'s line reads his constant, so retuning it moves the text'
   );
 });
@@ -62,7 +62,7 @@ test('the label follows the perk when the perk is retuned', async () => {
   // a string, this fails the moment the balance moves, which is the only moment it matters.
   const retuned = await loadTs('../src/game/squadRoles.ts', [
     ['saraHealShare: 0.04', 'saraHealShare: 0.09'],
-    ['marcusTeamDamageBonus: 0.1', 'marcusTeamDamageBonus: 0.25'],
+    ['marcusSquadDamageBonus: 0.1', 'marcusSquadDamageBonus: 0.25'],
   ]);
   const relabeled = await loadTs('../src/game/heroPassive.ts', [["'./squadRoles'", `'${retuned.url}'`]]);
   assert.match(relabeled.mod.heroPassive('sara').en, /9%/, 'the share in the label must come from the perk');
@@ -82,6 +82,22 @@ test('a hero with no line falls back to their ultimate, and every shipped hero n
     assert.ok(passive.heroPassive(id), `${id} is a shipped hero, so the gate must not fall back for them`);
   }
   assert.match(passive.heroGateTrait('sara', 'X', 'Y', false), /squad HP/, 'a hero with a perk shows the perk');
+});
+
+test('the commander\'s effect has one name: the squad\'s damage', async () => {
+  // The same effect was called "team" in the code and "squad" in both labels. One effect, one name,
+  // in the three places it is written - otherwise a reader has to work out that the two are the same.
+  const sources = {
+    'squadRoles.ts': codeOnly(await readSource('../src/game/squadRoles.ts')),
+    'heroPassive.ts': codeOnly(await readSource('../src/game/heroPassive.ts')),
+    'GameEngine.ts': codeOnly(await readSource('../src/game/GameEngine.ts')),
+  };
+  for (const [name, source] of Object.entries(sources)) {
+    assert.doesNotMatch(source, /teamDamage/i, `${name} still calls the squad's damage "team damage"`);
+  }
+  assert.match(passive.heroPassive('marcus').en, /squad damage/, 'the English line says squad');
+  assert.match(passive.heroPassive('marcus').ar, /ضرر للفريق/, 'and the Arabic line says the same');
+  assert.match(sources['GameEngine.ts'], /squadDamageMult/, 'the engine applies the effect the labels describe');
 });
 
 test('a squad gate without a named hero no longer prints a bare +2', () => {

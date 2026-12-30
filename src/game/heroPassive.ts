@@ -52,8 +52,8 @@ export function heroPassive(heroId: string): HeroPassiveText | null {
       // The owner's decision, after being told he had none: give the commander a perk. His is the
       // squad's damage, which is the one effect a player can see change on every hit.
       return {
-        en: `+${pct(SQUAD_PERK_VALUES.marcusTeamDamageBonus)}% squad damage`,
-        ar: `+${pct(SQUAD_PERK_VALUES.marcusTeamDamageBonus)}% ضرر للفريق`,
+        en: `+${pct(SQUAD_PERK_VALUES.marcusSquadDamageBonus)}% squad damage`,
+        ar: `+${pct(SQUAD_PERK_VALUES.marcusSquadDamageBonus)}% ضرر للفريق`,
       };
     default:
       return null;
