@@ -83,6 +83,10 @@ Crownfall is a hybrid defense game: the player directly controls a royal hero, b
 2. Continue tuning tower costs and wave composition from live playtesting sessions across campaign, endless, and hardcore modes.
 3. Replace or augment procedural environment details with authored kingdom assets and review character animation quality.
 
+## Known gaps carried in from Last Stand
+
+- **The perk picker is dead here, exactly as it was in Last Stand.** `CF_PERKS`, `CrownfallEngine.selectPerk()` and a private `offerPerkChoices()` all exist, and nothing calls the offer: commit `6a8ce94` removed the call sites in both games. Last Stand's picker was rewired in PR #106 (a HUD chip the player taps, so a firefight is never interrupted by a modal); Crownfall was left alone deliberately because it is a separate game and a separate PR. When Crownfall unfreezes, port #106 rather than rediscovering this: `src/game/perkOffer.ts` is the ladder and the hand, and `scripts/test-perk-offer.mjs` is the shape of the test, including the source assertions that a call site exists.
+
 ## Balance guardrails
 
 - Do not use HP inflation as the only difficulty lever.

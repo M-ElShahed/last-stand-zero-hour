@@ -28,6 +28,7 @@ import {
   Zap, Clock } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { PerkDrop } from './PerkDrop';
 import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
 import { startAntiCheatSession, verifyAntiCheatRun } from '../../shared/security/antiCheat';
@@ -79,6 +80,8 @@ import {
   type HeroId,
   type DailyMissionDef,
   type MissionDef,
+  type PerkDef,
+  type PerkId,
   type WeaponId,
 } from '../../game/data';
 import {
@@ -226,6 +229,11 @@ export default function LastStandGame(props: GameShellProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // The drop itself lives in PerkDrop, which is rendered by a test. What stays here is the trail:
+  // a perk the player took has to be visible in a bug report.
+  const onPerkOpen = () => addBreadcrumb('perk:open');
+  const onPerkChosen = (id: PerkId) => addBreadcrumb(`perk:${id}`);
+
   const profileRef = useRef<PlayerProfileDoc>(profile);
   profileRef.current = profile;
 
@@ -2528,6 +2536,17 @@ export default function LastStandGame(props: GameShellProps) {
                 {isAr ? '⚡ دبل-تاب أسفل يمين أو شمال للمراوغة' : '⚡ Double-tap bottom left/right edge to Dodge'}
               </button>
             )}
+
+            {/* A perk drop is owed. The chip opens the picker, so a firefight is never interrupted
+                by a choice the player did not ask for; it hides itself when the run ends. */}
+            <PerkDrop
+              ready={hud.perkReady}
+              isAr={isAr}
+              runEnded={Boolean(lastResult)}
+              engine={engineRef.current}
+              onOpen={onPerkOpen}
+              onChoose={onPerkChosen}
+            />
 
             {/* Bottom-right: Grenade & Ultimate arranged horizontally for the right thumb */}
             <div className="skill-stack interactive" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>

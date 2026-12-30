@@ -45,6 +45,7 @@ import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/Ca
 import { LOBBY_CAMERA } from './lobbyFrame';
 import { daylightSkyHex } from './daylight';
 import { buildHudSnapshot } from './engine/HudBridge';
+import { offerHand, perkOfferDue } from './perkOffer';
 import {
   spawnAcidPool,
   spawnCircleHazard,
@@ -247,6 +248,15 @@ export class GameEngine {
   private hardcore = false;
   private alreadyCleared = false;
   private activePerks = new Set<PerkId>();
+  /** Drops the player has taken this run; the perk ladder counts from here, not from kills. */
+  private perkOffersTaken = 0;
+  /** A drop is owed and the HUD is showing the chip. One at a time, however many kills go by. */
+  private perkOfferPending = false;
+  /**
+   * The cards already dealt for this drop. Held so opening the chip twice shows the same three: a
+   * hand that re-rolls on every open is a reroll machine, and the choice stops being a choice.
+   */
+  private perkOfferHand: PerkDef[] | null = null;
   private perkCritBonus = 0;
   private perkDroneCooldown = 0;
   private bossKilledThisRun = false;
@@ -359,7 +369,6 @@ export class GameEngine {
   private onHudUpdate: (hud: CombatHudSnapshot) => void;
   private onFloatingText: (evt: FloatingTextEvent) => void;
   private onRunEnd: (result: RunResult) => void;
-  private onPerkChoices?: (choices: PerkDef[]) => void;
   private onInfectedDiscovered?: (kind: string) => void;
   private hudEmitTimer = 0;
   private nextEntityId = 1;
@@ -370,7 +379,6 @@ export class GameEngine {
       onHudUpdate: (hud: CombatHudSnapshot) => void;
       onFloatingText: (evt: FloatingTextEvent) => void;
       onRunEnd: (result: RunResult) => void;
-      onPerkChoices?: (choices: PerkDef[]) => void;
       /** First time a kind is faced this run, so the field guide can light its entry. */
       onInfectedDiscovered?: (kind: string) => void;
     }
@@ -384,7 +392,6 @@ export class GameEngine {
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onFloatingText = callbacks.onFloatingText;
     this.onRunEnd = callbacks.onRunEnd;
-    this.onPerkChoices = callbacks.onPerkChoices;
     this.onInfectedDiscovered = callbacks.onInfectedDiscovered;
 
     this.scene = new THREE.Scene();
@@ -611,6 +618,9 @@ export class GameEngine {
     this.hardcore = params.hardcore;
     this.alreadyCleared = Boolean(params.alreadyCleared);
     this.activePerks.clear();
+    this.perkOffersTaken = 0;
+    this.perkOfferPending = false;
+    this.perkOfferHand = null;
     this.perkCritBonus = 0;
     this.perkDroneCooldown = 0;
     this.bossKilledThisRun = false;
@@ -844,6 +854,9 @@ export class GameEngine {
 
   public selectPerk(id: PerkId): void {
     this.activePerks.add(id);
+    this.perkOfferPending = false;
+    this.perkOffersTaken += 1;
+    this.perkOfferHand = null;
     sound.unlock();
     sound.playGateBuff(true);
     sound.haptic([18, 25, 22]);
@@ -870,13 +883,26 @@ export class GameEngine {
     this.emitHud();
   }
 
-  private offerPerkChoices(): void {
-    if (!this.onPerkChoices || this.runEnded) return;
-    const pool = PERKS.filter((pk) => !this.activePerks.has(pk.id));
-    if (pool.length === 0) return;
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+  /**
+   * Opens a drop: the cards for the player to choose from, or null when none is owed.
+   *
+   * Public and driven from the HUD chip rather than from the simulation loop on purpose. The old
+   * wiring called it from mid-combat (the horde surge and the boss spawn), which froze the game on a
+   * modal nobody asked for - which is why those two call sites were deleted. The player opens it
+   * when they choose, so the pause is theirs.
+   */
+  public offerPerkChoices(): PerkDef[] | null {
+    if (this.runEnded) return null;
+    if (!this.perkOfferPending) return null;
+    const choices = offerHand(this.perkOfferHand, PERKS, this.activePerks);
+    if (choices.length === 0) {
+      this.perkOfferPending = false;
+      this.emitHud();
+      return null;
+    }
+    this.perkOfferHand = choices;
     this.paused = true;
-    this.onPerkChoices(shuffled);
+    return choices;
   }
 
   public setPaused(p: boolean): void {
@@ -2014,6 +2040,21 @@ export class GameEngine {
       );
       z.deathSpin.set(z.rig.deathAction ? -2.2 : -11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
       this.kills += 1;
+      // A drop is owed at 15 kills, then every 20, counted from the drops taken rather than from a
+      // milestone list, so an ignored chip keeps one waiting instead of stacking several. The engine
+      // only raises the flag here; the player opens the picker from the HUD chip.
+      if (!this.perkOfferPending && perkOfferDue(this.kills, this.perkOffersTaken)) {
+        this.perkOfferPending = true;
+        this.perkOfferHand = null;
+        this.emitFloating(
+          new THREE.Vector3(this.playerX, 2.9, PLAYER_Z - 1),
+          '🎁 SUPPLY DROP',
+          '#fbbf24',
+          true
+        );
+        sound.haptic([14, 26, 14]);
+        this.emitHud();
+      }
       this.awardKillGold(z.type);
       if (this.activePerks.has('vampiric') && this.kills % 5 === 0 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + 4);
@@ -2439,6 +2480,7 @@ export class GameEngine {
         ammoConfig: this.ammoConfig,
         dodgeReadiness: dodgeReadiness(this.dodge),
         mutator: this.mutator,
+        perkReady: this.perkOfferPending,
       })
     );
   }
