@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T20:22:31Z",
+  "generatedAt": "2026-12-30T20:42:29Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 20:26",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٩٠ مدموج · النشر 30/12 20:26",
+      "hint": "آخر ١٢ من ٨٩ مدموج · النشر 30/12 20:26",
       "items": [
         {
           "id": "123",
@@ -75,7 +75,13 @@
       "id": "on-the-way",
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
-      "items": []
+      "items": [
+        {
+          "id": "121",
+          "title": "QA board: four Arabic tabs the owner can open on his phone, read-only until the write path exists",
+          "state": "merged"
+        }
+      ]
     },
     {
       "id": "coming",
@@ -83,8 +89,8 @@
       "hint": "PRs مفتوحة",
       "items": [
         {
-          "id": "121",
-          "title": "QA board: four Arabic tabs the owner can open on his phone, read-only until the write path exists",
+          "id": "124",
+          "title": "Zombie deaths: a body falls once and lies still, instead of spinning through the road",
           "state": "review"
         },
         {
