@@ -2,12 +2,17 @@ import * as THREE from 'three';
 import { daylightCssColor } from './daylight';
 import {
   HORIZON_LAYERS,
+  LOBBY_CLOUDS,
   LOBBY_SKY,
   LOBBY_SKY_GROUND,
   LOBBY_SKY_STOPS,
   WIDEST_PORTRAIT_HALF_WIDTH,
+  blockRooftop,
   blockWindows,
+  cloudPosition,
   horizonBlocks,
+  type HorizonBlock,
+  type RooftopDetail,
   type WindowPane,
 } from './lobbyHorizon';
 import { BARRIER_PROFILE, POLE_PROFILE, ROAD_PROFILE, ROAD_PROFILE_WET, SIDEWALK_PROFILE } from './roadMaterials';
@@ -1155,6 +1160,27 @@ export function createLobbyStageBackdrop(): {
     bodies.instanceMatrix.needsUpdate = true;
     group.add(bodies);
 
+    // Rooftop detail: a setback or a mast on two blocks out of three. A row of plain rectangles
+    // with a stripe on each is what made the near layer read as boxes rather than a skyline.
+    const details = blocks
+      .map((block, i) => ({ block, detail: blockRooftop(layer, block, i) }))
+      .filter((d): d is { block: HorizonBlock; detail: RooftopDetail } => d.detail !== null);
+    if (details.length > 0) {
+      const roofs = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 0.4),
+        new THREE.MeshBasicMaterial({ color: layer.color, fog: false, toneMapped: false }),
+        details.length
+      );
+      details.forEach(({ block, detail }, i) => {
+        const top = block.height - 0.28;
+        matrix.makeScale(detail.width, detail.height, detail.kind === 'mast' ? 0.06 : 0.4);
+        matrix.setPosition(detail.x, top + detail.height / 2, layer.z);
+        roofs.setMatrixAt(i, matrix);
+      });
+      roofs.instanceMatrix.needsUpdate = true;
+      group.add(roofs);
+    }
+
     if (panes.length > 0) {
       const windows = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 0.42),
@@ -1169,6 +1195,46 @@ export function createLobbyStageBackdrop(): {
       windows.instanceMatrix.needsUpdate = true;
       group.add(windows);
     }
+  }
+
+  // Clouds on the dome, inside the band the frame shows. A sky with no cloud in it was the fair
+  // complaint on the first render, and a cloud above the visible band is a cloud nobody sees.
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 128;
+  cloudCanvas.height = 64;
+  const cloudCtx = cloudCanvas.getContext('2d')!;
+  for (const [cx, cy, rx, ry, a] of [
+    [46, 36, 30, 15, 0.95],
+    [70, 30, 26, 13, 0.8],
+    [92, 38, 22, 11, 0.7],
+    [58, 44, 34, 12, 0.6],
+  ] as const) {
+    const g = cloudCtx.createRadialGradient(cx, cy, 1, cx, cy, Math.max(rx, ry));
+    g.addColorStop(0, `rgba(255, 255, 255, ${a})`);
+    g.addColorStop(0.7, `rgba(255, 255, 255, ${a * 0.5})`);
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    cloudCtx.fillStyle = g;
+    cloudCtx.beginPath();
+    cloudCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    cloudCtx.fill();
+  }
+  const cloudTex = new THREE.CanvasTexture(cloudCanvas);
+  cloudTex.colorSpace = THREE.SRGBColorSpace;
+  for (const cloud of LOBBY_CLOUDS) {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: cloudTex,
+        transparent: true,
+        opacity: cloud.opacity,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      })
+    );
+    const pos = cloudPosition(cloud);
+    sprite.position.set(pos.x, pos.y, pos.z);
+    sprite.scale.set(cloud.size * 2, cloud.size, 1);
+    group.add(sprite);
   }
 
   // 2. Clean modern light-steel outpost framing pillars

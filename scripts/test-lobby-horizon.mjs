@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const {
   HORIZON_LAYERS,
+  LOBBY_CLOUDS,
   LOBBY_SKY,
+  blockRooftop,
+  cloudPosition,
   LOBBY_SKY_STOPS,
   horizonBlocks,
   blockWindows,
@@ -104,5 +107,45 @@ test('the dome is an elevation shader and the painted plane is gone', async () =
   assert.doesNotMatch(env, /PlaneGeometry\(18, 14\)/, 'the single painted plane must be gone');
   assert.doesNotMatch(env, /const skyTex = new THREE\.CanvasTexture/, 'a texture ramp put the visible band on its pale end');
   assert.match(env, /new THREE\.InstancedMesh/, 'a skyline of this many blocks must not be one mesh each');
+  assert.match(env, /for \(const cloud of LOBBY_CLOUDS\)/, 'the clouds must come from the module');
+  assert.match(env, /new THREE\.Sprite\(/, 'a cloud that does not face the camera is an edge-on plane');
+  assert.match(env, /blockRooftop\(layer, block, i\)/, 'rooftop detail must come from the module');
   assert.ok(LOBBY_SKY_STOPS.length >= 5, 'a two stop ramp reads as a band');
+});
+
+test('there are clouds on screen, inside the band the frame shows', () => {
+  assert.ok(LOBBY_CLOUDS.length >= 2, 'the painted panel had clouds; a dome with none was the withhold');
+  const top = topOfFrameElevation();
+  for (const cloud of LOBBY_CLOUDS) {
+    assert.ok(cloud.elevation > 0 && cloud.elevation <= top, `a cloud at ${cloud.elevation} degrees is above the frame`);
+    assert.ok(cloud.opacity < 0.8, 'a cloud this opaque is a white blob, not a cloud');
+    const p = cloudPosition(cloud);
+    for (const [w, h] of [[360, 844], [390, 844]]) {
+      const ndc = lobbyFrameNdc(p.x, p.y, p.z, w / h);
+      assert.ok(Math.abs(ndc.x) < 0.95, `cloud at ${cloud.azimuth} deg is off the side on ${w}x${h}`);
+      assert.ok(ndc.y > 0.2, `cloud at ${cloud.elevation} deg sits behind the hero on ${w}x${h}`);
+    }
+  }
+});
+
+test('the horizon is not burnt white', () => {
+  assert.ok(lumRgb(skyColorAt(0)) <= 0.82, `horizon luminance ${lumRgb(skyColorAt(0)).toFixed(2)} is blown out`);
+});
+
+test('the skyline has silhouette, not a row of rectangles', () => {
+  for (const layer of HORIZON_LAYERS) {
+    const blocks = horizonBlocks(layer, WIDEST_PORTRAIT_HALF_WIDTH);
+    const details = blocks.map((block, i) => blockRooftop(layer, block, i)).filter(Boolean);
+    assert.ok(details.length >= 2, `${layer.name} needs rooftop detail`);
+    assert.ok(
+      new Set(details.map((d) => d.kind)).size >= 2,
+      `${layer.name} needs both a setback and a mast, not one repeated shape`
+    );
+    for (const d of details) {
+      assert.ok(d.height > 0 && d.width > 0, `${layer.name}: a rooftop detail with no size`);
+      assert.ok(d.height < 0.5 * Math.max(...blocks.map((b) => b.height)), `${layer.name}: a rooftop taller than its block`);
+    }
+    const heights = new Set(blocks.map((b) => b.height));
+    assert.ok(heights.size >= 3, `${layer.name}: blocks of one height are a wall`);
+  }
 });

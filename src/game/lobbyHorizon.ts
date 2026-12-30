@@ -35,8 +35,8 @@ const rgb = (hex: number): Rgb => ({ r: (hex >> 16) & 0xff, g: (hex >> 8) & 0xff
  * inside that band: a horizon glow only in the first couple of degrees, real colour from four up.
  */
 export const LOBBY_SKY_STOPS: readonly SkyStop[] = [
-  { elevation: 0, color: rgb(0xe6f4fb) },
-  { elevation: 2, color: rgb(0xa8dcf5) },
+  { elevation: 0, color: rgb(0xcfe8f6) },
+  { elevation: 1.5, color: rgb(0x9ed8f4) },
   { elevation: 5, color: rgb(0x5cc2ea) },
   { elevation: 9, color: rgb(0x2f9fd4) },
   { elevation: 16, color: rgb(0x16719f) },
@@ -188,3 +188,67 @@ export function blockWindows(layer: HorizonLayer, block: HorizonBlock): WindowPa
 
 /** The half-width the layers must clear at their own depth, given the widest portrait frame. */
 export const WIDEST_PORTRAIT_HALF_WIDTH = 3.6;
+
+/**
+ * Clouds, on the dome, at elevations the lobby frame actually shows.
+ *
+ * The withheld render's fair complaint was that the dome had no cloud on screen while the painted
+ * panel had two. The visible sky band is 0 to about 12.4 degrees, so a cloud has to sit inside it:
+ * a cloud at 20 degrees is a cloud nobody sees. `cloudPosition` puts each one on the dome and the
+ * test projects it into the frame at 360 and 390 before this ships again.
+ */
+export interface CloudDef {
+  /** Degrees from straight ahead, positive toward +x. */
+  azimuth: number;
+  /** Degrees above the horizon. */
+  elevation: number;
+  /** World radius of the cloud disc. */
+  size: number;
+  opacity: number;
+}
+
+export const CLOUD_RADIUS = 30;
+
+export const LOBBY_CLOUDS: readonly CloudDef[] = [
+  { azimuth: -5, elevation: 8, size: 4.2, opacity: 0.62 },
+  { azimuth: 5.5, elevation: 6, size: 3.4, opacity: 0.5 },
+  { azimuth: 0.5, elevation: 10.5, size: 2.6, opacity: 0.38 },
+];
+
+export interface Point3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Where a cloud sits on the dome. */
+export function cloudPosition(cloud: CloudDef, radius: number = CLOUD_RADIUS): Point3 {
+  const az = (cloud.azimuth * Math.PI) / 180;
+  const el = (cloud.elevation * Math.PI) / 180;
+  return {
+    x: radius * Math.cos(el) * Math.sin(az),
+    y: radius * Math.sin(el),
+    z: -radius * Math.cos(el) * Math.cos(az),
+  };
+}
+
+/**
+ * Rooftop detail for a block: a setback or a mast on top of some of them. A skyline of plain
+ * rectangles with a stripe is what made the near layer read as a row of boxes.
+ */
+export interface RooftopDetail {
+  kind: 'setback' | 'mast';
+  width: number;
+  height: number;
+  x: number;
+}
+
+export function blockRooftop(layer: HorizonLayer, block: HorizonBlock, index: number): RooftopDetail | null {
+  if (index % 3 === 0) {
+    return { kind: 'setback', width: block.width * 0.52, height: block.height * 0.22, x: block.x };
+  }
+  if (index % 3 === 1) {
+    return { kind: 'mast', width: 0.05, height: block.height * 0.3, x: block.x + block.width * 0.2 };
+  }
+  return null;
+}
