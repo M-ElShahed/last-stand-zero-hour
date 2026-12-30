@@ -1,0 +1,43 @@
+name: QA board
+
+# The board describes the repo; it does not change it. So it is regenerated here, on main, after
+# whatever landed - not in every PR, where a check would go red because somebody else merged and
+# people would learn to ignore it.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    # Skip our own commit, or this loops forever.
+    if: ${{ !contains(github.event.head_commit.message, '[qa-board]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate from GitHub and the deploy record
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/build-qa-board.mjs
+      - name: Commit the new board, or fail if a merge changed nothing
+        run: |
+          if git diff --quiet -- docs/qa-board.json public/qa/qa-board.json; then
+            if echo "${{ github.event.head_commit.message }}" | grep -qE '\(#[0-9]+\)'; then
+              echo "::error::a pull request merged but the board did not change - the generator is not seeing it"
+              exit 1
+            fi
+            echo "nothing new to record"
+            exit 0
+          fi
+          git config user.name "qa-board"
+          git config user.email "qa-board@users.noreply.github.com"
+          git add docs/qa-board.json public/qa/qa-board.json
+          git commit -m "QA board: regenerated from GitHub [qa-board]"
+          git push

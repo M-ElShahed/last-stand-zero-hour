@@ -1,0 +1,156 @@
+{
+  "generatedAt": "2026-12-30T20:16:57Z",
+  "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 18:47",
+  "headline": "حالة الشغل على Last Stand",
+  "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
+  "tabs": [
+    {
+      "id": "live",
+      "title": "جاهز لايف",
+      "hint": "آخر ١٢ من ٨٢ مدموج · النشر 30/12 18:47",
+      "items": [
+        {
+          "id": "118",
+          "title": "feat(gates): the whole gate panel speaks the player's language",
+          "state": "live"
+        },
+        {
+          "id": "113",
+          "title": "Admin: one tested gate, tested from the refusing side",
+          "state": "live"
+        },
+        {
+          "id": "110",
+          "title": "Hero gates: who they offer and what they bring, and the bare +2 is gone",
+          "state": "live"
+        },
+        {
+          "id": "108",
+          "title": "Render: a rim light, and the rig in one tested place",
+          "state": "live"
+        },
+        {
+          "id": "109",
+          "title": "Gates: a pip per pull, so the player can count what is left",
+          "state": "live"
+        },
+        {
+          "id": "106",
+          "title": "Last Stand: the perk picker is reachable, and the player opens it",
+          "state": "live"
+        },
+        {
+          "id": "107",
+          "title": "M870: a shotgun by proportion, not by label",
+          "state": "live"
+        },
+        {
+          "id": "105",
+          "title": "Capture: the script the visual checks are made with, in the repo",
+          "state": "live"
+        },
+        {
+          "id": "102",
+          "title": "Visual Overhaul 3B: the five ultimates look like five different things",
+          "state": "live"
+        },
+        {
+          "id": "104",
+          "title": "docs: the Armory screen is behaviourally covered now",
+          "state": "live"
+        },
+        {
+          "id": "103",
+          "title": "Armory: the purchase order is a function a test can run, not a shape in the screen",
+          "state": "live"
+        },
+        {
+          "id": "101",
+          "title": "docs: the save-path test standard, and what the Armory screen is not covered by",
+          "state": "live"
+        }
+      ]
+    },
+    {
+      "id": "on-the-way",
+      "title": "في الطريق",
+      "hint": "مدموج، مستني النشر",
+      "items": [
+        {
+          "id": "122",
+          "title": "Ground shadows: an ellipse along the body with a soft edge, instead of the same coin on every unit",
+          "state": "merged"
+        },
+        {
+          "id": "120",
+          "title": "feat(squad): Marcus brings the squad's damage, so every hero has a perk",
+          "state": "merged"
+        },
+        {
+          "id": "114",
+          "title": "Render: bake each road segment to one mesh per material, and ratchet the budget",
+          "state": "merged"
+        },
+        {
+          "id": "112",
+          "title": "Render: a ceiling on the road assembly (149 draw calls), which does not cover what the engine adds after it",
+          "state": "merged"
+        },
+        {
+          "id": "111",
+          "title": "test(mounts): in every src/games/*Game.tsx, a named import is rendered, and nothing sits behind a literal false",
+          "state": "merged"
+        },
+        {
+          "id": "115",
+          "title": "Test harness: one way to read source, and a lint that keeps it that way",
+          "state": "merged"
+        },
+        {
+          "id": "117",
+          "title": "fix(deps): the app's runtime libraries are runtime dependencies",
+          "state": "merged"
+        }
+      ]
+    },
+    {
+      "id": "coming",
+      "title": "الجاي",
+      "hint": "PRs مفتوحة",
+      "items": [
+        {
+          "id": "121",
+          "title": "QA board: four Arabic tabs the owner can open on his phone, read-only until the write path exists",
+          "state": "review"
+        },
+        {
+          "id": "123",
+          "title": "Streetlamps: the halo cones are gone, and the bulb stays (109 -> 105 draw calls)",
+          "state": "review"
+        },
+        {
+          "id": "116",
+          "title": "feat(env): a generated tile for the surfaces that were one flat colour",
+          "state": "planned"
+        }
+      ]
+    },
+    {
+      "id": "decisions",
+      "title": "قرارات",
+      "hint": "مستنية كلمة منك",
+      "items": [
+        {
+          "id": "heroes-screen",
+          "title": "شاشة الأبطال: أعرض بيرك كل بطل إزاي؟ (اقترحنا شاشة كاملة)",
+          "state": "waiting"
+        },
+        {
+          "id": "realism",
+          "title": "الواقعية: إضاءة وخامات على الموديلات الحالية، ولا موديلات أعلى بوليجون؟",
+          "state": "waiting"
+        }
+      ]
+    }
+  ]
+}
