@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isOwnerAccount } from './src/platform/adminGate.js';
 import { createAntiCheatEngine, createRateLimiter } from './server/antiCheat.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -143,6 +144,15 @@ const ADMIN_UID = String(process.env.ADMIN_UID || '').trim();
 if (!ADMIN_UID) {
   console.warn('[admin] ADMIN_UID is not set: admin-only endpoints will refuse every caller.');
 }
+/**
+ * How long a verified-admin verdict is trusted before Google is asked again.
+ *
+ * This is a window, and it is worth naming: a token that was an admin when it was checked stays an
+ * admin for up to five minutes after the account is disabled or the token is revoked, and a refusal
+ * stays a refusal for the same five minutes. It is bounded on purpose - a check per request costs a
+ * round trip to Google on every telemetry poll - but it is not "always current", and nobody should
+ * read the tests as claiming that.
+ */
 const ADMIN_CHECK_TTL_MS = 5 * 60_000;
 const ADMIN_CHECK_MAX_ENTRIES = 64;
 
@@ -185,7 +195,7 @@ async function isVerifiedAdmin(req) {
       const data = await lookup.json();
       const account = Array.isArray(data?.users) ? data.users[0] : null;
       const uid = String(account?.localId || '').trim();
-      isAdmin = Boolean(ADMIN_UID) && uid === ADMIN_UID && account?.disabled !== true;
+      isAdmin = isOwnerAccount(ADMIN_UID, account);
     }
   } catch {
     isAdmin = false;
