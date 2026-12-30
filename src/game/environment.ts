@@ -836,6 +836,7 @@ function createDetailedCar(paintHex: number, isMilitary = false): THREE.Group {
   return g;
 }
 
+
 /**
  * Builds 4 high-detail scrolling highway segments tailored to each Chapter!
  */
@@ -887,13 +888,6 @@ export function buildDetailedHighwaySegments(
 
   const lampColor = actId === 3 ? 0xff4d5e : actId === 2 ? 0x7dd3fc : 0xffdf9a;
   const lampGlowMat = new THREE.MeshBasicMaterial({ color: lampColor });
-  const lampHaloMat = new THREE.MeshBasicMaterial({
-    color: lampColor,
-    transparent: true,
-    opacity: 0.065,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
 
   const gantrySignMat = new THREE.MeshBasicMaterial({
     map: createSignTexture(
@@ -1005,7 +999,7 @@ export function buildDetailedHighwaySegments(
         }
       }
 
-      // Streetlamp post + overhanging arm + glowing bulb + soft light halo
+      // Streetlamp post, overhanging arm and glowing bulb. No halo cone: see below.
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 6), poleMat);
       pole.position.set(side * 5.65, 3.1, 0);
       seg.add(pole);
@@ -1018,9 +1012,6 @@ export function buildDetailedHighwaySegments(
       bulb.position.set(side * 4.35, 6.02, 0);
       seg.add(bulb);
 
-      const halo = new THREE.Mesh(new THREE.ConeGeometry(1.9, 5.2, 10, 1, true), lampHaloMat);
-      halo.position.set(side * 4.35, 3.35, 0);
-      seg.add(halo);
     });
 
     // 3. Overhead Highway Gantry Sign (every 2nd segment) or Quarantine Tunnel Roof (Ch 3)
