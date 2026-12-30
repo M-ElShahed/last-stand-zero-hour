@@ -94,3 +94,11 @@ test('the lobby shows the perk next to the ultimate', () => {
   assert.match(lobby, /const passive = heroPassive\(h\.id\);/, 'the detail bar asks for the hero in front of the player');
   assert.match(lobby, /\{isAr \? passive\.ar : passive\.en\}/, 'and renders it in the player\'s language');
 });
+
+test('a long trait line shrinks to fit instead of running into the frame', () => {
+  // Shihab's capture: "+30% damage vs specialists" reached the gate's side border at the old 22px
+  // floor. The fitted-font helper steps the size down until the line fits; the floor is what decides
+  // whether it can.
+  assert.match(engine, /ctx\.font = fittedFont\(subText, 25, 15\);/, 'the trait line may shrink to 15px');
+  assert.doesNotMatch(engine, /fittedFont\(subText, 25, 22\)/, 'the old floor is gone, not shadowed');
+});

@@ -1594,7 +1594,9 @@ export class GameEngine {
       ctx.fillText(stateText, canvas.width / 2, 116);
       ctx.fillStyle = '#ffffff';
     }
-    ctx.font = fittedFont(subText, 25, 22);
+    // The minimum is 15, not 22: a trait line like "+30% damage vs specialists" ran to the panel's
+    // side border at 22px and touched it. The label shrinks to fit instead of running into the frame.
+    ctx.font = fittedFont(subText, 25, 15);
     ctx.fillStyle = '#f8fafc';
     ctx.strokeText(subText, canvas.width / 2, 138);
     ctx.fillText(subText, canvas.width / 2, 138);
