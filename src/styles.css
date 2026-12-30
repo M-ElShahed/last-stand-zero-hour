@@ -1117,8 +1117,7 @@ body,
   justify-content: space-between;
 }
 
-/* Combat aim reticle + hit marker. Fixed vertical band: the aim point sits at a constant
-   distance ahead of the hero, so only its screen x changes as the lane shifts. */
+/* The drag-to-aim hint pill shown over the road while the player has not moved yet. */
 .drag-hint {
   font-size: 12px;
   font-weight: 700;

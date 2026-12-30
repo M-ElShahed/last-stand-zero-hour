@@ -228,3 +228,19 @@ test('deriveCampaignMapProgress syncs city status, stars, and boss selection fro
   assert.equal(finale.liberatedCount, 14);
 });
 
+
+test('a spitter aims its acid at the lane the player is actually in', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+  const spitterAt = engine.indexOf("if (z.type === 'spitter' && distZ > 3 && distZ < 28)");
+  assert.ok(spitterAt > 0, 'the spitter attack block must exist');
+  const block = engine.slice(spitterAt, spitterAt + 700);
+  assert.ok(
+    block.includes('const targetX = this.playerX;'),
+    'the acid must land on the player lane, not a fixed or boss lane'
+  );
+  assert.ok(
+    block.includes('targetPos: new THREE.Vector3(targetX, 0.2, targetZ)'),
+    'and the projectile must actually use that lane'
+  );
+});
