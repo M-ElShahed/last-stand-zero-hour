@@ -93,6 +93,7 @@ import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
 import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
   GameEngine,
@@ -384,10 +385,15 @@ export default function LastStandGame(props: GameShellProps) {
       setSyncNotice(null);
       const activeUser = auth.currentUser;
       if (!activeUser) {
-        try {
-          localStorage.setItem(GUEST_KEY, JSON.stringify(next));
-        } catch {
-          /* ignore storage quota */
+        // A guest write can fail on quota or on blocked storage. Reporting success there is how a
+        // player gets told their progress saved and then loses it on reload, so a failed write
+        // rolls the profile back and says plainly that it did not save.
+        const guestSave = saveGuestProfile(GUEST_KEY, next);
+        if (!guestSave.ok) {
+          profileRef.current = prev;
+          setProfile(prev);
+          setSyncNotice(guestSaveMessage(guestSave.reason, isArRef.current));
+          return false;
         }
         return true;
       }
