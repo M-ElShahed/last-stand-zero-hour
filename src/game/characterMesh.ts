@@ -18,6 +18,8 @@ export interface HumanoidRig {
   flashlight?: THREE.SpotLight;
   shieldMesh?: THREE.Mesh;
   droneGroup?: THREE.Group;
+  /** The painted ground shadow a body carries when the renderer draws no real one. */
+  contactShadow?: THREE.Mesh;
   recoilOffset: number;
   // Real GLB skeletal animation properties
   isGlb: boolean;
@@ -947,7 +949,9 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     model.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
-        mesh.castShadow = type === 'boss' || type === 'brute';
+        // Every body casts now, not only the heavy two: under a daylight sun a zombie with no
+        // shadow reads as pasted onto the road.
+        mesh.castShadow = true;
         mesh.receiveShadow = false;
         const origMat = mesh.material as THREE.MeshStandardMaterial;
         if (origMat && origMat.clone) {

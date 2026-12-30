@@ -91,6 +91,7 @@ import {
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
+import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
 import { explosionHits } from './combatMath';
 import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
@@ -403,7 +404,8 @@ export class GameEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = this.graphics.shadows;
-    this.renderer.shadowMap.type = this.graphics.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.type =
+      shadowFilterFor(this.graphics.shadows) === 'soft' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.24;
     container.innerHTML = '';
@@ -424,7 +426,11 @@ export class GameEngine {
     this.sunLight.shadow.mapSize.set(this.graphics.shadowMapSize, this.graphics.shadowMapSize);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 65;
-    const d = 18;
+    // Aimed at the fight, not at the origin: half a frustum centred on 0 was spent behind the hero
+    // and the far edge clipped the squad and the zombies walking in.
+    this.sunLight.target.position.set(0, 0, SHADOW_FOCUS_Z);
+    this.scene.add(this.sunLight.target);
+    const d = SHADOW_FRUSTUM_HALF;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -467,7 +473,8 @@ export class GameEngine {
     this.pixelRatioCeiling = this.graphics.dprCap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.shadowMap.enabled = this.graphics.shadows;
-    this.renderer.shadowMap.type = this.graphics.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.type =
+      shadowFilterFor(this.graphics.shadows) === 'soft' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.shadowMap.needsUpdate = true;
     this.sunLight.shadow.mapSize.set(this.graphics.shadowMapSize, this.graphics.shadowMapSize);
     this.sunLight.shadow.map?.dispose();
@@ -708,6 +715,11 @@ export class GameEngine {
       this.currentChapter.hasFlashlight
     );
     this.heroRig.root.position.set(0, 0, PLAYER_Z);
+    // A painted contact shadow under a body exists to stand in for a real one. With real shadows on
+    // the two stack into a black smear, so the painted one hides.
+    if (this.heroRig.contactShadow) {
+      this.heroRig.contactShadow.visible = contactShadowVisible(this.renderer.shadowMap.enabled);
+    }
     this.combatGroup.add(this.heroRig.root);
 
     // Every rig carries its own muzzle light, and the renderer does not count a light that sits
@@ -1111,7 +1123,11 @@ export class GameEngine {
       this.knownZombieVariants = loaded;
       this.clearZombiePool();
     }
-    return acquireZombieRig(this.enemyPool(), type);
+    const rig = acquireZombieRig(this.enemyPool(), type);
+    if (rig.contactShadow) {
+      rig.contactShadow.visible = contactShadowVisible(this.renderer.shadowMap.enabled);
+    }
+    return rig;
   }
 
   private clearZombiePool(): void {
