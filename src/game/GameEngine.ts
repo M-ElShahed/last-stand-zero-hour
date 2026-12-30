@@ -104,6 +104,7 @@ import {
   createProceduralEnvMap,
   createSkyBackdrop,
 } from './environment';
+import { assembleRoadInto } from './combatEnvironment';
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
@@ -1082,12 +1083,15 @@ export class GameEngine {
       this.runMode === 'campaign' && this.currentStage
         ? findCityForCampaignStage(this.currentStage.stage)
         : null;
-    this.skyBackdrop = createSkyBackdrop(this.currentChapter.id, activeCity?.id);
-    this.combatGroup.add(this.skyBackdrop);
-
-    const segments = buildDetailedHighwaySegments(this.currentChapter.id, 24, activeCity?.id);
-    for (const seg of segments) {
-      this.combatGroup.add(seg);
+    // The assembly lives in `combatEnvironment.ts` so the budget test measures the same call the engine
+    // makes, on a group it can hold. What this method keeps is the engine's own bookkeeping: the sky
+    // reference, the segment list, and hiding the overhead piece as a segment passes the player.
+    const built = assembleRoadInto(this.combatGroup, {
+      actId: this.currentChapter.id,
+      cityId: activeCity?.id,
+    });
+    this.skyBackdrop = built.skyBackdrop as THREE.Mesh;
+    for (const seg of built.segments) {
       const oh = seg.getObjectByName('overhead');
       if (oh) oh.visible = seg.position.z < PLAYER_Z - 4;
       this.roadSegments.push(seg);
