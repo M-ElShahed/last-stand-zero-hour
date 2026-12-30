@@ -1857,20 +1857,34 @@ export class GameEngine {
       count: crit ? 7 : 4,
     });
 
+    // One decision for every branch below, so a shield hit, a phase hit and a body hit cannot end up
+    // with three different ideas of what this damage was. An incendiary hit IS a fire hit: the perk
+    // is what sets the burn, so the number says fire even though the bullet is lead.
+    const burning = element === 'burn' || (this.activePerks.has('incendiary') && !fromBarrel && z.hp > 0);
+    const damageElement = damageElementFor({
+      crit,
+      blocked: blocked || shieldBlockedFull,
+      phased: shieldBlockedFull,
+      burning,
+      acid: element === 'acid',
+      explosive: element === 'explosive',
+    });
     if (shieldBlockedFull) {
       if (Math.random() < 0.35) {
+        const shieldStyle = damageNumberStyle(damageElement);
         this.emitFloating(
           new THREE.Vector3(z.rig.root.position.x, 3.2, z.rig.root.position.z),
           '🛡 PHASE SHIELD',
-          '#fbbf24',
+          shieldStyle.color,
           false
         );
       }
     } else if (blocked && Math.random() < 0.45) {
+      const shieldStyle = damageNumberStyle(damageElement);
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, 2.0, z.rig.root.position.z),
         `SHIELD ${phaseAppliedDmg}`,
-        '#38bdf8',
+        shieldStyle.color,
         false
       );
     } else {
@@ -1879,15 +1893,7 @@ export class GameEngine {
       // text pool already handles.
       // The number carries what caused it, so a burning hit, an acid splash and a plain shot do not
       // print the same white text.
-      const numberStyle = damageNumberStyle(
-        damageElementFor({
-          crit,
-          blocked: blocked || shieldBlockedFull,
-          burning: element === 'burn',
-          acid: element === 'acid',
-          explosive: element === 'explosive',
-        })
-      );
+      const numberStyle = damageNumberStyle(damageElement, crit);
       this.emitFloating(
         new THREE.Vector3(z.rig.root.position.x, z.type === 'boss' ? 3.5 : 1.9, z.rig.root.position.z),
         `${phaseAppliedDmg}${numberStyle.suffix}`,
@@ -3322,7 +3328,8 @@ export class GameEngine {
         }
         if (z.rig.hpBarFill) z.rig.hpBarFill.scale.x = Math.max(0.01, z.hp / z.maxHp);
         if (z.hp <= 0) {
-          this.damageZombie(z, 1, false, 0, true, true);
+          // A death by burning is a fire hit, not a plain one.
+          this.damageZombie(z, 1, false, 0, true, true, undefined, 'burn');
           continue;
         }
       }

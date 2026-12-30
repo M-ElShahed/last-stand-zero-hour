@@ -37,9 +37,43 @@ test('a crit still prints its bang', () => {
   assert.equal(damageNumberStyle('physical').suffix, '');
 });
 
+test('a crit does not repaint an acid hit amber', () => {
+  // The bug this catches: an acid explosion that happened to roll a crit printed as a crit and the
+  // player never learned it was acid.
+  const acidCrit = damageNumberStyle('acid', true);
+  assert.equal(acidCrit.color, DAMAGE_NUMBER_STYLES.acid.color);
+  assert.equal(acidCrit.suffix, '!', 'but it is still shown as a crit');
+  assert.equal(acidCrit.big, true);
+  const fireCrit = damageNumberStyle('fire', true);
+  assert.equal(fireCrit.color, DAMAGE_NUMBER_STYLES.fire.color);
+  assert.notEqual(fireCrit.color, DAMAGE_NUMBER_STYLES.crit.color);
+});
+
+test('the engine sends an element from more than one place, and none of them are dead', () => {
+  // Static assertions on the engine, because the wiring is what broke: the functions were right and
+  // nothing called them. Each of these is a call site that has to exist for the colour to appear.
+  assert.match(engine, /damageZombie\(z, z\.hp \+ 1, true, 0, true, true, undefined, 'acid'\)/,
+    'the bloater chain detonation has to be acid');
+  assert.match(engine, /damageZombie\(z, 1, false, 0, true, true, undefined, 'burn'\)/,
+    'a death by burning has to be fire');
+  assert.match(engine, /damageZombie\(z, dmg, crit, knockback, ignoreShield, fromBarrel, undefined, 'explosive'\)/,
+    'the AoE bridge has to be explosive');
+  assert.match(engine, /const burning = element === 'burn' \|\| \(this\.activePerks\.has\('incendiary'\)/,
+    'an incendiary hit has to read as fire without the caller naming it');
+  // The element decision must happen before the shield branches, or those branches print their own
+  // hardcoded colours and the shield and phase colours never come from the style table.
+  const elementAt = engine.indexOf('const damageElement = damageElementFor({');
+  const shieldBranchAt = engine.indexOf('if (shieldBlockedFull) {', elementAt - 2000);
+  assert.ok(elementAt > 0 && shieldBranchAt > elementAt,
+    'the element has to be decided before the branches that print it');
+  assert.ok(!/#38bdf8'/.test(engine.slice(elementAt, elementAt + 1600)),
+    'and the shield branch must not keep its own hardcoded colour');
+});
+
 test('the damage number in the engine is built from the element', () => {
-  assert.match(engine, /const numberStyle = damageNumberStyle\(\s*damageElementFor\(\{/,
-    'the number has to come from the element mapping');
+  assert.match(engine, /const damageElement = damageElementFor\(\{/, 'the element has to be decided once');
+  assert.match(engine, /const numberStyle = damageNumberStyle\(damageElement, crit\)/,
+    'and the number has to come from it');
   assert.match(engine, /`\$\{phaseAppliedDmg\}\$\{numberStyle\.suffix\}`/, 'with the suffix the style gives it');
   assert.match(engine, /numberStyle\.color,/, 'and its colour');
   // The gold toast keeps its own 0.5 s merge; damage numbers must not have taken it over.

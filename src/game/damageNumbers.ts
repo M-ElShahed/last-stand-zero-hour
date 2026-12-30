@@ -27,8 +27,15 @@ export const DAMAGE_NUMBER_STYLES: Record<DamageElement, DamageNumberStyle> = {
   phase: { color: '#fbbf24', big: false, suffix: '' },
 };
 
-export function damageNumberStyle(element: DamageElement): DamageNumberStyle {
-  return DAMAGE_NUMBER_STYLES[element] ?? DAMAGE_NUMBER_STYLES.physical;
+/**
+ * The style for a hit. The colour is always the element's - what caused the damage is the thing the
+ * player is learning - and a crit is shown by size and its bang, not by repainting an acid hit amber
+ * so the player never finds out it was acid.
+ */
+export function damageNumberStyle(element: DamageElement, crit = false): DamageNumberStyle {
+  const base = DAMAGE_NUMBER_STYLES[element] ?? DAMAGE_NUMBER_STYLES.physical;
+  if (!crit || element === 'crit') return base;
+  return { color: base.color, big: true, suffix: DAMAGE_NUMBER_STYLES.crit.suffix };
 }
 
 export interface DamageContext {
