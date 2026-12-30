@@ -89,8 +89,12 @@ export interface GateEntity {
   ctx: CanvasRenderingContext2D;
   kind: 'firerate' | 'squad' | 'damage' | 'heal' | 'explosive' | 'trap';
   value: number;
-  /** The value the gate was created with: the start of its charge, and what the pips measure from. */
+  /** The value the gate was created with: the start of its charge, and what the bar measures from. */
   chargeStart: number;
+  /** What the bar is currently drawn at, which eases toward the charge rather than jumping to it. */
+  displayCharge?: number;
+  /** The charge one trigger pull delivers with the current weapon, for the pulls-left counter. */
+  pullCharge?: number;
   /** Hero recruit gates: who the gate offers once its lock is shot open. */
   heroId?: string;
   /** Remaining lock hit points; the gate cannot be taken while this is above zero. */

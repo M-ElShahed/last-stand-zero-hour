@@ -61,3 +61,58 @@ export function gatePipsRemaining(start: number, current: number, step: number):
 export function gateAtFlipPoint(start: number, current: number): boolean {
   return gateChargeProgress(start, current) >= 1;
 }
+
+/**
+ * How full the gate's bar should be drawn, 0..1.
+ *
+ * The pips above were the right idea and the wrong unit. A gate's charge per pull is not its `step`:
+ * `gateChargePerPull` returns `min(step, (7.5 * step / 5) / fireRate)`, so the pulls it actually takes
+ * depend on the weapon - an M4 at 5.8 rounds a second needs about eleven pulls where the Vector-X needs
+ * twenty and an M24 three. The pips were drawn from `distance / step`, which is the nominal count, so a
+ * pip filled every four shots or so: the bar sat still, then jumped, and the player shooting the gate
+ * was told something untrue about a choice he had already made.
+ *
+ * A continuous fill cannot disagree with the charge, because it is the charge.
+ */
+export function gateChargeFill(start: number, current: number, ceiling = 0): number {
+  if (!Number.isFinite(start) || !Number.isFinite(current)) return 0;
+  // A gate that starts negative fills toward zero, where it flips. A gate that starts positive - the
+  // heal gate - fills toward its ceiling instead, and the old ratio sent it backwards: it divided by
+  // (0 - start), so a heal gate read as empty for the whole of its charge.
+  const target = start < 0 ? 0 : Number.isFinite(ceiling) ? ceiling : 0;
+  const span = target - start;
+  if (span === 0) return 1;
+  return Math.max(0, Math.min(1, (current - start) / span));
+}
+
+/**
+ * One step of the fill easing toward its target, for the frames after a hit.
+ *
+ * The panel is a canvas texture, so redrawing it costs an upload; it is redrawn while the fill is still
+ * moving and not otherwise. `rate` is per-second, so the animation is the same speed whatever the frame
+ * rate - which is the thing that makes it read as movement rather than as a flicker.
+ */
+export function gateChargeEase(display: number, target: number, dt: number, rate = 9): number {
+  const from = Number.isFinite(display) ? display : 0;
+  const to = Number.isFinite(target) ? target : 0;
+  const step = Math.max(0, Math.min(1, (Number.isFinite(dt) ? dt : 0) * rate));
+  const next = from + (to - from) * step;
+  // Land exactly, so the easing terminates instead of creeping toward the target forever.
+  return Math.abs(to - next) < 0.002 ? to : next;
+}
+
+/**
+ * How many trigger pulls are left, from the charge still owed and the charge one pull delivers.
+ *
+ * The fill answers "how far along"; this answers "how many more", which is the question Mahmoud asked
+ * in the first place. It has to use the pull's real charge - the one the weapon's fire rate produces -
+ * or it is the old pip count again in a new coat.
+ */
+export function gatePullsRemaining(current: number, pullCharge: number, target = 0): number {
+  if (!Number.isFinite(current)) return 0;
+  const aim = Number.isFinite(target) ? target : 0;
+  if (current >= aim) return 0;
+  const perPull = Number.isFinite(pullCharge) && pullCharge > 0 ? pullCharge : 0;
+  if (perPull === 0) return 0;
+  return Math.max(0, Math.ceil((aim - current) / perPull - 1e-9));
+}

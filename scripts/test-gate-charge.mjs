@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
-import { readSource, repoPath } from './lib-repo-source.mjs';
+import { codeOnly, readSource, repoPath } from './lib-repo-source.mjs';
 
 /**
  * The gate pips, and the one thing they exist for: a player can count what is left without reading
@@ -85,32 +85,24 @@ test('the engine records where the gate started, or the pips measure nothing', (
   );
 });
 
-test('the panel draws the pips, and redraws them when the charge lands', () => {
+test('the panel draws the bar from the charge, and redraws it when charge lands', () => {
+  // Zaki's diagnosis: the pips counted pulls against `distance / step`, but the charge one pull delivers
+  // depends on the weapon's fire rate, so an M4 needed eleven pulls where the bar drew three pips. The
+  // bar is the charge now, which is the only version that cannot disagree with what the player did.
+  assert.match(engine, /const target = gateChargeFill\(gate\.chargeStart, gate\.value, ceiling\);/, 'the bar does not come from the charge');
+  assert.match(engine, /const barWidth = canvas\.width - 56;/, 'the bar has a drawn width');
+  assert.match(engine, /ctx\.fillRect\(barLeft, barTop, filledWidth, barHeight\);/, 'nothing fills the bar');
   assert.match(
     engine,
-    /const pips = gatePipCount\(gate\.chargeStart, gate\.step\);/,
-    'the pip count comes from the tested module'
-  );
-  assert.match(engine, /const filled = gatePipsFilled\(gate\.chargeStart, gate\.value, gate\.step\);/, 'and so does the fill');
-  assert.match(engine, /for \(let i = 0; i < pips; i \+= 1\) \{/, 'one pip per pull is drawn');
-  assert.match(
-    engine,
-    /if \(hit\.charge > 0\) \{\s*g\.value = hit\.value;\s*g\.pulse = 1\.0;\s*this\.redrawGateCanvas\(g\);/,
-    'a hit that lands charge must redraw the panel, or the pips freeze'
+    /if \(hit\.charge > 0\) \{\s*g\.value = hit\.value;[\s\S]{0,400}?this\.redrawGateCanvas\(g\);/,
+    'a hit that lands charge must redraw the panel, or the bar freezes'
   );
 });
 
-test('the pips are readable at 390: tall, spaced, off the border, and countable when full', () => {
-  // Zaki measured the first version on the gate canvas: a 7px strip against the panel edge. "Some
-  // lit" against "all lit" survived that size; "how many" did not, and when the gate flipped the gaps
-  // closed up and the row became one white bar - at exactly the moment the count matters most.
-  assert.match(engine, /const pipH = 16;/, 'pips are taller than the 12px strip that was too thin');
-  assert.match(engine, /const pipGap = 10;/, 'and further apart than 6px');
-  assert.match(engine, /const pipY = lockBarVisible \? 140 : 150;/, 'the row sits off the bottom border');
-  assert.doesNotMatch(engine, /const pipY = lockBarVisible \? 146 : 164;/, 'the old position against the border is gone');
-  // Every pip keeps a dark edge, lit or not, so the full state still reads as separate pips.
-  assert.match(engine, /ctx\.strokeStyle = lit \? 'rgba\(2, 6, 23, 0\.9\)' : 'rgba\(248, 250, 252, 0\.45\)';/);
-  assert.doesNotMatch(engine, /#ffffff' : '#fbbf24'/, 'white-on-light was the least readable state in the row');
+test('the bar sits off the bottom border and is tall enough to read at 390', () => {
+  assert.match(engine, /const barTop = lockBarVisible \? 140 : 150;/, 'the bar sits off the bottom border');
+  assert.match(engine, /const barHeight = 16;/, 'and is taller than the 7px strip that was too thin');
+  assert.match(engine, /ctx\.strokeStyle = 'rgba\(248, 250, 252, 0\.55\)';/, 'the bar keeps a visible edge');
 });
 
 test('the big label is drawn once, with no shadow doubling it', () => {
@@ -119,4 +111,76 @@ test('the big label is drawn once, with no shadow doubling it', () => {
   assert.match(engine, /ctx\.shadowColor = 'transparent';\s*ctx\.shadowBlur = 0;/, 'no shadow behind the label');
   const draws = (engine.match(/ctx\.fillText\(bigText/g) ?? []).length;
   assert.equal(draws, 1, 'the big number is filled exactly once');
+});
+
+/**
+ * Zaki's diagnosis: the bar counted pips per pull, but the charge a pull delivers depends on the
+ * weapon's fire rate, so the pips were drawn against a pull count that was not the one the player
+ * would experience. The fill is the charge now, so it cannot disagree with it.
+ */
+test('the bar is the charge, not a count of pulls', () => {
+  const gate = charge.gateChargeFill(-15, -15);
+  assert.equal(gate, 0, 'a gate that has not been shot reads empty');
+  assert.equal(charge.gateChargeFill(-15, -7.5), 0.5, 'half the charge is half the bar');
+  assert.equal(charge.gateChargeFill(-15, 0), 1, 'zero is the flip point, which is full');
+  assert.equal(charge.gateChargeFill(-15, 3), 1, 'past the flip point it stays full');
+  assert.equal(charge.gateChargeFill(18, 9), 0.5, 'and it works for a gate that starts above zero');
+});
+
+test('the fill moves in steps small enough to read as movement', () => {
+  // An M4 delivers 1.29 of charge per pull against a step of 5, so a pip-per-pull bar moved once every
+  // four shots. The continuous fill moves on every shot, which is the whole point.
+  const before = charge.gateChargeFill(-15, -13.71);
+  const after = charge.gateChargeFill(-15, -12.42);
+  assert.ok(after > before, 'one pull must move the bar');
+  assert.ok(after - before < 0.15, 'and not by so much that it reads as a jump');
+});
+
+test('the easing lands exactly instead of creeping', () => {
+  let shown = 0;
+  const target = 1;
+  for (let i = 0; i < 200; i += 1) shown = charge.gateChargeEase(shown, target, 1 / 60);
+  assert.equal(shown, target, 'the animation must terminate on the value, or it repaints forever');
+  assert.ok(charge.gateChargeEase(0, 1, 1 / 60) > 0 && charge.gateChargeEase(0, 1, 1 / 60) < 0.2, 'and start gently');
+  assert.equal(charge.gateChargeEase(0.4, 0.4, 1 / 60), 0.4, 'a settled bar does not move');
+});
+
+test('the panel draws the fill and no longer draws pips', async () => {
+  const rig = codeOnly(await readSource('src/game/GameEngine.ts'));
+  assert.match(rig, /gateChargeFill\(gate\.chargeStart, gate\.value, ceiling\)/, 'the bar is not drawn from the charge');
+  assert.match(rig, /gateChargeEase\(shown, chargeTarget, dt\)/, 'the fill does not ease');
+  assert.doesNotMatch(rig, /gatePipCount\(/, 'the pip count is still being drawn');
+});
+
+test('the bar starts where the gate starts, so the first hit eases instead of snapping', async () => {
+  const rig = codeOnly(await readSource('src/game/GameEngine.ts'));
+  assert.match(rig, /gate\.displayCharge = 0;/, 'a gate is created without a drawn value, so the first hit has nothing to ease from');
+});
+
+test('the pulls-left counter uses the weapon, not the step', () => {
+  // Zaki measured the real pull charges: an M4 adds 0.13 per pull against a -15 gate, a Vector-X 0.075,
+  // an M870 and an M24 about 5. The counter must say 116, 200, 3 and 3 - not "3" for all of them.
+  assert.equal(charge.gatePullsRemaining(-15, 0.13), 116);
+  assert.equal(charge.gatePullsRemaining(-15, 0.075), 200);
+  assert.equal(charge.gatePullsRemaining(-15, 5), 3);
+  assert.equal(charge.gatePullsRemaining(-0.05, 5), 1, 'a gate one pull from flipping says one, not zero');
+  assert.equal(charge.gatePullsRemaining(0, 5), 0, 'a gate at the flip point has no pulls left');
+  assert.equal(charge.gatePullsRemaining(-15, 0), 0, 'with no pull charge known, say nothing rather than a false number');
+});
+
+test('the panel draws the counter and takes the pull charge from the hit', async () => {
+  const rig = codeOnly(await readSource('src/game/GameEngine.ts'));
+  assert.match(rig, /gatePullsRemaining\(gate\.value, gate\.pullCharge \?\? 0, /, 'the counter does not come from the pull charge');
+  assert.match(rig, /g\.pullCharge = hit\.charge \* Math\.max\(1, b\.pellets \|\| 1\)/, 'the pull charge is not recovered from the hit');
+});
+
+test('a heal gate fills toward its ceiling instead of reading empty forever', () => {
+  // Zaki's correction: the ratio divided by (0 - start), which for a gate that starts positive sent it
+  // backwards - a heal gate read as empty for the whole of its charge. Its target is the ceiling.
+  assert.equal(charge.gateChargeFill(18, 18, 30), 0, 'a fresh heal gate starts empty');
+  assert.equal(charge.gateChargeFill(18, 24, 30), 0.5, 'halfway to the ceiling is half a bar');
+  assert.equal(charge.gateChargeFill(18, 30, 30), 1, 'the ceiling is full');
+  assert.equal(charge.gateChargeFill(-15, -7.5, 30), 0.5, 'and a negative gate still fills toward zero');
+  assert.equal(charge.gatePullsRemaining(18, 1, 30), 12, 'a heal gate counts toward its ceiling too');
+  assert.equal(charge.gatePullsRemaining(18, 1), 0, 'without a ceiling it says nothing rather than a wrong number');
 });
