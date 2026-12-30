@@ -39,6 +39,8 @@ export interface ZombieEntity {
   bossEnraged?: boolean;
   bossPatternToggle?: number;
   bossPhase?: 1 | 2 | 3;
+  /** Which Endless boss this is. Campaign bosses leave it undefined. */
+  bossEndlessKind?: 'mini' | 'main';
   bossPhaseElapsed?: number;
   bossPhaseShielded?: boolean;
   bossPhaseAnnouncementShown?: boolean;

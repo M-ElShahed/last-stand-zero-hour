@@ -212,3 +212,66 @@ test('phase HP cap triggers visible phase banner, shield feedback, and immediate
   assert.ok(hudSource.includes('bossPhaseShielded') && hudSource.includes('bossBanner'), 'HudBridge must expose phase shield + banner');
   assert.ok(uiSource.includes('hud.bossBanner') && uiSource.includes('hud.bossPhaseShielded'), 'LastStandGame HUD must show banner and shield state');
 });
+
+// --- Endless: a mini boss and a main boss are different fights -------------------------------
+
+const bossPhases = await loadTs('../src/game/bossPhases.ts');
+
+test('endless mini and main bosses differ in escort, not in cadence', () => {
+  const mini = bossPhases.BOSS_PHASES.mini;
+  const main = bossPhases.BOSS_PHASES.main;
+  assert.equal(mini.length, 2, 'an endless boss keeps the two-phase shape the sector boss had');
+  assert.equal(main.length, 2);
+  assert.deepEqual(
+    mini.map((p) => p.escort),
+    ['none', 'runners'],
+    'a mini boss brings runners once it is past half HP'
+  );
+  assert.deepEqual(
+    main.map((p) => p.escort),
+    ['runners', 'shielder'],
+    'a main boss brings company from the start and a shielder for the last band'
+  );
+  for (let i = 0; i < mini.length; i += 1) {
+    assert.equal(main[i].fromRatio, mini[i].fromRatio, 'the bands must line up');
+    assert.equal(main[i].smashIntervalSec, mini[i].smashIntervalSec);
+    assert.equal(main[i].telegraphSec, mini[i].telegraphSec);
+    assert.equal(main[i].smashLanesPerCycle, mini[i].smashLanesPerCycle);
+    assert.equal(main[i].moveSpeedMult, mini[i].moveSpeedMult);
+  }
+  assert.notDeepEqual(
+    mini.map((p) => p.escort),
+    main.map((p) => p.escort),
+    'the two kinds must not read the same, or nothing was differentiated'
+  );
+});
+
+test('an endless boss never falls back to the campaign escort-less sector table', () => {
+  for (const kind of ['mini', 'main']) {
+    for (const ratio of [1, 0.75, 0.5, 0.25, 0]) {
+      const spec = bossPhases.resolveBossPhase(kind, ratio);
+      assert.ok(spec, `${kind} must resolve at ${ratio}`);
+    }
+  }
+  assert.equal(bossPhases.resolveBossPhase('mini', 0.9).escort, 'none');
+  assert.equal(bossPhases.resolveBossPhase('mini', 0.4).escort, 'runners');
+  assert.equal(bossPhases.resolveBossPhase('main', 0.9).escort, 'runners');
+  assert.equal(bossPhases.resolveBossPhase('main', 0.4).escort, 'shielder');
+});
+
+test('the engine stamps the clock kind on an endless boss and reads it back', async () => {
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+  assert.ok(
+    engine.includes('boss.bossEndlessKind = event.kind;'),
+    'the endless spawn must keep the kind the clock gave it'
+  );
+  assert.ok(
+    engine.includes("return z.bossEndlessKind === 'main' ? 'main' : 'mini';"),
+    'an endless boss must resolve to the endless phase table'
+  );
+  assert.equal(
+    engine.includes("this.currentStage?.isChapterBoss ? 'liberation' : 'sector'"),
+    true,
+    'campaign bosses must keep their own tables'
+  );
+});
