@@ -1071,7 +1071,7 @@ export function buildDetailedHighwaySegments(
 }
 
 /**
- * The outpost props on the apron: a low slab, the helipad marking, a radar mast, two antennae, two
+ * The outpost props on the apron: a low slab, the helipad deck with its rim, a radar mast, two antennae, two
  * floodlight poles and a row of low barrier posts.
  *
  * Everything is PBR and receives the hero's shadow, and everything is either wide and low or thin
@@ -1087,17 +1087,12 @@ export function buildOutpostProps(): THREE.Group {
     roughness: 0.88,
     metalness: 0.04,
   });
-  // The pad deck is dark and only its marking is white: white on white erased the H on the first
-  // render, and the pad read as a flat disc behind the hero's knees.
+  // The deck and its light rim. No painted letter: the camera looks down at about 7.6 degrees, which
+  // foreshortens ground paint 7.6x, so an H on the floor reads as two white blobs and a grey column.
   const padMat = new THREE.MeshStandardMaterial({
     color: OUTPOST_MATERIALS.padDeck,
     roughness: 0.82,
     metalness: 0.06,
-  });
-  const markingMat = new THREE.MeshStandardMaterial({
-    color: OUTPOST_MATERIALS.marking,
-    roughness: 0.7,
-    metalness: 0.02,
   });
   const mastMat = new THREE.MeshStandardMaterial({
     color: OUTPOST_MATERIALS.mast,
@@ -1124,7 +1119,6 @@ export function buildOutpostProps(): THREE.Group {
   const materialFor = (prop: OutpostProp): THREE.MeshStandardMaterial => {
     if (prop.name === 'helipadRing') return ringMat;
     if (prop.kind === 'disc') return padMat;
-    if (prop.name.startsWith('helipad')) return markingMat;
     if (prop.kind === 'mast') return mastMat;
     if (prop.kind === 'housing') return headMat;
     if (prop.kind === 'post') return barrierMat;
