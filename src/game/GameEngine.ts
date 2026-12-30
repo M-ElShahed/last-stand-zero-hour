@@ -3,12 +3,7 @@ import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
-import {
-  advanceBossPhaseTransition,
-  applyBossDamageWithPhaseFloor,
-  resolveBossPhase,
-  type BossKind,
-} from './bossPhases';
+import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
 import {
   CameraShakeController,
   GroundDecalPool,
@@ -1074,6 +1069,24 @@ export class GameEngine {
    * clock stamped on the body when it spawned, so a main boss brings a heavier escort than a mini
    * instead of both of them reading the campaign's sector table and spawning no escort at all.
    */
+  /**
+   * Spawns the escort a boss phase calls for, strictly off the player's current lane so it never
+   * lands on top of them. Called both when a phase begins (the transition branch) and when phase 1
+   * is first set up, because an endless main boss brings runners from the start.
+   */
+  private spawnBossEscort(spec: BossPhaseSpec, zPos: number): void {
+    if (spec.escort === 'none') return;
+    const playerLane = pickNearestAmbushLane(this.playerX);
+    if (spec.escort === 'runners') {
+      for (const lx of AMBUSH_LANES) {
+        if (lx !== playerLane) this.spawnZombie('runner', lx, zPos);
+      }
+      return;
+    }
+    const shieldLane = playerLane >= 0 ? -2.0 : 2.0;
+    this.spawnZombie('shielder', shieldLane, zPos);
+  }
+
   private bossKindFor(z: ZombieEntity): BossKind {
     if (this.runMode === 'endless') {
       return z.bossEndlessKind === 'main' ? 'main' : 'mini';
@@ -3367,6 +3380,11 @@ export class GameEngine {
           z.bossPhaseAnnouncementShown = false;
           z.bossBaseSpeed = z.speed;
           trackBossPhase({ cityId, phase: 1, atSec: this.runTime, hpRatio });
+          // Phase 1 is where an endless main boss brings its first escort, and this is the only
+          // place phase 1 is ever set up. Without this call the escort table entry was decoration:
+          // escorts were spawned only on a transition into phase 2 or later.
+          const phaseOneZ = THREE.MathUtils.clamp(z.rig.root.position.z + 2, -36, -22);
+          this.spawnBossEscort(resolveBossPhase(bossKind, hpRatio), phaseOneZ);
         }
 
         z.bossPhaseElapsed = distZ <= 16.0 ? (z.bossPhaseElapsed ?? 0) + dt : (z.bossPhaseElapsed ?? 0);
@@ -3395,18 +3413,7 @@ export class GameEngine {
           const baseSpd = z.bossBaseSpeed ?? z.speed;
           z.speed = baseSpd * phaseSpec.moveSpeedMult * (z.bossEnraged ? 1.4 : 1);
 
-          // Spawn phase escort strictly off the player's current lane (never directly on top).
-          const playerLane = pickNearestAmbushLane(this.playerX);
-          if (phaseSpec.escort === 'runners') {
-            for (const lx of AMBUSH_LANES) {
-              if (lx !== playerLane) {
-                this.spawnZombie('runner', lx, -22);
-              }
-            }
-          } else if (phaseSpec.escort === 'shielder') {
-            const shieldLane = playerLane >= 0 ? -2.0 : 2.0;
-            this.spawnZombie('shielder', shieldLane, -22);
-          }
+          this.spawnBossEscort(phaseSpec, -22);
 
           const banner = `⚠ BOSS PHASE ${phaseSpec.phase}!`;
           this.bossBannerText = banner;

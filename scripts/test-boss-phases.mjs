@@ -275,3 +275,22 @@ test('the engine stamps the clock kind on an endless boss and reads it back', as
     'campaign bosses must keep their own tables'
   );
 });
+
+test('a boss escort is spawned when phase 1 begins, not only on a later transition', async () => {
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+  const calls = engine.split('this.spawnBossEscort(').length - 1;
+  assert.ok(
+    calls >= 2,
+    `the escort must be spawned from both the phase-1 setup and the transition branch (found ${calls} call sites)`
+  );
+  assert.ok(
+    /const phaseOneZ = THREE\.MathUtils\.clamp\(z\.rig\.root\.position\.z \+ 2, -36, -22\);/.test(engine),
+    'an endless boss spawns at z -42, so its phase-1 escort must be placed ahead of it, not at -22'
+  );
+  const initAt = engine.indexOf('const phaseOneZ');
+  const firstSetAt = engine.indexOf('z.bossPhase === undefined');
+  assert.ok(
+    firstSetAt > 0 && initAt > firstSetAt && initAt - firstSetAt < 1200,
+    'the phase-1 escort call must sit inside the block that first sets up the boss'
+  );
+});
