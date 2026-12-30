@@ -68,6 +68,7 @@ body,
 
 /* Top Tactical Bar — airy daylight sky glass */
 .top-bar {
+  /* Both groups may shrink, so a long Arabic label cannot push the row off the right edge. */
   padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
   display: flex;
   align-items: center;
@@ -75,6 +76,10 @@ body,
   gap: 8px;
   background: #0f2a4e;
   border-bottom: 1px solid rgba(186, 230, 253, 0.22);
+}
+
+.top-bar > div {
+  min-width: 0;
 }
 
 .pill {
@@ -92,6 +97,12 @@ body,
 }
 
 .pill-gold {
+  /* The gold readout is the one thing in this bar that must never be cut: it is a number the player
+     reads at a glance, and in Arabic the row around it is longer. It refuses to shrink and refuses
+     to wrap, and the account button beside it gives up its own width instead. */
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   background: #a16207;
   color: #fef08a;
   border-color: rgba(253, 224, 71, 0.72);
@@ -117,6 +128,12 @@ body,
 }
 
 .auth-btn {
+  /* The first thing to give way when the row is tight: it may ellipsise, the gold number may not. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 6px 12px;
   border-radius: 8px;
   border: 1px solid rgba(186, 230, 253, 0.62);
@@ -1046,6 +1063,13 @@ body,
 }
 
 @media (max-width: 380px) {
+  /* A six digit gold count at 14px/800 plus its icon and padding is the widest this pill gets; at
+     this width it drops a step so the row keeps its room instead of clipping the number. */
+  .pill-gold {
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+
   .hud-row {
     gap: 4px;
   }

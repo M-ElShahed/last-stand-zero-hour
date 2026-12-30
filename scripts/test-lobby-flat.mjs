@@ -84,3 +84,23 @@ test('the active chapter chip clears AA on its own fill, not on the dock behind 
   assert.ok(chipFill, 'the resting chip must be an opaque fill too');
   assert.ok(contrast(chipFill[1], '#e0f2fe') >= 4.5, 'resting chip label must clear AA');
 });
+
+test('the gold readout cannot be cut, whatever the language or the number', () => {
+  const gold = rule('.pill-gold');
+  assert.match(gold, /flex: 0 0 auto/, 'the gold pill must refuse to shrink');
+  assert.match(gold, /white-space: nowrap/, 'a wrapped gold number is a clipped gold number');
+  assert.match(gold, /font-variant-numeric: tabular-nums/, 'a proportional figure jitters as it counts');
+
+  const auth = rule('.auth-btn');
+  assert.match(auth, /min-width: 0/, 'the account button is what gives way, so it must be allowed to');
+  assert.match(auth, /text-overflow: ellipsis/);
+  assert.match(css, /\.top-bar > div \{\s*min-width: 0;/, 'both top-bar groups must be allowed to shrink');
+
+  // Width budget at 360 with a six digit count: the pill's own content plus the back button, a
+  // usable account button and the bar's padding has to fit inside the screen. Digit advance is
+  // estimated at 0.62em for a bold sans, which is generous rather than optimistic.
+  const digits = '99,999'.length;
+  const pill = 12 * 2 + 13 + 6 + digits * 14 * 0.62; // padding + icon + gap + figures
+  const row = 12 * 2 + 36 + 6 + pill + 8 + 64; // bar padding + back button + gaps + auth button floor
+  assert.ok(row <= 360, `the top bar needs ${row.toFixed(0)}px at 360 with 99,999 gold`);
+});
