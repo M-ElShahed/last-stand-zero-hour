@@ -85,7 +85,13 @@ test('a squad gate without a named hero no longer prints a bare +2', () => {
 test('the gate panel draws the name, the lock state and the perk', () => {
   assert.match(engine, /import \{ heroGateTrait, squadGateLabel \} from '\.\/heroPassive';/);
   assert.match(engine, /subText = heroGateTrait\(gate\.heroId, hero\?\.ultimateEn \?\? '', hero\?\.ultimateAr \?\? '', isAr\);/);
-  assert.match(engine, /stateText = locked \? 'LOCKED · SHOOT' : 'READY';/, 'the lock state is still shown');
+  // #118 moved the panel copy into gateCopy.ts so the whole panel follows the language. The lock state
+  // is still drawn - it just goes through gateText now, and this asserts that rather than the literal.
+  assert.match(
+    engine,
+    /stateText = locked \? gateText\('lockedShoot', isAr\) : gateText\('ready', isAr\);/,
+    'the lock state is still shown, in the player\'s language'
+  );
   assert.match(engine, /const label = squadGateLabel\(value, isAr\);/, 'an unnamed squad gate goes through the label');
   assert.doesNotMatch(
     engine,
