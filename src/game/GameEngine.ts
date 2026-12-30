@@ -40,6 +40,8 @@ import {
   type EnemyPoolWorld,
 } from './engine/EnemySystem';
 import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/CameraRig';
+import { LOBBY_CAMERA } from './lobbyFrame';
+import { daylightSkyHex } from './daylight';
 import { buildHudSnapshot } from './engine/HudBridge';
 import {
   spawnAcidPool,
@@ -510,8 +512,8 @@ export class GameEngine {
     this.sunLight.intensity = 2.45;
 
     // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
-    this.camera.position.set(0, 1.54, 5.75);
-    this.camera.lookAt(0, 0.36, 0);
+    this.camera.position.set(0, LOBBY_CAMERA.height, LOBBY_CAMERA.distance);
+    this.camera.lookAt(0, LOBBY_CAMERA.lookAtY, 0);
   }
 
   public showLobbyHero(hero: HeroDef, weapon: WeaponDef, forceRebuild = false): void {
@@ -615,7 +617,9 @@ export class GameEngine {
     const activeCity =
       params.mode === 'campaign' ? findCityForCampaignStage(params.stage.stage) : null;
 
-    this.scene.background = new THREE.Color(activeCity ? activeCity.skyHex : this.currentChapter.skyHex);
+    this.scene.background = new THREE.Color(
+      daylightSkyHex(activeCity ? activeCity.skyHex : this.currentChapter.skyHex)
+    );
     this.scene.fog = new THREE.FogExp2(
       activeCity ? activeCity.fogHex : this.currentChapter.fogHex,
       this.currentChapter.fogDensity * this.graphics.fogScale

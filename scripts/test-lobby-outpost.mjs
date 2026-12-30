@@ -35,3 +35,25 @@ test('the outpost is lit and shadowed like the rest of the scene', () => {
 test('the sky behind the outpost is the scene background', () => {
   assert.match(engine, /this\.scene\.background = new THREE\.Color\(0x0ea5e9\)/, 'lobby sky comes from the background');
 });
+
+const { OUTPOST_ANCHORS, lobbyFrameNdc, LOBBY_CAMERA } = await import('../src/game/lobbyFrame.ts');
+
+test('every outpost anchor is inside the portrait frame it ships on', () => {
+  // 360x844 and 390x844 are the two phones the reviewer measures on; portrait is the narrow case,
+  // and a prop outside this frame is a prop nobody sees.
+  for (const [w, h] of [[360, 844], [390, 844]]) {
+    const aspect = w / h;
+    for (const [name, p] of Object.entries(OUTPOST_ANCHORS)) {
+      const ndc = lobbyFrameNdc(p.x, p.y, p.z, aspect);
+      assert.ok(Math.abs(ndc.x) <= 0.92, `${name} sits at ndc.x ${ndc.x.toFixed(2)} on ${w}x${h}, off the side`);
+      assert.ok(Math.abs(ndc.y) <= 0.95, `${name} sits at ndc.y ${ndc.y.toFixed(2)} on ${w}x${h}, off the top or bottom`);
+    }
+  }
+});
+
+test('the outpost sits behind the hero, not around him', () => {
+  for (const [name, p] of Object.entries(OUTPOST_ANCHORS)) {
+    assert.ok(p.z < -3.6, `${name} is at z ${p.z}, in front of the framing pillars`);
+  }
+  assert.ok(LOBBY_CAMERA.distance > 0 && LOBBY_CAMERA.height > 0, 'the lobby pose must be the one the test projects with');
+});
