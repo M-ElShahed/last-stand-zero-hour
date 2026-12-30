@@ -290,6 +290,13 @@ export default function LastStandGame(props: GameShellProps) {
     };
   }, [inCombat, user]);
 
+  // The gate boards are canvas textures, so they do not follow React: the engine has to be told, and
+  // told again whenever the language changes, or a mid-run switch leaves English boards on an Arabic
+  // screen until the next run.
+  useEffect(() => {
+    engineRef.current?.setLanguage(lang === 'ar' ? 'ar' : 'en');
+  }, [lang]);
+
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = isAr ? 'rtl' : 'ltr';
@@ -776,6 +783,7 @@ export default function LastStandGame(props: GameShellProps) {
       attachmentLevels: profile.attachmentLevels,
       alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
       squadHeroes,
+      lang,
     });
   };
 

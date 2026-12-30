@@ -79,9 +79,9 @@ test('a squad gate without a named hero no longer prints a bare +2', () => {
 
 test('the gate panel draws the name, the lock state and the perk', () => {
   assert.match(engine, /import \{ heroGateTrait, squadGateLabel \} from '\.\/heroPassive';/);
-  assert.match(engine, /subText = heroGateTrait\(gate\.heroId, hero\?\.ultimateEn \?\? '', hero\?\.ultimateAr \?\? '', false\);/);
+  assert.match(engine, /subText = heroGateTrait\(gate\.heroId, hero\?\.ultimateEn \?\? '', hero\?\.ultimateAr \?\? '', isAr\);/);
   assert.match(engine, /stateText = locked \? 'LOCKED · SHOOT' : 'READY';/, 'the lock state is still shown');
-  assert.match(engine, /const label = squadGateLabel\(value, false\);/, 'an unnamed squad gate goes through the label');
+  assert.match(engine, /const label = squadGateLabel\(value, isAr\);/, 'an unnamed squad gate goes through the label');
   assert.doesNotMatch(
     engine,
     /bigText = value >= 0 \? `\+\$\{Math\.max\(1, value\)\}` : `\$\{value\}`;/,
@@ -101,4 +101,41 @@ test('a long trait line shrinks to fit instead of running into the frame', () =>
   // whether it can.
   assert.match(engine, /ctx\.font = fittedFont\(subText, 25, 15\);/, 'the trait line may shrink to 15px');
   assert.doesNotMatch(engine, /fittedFont\(subText, 25, 22\)/, 'the old floor is gone, not shadowed');
+});
+
+test('the board is drawn in the player\'s language, not in English always', () => {
+  // Zaki's note on #110: both label calls passed a literal `false`, so an Arabic player read English
+  // boards. The engine now carries the language and the panel reads it.
+  assert.match(engine, /private language: 'ar' \| 'en' = 'en';/, 'the engine must hold the language');
+  assert.match(
+    engine,
+    /const isAr = this\.language === 'ar';/,
+    'the panel derives its language from the engine, not from a constant'
+  );
+  assert.match(
+    engine,
+    /heroGateTrait\(gate\.heroId, hero\?\.ultimateEn \?\? '', hero\?\.ultimateAr \?\? '', isAr\)/,
+    'the trait line must receive the real language'
+  );
+  assert.match(engine, /squadGateLabel\(value, isAr\)/, 'and so must the squad label');
+  assert.doesNotMatch(engine, /heroGateTrait\([^)]*, false\)/, 'the literal false must not come back');
+  assert.doesNotMatch(engine, /squadGateLabel\(value, false\)/, 'nor on the squad label');
+});
+
+test('changing language repaints the boards already on the road', () => {
+  // A setter that only stores the value leaves English boards on an Arabic screen until the next run:
+  // the value changed and nothing used it, which is the defect this whole day has been about.
+  assert.match(engine, /public setLanguage\(lang: 'ar' \| 'en'\): void \{/, 'the engine needs a language setter');
+  assert.match(
+    engine,
+    /public setLanguage\(lang: 'ar' \| 'en'\): void \{[\s\S]{0,400}?for \(const gate of this\.gates\) \{\s*if \(!gate\.triggered\) this\.redrawGateCanvas\(gate\);/,
+    'and it must repaint the gates that are still on the road'
+  );
+  assert.match(engine, /this\.language = params\.lang \?\? this\.language;/, 'a run starts in the language it was given');
+  assert.match(
+    lobby,
+    /engineRef\.current\?\.setLanguage\(lang === 'ar' \? 'ar' : 'en'\);/,
+    'the screen must tell the engine when the language changes'
+  );
+  assert.match(lobby, /\n      lang,\n    \}\);/, 'and pass it when a run starts');
 });
