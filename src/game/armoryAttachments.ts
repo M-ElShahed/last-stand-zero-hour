@@ -59,3 +59,57 @@ export function buyNextAttachmentTier(
   const result = purchaseAttachmentTier(gold, levels, slot, offer.tier + 1);
   return { ok: result.ok, gold: result.gold, levels: result.levels, reason: result.reason };
 }
+
+export interface PurchasableProfile {
+  gold: number;
+  attachmentLevels?: AttachmentLevels;
+}
+
+export interface LocalPurchase<T> {
+  ok: boolean;
+  reason?: string;
+  /** The profile after the purchase, or the one that came in when it could not happen. */
+  profile: T;
+}
+
+/** One tier purchase applied to a profile object, without saving it. */
+export function applyAttachmentPurchase<T extends PurchasableProfile>(
+  base: T,
+  slot: AttachmentSlot
+): LocalPurchase<T> {
+  const res = buyNextAttachmentTier(base.gold, base.attachmentLevels, slot);
+  if (!res.ok) return { ok: false, reason: res.reason, profile: base };
+  return {
+    ok: true,
+    profile: { ...base, gold: res.gold, attachmentLevels: res.levels } as T,
+  };
+}
+
+export interface SavedPurchase<T> {
+  ok: boolean;
+  reason?: string;
+  /** What the player has to end up with. */
+  profile: T;
+  rolledBack: boolean;
+}
+
+/**
+ * Buy, then save. If the save fails the purchase is undone: the player keeps the gold and the tier
+ * they had, rather than paying for something that never reached the account. A screen that takes the
+ * money and does not deliver is worse than a screen that refuses the sale.
+ *
+ * Nothing is applied to the caller's state here - the returned profile is the one the player must
+ * end up with, and the caller applies it only once this settles. That is what keeps a purchase from
+ * ever existing locally without having been written.
+ */
+export async function purchaseAttachmentWithSave<T extends PurchasableProfile>(
+  base: T,
+  slot: AttachmentSlot,
+  save: (next: T) => Promise<boolean>
+): Promise<SavedPurchase<T>> {
+  const local = applyAttachmentPurchase(base, slot);
+  if (!local.ok) return { ok: false, reason: local.reason, profile: base, rolledBack: false };
+  const saved = await save(local.profile);
+  if (saved) return { ok: true, profile: local.profile, rolledBack: false };
+  return { ok: false, reason: 'save_failed', profile: base, rolledBack: true };
+}

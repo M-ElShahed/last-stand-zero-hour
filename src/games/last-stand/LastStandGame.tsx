@@ -88,11 +88,14 @@ import {
   normalizeAttachmentTier,
   type AttachmentSlot,
 } from '../../game/attachments';
-import { attachmentOffer, buyNextAttachmentTier } from '../../game/armoryAttachments';
+import { attachmentOffer, purchaseAttachmentWithSave } from '../../game/armoryAttachments';
 import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
 import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
+import { runProfileSave } from '../../platform/profileSave';
+import { createSerialQueue } from '../../platform/saveQueue';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
   GameEngine,
@@ -365,6 +368,16 @@ export default function LastStandGame(props: GameShellProps) {
   }, [user]);
 
   const savingRef = useRef<boolean>(false);
+  const purchaseQueueRef = useRef(
+    createSerialQueue((error) => {
+      void reportCrash({
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : '',
+        context: 'last-stand:purchaseQueue',
+        stage: 0,
+      });
+    })
+  );
   const attemptCountsRef = useRef<Record<string, number>>({});
   // The server's run session, when it gives us one. Null is a normal state: offline, a static dev
   // server, or an older build. Verification treats null as an offline fallback, so a guest is
@@ -375,50 +388,73 @@ export default function LastStandGame(props: GameShellProps) {
   const isArRef = useRef<boolean>(isAr);
   isArRef.current = isAr;
 
-  // Persist helper: saves to cloud if signed in, or seamlessly to localStorage for Guest play
+  // Persist helper: saves to cloud if signed in, or to localStorage for Guest play. The decision of
+  // whether the profile actually landed lives in runProfileSave, so it can be tested against a real
+  // failing writer instead of a stub that returns false.
   const persistProfile = useCallback(
-    async (next: PlayerProfileDoc, runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>): Promise<boolean> => {
+    async (
+      next: PlayerProfileDoc,
+      runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>,
+      rollbackTo?: PlayerProfileDoc
+    ): Promise<boolean> => {
       if (savingRef.current) return false;
-      const prev = profileRef.current;
+      // A caller that already moved profileRef.current forward has to name the state to fall back
+      // to, or the rollback would restore the very change it is meant to undo.
+      const prev = rollbackTo ?? profileRef.current;
       setProfile(next);
       setSyncNotice(null);
       const activeUser = auth.currentUser;
-      if (!activeUser) {
-        try {
-          localStorage.setItem(GUEST_KEY, JSON.stringify(next));
-        } catch {
-          /* ignore storage quota */
-        }
-        return true;
+      const uid = activeUser ? activeUser.uid : null;
+      const owned: PlayerProfileDoc | null = uid
+        ? {
+            ...next,
+            ownerId: uid,
+            displayName: (activeUser?.displayName || next.displayName || 'Commander').slice(0, 40),
+          }
+        : null;
+      if (uid) {
+        savingRef.current = true;
+        setSaving(true);
       }
-      savingRef.current = true;
-      setSaving(true);
       try {
-        const owned: PlayerProfileDoc = {
-          ...next,
-          ownerId: activeUser.uid,
-          displayName: (activeUser.displayName || next.displayName || 'Commander').slice(0, 40),
-        };
-        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, owned);
-        await savePlayerProfile(owned);
-        if (runToRecord) {
-          await recordRunHistory(runToRecord);
-        }
-        return true;
-      } catch (err: unknown) {
-        setProfile(prev);
-        const msg = formatSyncError(err, isArRef.current);
-        setSyncNotice(msg);
-        void reportCrash({
-          message: err instanceof Error ? err.message : String(err),
-          stack: err instanceof Error ? err.stack : '',
-          context: 'last-stand:persistProfile',
-          stage: prev.highestStage,
+        const outcome = await runProfileSave({
+          ownerId: uid,
+          writeGuest: () => saveGuestProfile(GUEST_KEY, next),
+          writeCloud: owned ? () => savePlayerProfile(owned) : () => Promise.resolve(),
+          cacheAccount: owned
+            ? () => saveCachedAccountProfile('last-stand', uid as string, GUEST_KEY, owned)
+            : undefined,
+          recordRun: runToRecord ? () => recordRunHistory(runToRecord) : undefined,
         });
+        if (outcome.runRecordFailed) {
+          void reportCrash({
+            message: 'run history was not recorded',
+            stack: '',
+            context: 'last-stand:persistProfile:runHistory',
+            stage: next.highestStage,
+          });
+        }
+        if (outcome.ok) return true;
+        // Nothing reached the device or the account: put the player back where they were and say so.
+        profileRef.current = prev;
+        setProfile(prev);
+        if (outcome.reason === 'cloud') {
+          setSyncNotice(formatSyncError(outcome.error, isArRef.current));
+          void reportCrash({
+            message: outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
+            stack: outcome.error instanceof Error ? outcome.error.stack : '',
+            context: 'last-stand:persistProfile',
+            stage: prev.highestStage,
+          });
+        } else {
+          setSyncNotice(guestSaveMessage(outcome.reason, isArRef.current));
+        }
         return false;
       } finally {
-        savingRef.current = false;
-        setSaving(false);
+        if (uid) {
+          savingRef.current = false;
+          setSaving(false);
+        }
       }
     },
     []
@@ -936,17 +972,46 @@ export default function LastStandGame(props: GameShellProps) {
     persistProfile(next);
   };
 
+  const waitForSaveIdle = async (): Promise<boolean> => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (!savingRef.current) return true;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return !savingRef.current;
+  };
+
   const handleBuyAttachment = (slot: AttachmentSlot) => {
-    // Read the live profile, not the render's copy: two taps in the same tick both have to start
-    // from what the first one produced, or the second overwrites the first and the player pays for
-    // a tier that disappears.
-    const base = profileRef.current;
-    const res = buyNextAttachmentTier(base.gold, base.attachmentLevels, slot);
-    if (!res.ok) return;
-    sound.playClaimReward();
-    const next: PlayerProfileDoc = { ...base, gold: res.gold, attachmentLevels: res.levels };
-    profileRef.current = next;
-    persistProfile(next);
+    // Purchases are serialised, so a second tap waits for the first save instead of being applied
+    // locally and never written. Nothing touches profileRef, the state or the sound until the save
+    // has settled: the profile the player ends up with is whatever purchaseAttachmentWithSave
+    // returns, which is the purchase when the write landed and the original when it did not.
+    void purchaseQueueRef.current.run(async () => {
+      const base = profileRef.current;
+      if (!(await waitForSaveIdle())) {
+        setSyncNotice(
+          isArRef.current
+            ? 'فيه حفظ شغال، جرّب تاني بعد لحظة.'
+            : 'A save is in progress - try again in a moment.'
+        );
+        return;
+      }
+      const result = await purchaseAttachmentWithSave(base, slot, (next) =>
+        persistProfile(next, undefined, base)
+      );
+      profileRef.current = result.profile;
+      if (result.ok) {
+        sound.playClaimReward();
+        return;
+      }
+      if (result.rolledBack) {
+        setProfile(result.profile);
+        setSyncNotice(
+          isArRef.current
+            ? 'الحفظ فشل — الذهب والمستوى رجعوا زي ما كانوا.'
+            : 'The save failed - your gold and tier are unchanged.'
+        );
+      }
+    });
   };
 
   const handleClaimBattlePass = (tierNum: number) => {
