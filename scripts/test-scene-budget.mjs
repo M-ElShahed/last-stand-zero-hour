@@ -133,11 +133,13 @@ function combatEnvironment() {
 const { group: combatScene, segments } = combatEnvironment();
 const combat = measure(combatScene);
 
-// The budget, anchored to the measurement this file prints: 109 draw calls, 3,158 triangles and 21
+// The budget, anchored to the measurement this file prints: 105 draw calls, 3,078 triangles and 20
 // materials for the sky and four road segments - the static combat scene, assembled by the engine's own
 // call, after each segment is baked to one mesh per material.
 //
-// Draw calls are frozen at 109. The merge brought this from 149 and nothing may raise it. Each one is a separate submission with its own matrix and material, and
+// Draw calls are frozen at 105. The merge brought this from 149, and removing the two lamp halo cones
+// from each of the four segments took it from 109 to 105: they were four submissions drawing a shape
+// that did nothing, since the lamp's own light was already there. Nothing may raise this number. Each one is a separate submission with its own matrix and material, and
 // 20 materials means 20 shader states before a single zombie is drawn. Nothing may raise it.
 //
 // This number used to be 163 because the measurement added `buildOutpostProps()`, which is lobby
@@ -153,7 +155,7 @@ const combat = measure(combatScene);
 // frame, not proof of a dropped one.
 //
 const BUDGET = {
-  drawCalls: 109,
+  drawCalls: 105,
   triangles: 40_000,
 };
 

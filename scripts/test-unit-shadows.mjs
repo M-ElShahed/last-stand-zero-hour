@@ -81,3 +81,16 @@ test('the rig uses the transform, and the soft edge lives in the alpha', async (
   const softBand = stops.filter(([, alpha]) => alpha > 0 && alpha < alphas[0]).length;
   assert.ok(softBand >= 2, 'one step between solid and clear is a hard edge with extra words');
 });
+/**
+ * The lamp halo cones, which Zaki traced to the same complaint: two open cones per road segment, four
+ * segments, eight grey ellipses lying on the asphalt at the shoulder. They drew nothing - the lamp's own
+ * light was already there - and they cost a submission each.
+ */
+test('the lamp halo cones are gone, and the bulb stays', async () => {
+  const source = await readSource('src/game/environment.ts');
+  const rig = codeOnly(source);
+  assert.doesNotMatch(rig, /ConeGeometry/, 'a cone is still being built for a lamp');
+  assert.doesNotMatch(rig, /lampHaloMat/, 'the halo material is still there');
+  assert.match(rig, /lampGlowMat/, 'the bulb itself must stay: the lamp is still a lamp');
+  assert.match(rig, /CylinderGeometry\(0\.08, 0\.11, 6\.2, 6\)/, 'the post must stay');
+});
