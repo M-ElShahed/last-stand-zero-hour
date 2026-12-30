@@ -118,6 +118,7 @@ import { redGateStartValue } from './redGate';
 import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
 import { gatePipCount, gatePipsFilled, gateAtFlipPoint } from './gateCharge';
 import { heroGateTrait, squadGateLabel } from './heroPassive';
+import { DEATH_FALL_SEC, deathFallPose, deathGroundY } from './deathFall';
 import { gateText } from './gateCopy';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
@@ -2151,7 +2152,8 @@ export class GameEngine {
         0.4 + Math.random() * 0.3,
         -(1.1 + Math.min(1.0, knockback * 1.0))
       );
-      z.deathSpin.set(z.rig.deathAction ? -2.2 : -11.5, (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 3.5);
+      // Only the direction matters now: the fall itself is in deathFall.ts, capped at a quarter turn.
+      z.deathSpin.set(Math.random() < 0.5 ? -1 : 1, 0, 0);
       this.kills += 1;
       // A drop is owed at 15 kills, then every 20, counted from the drops taken rather than from a
       // milestone list, so an ignored chip keeps one waiting instead of stacking several. The engine
@@ -3542,6 +3544,7 @@ export class GameEngine {
 
       if (z.dying) {
         z.deathTimer -= dt;
+        z.deathElapsed = (z.deathElapsed ?? 0) + dt;
         z.rig.mixer?.update(dt);
         z.rig.root.position.addScaledVector(z.deathVel, dt);
         z.deathVel.y -= 16 * dt;
@@ -3550,8 +3553,12 @@ export class GameEngine {
           z.deathVel.y = 0;
           z.deathVel.multiplyScalar(0.82);
         }
-        z.rig.root.rotation.x += z.deathSpin.x * dt;
-        z.rig.root.rotation.z += z.deathSpin.z * dt;
+        // A body falls once and lies still. The old code added the spin every frame with no cap, which
+        // is why they rolled along the road with half of themselves under it: see deathFall.ts.
+        const fall = deathFallPose(z.deathElapsed ?? 0, z.deathSpin.x, DEATH_FALL_SEC);
+        z.rig.root.rotation.x = fall.pitch;
+        z.rig.root.rotation.z = fall.roll;
+        z.rig.root.position.y = deathGroundY(z.rig.root.position.y);
         // Fade out where it fell instead of vanishing on a frame boundary.
         const fade = Math.min(1, Math.max(0, z.deathTimer / 0.45));
         if (fade < 1) {
