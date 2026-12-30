@@ -117,6 +117,7 @@ import { redGateStartValue } from './redGate';
 import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
 import { gatePipCount, gatePipsFilled, gateAtFlipPoint } from './gateCharge';
 import { heroGateTrait, squadGateLabel } from './heroPassive';
+import { gateText } from './gateCopy';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -1553,7 +1554,7 @@ export class GameEngine {
     const isAr = this.language === 'ar';
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
     const lockMax = gate.lockMaxHp ?? 0;
-    let subText = 'FIRE RATE';
+    let subText = gateText('fireRate', isAr);
     /** The lock state, drawn small between the name and the perk. Empty for every other gate. */
     let stateText = '';
     if (kind === 'squad') {
@@ -1565,23 +1566,23 @@ export class GameEngine {
         const hero = getHeroById(gate.heroId as never);
         bigText = (hero ? hero.nameEn.split(' ').pop() ?? hero.nameEn : gate.heroId).toUpperCase();
         subText = heroGateTrait(gate.heroId, hero?.ultimateEn ?? '', hero?.ultimateAr ?? '', isAr);
-        stateText = locked ? 'LOCKED · SHOOT' : 'READY';
+        stateText = locked ? gateText('lockedShoot', isAr) : gateText('ready', isAr);
       } else {
         const label = squadGateLabel(value, isAr);
         bigText = label.big;
         subText = label.sub;
       }
     } else if (kind === 'damage') {
-      subText = 'DAMAGE';
+      subText = gateText('damage', isAr);
     } else if (kind === 'heal') {
       bigText = `+${Math.max(15, value)}%`;
-      subText = 'MEDKIT';
+      subText = gateText('medkit', isAr);
     } else if (kind === 'explosive') {
-      bigText = value >= 0 ? 'ACTIVE' : `${value}`;
-      subText = 'BLAST AMMO';
+      bigText = value >= 0 ? gateText('active', isAr) : `${value}`;
+      subText = gateText('blastAmmo', isAr);
     } else if (kind === 'trap') {
-      bigText = value >= 0 ? '+30% DMG' : `TRAP ${value}`;
-      subText = value >= 0 ? 'JACKPOT!' : 'JAM + -35HP';
+      bigText = value >= 0 ? gateText('trapDamage', isAr) : `${gateText('trap', isAr)} ${value}`;
+      subText = value >= 0 ? gateText('jackpot', isAr) : gateText('jam', isAr);
     }
 
     // The canvas is 256px wide but the labels are not: "TRAP -5" / "JAM + -35HP" run past the panel
@@ -3249,7 +3250,7 @@ export class GameEngine {
         g.triggered = true;
         this.emitFloating(
           new THREE.Vector3(this.playerX, 2.5, PLAYER_Z),
-          'LOCKED · SHOOT IT',
+          gateText('lockedShootIt', this.language === 'ar'),
           '#fbbf24',
           true
         );
