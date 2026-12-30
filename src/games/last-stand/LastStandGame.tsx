@@ -28,6 +28,7 @@ import {
   Zap, Clock } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { PerkPickerModal } from '../../components/PerkPickerModal';
 import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
 import { startAntiCheatSession, verifyAntiCheatRun } from '../../shared/security/antiCheat';
@@ -79,6 +80,8 @@ import {
   type HeroId,
   type DailyMissionDef,
   type MissionDef,
+  type PerkDef,
+  type PerkId,
   type WeaponId,
 } from '../../game/data';
 import {
@@ -226,12 +229,30 @@ export default function LastStandGame(props: GameShellProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // A drop is raised by the engine on a kill count; the chip in the HUD opens the picker, so a
+  // firefight is never interrupted by a choice the player did not ask for. Both paths go through the
+  // engine, which owns the pool, the pause and the "already owned" set.
+  const openPerkPicker = () => {
+    const choices = engineRef.current?.offerPerkChoices();
+    if (!choices || choices.length === 0) return;
+    addBreadcrumb('perk:open');
+    setPerkChoices(choices);
+  };
+
+  const handleSelectPerk = (id: PerkId) => {
+    addBreadcrumb(`perk:${id}`);
+    setPerkChoices(null);
+    engineRef.current?.selectPerk(id);
+  };
+
   const profileRef = useRef<PlayerProfileDoc>(profile);
   profileRef.current = profile;
 
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
+  // Cards for an open perk drop, or null when the picker is closed.
+  const [perkChoices, setPerkChoices] = useState<PerkDef[] | null>(null);
   const [showAdminQa, setShowAdminQa] = useState<boolean>(false);
   const [adminQaBusy, setAdminQaBusy] = useState<boolean>(false);
   const [adminQaNotice, setAdminQaNotice] = useState<string | null>(null);
@@ -499,6 +520,7 @@ export default function LastStandGame(props: GameShellProps) {
           intelGold += found.gold;
         }
         discoveriesRef.current = [];
+        setPerkChoices(null);
 
         const updated: PlayerProfileDoc = {
           ...cur,
@@ -2529,6 +2551,31 @@ export default function LastStandGame(props: GameShellProps) {
               </button>
             )}
 
+            {/* A perk drop is owed. A chip the player taps, not a modal that lands mid-firefight:
+                the pause is theirs to take, and it is the only way the picker opens. */}
+            {hud.perkReady && (
+              <button
+                type="button"
+                className="reward-toast-pill interactive"
+                onClick={openPerkPicker}
+                style={{
+                  cursor: 'pointer',
+                  border: '1px solid rgba(251,191,36,0.75)',
+                  background: 'rgba(251,191,36,0.18)',
+                  color: '#fde047',
+                  fontWeight: 900,
+                  fontSize: 12,
+                  padding: '8px 12px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Sparkles size={14} />
+                {isAr ? 'إمداد تكتيكي — اختر قدرة' : 'SUPPLY DROP — PICK A PERK'}
+              </button>
+            )}
+
             {/* Bottom-right: Grenade & Ultimate arranged horizontally for the right thumb */}
             <div className="skill-stack interactive" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
               <button
@@ -2957,6 +3004,10 @@ export default function LastStandGame(props: GameShellProps) {
           onClaim={handleClaimDailyStreak}
           onClose={() => setShowDaily(false)}
         />
+      )}
+
+      {perkChoices && (
+        <PerkPickerModal choices={perkChoices} isAr={isAr} onSelect={handleSelectPerk} />
       )}
 
       {showLeaderboard && (

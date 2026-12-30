@@ -63,6 +63,8 @@ export interface CombatHudSnapshot {
   mutatorLabelEn: string;
   mutatorLabelAr: string;
   mutatorColorHex: string;
+  /** True while a perk drop is owed, so the HUD chip is up. */
+  perkReady: boolean;
   /** Endless run clock as MM:SS; empty in campaign, which has its own stage timer. */
   runClock: string;
   /** Seconds until the next Endless boss, and which kind it is. */
@@ -108,6 +110,8 @@ export interface HudSource {
   ammoConfig: AmmoConfig;
   dodgeReadiness: number;
   mutator?: MutatorDef;
+  /** A perk drop is owed: the HUD shows the chip that opens the picker. */
+  perkReady?: boolean;
 }
 
 
@@ -191,5 +195,6 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     mutatorLabelEn: (src.mutator ?? MUTATORS.none).labelEn,
     mutatorLabelAr: (src.mutator ?? MUTATORS.none).labelAr,
     mutatorColorHex: (src.mutator ?? MUTATORS.none).colorHex,
+    perkReady: Boolean(src.perkReady),
   };
 }
