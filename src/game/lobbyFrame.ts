@@ -112,8 +112,10 @@ export interface OutpostProp {
 
 export const OUTPOST_PROPS: readonly OutpostProp[] = [
   { name: 'apron', kind: 'slab', x: 0, y: -0.32, z: -6.2, width: 9, height: 0.3, depth: 6.4 },
+  // One circle, not two. The deck disc under this ring lost its painted H when the camera angle made
+  // ground paint unreadable, and a bare disc with no marking is a fourth concentric round thing on a
+  // small apron: it read as a pattern rather than as a place. The ring frames the hero and stays.
   { name: 'helipadRing', kind: 'disc', x: 0.4, y: -0.2, z: -6.9, width: 4.0, height: 0.05, depth: 4.0 },
-  { name: 'helipadDisc', kind: 'disc', x: 0.4, y: -0.15, z: -6.9, width: 3.6, height: 0.06, depth: 3.6 },
   { name: 'radarMast', kind: 'mast', x: -1.9, y: 1.05, z: -9.2, width: 0.1, height: 2.3, depth: 0.1 },
   { name: 'radarDish', kind: 'housing', x: -1.9, y: 2.2, z: -9.2, width: 0.44, height: 0.34, depth: 0.2 },
   { name: 'antennaShort', kind: 'mast', x: 1.35, y: 0.95, z: -9.0, width: 0.07, height: 2.0, depth: 0.07 },
