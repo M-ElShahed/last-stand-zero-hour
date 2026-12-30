@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import ts from 'typescript';
+
+/**
+ * The hero passive, in words, and the end of the bare `+2` on a squad gate.
+ *
+ * Mahmoud: "we added the hero gates and we did not remove the +2, and we did not know the passive of
+ * each hero." The perk was real - `aggregateSquadPerks` has applied it since Wave 3B - and it was
+ * written nowhere a player reads, so the choice a hero gate poses was a choice between names.
+ *
+ * The numbers in the labels come from `SQUAD_PERK_VALUES`, so a balance retune changes the text with
+ * it. These tests check the relationship rather than the digits, and then check that the engine and
+ * the lobby actually call the module - the wiring, which is what keeps going missing.
+ */
+
+async function loadTs(relPath, rewrite = []) {
+  let source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+  for (const [from, to] of rewrite) source = source.split(from).join(to);
+  const transpiled = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText;
+  const url = `data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`;
+  return { url, mod: await import(url) };
+}
+
+const rolesModule = await loadTs('../src/game/squadRoles.ts');
+const roles = rolesModule.mod;
+// A data: module cannot resolve a relative import, so the perk values are spliced in as the module
+// that was just loaded - the labels still read the real constants, not copies of them.
+const passiveModule = await loadTs('../src/game/heroPassive.ts', [["'./squadRoles'", `'${rolesModule.url}'`]]);
+const passive = passiveModule.mod;
+const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+const lobby = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+
+test('every hero with a squad perk has a line, and the line carries the real number', () => {
+  const values = roles.SQUAD_PERK_VALUES;
+  const sara = passive.heroPassive('sara');
+  assert.ok(sara, 'Sara has a perk, so she needs a line');
+  assert.ok(sara.en.includes(String(Math.round(values.saraHealShare * 100))), 'the share comes from the perk');
+  assert.ok(sara.en.includes(String(values.saraIntervalSec)), 'and so does the interval');
+  assert.ok(sara.ar.length > 0 && sara.ar !== sara.en, 'Arabic is written, not copied');
+
+  for (const id of ['tarek', 'nour', 'elena']) {
+    const line = passive.heroPassive(id);
+    assert.ok(line && line.en.length > 0 && line.ar.length > 0, `${id} needs a line in both languages`);
+  }
+  assert.ok(passive.heroPassive('tarek').en.includes(String(Math.round(values.tarekBreachReduction * 100))));
+  assert.ok(passive.heroPassive('nour').en.includes(String(Math.round(values.nourArmorShred * 100))));
+  assert.ok(passive.heroPassive('elena').en.includes(String(Math.round(values.elenaSpecialBonus * 100))));
+});
+
+test('the label follows the perk when the perk is retuned', async () => {
+  // The weakness of a label test is that a hardcoded copy of the number passes it. So the perk is
+  // changed in the module and the label has to change with it: if someone writes "+4% squad HP" as
+  // a string, this fails the moment the balance moves, which is the only moment it matters.
+  const retuned = await loadTs('../src/game/squadRoles.ts', [['saraHealShare: 0.04', 'saraHealShare: 0.09']]);
+  const relabeled = await loadTs('../src/game/heroPassive.ts', [["'./squadRoles'", `'${retuned.url}'`]]);
+  assert.match(relabeled.mod.heroPassive('sara').en, /9%/, 'the share in the label must come from the perk');
+  assert.doesNotMatch(relabeled.mod.heroPassive('sara').en, /4%/, 'and not from a copy of the old number');
+});
+
+test('a hero with no squad perk says so by showing their ultimate, not by inventing one', () => {
+  assert.equal(passive.heroPassive('marcus'), null, 'Marcus brings no squad perk; a fake line would be a lie');
+  assert.equal(passive.heroGateTrait('marcus', 'AIRSTRIKE', 'ضربة جوية', false), 'AIRSTRIKE');
+  assert.equal(passive.heroGateTrait('marcus', 'AIRSTRIKE', 'ضربة جوية', true), 'ضربة جوية');
+  assert.match(passive.heroGateTrait('sara', 'X', 'Y', false), /squad HP/, 'a hero with a perk shows the perk');
+});
+
+test('a squad gate without a named hero no longer prints a bare +2', () => {
+  const label = passive.squadGateLabel(2, false);
+  assert.notEqual(label.big, '+2', 'the number on its own told a player nothing');
+  assert.match(label.big, /2/, 'the count is still there');
+  assert.match(label.big, /MATE/, 'but it says what it counts');
+  assert.match(label.sub, /5/, 'and the cap');
+  assert.match(passive.squadGateLabel(1, true).big, /مقاتل/, 'Arabic has its own words');
+});
+
+test('the gate panel draws the name, the lock state and the perk', () => {
+  assert.match(engine, /import \{ heroGateTrait, squadGateLabel \} from '\.\/heroPassive';/);
+  assert.match(engine, /subText = heroGateTrait\(gate\.heroId, hero\?\.ultimateEn \?\? '', hero\?\.ultimateAr \?\? '', false\);/);
+  assert.match(engine, /stateText = locked \? 'LOCKED · SHOOT' : 'READY';/, 'the lock state is still shown');
+  assert.match(engine, /const label = squadGateLabel\(value, false\);/, 'an unnamed squad gate goes through the label');
+  assert.doesNotMatch(
+    engine,
+    /bigText = value >= 0 \? `\+\$\{Math\.max\(1, value\)\}` : `\$\{value\}`;/,
+    'the old bare-number label must be gone, not shadowed'
+  );
+});
+
+test('the lobby shows the perk next to the ultimate', () => {
+  assert.match(lobby, /import \{ heroPassive \} from '\.\.\/\.\.\/game\/heroPassive';/);
+  assert.match(lobby, /const passive = heroPassive\(h\.id\);/, 'the detail bar asks for the hero in front of the player');
+  assert.match(lobby, /\{isAr \? passive\.ar : passive\.en\}/, 'and renders it in the player\'s language');
+});

@@ -33,6 +33,7 @@ import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
 import { startAntiCheatSession, verifyAntiCheatRun } from '../../shared/security/antiCheat';
 import { clampRunStage } from './runStage';
+import { heroPassive } from '../../game/heroPassive';
 import {
   addBreadcrumb,
   flushGameplayTelemetry,
@@ -1658,6 +1659,20 @@ export default function LastStandGame(props: GameShellProps) {
                         <div className="detail-ult">
                           {isAr ? `${h.ultimateAr}: ${h.ultimateDescAr}` : `${h.ultimateEn}: ${h.ultimateDescEn}`}
                         </div>
+                        {/* The squad perk this hero brings. Mahmoud: "we did not know the passive of
+                            each hero" - it was real in the engine and written nowhere a player reads. */}
+                        {(() => {
+                          const passive = heroPassive(h.id);
+                          if (!passive) return null;
+                          return (
+                            <div
+                              className="detail-passive"
+                              style={{ fontSize: 11.5, color: '#a5f3fc', marginTop: 2, lineHeight: 1.35 }}
+                            >
+                              {isAr ? passive.ar : passive.en}
+                            </div>
+                          );
+                        })()}
                         <div className="stat-row">
                           <span className="stat-badge">HP {getEffectiveHeroHp(h, lvl)}</span>
                           <span className="stat-badge">DMG ×{getEffectiveHeroDamageMult(h, lvl)}</span>

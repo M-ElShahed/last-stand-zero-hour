@@ -89,6 +89,8 @@ import {
   getEffectiveHeroHp,
   getEffectiveWeaponDamage,
   type ChapterTheme,
+  getHeroById,
+  HEROES,
   PERKS,
   type HeroDef,
   type PerkDef,
@@ -113,7 +115,11 @@ import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type Squad
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { redGateStartValue } from './redGate';
 import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
+<<<<<<< HEAD
 import { gatePipCount, gatePipsFilled, gateAtFlipPoint } from './gateCharge';
+=======
+import { heroGateTrait, squadGateLabel } from './heroPassive';
+>>>>>>> 5097467 (feat(gates): a hero gate says who and what, and the bare +2 is gone)
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -1527,17 +1533,22 @@ export class GameEngine {
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
     const lockMax = gate.lockMaxHp ?? 0;
     let subText = 'FIRE RATE';
+    /** The lock state, drawn small between the name and the perk. Empty for every other gate. */
+    let stateText = '';
     if (kind === 'squad') {
       const locked = (gate.lockHp ?? 0) > 0;
-      if (gate.heroId && locked) {
-        bigText = gate.heroId.toUpperCase();
-        subText = 'LOCKED · SHOOT';
-      } else if (gate.heroId) {
-        bigText = gate.heroId.toUpperCase();
-        subText = 'READY';
+      if (gate.heroId) {
+        // The name of the teammate, then the reason to spend a magazine opening the lock: their
+        // squad perk. The panel used to print the old `+2` for a named hero too, which told a player
+        // nothing about what they were choosing between.
+        const hero = getHeroById(gate.heroId as never);
+        bigText = (hero ? hero.nameEn.split(' ').pop() ?? hero.nameEn : gate.heroId).toUpperCase();
+        subText = heroGateTrait(gate.heroId, hero?.ultimateEn ?? '', hero?.ultimateAr ?? '', false);
+        stateText = locked ? 'LOCKED · SHOOT' : 'READY';
       } else {
-        bigText = value >= 0 ? `+${Math.max(1, value)}` : `${value}`;
-        subText = 'SQUAD (MAX 5)';
+        const label = squadGateLabel(value, false);
+        bigText = label.big;
+        subText = label.sub;
       }
     } else if (kind === 'damage') {
       subText = 'DAMAGE';
@@ -1576,6 +1587,13 @@ export class GameEngine {
     ctx.font = fittedFont(bigText, 48, 22);
     ctx.strokeText(bigText, canvas.width / 2, 88);
     ctx.fillText(bigText, canvas.width / 2, 88);
+    if (stateText) {
+      ctx.font = fittedFont(stateText, 20, 16);
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeText(stateText, canvas.width / 2, 116);
+      ctx.fillText(stateText, canvas.width / 2, 116);
+      ctx.fillStyle = '#ffffff';
+    }
     ctx.font = fittedFont(subText, 25, 22);
     ctx.fillStyle = '#f8fafc';
     ctx.strokeText(subText, canvas.width / 2, 138);
