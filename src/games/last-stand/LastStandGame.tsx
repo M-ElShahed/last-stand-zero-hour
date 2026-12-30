@@ -93,6 +93,9 @@ import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
 import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
+import { runProfileSave } from '../../platform/profileSave';
+import { createSerialQueue } from '../../platform/saveQueue';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
   GameEngine,
@@ -365,7 +368,16 @@ export default function LastStandGame(props: GameShellProps) {
   }, [user]);
 
   const savingRef = useRef<boolean>(false);
-  const purchaseQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const purchaseQueueRef = useRef(
+    createSerialQueue((error) => {
+      void reportCrash({
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : '',
+        context: 'last-stand:purchaseQueue',
+        stage: 0,
+      });
+    })
+  );
   const attemptCountsRef = useRef<Record<string, number>>({});
   // The server's run session, when it gives us one. Null is a normal state: offline, a static dev
   // server, or an older build. Verification treats null as an offline fallback, so a guest is
@@ -376,7 +388,9 @@ export default function LastStandGame(props: GameShellProps) {
   const isArRef = useRef<boolean>(isAr);
   isArRef.current = isAr;
 
-  // Persist helper: saves to cloud if signed in, or seamlessly to localStorage for Guest play
+  // Persist helper: saves to cloud if signed in, or to localStorage for Guest play. The decision of
+  // whether the profile actually landed lives in runProfileSave, so it can be tested against a real
+  // failing writer instead of a stub that returns false.
   const persistProfile = useCallback(
     async (
       next: PlayerProfileDoc,
@@ -384,52 +398,63 @@ export default function LastStandGame(props: GameShellProps) {
       rollbackTo?: PlayerProfileDoc
     ): Promise<boolean> => {
       if (savingRef.current) return false;
-      // A caller that already moved profileRef.current forward (the Armory does, so a second tap
-      // sees the first) has to name the state to fall back to, or the rollback would restore the
-      // very change it is meant to undo.
+      // A caller that already moved profileRef.current forward has to name the state to fall back
+      // to, or the rollback would restore the very change it is meant to undo.
       const prev = rollbackTo ?? profileRef.current;
       setProfile(next);
       setSyncNotice(null);
       const activeUser = auth.currentUser;
-      if (!activeUser) {
-        try {
-          localStorage.setItem(GUEST_KEY, JSON.stringify(next));
-        } catch {
-          /* ignore storage quota */
-        }
-        return true;
+      const uid = activeUser ? activeUser.uid : null;
+      const owned: PlayerProfileDoc | null = uid
+        ? {
+            ...next,
+            ownerId: uid,
+            displayName: (activeUser?.displayName || next.displayName || 'Commander').slice(0, 40),
+          }
+        : null;
+      if (uid) {
+        savingRef.current = true;
+        setSaving(true);
       }
-      savingRef.current = true;
-      setSaving(true);
       try {
-        const owned: PlayerProfileDoc = {
-          ...next,
-          ownerId: activeUser.uid,
-          displayName: (activeUser.displayName || next.displayName || 'Commander').slice(0, 40),
-        };
-        await savePlayerProfile(owned);
-        // Only after the write landed: a cache that says "bought" while the account never got it
-        // survives a reload and turns a failed save into a lost purchase.
-        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, owned);
-        if (runToRecord) {
-          await recordRunHistory(runToRecord);
+        const outcome = await runProfileSave({
+          ownerId: uid,
+          writeGuest: () => saveGuestProfile(GUEST_KEY, next),
+          writeCloud: owned ? () => savePlayerProfile(owned) : () => Promise.resolve(),
+          cacheAccount: owned
+            ? () => saveCachedAccountProfile('last-stand', uid as string, GUEST_KEY, owned)
+            : undefined,
+          recordRun: runToRecord ? () => recordRunHistory(runToRecord) : undefined,
+        });
+        if (outcome.runRecordFailed) {
+          void reportCrash({
+            message: 'run history was not recorded',
+            stack: '',
+            context: 'last-stand:persistProfile:runHistory',
+            stage: next.highestStage,
+          });
         }
-        return true;
-      } catch (err: unknown) {
+        if (outcome.ok) return true;
+        // Nothing reached the device or the account: put the player back where they were and say so.
         profileRef.current = prev;
         setProfile(prev);
-        const msg = formatSyncError(err, isArRef.current);
-        setSyncNotice(msg);
-        void reportCrash({
-          message: err instanceof Error ? err.message : String(err),
-          stack: err instanceof Error ? err.stack : '',
-          context: 'last-stand:persistProfile',
-          stage: prev.highestStage,
-        });
+        if (outcome.reason === 'cloud') {
+          setSyncNotice(formatSyncError(outcome.error, isArRef.current));
+          void reportCrash({
+            message: outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
+            stack: outcome.error instanceof Error ? outcome.error.stack : '',
+            context: 'last-stand:persistProfile',
+            stage: prev.highestStage,
+          });
+        } else {
+          setSyncNotice(guestSaveMessage(outcome.reason, isArRef.current));
+        }
         return false;
       } finally {
-        savingRef.current = false;
-        setSaving(false);
+        if (uid) {
+          savingRef.current = false;
+          setSaving(false);
+        }
       }
     },
     []
@@ -960,7 +985,7 @@ export default function LastStandGame(props: GameShellProps) {
     // locally and never written. Nothing touches profileRef, the state or the sound until the save
     // has settled: the profile the player ends up with is whatever purchaseAttachmentWithSave
     // returns, which is the purchase when the write landed and the original when it did not.
-    purchaseQueueRef.current = purchaseQueueRef.current.then(async () => {
+    void purchaseQueueRef.current.run(async () => {
       const base = profileRef.current;
       if (!(await waitForSaveIdle())) {
         setSyncNotice(

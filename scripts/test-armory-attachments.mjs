@@ -103,7 +103,7 @@ test('two taps in the same tick both land', () => {
   // queue, so the second tap runs after the first save settles and starts from its result.
   const handler = screen.slice(screen.indexOf('const handleBuyAttachment'));
   const body = handler.slice(0, handler.indexOf('\n  };'));
-  assert.match(body, /purchaseQueueRef\.current = purchaseQueueRef\.current\.then\(/, 'purchases have to be queued');
+  assert.match(body, /purchaseQueueRef\.current\.run\(async \(\) => \{/, 'purchases have to be queued');
   assert.match(body, /const base = profileRef\.current;/, 'each queued purchase reads the live profile');
   assert.match(body, /profileRef\.current = result\.profile;/, 'and moves the ref only once the save settled');
 });
@@ -269,7 +269,8 @@ test('the handler rolls back through the same base it bought from', () => {
   const persistBody = persist.slice(0, persist.indexOf('\n    []\n  );'));
   assert.match(persistBody, /rollbackTo\?: PlayerProfileDoc/, 'persistProfile has to accept a rollback target');
   assert.match(persistBody, /const prev = rollbackTo \?\? profileRef\.current;/, 'and use it instead of the live ref');
-  const saveIdx = persistBody.indexOf('await savePlayerProfile(owned);');
-  const cacheIdx = persistBody.indexOf("saveCachedAccountProfile('last-stand'");
-  assert.ok(saveIdx > 0 && cacheIdx > saveIdx, 'the local cache must be written after the account save, not before');
+  // The ordering of the account write and the local cache lives in runProfileSave now, and is
+  // covered there against a real failing writer.
+  assert.match(persistBody, /cacheAccount:/, 'the cache write has to be handed to the save');
+  assert.match(persistBody, /await runProfileSave\(\{/, 'and the save has to go through it');
 });
