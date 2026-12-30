@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeStaticByMaterial } from './segmentMerge';
+import { tileTexture } from './surfaceTiles';
 import { daylightCssColor } from './daylight';
 import { OUTPOST_MATERIALS, OUTPOST_PROPS, type OutpostProp } from './lobbyFrame';
 import {
@@ -866,11 +867,15 @@ export function buildDetailedHighwaySegments(
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
     color: actId === 3 ? 0x333a45 : 0x5d646f,
+    // A flat albedo on a box is the whole of "it looks like coloured primitives": the concrete tile
+    // gives the kerb grain and joints, and costs no draw call.
+    map: tileTexture('concrete'),
     roughness: SIDEWALK_PROFILE.roughness,
     metalness: SIDEWALK_PROFILE.metalness,
   });
   const poleMat = new THREE.MeshStandardMaterial({
     color: 0x4c5a6b,
+    map: tileTexture('metal'),
     roughness: POLE_PROFILE.roughness,
     metalness: POLE_PROFILE.metalness,
   });
@@ -1088,6 +1093,7 @@ export function buildOutpostProps(): THREE.Group {
   const group = new THREE.Group();
 
   const apronMat = new THREE.MeshStandardMaterial({
+    map: tileTexture('concrete'),
     color: OUTPOST_MATERIALS.apron,
     roughness: 0.88,
     metalness: 0.04,

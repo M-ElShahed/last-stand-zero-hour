@@ -125,18 +125,20 @@ test('the masts stay visible against the near skyline layer', () => {
   assert.ok(lumOf(OUTPOST_MATERIALS.mast) > lumOf(nearLayer.color), 'the mast must be the lighter of the two');
 });
 
-test('the pad reads as a deck: a light rim under a darker deck', () => {
-  const ring = OUTPOST_PROPS.find((p) => p.name === 'helipadRing');
-  const disc = OUTPOST_PROPS.find((p) => p.name === 'helipadDisc');
-  assert.ok(ring && disc, 'the deck needs its rim');
-  assert.ok(ring.width > disc.width, 'the rim has to peek out past the deck');
-  assert.ok(ring.y < disc.y, 'the rim sits under the deck');
-  assert.ok(lumOf(OUTPOST_MATERIALS.deckRing) > lumOf(OUTPOST_MATERIALS.padDeck), 'the rim must be the lighter one');
-  assert.ok(!('marking' in OUTPOST_MATERIALS), 'the painted H is gone: ground paint cannot read at a 7.6 degree camera');
-  assert.ok(
-    contrastOf(OUTPOST_MATERIALS.deckRing, OUTPOST_MATERIALS.padDeck) >= 2.5,
-    'a rim that does not read against its deck is not a rim'
+test('the apron has one circle on it, not a pattern of them', () => {
+  // The owner, looking at the frame: the ground is crowded and has too many circles. He was right -
+  // the pad was a disc inside a rim, and the disc lost its painted H when the camera angle made ground
+  // paint unreadable, so it was a circle that meant nothing. The ring stays because it frames the hero.
+  const discs = OUTPOST_PROPS.filter((p) => p.kind === 'disc');
+  assert.equal(discs.length, 1, `the apron has ${discs.length} round props: one ring is a pad, two is a pattern`);
+  assert.equal(discs[0].name, 'helipadRing', 'the ring is the one that stays');
+  assert.equal(
+    OUTPOST_PROPS.find((p) => p.name === 'helipadDisc'),
+    undefined,
+    'the bare deck disc is gone, not merely hidden'
   );
+  assert.ok(!('marking' in OUTPOST_MATERIALS), 'the painted H is gone: ground paint cannot read at a 7.6 degree camera');
+  assert.ok(lumOf(OUTPOST_MATERIALS.deckRing) > lumOf(OUTPOST_MATERIALS.apron), 'the ring must be the lighter of the two');
 });
 
 test('the pad is actually in the composition, not just present in the file', () => {
@@ -144,8 +146,8 @@ test('the pad is actually in the composition, not just present in the file', () 
   // them guarded the pad's own presence. Shrink the disc and the ring to dots and all of them stayed
   // green while the landing pad disappeared from the picture. A prop that is meant to be seen has to
   // be checked for size on screen, not for existence in the array.
-  const pad = OUTPOST_PROPS.find((p) => p.name === 'helipadDisc');
-  assert.ok(pad, 'the deck must exist');
+  const pad = OUTPOST_PROPS.find((p) => p.name === 'helipadRing');
+  assert.ok(pad, 'the pad must exist');
   for (const [w, h] of ASPECTS) {
     const aspect = w / h;
     const left = lobbyFrameNdc(pad.x - pad.width / 2, pad.y, pad.z, aspect).x;
