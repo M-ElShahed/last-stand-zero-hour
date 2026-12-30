@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
+import { readSource, repoPath } from './lib-repo-source.mjs';
 
 /**
  * Perks were unreachable in Last Stand for three days, and every test in this repo stayed green.
@@ -21,7 +22,7 @@ import ts from 'typescript';
  */
 
 async function loadTs(relPath) {
-  const source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+  const source = await readSource(relPath);
   const transpiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
@@ -29,12 +30,9 @@ async function loadTs(relPath) {
 }
 
 const perkOffer = await loadTs('../src/game/perkOffer.ts');
-const engineSource = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
-const hudSource = await readFile(new URL('../src/game/engine/HudBridge.ts', import.meta.url), 'utf8');
-const gameSource = await readFile(
-  new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url),
-  'utf8'
-);
+const engineSource = await readSource('src/game/GameEngine.ts');
+const hudSource = await readSource('src/game/engine/HudBridge.ts');
+const gameSource = await readSource('src/games/last-stand/LastStandGame.tsx');
 
 // ---------------------------------------------------------------------------
 // 1. The ladder

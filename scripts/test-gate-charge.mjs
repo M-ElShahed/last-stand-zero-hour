@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
+import { readSource, repoPath } from './lib-repo-source.mjs';
 
 /**
  * The gate pips, and the one thing they exist for: a player can count what is left without reading
@@ -19,7 +20,7 @@ import ts from 'typescript';
  */
 
 async function loadTs(relPath) {
-  const source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+  const source = await readSource(relPath);
   const transpiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleSpecifier ? undefined : undefined },
   }).outputText;
@@ -29,12 +30,10 @@ async function loadTs(relPath) {
 // Line endings are normalised before anything is matched. A checkout on Windows has CRLF, and a
 // regex written with \n against CRLF text fails for a reason that has nothing to do with the code -
 // it took a Windows run to find that, which is one run too many.
-const readSource = async (relPath) =>
-  (await readFile(new URL(relPath, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 
 const charge = await loadTs('../src/game/gateCharge.ts');
-const engine = await readSource('../src/game/GameEngine.ts');
-const types = await readSource('../src/game/engine/entityTypes.ts');
+const engine = await readSource('src/game/GameEngine.ts');
+const types = await readSource('src/game/engine/entityTypes.ts');
 
 test('a -15 gate with a 5 step takes three pulls, so it draws three pips', () => {
   assert.equal(charge.gatePullsTotal(-15, 5), 3);

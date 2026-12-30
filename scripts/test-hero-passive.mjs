@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
+import { readSource, repoPath } from './lib-repo-source.mjs';
 
 /**
  * The hero passive, in words, and the end of the bare `+2` on a squad gate.
@@ -16,7 +17,7 @@ import ts from 'typescript';
  */
 
 async function loadTs(relPath, rewrite = []) {
-  let source = await readFile(new URL(relPath, import.meta.url), 'utf8');
+  let source = await readFile(repoPath(relPath), 'utf8');
   for (const [from, to] of rewrite) source = source.split(from).join(to);
   const transpiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
@@ -31,11 +32,6 @@ const roles = rolesModule.mod;
 // that was just loaded - the labels still read the real constants, not copies of them.
 const passiveModule = await loadTs('../src/game/heroPassive.ts', [["'./squadRoles'", `'${rolesModule.url}'`]]);
 const passive = passiveModule.mod;
-// Line endings are normalised before matching: a Windows checkout has CRLF, and a multi-line regex
-// written with \n then fails for a reason that has nothing to do with the code (the harness ticket
-// closes this properly; #110 is not allowed to be the PR that breaks on Windows).
-const readSource = async (relPath) =>
-  (await readFile(new URL(relPath, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const engine = await readSource('../src/game/GameEngine.ts');
 const lobby = await readSource('../src/games/last-stand/LastStandGame.tsx');
 
