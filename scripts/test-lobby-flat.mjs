@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+
+const rule = (selector) => {
+  const start = css.indexOf(selector + ' {');
+  assert.ok(start > -1, `${selector} must exist`);
+  const end = css.indexOf('}', start);
+  return css.slice(start, end);
+};
+
+const LOBBY_SURFACES = ['.top-bar', '.pill', '.icon-btn', '.auth-btn', '.hero-nameplate-main', '.lobby-dock', '.bottom-nav'];
+
+const lum = (hex) => {
+  const c = hex.replace('#', '').match(/../g).map((h) => parseInt(h, 16) / 255);
+  const lin = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+};
+const contrast = (a, b) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('no lobby HUD surface blurs what is behind it', () => {
+  for (const sel of LOBBY_SURFACES) {
+    assert.doesNotMatch(rule(sel), /backdrop-filter|-webkit-backdrop-filter/, `${sel} must not blur`);
+  }
+});
+
+test('every lobby surface is a flat, opaque panel: solid fill, 8px radius, 1px border', () => {
+  for (const sel of LOBBY_SURFACES) {
+    const body = rule(sel);
+    if (/background:/.test(body)) {
+      assert.doesNotMatch(body, /linear-gradient|radial-gradient/, `${sel} must not paint a gradient`);
+      const fill = body.match(/background:\s*(#[0-9a-fA-F]{6})\s*;/);
+      assert.ok(fill, `${sel} must paint an opaque hex fill, not a translucent one`);
+    }
+    const radius = body.match(/border-radius:\s*(\d+)px/);
+    if (radius) assert.equal(radius[1], '8', `${sel} must use the flat 8px radius`);
+    for (const m of body.matchAll(/border(?:-top|-bottom|-left|-right)?:\s*([\d.]+)px/g)) {
+      assert.equal(m[1], '1', `${sel} border must be a 1px hairline, got ${m[1]}px`);
+    }
+  }
+});
+
+test('text on the flattened dock fill still clears WCAG AA', () => {
+  const fill = rule('.lobby-dock').match(/background:\s*(#[0-9a-fA-F]{6})/)[1];
+  for (const text of ['#ffffff', '#e0f2fe', '#bae6fd']) {
+    const ratio = contrast(fill, text);
+    assert.ok(ratio >= 4.5, `${text} on ${fill} is ${ratio.toFixed(2)}:1, below AA 4.5`);
+  }
+});
