@@ -47,6 +47,15 @@ import { daylightSkyHex } from './daylight';
 import { buildHudSnapshot } from './engine/HudBridge';
 import { offerHand, perkOfferDue } from './perkOffer';
 import {
+  AMBIENT_LIGHT,
+  FILL_LIGHT,
+  HEMI_LIGHT,
+  KEY_LIGHT,
+  RIM_LIGHT,
+  applyRimTo,
+  TONE,
+} from './renderLook';
+import {
   spawnAcidPool,
   spawnCircleHazard,
   spawnLaneHazard,
@@ -187,6 +196,8 @@ export class GameEngine {
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
   private fillLight: THREE.DirectionalLight;
+  /** Separation, not illumination: the only light behind the hero. */
+  private rimLight: THREE.DirectionalLight;
 
   private mode: 'lobby' | 'combat' = 'lobby';
   private paused = false;
@@ -419,21 +430,21 @@ export class GameEngine {
     this.renderer.shadowMap.type =
       shadowFilterFor(this.graphics.shadows) === 'soft' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.24;
+    this.renderer.toneMappingExposure = TONE.exposure;
     container.innerHTML = '';
     container.appendChild(this.renderer.domElement);
 
     // Procedural IBL reflections for metallic armor, visors, vehicles & wet road
     this.scene.environment = createProceduralEnvMap(this.renderer);
 
-    this.ambientLight = new THREE.AmbientLight(0xdbeafe, 0.72);
+    this.ambientLight = new THREE.AmbientLight(AMBIENT_LIGHT.color, AMBIENT_LIGHT.intensity);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f3734, 0.9);
+    this.hemiLight = new THREE.HemisphereLight(HEMI_LIGHT.sky, HEMI_LIGHT.ground, HEMI_LIGHT.intensity);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffbe7b, 2.2);
-    this.sunLight.position.set(10, 22, 12);
+    this.sunLight = new THREE.DirectionalLight(KEY_LIGHT.color, KEY_LIGHT.intensity);
+    this.sunLight.position.set(...KEY_LIGHT.position);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(this.graphics.shadowMapSize, this.graphics.shadowMapSize);
     this.sunLight.shadow.camera.near = 2;
@@ -449,9 +460,16 @@ export class GameEngine {
     this.sunLight.shadow.camera.bottom = -d;
     this.scene.add(this.sunLight);
 
-    this.fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.95);
-    this.fillLight.position.set(-10, 10, -10);
+    this.fillLight = new THREE.DirectionalLight(FILL_LIGHT.color, FILL_LIGHT.intensity);
+    this.fillLight.position.set(...FILL_LIGHT.position);
     this.scene.add(this.fillLight);
+
+    // Behind the hero, and the only light there: with the key from the front-right and the fill from
+    // the front-left, both sides of him are lit and neither edge is, so against a dark road he has no
+    // line where he ends. At 29x104 CSS px in combat the silhouette is most of what the player sees.
+    this.rimLight = new THREE.DirectionalLight(RIM_LIGHT.color, RIM_LIGHT.intensity);
+    this.rimLight.position.set(...RIM_LIGHT.position);
+    this.scene.add(this.rimLight);
 
     this.scene.add(this.lobbyGroup);
     this.scene.add(this.combatGroup);
@@ -462,6 +480,15 @@ export class GameEngine {
 
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  /**
+   * The rim is the one light that has to differ between the two cameras: the lobby frames the hero
+   * from two or three metres, combat draws him 29x104 CSS px. One intensity cannot serve both, and a
+   * rim that is right in one place is invisible or blown out in the other.
+   */
+  private applyRimForMode(mode: 'lobby' | 'combat'): void {
+    applyRimTo(this.rimLight, mode);
   }
 
   private setupLobbyEnvironment(): void {
@@ -505,6 +532,7 @@ export class GameEngine {
    */
   public enterLobby(): void {
     this.mode = 'lobby';
+    this.applyRimForMode('lobby');
     this.paused = false;
     this.lobbyGroup.visible = true;
     sound.setMusicMode('lobby');
@@ -609,6 +637,7 @@ export class GameEngine {
     sound.unlock();
     this.clearCombatWorld();
     this.mode = 'combat';
+    this.applyRimForMode('combat');
     this.paused = false;
     this.runEnded = false;
     this.lobbyGroup.visible = false;
