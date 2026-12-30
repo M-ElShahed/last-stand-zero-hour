@@ -52,3 +52,23 @@ test('text on the flattened dock fill still clears WCAG AA', () => {
     assert.ok(ratio >= 4.5, `${text} on ${fill} is ${ratio.toFixed(2)}:1, below AA 4.5`);
   }
 });
+
+const lobbyMarkup = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u{2B00}-\u{2BFF}]/u;
+
+test('the lobby dock draws icons, not emoji', () => {
+  const chip = lobbyMarkup.match(/<span className="chip active chapter-chip">[\s\S]{0,220}?<\/span>\s*<\/span>/);
+  assert.ok(chip, 'the chapter chip must still be there');
+  assert.doesNotMatch(chip[0], EMOJI, 'an emoji renders in the OS palette, not the panel palette');
+  assert.match(chip[0], /<Globe size=\{12\} \/>/, 'the chapter chip must use the monochrome globe');
+
+  const bossMark = lobbyMarkup.match(/<span className="city-node-boss">[\s\S]{0,80}?<\/span>/);
+  assert.ok(bossMark, 'the boss marker must still be there');
+  assert.doesNotMatch(bossMark[0], EMOJI, 'the boss marker must be an SVG skull, not an emoji one');
+  assert.match(bossMark[0], /<Skull size=\{9\} \/>/);
+
+  const mapTitle = lobbyMarkup.match(/<div className="map-screen-title">[\s\S]{0,240}?<\/div>/);
+  assert.ok(mapTitle, 'the map title must still be there');
+  assert.doesNotMatch(mapTitle[0], EMOJI, 'the map title must not carry an emoji globe');
+  assert.match(mapTitle[0], /<Globe size=\{14\} \/>/);
+});

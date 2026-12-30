@@ -1379,7 +1379,8 @@ export default function LastStandGame(props: GameShellProps) {
                   <div className="dock-top-row">
                     <div className="chapter-tabs compact">
                       <span className="chip active chapter-chip">
-                        {isAr ? '🌍 أفريقيا (1–15)' : '🌍 Africa (1–15)'}
+                        <Globe size={12} />
+                        <span>{isAr ? 'أفريقيا (1–15)' : 'Africa (1–15)'}</span>
                       </span>
                       {[2, 3].map((chId) => (
                         <button
@@ -1480,7 +1481,11 @@ export default function LastStandGame(props: GameShellProps) {
                               />
                             ))}
                           </span>
-                          {st.hasBoss && <span className="city-node-boss">💀</span>}
+                          {st.hasBoss && (
+                            <span className="city-node-boss">
+                              <Skull size={9} />
+                            </span>
+                          )}
                           {!unlocked && (
                             <span className="city-node-lock">
                               <Lock size={9} />
@@ -2876,7 +2881,8 @@ export default function LastStandGame(props: GameShellProps) {
               <div className="map-screen-head">
                 <div>
                   <div className="map-screen-title">
-                    {isAr ? '🌍 خريطة أفريقيا — المراحل 1–15' : '🌍 Africa Liberation Map — Stages 1–15'}
+                    <Globe size={14} />
+                    <span>{isAr ? 'خريطة أفريقيا — المراحل 1–15' : 'Africa Liberation Map — Stages 1–15'}</span>
                   </div>
                   <div className="map-screen-sub">
                     {isAr
