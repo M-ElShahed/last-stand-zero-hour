@@ -113,12 +113,60 @@ test('a NaN or negative room cannot produce a negative burst', () => {
   }
 });
 
+test('the ring carries the identity when the particles are clamped away', () => {
+  // Main's acceptance criterion: with twelve particles of room the five casts converge on the same
+  // burst, so the ring alone has to say which hero cast it. The signature deliberately excludes
+  // radius and colour - a bigger circle or a different colour is not a different shape.
+  const signatures = HEROES.map((heroId) => {
+    const plan = ultimateBurstPlan(heroId, 12, 'high');
+    const r = plan.ring;
+    return [r.shape, r.rings, r.height > 0 ? 'tall' : 'flat', r.lift > 0 ? 'lifted' : 'ground', r.steps].join('|');
+  });
+  assert.equal(new Set(signatures).size, HEROES.length,
+    `two heroes share a ring signature under load: ${signatures.join(', ')}`);
+
+  const shapes = new Set(HEROES.map((h) => ULTIMATE_VFX[h].ring.shape));
+  assert.equal(shapes.size, HEROES.length, 'the five rings cannot be the same shape');
+});
+
+test('a tight budget converges the bursts, which is why the ring has to carry it', () => {
+  const counts = HEROES.map((h) => ultimateBurstPlan(h, 12, 'high').bursts.reduce((n, b) => n + b.count, 0));
+  assert.equal(new Set(counts).size, 1, 'with twelve particles of room every cast is the same size');
+});
+
+test('the ring keeps its shape at every tier - only its size changes', () => {
+  for (const heroId of HEROES) {
+    const shapes = ['low', 'medium', 'high'].map((t) => ultimateBurstPlan(heroId, 500, t).ring.shape);
+    assert.equal(new Set(shapes).size, 1, `${heroId}: the ring changed shape with quality`);
+    const low = ultimateBurstPlan(heroId, 500, 'low').ring.height;
+    const high = ultimateBurstPlan(heroId, 500, 'high').ring.height;
+    if (high > 0) assert.ok(low < high, `${heroId}: a tall ring has to be shorter at low`);
+  }
+});
+
+test('marcus and nour are not the same effect in two colours', () => {
+  // They share a ring family, a burst size and nearly a radius, so the burst kind was the only thing
+  // left saying "these are two heroes". It was spark for both.
+  assert.notEqual(ULTIMATE_VFX.marcus.particleKind, ULTIMATE_VFX.nour.particleKind);
+  assert.notEqual(ULTIMATE_VFX.marcus.ring.shape, ULTIMATE_VFX.nour.ring.shape);
+  assert.ok(
+    Math.abs(ULTIMATE_VFX.marcus.shake - ULTIMATE_VFX.nour.shake) > 0.02 ||
+      Math.abs(ULTIMATE_VFX.marcus.ringRadius - ULTIMATE_VFX.nour.ringRadius) > 0.6,
+    'and they need more than a colour between them'
+  );
+});
+
 test('the cast in the engine goes through the plan', () => {
   assert.match(engine, /ultimateBurstPlan\(id, room, this\.graphics\.tier as GraphicsTier\)/,
     'the ultimate has to build its VFX from the plan');
   assert.match(engine, /this\.particlePool\.room\(\)/, 'and the room has to come from the pool it spawns into');
   assert.match(engine, /Math\.max\(0, this\.graphics\.particleBudget - this\.particles\.length\)/,
     'bounded by the graphics budget as well');
-  assert.match(engine, /this\.createShockwave\(this\.playerX, PLAYER_Z, plan\.ringRadius, plan\.ringColor\)/,
-    'the ring has to be drawn');
+  assert.match(engine, /this\.spawnUltimateRing\(plan\)/, 'the ring has to be drawn from the plan');
+  // flat_shock is the default path - a ring that grows on the ground - and the other four are named
+  // in the renderer because each changes how the mesh is placed or scaled.
+  for (const shape of ['contract_pair', 'pillar', 'two_step', 'drop_heavy']) {
+    assert.match(engine, new RegExp(`'${shape}'`), `${shape} has no branch in the renderer`);
+  }
+  assert.match(engine, /const flat = ring\.shape !== 'pillar'/, 'the flat shockwave is the default path');
 });

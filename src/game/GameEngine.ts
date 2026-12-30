@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
-import { ULTIMATE_VFX, ultimateBurstPlan, type GraphicsTier } from './ultimateVfx';
+import { ULTIMATE_VFX, ultimateBurstPlan, type GraphicsTier, type UltimateBurstPlan } from './ultimateVfx';
 import { damageElementFor, damageNumberStyle } from './damageNumbers';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
@@ -953,7 +953,7 @@ export class GameEngine {
         speed: 5.4,
       });
     }
-    this.createShockwave(this.playerX, PLAYER_Z, plan.ringRadius, plan.ringColor);
+    this.spawnUltimateRing(plan);
     this.emitHud();
   }
 
@@ -1695,6 +1695,42 @@ export class GameEngine {
       count: 10,
       speed: 6.8,
     });
+  }
+
+  /**
+   * The cast's ring. Under a tight particle budget this is the whole of what the player sees, so the
+   * five shapes have to be readable on their own: a flat shockwave, a pair that contracts, a pillar
+   * that rises, a heavy rim that drops, and a two-beat spread.
+   */
+  private spawnUltimateRing(plan: UltimateBurstPlan): void {
+    const ring = plan.ring;
+    const flat = ring.shape !== 'pillar';
+    for (let i = 0; i < ring.rings; i++) {
+      const mesh = new THREE.Mesh(
+        this.shockwaveGeo,
+        new THREE.MeshBasicMaterial({
+          color: plan.ringColor,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+        })
+      );
+      // A pillar stands up; everything else lies on the ground.
+      mesh.rotation.x = flat ? -Math.PI / 2 : 0;
+      const lift = ring.lift + (ring.shape === 'pillar' ? ring.height * 0.25 * (i + 1) : i * 0.12);
+      mesh.position.set(this.playerX, 0.14 + lift, PLAYER_Z);
+      this.combatGroup.add(mesh);
+      const contracting = ring.shape === 'contract_pair' && i === 1;
+      const delayed = ring.shape === 'two_step' && i === 1;
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(0, ring.shape === 'drop_heavy' ? -3.4 : 0, 0),
+        life: ring.durationSec * (delayed ? 0.72 : 1),
+        maxLife: ring.durationSec * (delayed ? 0.72 : 1),
+        scaleRate: contracting ? -plan.ringRadius * ring.growth : plan.ringRadius * ring.growth,
+        gravity: ring.shape === 'drop_heavy' ? 9.5 : 0,
+      });
+    }
   }
 
   private createShockwave(x: number, z: number, radius: number, color: number): void {

@@ -22,6 +22,31 @@ export type GraphicsTier = 'low' | 'medium' | 'high';
  * Only fields the engine actually reads live here. A spec full of values nobody consumes is worse
  * than a small one: it reads like the feature does more than it does, and the next person trusts it.
  */
+/**
+ * The ring is the part of a cast the budget cannot take away: one mesh (or two), full size, on screen
+ * in every cast at every quality. So the ring carries the identity, and the five are different
+ * shapes rather than five radii of the same circle.
+ */
+export type RingShape = 'flat_shock' | 'pillar' | 'contract_pair' | 'drop_heavy' | 'two_step';
+
+export interface RingSpec {
+  shape: RingShape;
+  /** How many ring meshes the shape uses. */
+  rings: number;
+  /** Vertical extent. Zero means flat on the ground. */
+  height: number;
+  /** Starting height above the ground. */
+  lift: number;
+  /** How fast it grows, as a multiple of the radius. */
+  growth: number;
+  /** How thick the rim reads. */
+  thickness: number;
+  /** Seconds it lives. */
+  durationSec: number;
+  /** Distinct fade steps, so a shape can read as two beats rather than one. */
+  steps: number;
+}
+
 export interface UltimateVfxSpec {
   /** The label's colour, as the string the HUD takes. */
   labelColor: string;
@@ -32,6 +57,7 @@ export interface UltimateVfxSpec {
   bursts: number;
   ringRadius: number;
   ringColor: number;
+  ring: RingSpec;
   shake: number;
 }
 
@@ -44,6 +70,16 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     ringRadius: 4.6,
     ringColor: 0xfbbf24,
     shake: 0.32,
+    ring: {
+      shape: 'flat_shock',
+      rings: 1,
+      height: 0,
+      lift: 0.0,
+      growth: 5.2,
+      thickness: 0.9,
+      durationSec: 0.46,
+      steps: 1,
+    },
   },
   elena: {
     labelColor: '#38bdf8',
@@ -53,6 +89,16 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     ringRadius: 5.4,
     ringColor: 0x7dd3fc,
     shake: 0.16,
+    ring: {
+      shape: 'contract_pair',
+      rings: 2,
+      height: 0,
+      lift: 0.0,
+      growth: 3.4,
+      thickness: 0.7,
+      durationSec: 0.7,
+      steps: 2,
+    },
   },
   tarek: {
     labelColor: '#ef4444',
@@ -62,6 +108,16 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     ringRadius: 3.6,
     ringColor: 0xfca5a5,
     shake: 0.24,
+    ring: {
+      shape: 'pillar',
+      rings: 1,
+      height: 4.2,
+      lift: 0.05,
+      growth: 2.6,
+      thickness: 1.2,
+      durationSec: 0.55,
+      steps: 1,
+    },
   },
   sara: {
     labelColor: '#10b981',
@@ -71,15 +127,35 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     ringRadius: 3.2,
     ringColor: 0x6ee7b7,
     shake: 0.1,
+    ring: {
+      shape: 'two_step',
+      rings: 2,
+      height: 0,
+      lift: 0.0,
+      growth: 3.8,
+      thickness: 0.8,
+      durationSec: 0.8,
+      steps: 2,
+    },
   },
   nour: {
     labelColor: '#f97316',
-    particleKind: 'spark',
+    particleKind: 'muzzle',
     burstParticles: 18,
     bursts: 3,
     ringRadius: 5.0,
     ringColor: 0xfdba74,
     shake: 0.28,
+    ring: {
+      shape: 'drop_heavy',
+      rings: 1,
+      height: 0,
+      lift: 3.2,
+      growth: 3.0,
+      thickness: 1.6,
+      durationSec: 0.6,
+      steps: 1,
+    },
   },
 };
 
@@ -99,6 +175,8 @@ export interface UltimateBurst {
 
 export interface UltimateBurstPlan {
   bursts: UltimateBurst[];
+  /** The ring, scaled for the tier. Its shape never changes with quality: identity must survive low. */
+  ring: RingSpec;
   /** Sum of the bursts, for the caller that wants to know what it is about to spawn. */
   particles: number;
   ringRadius: number;
@@ -132,6 +210,10 @@ export function ultimateBurstPlan(
     bursts,
     particles: count * bursts.length,
     ringRadius: Math.round(spec.ringRadius * (RING_SCALE[tier] ?? 1) * 100) / 100,
+    ring: {
+      ...spec.ring,
+      height: Math.round(spec.ring.height * (RING_SCALE[tier] ?? 1) * 100) / 100,
+    },
     ringColor: spec.ringColor,
     shake: spec.shake,
     trimmed: count < want,
