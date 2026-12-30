@@ -94,7 +94,7 @@ test('the panel draws the bar from the charge, and redraws it when charge lands'
   assert.match(engine, /ctx\.fillRect\(barLeft, barTop, filledWidth, barHeight\);/, 'nothing fills the bar');
   assert.match(
     engine,
-    /if \(hit\.charge > 0\) \{\s*g\.value = hit\.value;\s*g\.pulse = 1\.0;\s*this\.redrawGateCanvas\(g\);/,
+    /if \(hit\.charge > 0\) \{\s*g\.value = hit\.value;[\s\S]{0,400}?this\.redrawGateCanvas\(g\);/,
     'a hit that lands charge must redraw the panel, or the bar freezes'
   );
 });
@@ -150,4 +150,26 @@ test('the panel draws the fill and no longer draws pips', async () => {
   assert.match(rig, /gateChargeFill\(gate\.chargeStart, gate\.value\)/, 'the bar is not drawn from the charge');
   assert.match(rig, /gateChargeEase\(shown, chargeTarget, dt\)/, 'the fill does not ease');
   assert.doesNotMatch(rig, /gatePipCount\(/, 'the pip count is still being drawn');
+});
+
+test('the bar starts where the gate starts, so the first hit eases instead of snapping', async () => {
+  const rig = codeOnly(await readSource('src/game/GameEngine.ts'));
+  assert.match(rig, /gate\.displayCharge = 0;/, 'a gate is created without a drawn value, so the first hit has nothing to ease from');
+});
+
+test('the pulls-left counter uses the weapon, not the step', () => {
+  // Zaki measured the real pull charges: an M4 adds 0.13 per pull against a -15 gate, a Vector-X 0.075,
+  // an M870 and an M24 about 5. The counter must say 116, 200, 3 and 3 - not "3" for all of them.
+  assert.equal(charge.gatePullsRemaining(-15, 0.13), 116);
+  assert.equal(charge.gatePullsRemaining(-15, 0.075), 200);
+  assert.equal(charge.gatePullsRemaining(-15, 5), 3);
+  assert.equal(charge.gatePullsRemaining(-0.05, 5), 1, 'a gate one pull from flipping says one, not zero');
+  assert.equal(charge.gatePullsRemaining(0, 5), 0, 'a gate at the flip point has no pulls left');
+  assert.equal(charge.gatePullsRemaining(-15, 0), 0, 'with no pull charge known, say nothing rather than a false number');
+});
+
+test('the panel draws the counter and takes the pull charge from the hit', async () => {
+  const rig = codeOnly(await readSource('src/game/GameEngine.ts'));
+  assert.match(rig, /gatePullsRemaining\(gate\.value, gate\.pullCharge \?\? 0\)/, 'the counter does not come from the pull charge');
+  assert.match(rig, /g\.pullCharge = hit\.charge \* Math\.max\(1, b\.pellets \|\| 1\)/, 'the pull charge is not recovered from the hit');
 });

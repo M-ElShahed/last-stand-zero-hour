@@ -116,7 +116,7 @@ import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type Squad
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { redGateStartValue } from './redGate';
 import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
-import { gateChargeEase, gateChargeFill, gateAtFlipPoint } from './gateCharge';
+import { gateChargeEase, gateChargeFill, gateAtFlipPoint, gatePullsRemaining } from './gateCharge';
 import { heroGateTrait, squadGateLabel } from './heroPassive';
 import { DEATH_FALL_SEC, deathFallPose, deathGroundY } from './deathFall';
 import { gateText } from './gateCopy';
@@ -1510,6 +1510,9 @@ export class GameEngine {
     };
     this.redrawGateCanvas(gate);
     this.combatGroup.add(group);
+    // The bar starts where the gate starts, so the first hit eases from a known value instead of
+    // snapping to it.
+    gate.displayCharge = 0;
     this.gates.push(gate);
   }
 
@@ -1675,6 +1678,21 @@ export class GameEngine {
     ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
     ctx.lineWidth = 3;
     ctx.strokeRect(barLeft, barTop, barWidth, barHeight);
+
+    // How many pulls are left, beside the bar. The fill says how far; this says how many, which is
+    // what he asked for, and it uses the weapon's own pull charge so it cannot drift from the fill.
+    const pullsLeft = gatePullsRemaining(gate.value, gate.pullCharge ?? 0);
+    if (pullsLeft > 0) {
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
+      ctx.strokeText(String(pullsLeft), canvas.width - 28, barTop - 22);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(String(pullsLeft), canvas.width - 28, barTop - 22);
+      ctx.textAlign = 'left';
+    }
 
     gate.texture.needsUpdate = true;
   }
@@ -3229,6 +3247,9 @@ export class GameEngine {
             });
             if (hit.charge > 0) {
               g.value = hit.value;
+              // One trigger pull's charge, recovered from the per-bullet charge the hit reports: a
+              // shotgun splits it across pellets, so multiplying back gives the pull, not the pellet.
+              g.pullCharge = hit.charge * Math.max(1, b.pellets || 1);
               g.pulse = 1.0;
               this.redrawGateCanvas(g);
               this.spawnHitParticles(b.mesh.position, gateAppliedValue(g.value) >= 0 ? 0x10b981 : 0xf87171, 2);

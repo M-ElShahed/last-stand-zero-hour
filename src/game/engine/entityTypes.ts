@@ -93,6 +93,8 @@ export interface GateEntity {
   chargeStart: number;
   /** What the bar is currently drawn at, which eases toward the charge rather than jumping to it. */
   displayCharge?: number;
+  /** The charge one trigger pull delivers with the current weapon, for the pulls-left counter. */
+  pullCharge?: number;
   /** Hero recruit gates: who the gate offers once its lock is shot open. */
   heroId?: string;
   /** Remaining lock hit points; the gate cannot be taken while this is above zero. */

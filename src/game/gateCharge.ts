@@ -93,3 +93,17 @@ export function gateChargeEase(display: number, target: number, dt: number, rate
   // Land exactly, so the easing terminates instead of creeping toward the target forever.
   return Math.abs(to - next) < 0.002 ? to : next;
 }
+
+/**
+ * How many trigger pulls are left, from the charge still owed and the charge one pull delivers.
+ *
+ * The fill answers "how far along"; this answers "how many more", which is the question Mahmoud asked
+ * in the first place. It has to use the pull's real charge - the one the weapon's fire rate produces -
+ * or it is the old pip count again in a new coat.
+ */
+export function gatePullsRemaining(current: number, pullCharge: number): number {
+  if (!Number.isFinite(current) || current >= 0) return 0;
+  const perPull = Number.isFinite(pullCharge) && pullCharge > 0 ? pullCharge : 0;
+  if (perPull === 0) return 0;
+  return Math.max(0, Math.ceil(-current / perPull - 1e-9));
+}
