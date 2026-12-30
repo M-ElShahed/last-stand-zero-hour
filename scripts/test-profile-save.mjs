@@ -112,7 +112,7 @@ test('the screen saves through the tested decision and queues purchases on the g
   assert.match(screen, /writeGuest: \(\) => saveGuestProfile\(GUEST_KEY, next\)/, 'with the checked guest writer');
   assert.match(screen, /if \(outcome\.ok\) return true;/, 'and has to act on the outcome');
   assert.match(screen, /createSerialQueue\(/, 'the purchase queue has to be the guarded one');
-  assert.match(screen, /purchaseQueueRef\.current\.run\(async \(\) => \{/, 'purchases go through the queue');
+  assert.match(screen, /queue: purchaseQueueRef\.current/, 'purchases go through the queue, inside the tested flow');
   assert.ok(
     !/purchaseQueueRef\.current = purchaseQueueRef\.current\.then/.test(screen),
     'a bare promise chain would close for the session on one throw'

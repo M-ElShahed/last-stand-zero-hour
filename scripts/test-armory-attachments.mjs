@@ -99,19 +99,18 @@ test('two taps in the same tick both land', () => {
     'and both prices have to be charged'
   );
 
-  // And the handler has to be the thing that makes that possible: purchases are serialised on a
-  // queue, so the second tap runs after the first save settles and starts from its result.
+  // The handler has to reach that through the flow, which serialises on the queue. The behaviour
+  // itself is driven in scripts/test-armory-purchase-flow.mjs.
   const handler = screen.slice(screen.indexOf('const handleBuyAttachment'));
   const body = handler.slice(0, handler.indexOf('\n  };'));
-  assert.match(body, /purchaseQueueRef\.current\.run\(async \(\) => \{/, 'purchases have to be queued');
-  assert.match(body, /const base = profileRef\.current;/, 'each queued purchase reads the live profile');
-  assert.match(body, /profileRef\.current = result\.profile;/, 'and moves the ref only once the save settled');
+  assert.match(body, /requestAttachmentPurchase\(slot, \{/, 'the handler has to go through the tested flow');
+  assert.match(body, /queue: purchaseQueueRef\.current/, 'and run on the shared purchase queue');
 });
 
 test('the screen buys through this path, and the purchase reaches the showcase', () => {
   // The handler is the only place the Armory spends gold on an attachment.
-  assert.match(screen, /const handleBuyAttachment = \(slot: AttachmentSlot\) => \{[\s\S]{0,900}purchaseAttachmentWithSave\(/,
-    'the handler has to buy through the shared, save-aware path');
+  assert.match(screen, /const handleBuyAttachment = \(slot: AttachmentSlot\) => \{[\s\S]{0,900}requestAttachmentPurchase\(slot, \{/,
+    'the handler has to buy through the tested flow');
   assert.match(screen, /onClick=\{\(\) => handleBuyAttachment\(slot\)\}/, 'the button has to call the handler');
   assert.match(screen, /disabled=\{offer\.maxed \|\| !offer\.affordable \|\| saving\}/, 'the button has to be disabled when it cannot be bought');
   assert.match(screen, /\{offer\.maxed \? \(isAr \? 'أقصى' : 'MAX'\) : offer\.nextCost\}/, 'the price has to be on the button');
@@ -122,7 +121,7 @@ test('the screen buys through this path, and the purchase reaches the showcase',
   // rebuilds the weapon before the next run.
   assert.match(armoryModule, /attachmentLevels: res\.levels/, 'the purchased profile has to carry the new tiers');
   assert.match(armoryModule, /gold: res\.gold/, 'and the reduced gold');
-  assert.match(screen, /persistProfile\(next, undefined, base\)/, 'the handler has to persist it');
+  assert.match(screen, /save: \(next\) => persistProfile\(next, undefined, profileRef\.current\)/, 'the handler has to persist through the tested save');
   assert.match(screen, /engineRef\.current\?\.setAttachments\(profile\.attachmentLevels \|\| \{\}\)/, 'the engine has to be told');
   assert.match(screen, /\}, \[inCombat, profileReady, showcasedHero, showcasedWeapon, profile\.attachmentLevels\]\);/, 'and the showcase effect has to depend on them');
 });
@@ -244,33 +243,18 @@ test('an unaffordable or maxed slot never reaches the save', async () => {
   assert.equal(called, 0, 'a purchase that cannot happen must not call the save at all');
 });
 
-test('the handler rolls back through the same base it bought from', () => {
+test('the handler hands the rollback to the flow instead of doing it itself', () => {
   const handler = screen.slice(screen.indexOf('const handleBuyAttachment'));
   const body = handler.slice(0, handler.indexOf('\n  };'));
-  assert.match(body, /const base = profileRef\.current;/, 'the handler has to read the live profile');
-  assert.match(body, /purchaseAttachmentWithSave\(/, 'and buy through the tested path');
-  assert.match(body, /persistProfile\(next, undefined, base\)/, 'the rollback target has to be the pre-purchase profile');
-  assert.match(body, /if \(result\.rolledBack\)/, 'the handler has to notice a rolled-back purchase');
-  assert.match(body, /setProfile\(result\.profile\)/, 'and put the player back');
-  assert.match(body, /if \(!\(await waitForSaveIdle\(\)\)\)/, 'a tap during a save has to wait for it');
-  assert.match(body, /setSyncNotice\(/, 'and say so when it cannot go ahead');
-  const saveCall = body.indexOf('await purchaseAttachmentWithSave(');
-  const assignments = [...body.matchAll(/profileRef\.current\s*=/g)].map((m) => m.index);
-  assert.ok(saveCall > 0, 'the handler has to await the save');
-  assert.ok(assignments.length >= 1, 'the handler has to move the ref to the settled profile');
+  assert.match(body, /readProfile: \(\) => profileRef\.current/, 'the flow reads the live profile');
+  assert.match(body, /applyProfile: \(next\) => setProfile\(next\)/, 'and owns putting the player back');
+  assert.match(body, /onNotice: \(notice\) =>/, 'and the sentence the player is shown');
   assert.ok(
-    assignments.every((at) => at > saveCall),
-    'nothing may write profileRef before the save settles - an early write is the bug this PR exists to fix'
+    !/purchaseAttachmentWithSave\(/.test(screen),
+    'the screen must not keep a second copy of the buy-then-save order'
   );
-
-  // persistProfile has to honour that target, and must not write the local cache before the account
-  // write has landed.
-  const persist = screen.slice(screen.indexOf('const persistProfile = useCallback'));
-  const persistBody = persist.slice(0, persist.indexOf('\n    []\n  );'));
-  assert.match(persistBody, /rollbackTo\?: PlayerProfileDoc/, 'persistProfile has to accept a rollback target');
-  assert.match(persistBody, /const prev = rollbackTo \?\? profileRef\.current;/, 'and use it instead of the live ref');
-  // The ordering of the account write and the local cache lives in runProfileSave now, and is
-  // covered there against a real failing writer.
-  assert.match(persistBody, /cacheAccount:/, 'the cache write has to be handed to the save');
-  assert.match(persistBody, /await runProfileSave\(\{/, 'and the save has to go through it');
+  assert.ok(
+    !/profileRef\.current\s*=/.test(body.replace(/writeProfileRef:[\s\S]*?\},/, '')),
+    'the handler must not write the ref itself; only the flow may, after the save settled'
+  );
 });
