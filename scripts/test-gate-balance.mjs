@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 const {
   GATE_CHARGE_MAX_PER_SEC,
+  applyGateCharge,
   deliveredFireRate,
   isFiringGap,
   nextShotInterval,
@@ -269,4 +270,36 @@ test('the charge ceiling keeps a squad gate from growing like a damage gate', ()
   assert.equal(gateChargeCeiling('squad'), 2);
   assert.equal(gateChargeCeiling('damage'), 30);
   assert.equal(gateChargeCeiling('heal'), 30);
+});
+
+/**
+ * The clamp lived inline in the collision loop, where no test could reach it, and it is the rule
+ * that stops a gate charging past its kind's ceiling. These assertions are about the rule, not the
+ * loop: the loop's wiring is pinned separately below.
+ */
+test('a charge stops at the ceiling its kind allows', () => {
+  assert.equal(applyGateCharge({ kind: 'normal', value: 29, step: 5 }, 4), 30, 'a normal gate stops at 30');
+  assert.equal(applyGateCharge({ kind: 'squad', value: 1.5, step: 5 }, 4), 2, 'a squad gate stops at 2');
+  assert.equal(applyGateCharge({ kind: 'normal', value: -15, step: 5 }, 1.5), -13.5, 'below the ceiling it adds exactly');
+});
+
+test('a charge that is not a positive number changes nothing', () => {
+  for (const charge of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(applyGateCharge({ kind: 'normal', value: 7, step: 3 }, charge), 7, `charge ${charge}`);
+  }
+  assert.equal(applyGateCharge({ kind: 'normal', value: Number.NaN, step: 3 }, 2), 2, 'a broken value starts from 0');
+});
+
+test('the delivered rate never runs above what was asked for', () => {
+  assert.equal(deliveredFireRate(5.8, 0), 5.8, 'with no measured interval the request stands');
+  assert.equal(deliveredFireRate(5.8, 1 / 3), 3, 'a slower measured interval caps the rate');
+  assert.equal(deliveredFireRate(5.8, 1 / 30), 5.8, 'a faster one cannot raise it above the request');
+  assert.equal(deliveredFireRate(0, 0), 1, 'a nonsense request falls back to one shot a second');
+});
+
+test('the engine charges gates through applyGateCharge rather than doing the clamp itself', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+  assert.match(engine, /g\.value = applyGateCharge\(g, charge\)/, 'the gate charge must go through the pure function');
+  assert.doesNotMatch(engine, /g\.value = Math\.min\(gateChargeCeiling/, 'and must not clamp inline again');
 });

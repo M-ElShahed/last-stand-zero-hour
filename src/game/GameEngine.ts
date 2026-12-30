@@ -91,7 +91,7 @@ import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { redGateStartValue } from './redGate';
-import { deliveredFireRate, gateAppliedValue, gateChargeCeiling, gateChargePerBullet, nextShotInterval } from './gateBalance';
+import { applyGateCharge, deliveredFireRate, gateAppliedValue, gateChargeCeiling, gateChargePerBullet, nextShotInterval } from './gateBalance';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -2938,7 +2938,7 @@ export class GameEngine {
             // second place that adds charge the rate function does not know about.
             const charge = gateChargePerBullet(g.step, { pellets: b.pellets, fireRate: b.fireRate, squad: b.isSquad });
             if (charge > 0) {
-              g.value = Math.min(gateChargeCeiling(g.kind), g.value + charge);
+              g.value = applyGateCharge(g, charge);
               g.pulse = 1.0;
               this.redrawGateCanvas(g);
               this.spawnHitParticles(b.mesh.position, gateAppliedValue(g.value) >= 0 ? 0x10b981 : 0xf87171, 2);

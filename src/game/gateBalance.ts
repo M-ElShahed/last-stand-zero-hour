@@ -156,3 +156,25 @@ export function deliveredFireRate(requestedRate: number, shotIntervalSec: number
 export function gateChargeCeiling(kind: string): number {
   return kind === 'squad' ? 2 : 30;
 }
+
+/** The parts of a gate a bullet can change. Structural, so the engine's gate object fits as-is. */
+export interface ChargeableGate {
+  kind: string;
+  value: number;
+  step: number;
+}
+
+/**
+ * One bullet's worth of charge applied to a gate, clamped to the ceiling its kind allows.
+ *
+ * This lived inline in the collision loop, which is the one place a gate's value moves and the one
+ * place no test could reach. The clamp is the part that matters: a gate charges to a ceiling and
+ * stops, and `squad` gates stop at a different place from the rest, so the ceiling is a rule about
+ * kinds and not a magic number at the call site.
+ */
+export function applyGateCharge(gate: ChargeableGate, charge: number): number {
+  const current = Number.isFinite(gate.value) ? gate.value : 0;
+  if (!Number.isFinite(charge) || charge <= 0) return current;
+  const ceiling = gateChargeCeiling(gate.kind);
+  return Math.min(ceiling, current + charge);
+}

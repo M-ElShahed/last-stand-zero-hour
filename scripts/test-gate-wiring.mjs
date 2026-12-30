@@ -57,9 +57,17 @@ test('a gate resolves at the value the board shows', () => {
 });
 
 test('the gate value is clamped to the kind ceiling where it is charged', () => {
+  // The clamp moved out of the loop and into `applyGateCharge`, which is where the ceiling rule is
+  // now tested by behaviour. What this pins is that the one place that adds charge still goes
+  // through it, so the rule cannot be bypassed by an inline Math.min.
   assert.match(
     engine,
-    /g\.value = Math\.min\(gateChargeCeiling\(g\.kind\), g\.value \+ charge\);/,
-    'charge must stop at the gate kind ceiling, in the one place that adds it'
+    /g\.value = applyGateCharge\(g, charge\);/,
+    'charge must go through applyGateCharge, which stops at the gate kind ceiling'
+  );
+  assert.doesNotMatch(
+    engine,
+    /g\.value = Math\.min\(gateChargeCeiling/,
+    'and must not clamp inline, where no test can reach it'
   );
 });
