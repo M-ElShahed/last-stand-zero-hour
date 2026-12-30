@@ -1,14 +1,29 @@
 {
   "generatedAt": "2026-12-30T21:11:18Z",
-  "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 20:26",
+  "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
   "tabs": [
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٨ مدموج · النشر 30/12 20:26",
+      "hint": "آخر ١٢ من ٩٠ مدموج · النشر 30/12 23:00",
       "items": [
+        {
+          "id": "125",
+          "title": "Supply drops: the chip stops coming back once there is nothing left to deal",
+          "state": "live"
+        },
+        {
+          "id": "124",
+          "title": "Zombie deaths: a body falls once and lies still, instead of spinning through the road",
+          "state": "live"
+        },
+        {
+          "id": "121",
+          "title": "QA board: four Arabic tabs the owner can open on his phone, read-only until the write path exists",
+          "state": "live"
+        },
         {
           "id": "123",
           "title": "Streetlamps: the halo cones are gone, and the bulb stays (109 -> 105 draw calls)",
@@ -53,21 +68,6 @@
           "id": "118",
           "title": "feat(gates): the whole gate panel speaks the player's language",
           "state": "live"
-        },
-        {
-          "id": "113",
-          "title": "Admin: one tested gate, tested from the refusing side",
-          "state": "live"
-        },
-        {
-          "id": "110",
-          "title": "Hero gates: who they offer and what they bring, and the bare +2 is gone",
-          "state": "live"
-        },
-        {
-          "id": "108",
-          "title": "Render: a rim light, and the rig in one tested place",
-          "state": "live"
         }
       ]
     },
@@ -75,29 +75,18 @@
       "id": "on-the-way",
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
-      "items": [
-        {
-          "id": "125",
-          "title": "Supply drops: the chip stops coming back once there is nothing left to deal",
-          "state": "merged"
-        },
-        {
-          "id": "124",
-          "title": "Zombie deaths: a body falls once and lies still, instead of spinning through the road",
-          "state": "merged"
-        },
-        {
-          "id": "121",
-          "title": "QA board: four Arabic tabs the owner can open on his phone, read-only until the write path exists",
-          "state": "merged"
-        }
-      ]
+      "items": []
     },
     {
       "id": "coming",
       "title": "الجاي",
       "hint": "PRs مفتوحة",
       "items": [
+        {
+          "id": "126",
+          "title": "Gate charge bar: the fill is the charge, not a count of pulls",
+          "state": "review"
+        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
