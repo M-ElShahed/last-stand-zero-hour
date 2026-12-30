@@ -1,3 +1,9 @@
+// Legibility first, then occlusion.
+//
+// The helipad H survived a contrast test, a hero-occlusion test and a pole-occlusion fix, and was
+// unreadable through all three: the lobby camera looks down at about 7.6 degrees, which foreshortens
+// ground paint by 7.6x, so a letter on the floor never reads as a letter. When a prop's job is to be
+// read, test legibility at the actual view angle before testing what covers it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -112,15 +118,39 @@ const contrastOf = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-test('the helipad H is readable on its own deck', () => {
-  const ratio = contrastOf(OUTPOST_MATERIALS.marking, OUTPOST_MATERIALS.padDeck);
-  assert.ok(ratio >= 4.5, `marking on deck is ${ratio.toFixed(2)}:1: white on white erases the H`);
-  assert.ok(lumOf(OUTPOST_MATERIALS.padDeck) < lumOf(OUTPOST_MATERIALS.marking), 'the deck must be the dark one');
-});
-
 test('the masts stay visible against the near skyline layer', () => {
   const nearLayer = HORIZON_LAYERS.find((l) => l.name === 'near');
   const ratio = contrastOf(OUTPOST_MATERIALS.mast, nearLayer.color);
   assert.ok(ratio >= 2.2, `mast against the near layer is ${ratio.toFixed(2)}:1: a dark mast on dark buildings disappears`);
   assert.ok(lumOf(OUTPOST_MATERIALS.mast) > lumOf(nearLayer.color), 'the mast must be the lighter of the two');
+});
+
+test('the pad reads as a deck: a light rim under a darker deck', () => {
+  const ring = OUTPOST_PROPS.find((p) => p.name === 'helipadRing');
+  const disc = OUTPOST_PROPS.find((p) => p.name === 'helipadDisc');
+  assert.ok(ring && disc, 'the deck needs its rim');
+  assert.ok(ring.width > disc.width, 'the rim has to peek out past the deck');
+  assert.ok(ring.y < disc.y, 'the rim sits under the deck');
+  assert.ok(lumOf(OUTPOST_MATERIALS.deckRing) > lumOf(OUTPOST_MATERIALS.padDeck), 'the rim must be the lighter one');
+  assert.ok(!('marking' in OUTPOST_MATERIALS), 'the painted H is gone: ground paint cannot read at a 7.6 degree camera');
+  assert.ok(
+    contrastOf(OUTPOST_MATERIALS.deckRing, OUTPOST_MATERIALS.padDeck) >= 2.5,
+    'a rim that does not read against its deck is not a rim'
+  );
+});
+
+test('the pad is actually in the composition, not just present in the file', () => {
+  // Zaki's point: every test left standing guarded the rim, the contrast and the frame, and none of
+  // them guarded the pad's own presence. Shrink the disc and the ring to dots and all of them stayed
+  // green while the landing pad disappeared from the picture. A prop that is meant to be seen has to
+  // be checked for size on screen, not for existence in the array.
+  const pad = OUTPOST_PROPS.find((p) => p.name === 'helipadDisc');
+  assert.ok(pad, 'the deck must exist');
+  for (const [w, h] of ASPECTS) {
+    const aspect = w / h;
+    const left = lobbyFrameNdc(pad.x - pad.width / 2, pad.y, pad.z, aspect).x;
+    const right = lobbyFrameNdc(pad.x + pad.width / 2, pad.y, pad.z, aspect).x;
+    const span = Math.min(1, right) - Math.max(-1, left);
+    assert.ok(span >= 1 / 3, `the deck covers ${span.toFixed(2)} of the frame width on ${w}x${h}: it has left the composition`);
+  }
 });

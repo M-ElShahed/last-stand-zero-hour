@@ -77,10 +77,26 @@ export const OUTPOST_ANCHORS = {
  * The outpost props that stand on the apron, with their sizes.
  *
  * The rule these encode, and the reason the two earlier attempts failed: nothing here may wall off
- * the skyline. A prop is either wide and low - the apron, the helipad marking, the barrier - or
+ * the skyline. A prop is either wide and low - the apron, the helipad deck, the barrier - or
  * thin and tall - a mast, a pole, an antenna. Nothing is wide and tall, because that is a grey wall
  * with a picture painted behind it.
  */
+/**
+ * READ THIS BEFORE ADDING A FLAT MARKING.
+ *
+ * The helipad H took three rounds to kill. A contrast test passed (8.42:1), then a hero-occlusion
+ * test passed once the letter was moved out from behind the character, then a mast crossed it and a
+ * barrier clipped its leg. Every one of those tests was green while the letter was unreadable,
+ * because none of them asked the first question: can this thing be seen at all from where the
+ * camera actually is?
+ *
+ * The lobby camera looks down at about 7.6 degrees. Ground paint is foreshortened by that same
+ * factor, so a letter on the floor cannot read as a letter from this view at any placement, in any
+ * colour, at any size. If a prop's job is to be read, the first test is legibility at the actual
+ * view angle - and for this camera that means raised geometry the camera sees face-on, not paint.
+ * Occlusion tests come after that, never instead of it.
+ */
+
 export type OutpostPropKind = 'slab' | 'disc' | 'mast' | 'housing' | 'post';
 
 export interface OutpostProp {
@@ -96,10 +112,8 @@ export interface OutpostProp {
 
 export const OUTPOST_PROPS: readonly OutpostProp[] = [
   { name: 'apron', kind: 'slab', x: 0, y: -0.32, z: -6.2, width: 9, height: 0.3, depth: 6.4 },
+  { name: 'helipadRing', kind: 'disc', x: 0.4, y: -0.2, z: -6.9, width: 4.0, height: 0.05, depth: 4.0 },
   { name: 'helipadDisc', kind: 'disc', x: 0.4, y: -0.15, z: -6.9, width: 3.6, height: 0.06, depth: 3.6 },
-  { name: 'helipadBarA', kind: 'slab', x: -0.05, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
-  { name: 'helipadBarB', kind: 'slab', x: 0.85, y: -0.11, z: -6.9, width: 0.22, height: 0.03, depth: 1.3 },
-  { name: 'helipadCross', kind: 'slab', x: 0.4, y: -0.11, z: -6.9, width: 0.9, height: 0.03, depth: 0.22 },
   { name: 'radarMast', kind: 'mast', x: -1.9, y: 1.05, z: -9.2, width: 0.1, height: 2.3, depth: 0.1 },
   { name: 'radarDish', kind: 'housing', x: -1.9, y: 2.2, z: -9.2, width: 0.44, height: 0.34, depth: 0.2 },
   { name: 'antennaShort', kind: 'mast', x: 1.35, y: 0.95, z: -9.0, width: 0.07, height: 2.0, depth: 0.07 },
@@ -117,15 +131,19 @@ export const OUTPOST_PROPS: readonly OutpostProp[] = [
 /**
  * Outpost materials, by hex, so the legibility checks can read them.
  *
- * The first render of the props shipped the helipad disc in the same white as its own H marking:
- * white on white, the H disappeared and the pad read as a flat white disc behind the hero's knees.
- * The disc is dark concrete now and only the marking is white. The masts are galvanised rather than
- * dark steel, because against the dark near skyline layer a dark mast is invisible.
+ * The deck is a mid concrete under a light rim, and there is no painted letter on it: the lobby
+ * camera looks down at about 7.6 degrees, which foreshortens ground paint by 7.6x, so an H on the
+ * floor reads as two white blobs and a grey column however well it is placed. The masts are
+ * galvanised rather than dark steel, because against the dark near skyline a dark mast disappears.
  */
 export const OUTPOST_MATERIALS = {
   apron: 0x5c6572,
-  padDeck: 0x3b4452,
-  marking: 0xe8eef5,
+  padDeck: 0x47525f,
+  // A light rim peeking out from under the deck: on its own the dark disc read as a cut-out, not
+  // as something the hero is standing above. The painted H that used to sit on the deck is gone:
+  // the lobby camera looks down at about 7.6 degrees, which foreshortens ground paint by 7.6x, so
+  // a letter on the floor can never read as a letter from this angle. The rim does the work.
+  deckRing: 0xcbd8e6,
   mast: 0x9aa7b6,
   head: 0x6b7889,
   barrier: 0xf59e0b,
