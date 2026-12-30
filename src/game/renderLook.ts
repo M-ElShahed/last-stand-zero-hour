@@ -32,6 +32,24 @@ export const FILL_LIGHT: LightSpec = { color: 0x7dd3fc, intensity: 0.95, positio
  */
 export const RIM_LIGHT: LightSpec = { color: 0xbfe8ff, intensity: 0.75, position: [-4, 9, -18] };
 
+/**
+ * The same light, for combat.
+ *
+ * One value cannot serve two cameras. In the lobby the camera is two or three metres from the hero
+ * and the rim at 0.75 is enough to separate him; in combat the camera is far back, the hero is
+ * 29x104 CSS px on a 390-wide screen, and the same intensity disappears into the road. So combat
+ * gets a stronger rim from a lower, more raking angle, where the edge of a silhouette is longest.
+ *
+ * The rim is still the weakest light in the frame: it has to stay below the key or the frame loses
+ * its direction, which is the property `frameHasDirection()` guards.
+ */
+export const COMBAT_RIM_LIGHT: LightSpec = { color: 0xbfe8ff, intensity: 1.35, position: [-5, 5.5, -20] };
+
+/** The rim for a given mode. The two values are deliberately separate, not one scaled by a factor. */
+export function rimLightFor(mode: 'lobby' | 'combat'): LightSpec {
+  return mode === 'combat' ? COMBAT_RIM_LIGHT : RIM_LIGHT;
+}
+
 export const AMBIENT_LIGHT = { color: 0xdbeafe, intensity: 0.72 } as const;
 export const HEMI_LIGHT = { sky: 0xdbeafe, ground: 0x3f3734, intensity: 0.9 } as const;
 

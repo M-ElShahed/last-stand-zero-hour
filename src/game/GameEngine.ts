@@ -52,6 +52,7 @@ import {
   HEMI_LIGHT,
   KEY_LIGHT,
   RIM_LIGHT,
+  rimLightFor,
   TONE,
 } from './renderLook';
 import {
@@ -481,6 +482,18 @@ export class GameEngine {
     this.rafId = requestAnimationFrame(this.tick);
   }
 
+  /**
+   * The rim is the one light that has to differ between the two cameras: the lobby frames the hero
+   * from two or three metres, combat draws him 29x104 CSS px. One intensity cannot serve both, and a
+   * rim that is right in one place is invisible or blown out in the other.
+   */
+  private applyRimForMode(mode: 'lobby' | 'combat'): void {
+    const spec = rimLightFor(mode);
+    this.rimLight.intensity = spec.intensity;
+    this.rimLight.color.setHex(spec.color);
+    this.rimLight.position.set(...spec.position);
+  }
+
   private setupLobbyEnvironment(): void {
     const stage = createLobbyStageBackdrop();
     this.lobbyGroup.add(stage.group);
@@ -522,6 +535,7 @@ export class GameEngine {
    */
   public enterLobby(): void {
     this.mode = 'lobby';
+    this.applyRimForMode('lobby');
     this.paused = false;
     this.lobbyGroup.visible = true;
     sound.setMusicMode('lobby');
@@ -626,6 +640,7 @@ export class GameEngine {
     sound.unlock();
     this.clearCombatWorld();
     this.mode = 'combat';
+    this.applyRimForMode('combat');
     this.paused = false;
     this.runEnded = false;
     this.lobbyGroup.visible = false;
