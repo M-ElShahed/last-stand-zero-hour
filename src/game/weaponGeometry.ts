@@ -48,13 +48,33 @@ const CLASS_OF: Record<string, WeaponClassId> = {
 
 const CLASS_DIMENSIONS: Record<
   WeaponClassId,
-  { barrel: number; receiver: number; mag: number; stock: number; optic: 'red_dot' | 'scope' }
+  { barrel: number; receiver: number; mag: number; stock: number; optic: 'red_dot' | 'scope' | 'bead' }
 > = {
   rifle: { barrel: 0.66, receiver: 0.44, mag: 0.24, stock: 0.3, optic: 'red_dot' },
   smg: { barrel: 0.4, receiver: 0.36, mag: 0.3, stock: 0.2, optic: 'red_dot' },
-  shotgun: { barrel: 0.74, receiver: 0.42, mag: 0, stock: 0.34, optic: 'red_dot' },
+  // Shorter and wider than the rifle, and a lot shorter than the sniper. The M870 used to carry a
+  // 0.74 barrel on the rifle template, which made it longer than the M4 and straight as a bolt gun:
+  // it read as a sniper in the lobby because that is what its proportions were.
+  shotgun: { barrel: 0.5, receiver: 0.5, mag: 0, stock: 0.26, optic: 'bead' },
   sniper: { barrel: 0.98, receiver: 0.46, mag: 0.18, stock: 0.36, optic: 'scope' },
 };
+
+/**
+ * How thick the receiver is, per class. A shotgun's is the chunkiest thing on the gun, which is half
+ * of what says "shotgun" at a glance; the barrel length is the other half.
+ */
+const RECEIVER_CROSS: Record<WeaponClassId, [number, number]> = {
+  rifle: [0.11, 0.08],
+  smg: [0.11, 0.075],
+  shotgun: [0.14, 0.105],
+  sniper: [0.105, 0.075],
+};
+
+/** The tube magazine under a pump shotgun's barrel. */
+export const SHOTGUN_TUBE_RADIUS = 0.026;
+/** The pump sleeve the player's hand would hold, and its ribs. */
+export const SHOTGUN_PUMP_RADIUS = 0.04;
+export const SHOTGUN_PUMP_LENGTH = 0.16;
 
 export function weaponClassOf(weaponId: string): WeaponClassId {
   return CLASS_OF[weaponId] ?? 'rifle';
@@ -90,13 +110,13 @@ export function weaponGeometry(
   // Receiver: upper and lower split, so the weapon has a seam instead of one slab.
   parts.push({
     name: 'receiver_upper',
-    shape: { kind: 'box', size: [0.11, 0.08, dims.receiver] },
+    shape: { kind: 'box', size: [RECEIVER_CROSS[classId][0], RECEIVER_CROSS[classId][1], dims.receiver] },
     position: [0, 0.03, receiverZ],
     material: 'polymer',
   });
   parts.push({
     name: 'receiver_lower',
-    shape: { kind: 'box', size: [0.1, 0.06, dims.receiver * 0.92] },
+    shape: { kind: 'box', size: [RECEIVER_CROSS[classId][0] * 0.92, 0.06, dims.receiver * 0.92] },
     position: [0, -0.035, receiverZ],
     material: 'metal',
   });
@@ -120,8 +140,8 @@ export function weaponGeometry(
     name: 'barrel',
     shape: {
       kind: 'cylinder',
-      radiusTop: classId === 'shotgun' ? 0.034 : 0.022,
-      radiusBottom: classId === 'shotgun' ? 0.034 : 0.024,
+      radiusTop: classId === 'shotgun' ? 0.042 : 0.022,
+      radiusBottom: classId === 'shotgun' ? 0.042 : 0.024,
       height: dims.barrel,
       segments: 10,
     },
@@ -133,8 +153,8 @@ export function weaponGeometry(
     name: 'muzzle_device',
     shape: {
       kind: 'cylinder',
-      radiusTop: classId === 'shotgun' ? 0.04 : 0.03,
-      radiusBottom: classId === 'shotgun' ? 0.038 : 0.028,
+      radiusTop: classId === 'shotgun' ? 0.05 : 0.03,
+      radiusBottom: classId === 'shotgun' ? 0.048 : 0.028,
       height: 0.09,
       segments: 10,
     },
@@ -160,13 +180,71 @@ export function weaponGeometry(
     position: [0, -0.005, front - guardLen * 0.4],
     material: 'metal',
   });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; classId !== 'shotgun' && i < 4; i++) {
     parts.push({
       name: `rail_tooth_${i}`,
       shape: { kind: 'box', size: [0.07, 0.012, 0.03] },
       position: [0, 0.048, front - guardLen * 0.18 - i * 0.075],
       material: 'metal',
     });
+  }
+
+  // A pump shotgun is read from the tube and the pump, not from its length: the tube runs under the
+  // barrel to the muzzle, and the ribbed pump sleeve is the one part of a shotgun that has no
+  // counterpart on a rifle. This is the silhouette the M870 was missing.
+  if (classId === 'shotgun') {
+    const tubeLen = dims.barrel * 0.9;
+    const tubeY = 0.02 - 0.058;
+    parts.push({
+      name: 'magazine_tube',
+      shape: {
+        kind: 'cylinder',
+        radiusTop: SHOTGUN_TUBE_RADIUS,
+        radiusBottom: SHOTGUN_TUBE_RADIUS,
+        height: tubeLen,
+        segments: 10,
+      },
+      position: [0, tubeY, front - tubeLen * 0.5],
+      rotation: [Math.PI / 2, 0, 0],
+      material: 'metal',
+    });
+    parts.push({
+      name: 'magazine_tube_cap',
+      shape: { kind: 'cylinder', radiusTop: 0.03, radiusBottom: 0.028, height: 0.03, segments: 10 },
+      position: [0, tubeY, front - tubeLen - 0.005],
+      rotation: [Math.PI / 2, 0, 0],
+      material: 'accent',
+    });
+    const pumpZ = front - dims.barrel * 0.34;
+    parts.push({
+      name: 'pump_grip',
+      shape: {
+        kind: 'cylinder',
+        radiusTop: SHOTGUN_PUMP_RADIUS,
+        radiusBottom: SHOTGUN_PUMP_RADIUS,
+        height: SHOTGUN_PUMP_LENGTH,
+        segments: 12,
+      },
+      position: [0, tubeY, pumpZ],
+      rotation: [Math.PI / 2, 0, 0],
+      material: 'polymer',
+    });
+    // Ribs, because a smooth sleeve reads as a pipe. Three is enough at the size the gun is drawn.
+    for (let rib = 0; rib < 3; rib++) {
+      parts.push({
+        name: `pump_rib_${rib}`,
+        shape: {
+          kind: 'cylinder',
+          radiusTop: SHOTGUN_PUMP_RADIUS + 0.004,
+          radiusBottom: SHOTGUN_PUMP_RADIUS + 0.004,
+          height: 0.012,
+          segments: 12,
+        },
+        position: [0, tubeY, pumpZ + 0.05 - rib * 0.05],
+        rotation: [Math.PI / 2, 0, 0],
+        material: 'rubber',
+      });
+    }
   }
 
   // Magazine: a straight body plus a base plate, longer per tier. A shotgun has none.
@@ -233,8 +311,16 @@ export function weaponGeometry(
     material: 'rubber',
   });
 
-  // Optic: a red dot for the short guns, a scope with a lens for the sniper.
-  if (dims.optic === 'scope') {
+  // Sights: a red dot for the short guns, a scope with a lens for the sniper, and a bead for the
+  // shotgun - a pump gun with a box optic on a rail is an AR wearing a long barrel.
+  if (dims.optic === 'bead') {
+    parts.push({
+      name: 'bead_sight',
+      shape: { kind: 'cylinder', radiusTop: 0.009, radiusBottom: 0.009, height: 0.02, segments: 8 },
+      position: [0, 0.072, front - dims.barrel + 0.035],
+      material: 'accent',
+    });
+  } else if (dims.optic === 'scope') {
     parts.push({
       name: 'scope_body',
       shape: { kind: 'cylinder', radiusTop: 0.04, radiusBottom: 0.036, height: 0.36, segments: 10 },
