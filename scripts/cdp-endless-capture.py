@@ -240,7 +240,7 @@ def setup_run(cdp, base_url, hero_id, gfx_tier):
 def collect_floating_samples(cdp):
     """Every damage number on screen, with the colour the style table gave it."""
     return cdp.eval("""(() => {
-        const els = [...document.querySelectorAll('.floating-text, [class*="float"]')];
+        const els = [...document.querySelectorAll('.floating-text, [class*="float"]:not(.floating-text-layer)')];
         return els.map(e => ({
             text: (e.textContent || '').trim(),
             color: getComputedStyle(e).color,
@@ -326,6 +326,69 @@ def run_tier_worker(args, chrome, gfx_tier, results):
             shutil.rmtree(profile, ignore_errors=True)
 
 
+def collect_failures(tiers, heroes, results):
+    """Everything that makes this run a failure, walked over the tiers we asked for.
+
+    The loop is over `tiers`, not over `results`: a worker that dies before it writes its entry
+    leaves no key, and iterating the results dict would then report a missing tier as a clean run.
+    A harness that under-reports is worse than one that crashes - it hands back a green tick nobody
+    earned - so a tier with no entry, no runs, or fewer runs than heroes asked for is a failure.
+    """
+    failures = []
+    for tier in tiers:
+        data = results.get(tier)
+        if data is None:
+            failures.append(f"{tier}: no result recorded - the worker did not finish")
+            continue
+        if data.get("errors"):
+            failures.append(f"{tier}: runtime exceptions {data['errors']}")
+        runs = data.get("runs", [])
+        if not runs:
+            failures.append(f"{tier}: no runs recorded")
+        if len(runs) < len(heroes):
+            failures.append(f"{tier}: {len(runs)} of {len(heroes)} heroes ran")
+        for run in runs:
+            if not run["cast"]:
+                failures.append(f"{run['hero']} {tier}: never reached an ultimate in {run['elapsed']}s")
+    return failures
+
+
+def self_check():
+    """The collector, against the shapes that used to pass silently. Run with --self-check."""
+    heroes = ("marcus", "nour")
+    clean = {
+        "high": {"errors": [], "runs": [{"hero": "marcus", "cast": True, "elapsed": 25.0},
+                                        {"hero": "nour", "cast": True, "elapsed": 27.0}]},
+        "low": {"errors": [], "runs": [{"hero": "marcus", "cast": True, "elapsed": 30.0},
+                                       {"hero": "nour", "cast": True, "elapsed": 31.0}]},
+    }
+    cases = [
+        ("a clean run passes", ("high", "low"), clean, 0),
+        ("a tier that never wrote its entry fails",
+         ("high", "low", "medium"), clean, 1),
+        ("a tier that lost a worker midway fails",
+         ("high", "low"), {"high": clean["high"],
+                           "low": {"errors": [], "runs": [{"hero": "marcus", "cast": True, "elapsed": 30.0}]}}, 1),
+        ("an empty tier fails",
+         ("high",), {"high": {"errors": [], "runs": []}}, 1),
+        ("a hero that never cast fails",
+         ("high",), {"high": {"errors": [], "runs": [{"hero": "marcus", "cast": True, "elapsed": 25.0},
+                                                     {"hero": "nour", "cast": False, "elapsed": 65.0}]}}, 1),
+        ("a runtime exception fails",
+         ("high",), {"high": {"errors": ["boom"], "runs": [{"hero": "marcus", "cast": True, "elapsed": 25.0},
+                                                          {"hero": "nour", "cast": True, "elapsed": 27.0}]}}, 1),
+    ]
+    bad = 0
+    for name, case_tiers, case_results, want in cases:
+        got = 1 if collect_failures(case_tiers, heroes, case_results) else 0
+        mark = "ok" if got == want else "WRONG"
+        if got != want:
+            bad += 1
+        print(f"  {mark:5} {name} (exit {got}, wanted {want})")
+    print("self-check:", "passed" if bad == 0 else f"{bad} wrong")
+    return 0 if bad == 0 else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Capture Endless runs and ultimate casts over CDP.")
     parser.add_argument("--url", default=DEFAULT_URL, help=f"dev server to drive (default {DEFAULT_URL})")
@@ -337,7 +400,12 @@ def main(argv=None):
     parser.add_argument("--seconds", type=float, default=65.0, help="how long to wait for an ultimate")
     parser.add_argument("--keep-profiles", action="store_true", help="leave the throwaway Chrome profiles")
     parser.add_argument("--report", default=None, help="write a JSON report of the runs here")
+    parser.add_argument("--self-check", action="store_true",
+                        help="check the failure collector against the shapes that used to pass silently")
     args = parser.parse_args(argv)
+
+    if args.self_check:
+        return self_check()
 
     args.heroes = tuple(h.strip() for h in args.heroes.split(",") if h.strip())
     tiers = tuple(t.strip() for t in args.tiers.split(",") if t.strip())
@@ -357,13 +425,7 @@ def main(argv=None):
             json.dump(results, handle, ensure_ascii=False, indent=2)
         print("report:", args.report)
 
-    failures = []
-    for tier, data in results.items():
-        if data.get("errors"):
-            failures.append(f"{tier}: runtime exceptions {data['errors']}")
-        for run in data.get("runs", []):
-            if not run["cast"]:
-                failures.append(f"{run['hero']} {tier}: never reached an ultimate in {run['elapsed']}s")
+    failures = collect_failures(tiers, args.heroes, results)
     if failures:
         print("FAILED:", *failures, sep="\n  ")
         return 1
