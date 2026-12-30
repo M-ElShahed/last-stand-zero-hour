@@ -57,9 +57,13 @@ export function SettingsModal({
                 type="button"
                 className={`gfx-tier-btn ${on ? 'active' : ''}`}
                 aria-pressed={on}
+                title={`${channelLabel(channel, lang)}: ${on ? copy.on : copy.off}`}
                 onClick={() => onToggleAudio(channel)}
+                // One line at 360 in both languages: the state is carried by aria-pressed and the
+                // active fill, so the label does not have to spell it out and wrap.
+                style={{ flex: 1, whiteSpace: 'nowrap', fontSize: 12, lineHeight: 1.1, minHeight: 34 }}
               >
-                {channelLabel(channel, lang)}: {on ? copy.on : copy.off}
+                {channelLabel(channel, lang)}
               </button>
             );
           })}

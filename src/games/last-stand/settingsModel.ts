@@ -38,7 +38,7 @@ export const SETTINGS_COPY: Record<Language, SettingsCopy> = {
     close: 'إغلاق',
     audio: 'الصوت',
     master: 'الصوت',
-    music: 'الموسيقى',
+    music: 'موسيقى',
     sfx: 'مؤثرات',
     language: 'اللغة',
     arabic: 'العربية',

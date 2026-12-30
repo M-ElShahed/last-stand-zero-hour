@@ -29,9 +29,26 @@ class SoundEngine {
   /** Re-read the switches. Called when the settings panel changes one, and once at construction. */
   public applyAudioPrefs(prefs: AudioPrefs = getAudioPrefs()): void {
     const musicWasAudible = this.musicAudible;
+    const masterWasOff = !this.prefs.master;
     this.prefs = prefs;
+    // Turning the master back on has to open the audio context, not only un-mute the graph: a
+    // session that started muted never built one, so without this the sound returns only on reload.
+    if (masterWasOff && prefs.master) {
+      // The master lives in two places: the Hub's mute and this switch. If the Hub is not muted,
+      // turning this one back on has to clear the engine's own mute as well, or the graphs stay shut.
+      if (!hubAudio.getPrefs().muted) this.muted = false;
+      this.resumeAudio();
+    }
     if (!this.musicAudible) this.stopMusicLoop();
     else if (!musicWasAudible && this.musicMode !== 'none') this.startMusicLoop();
+  }
+
+  /** Open or resume the audio context. Safe to call repeatedly, and does not re-write the Hub mute. */
+  private resumeAudio(): void {
+    if (this.muted) return;
+    this.ensurePackRegistered();
+    hubAudio.unlock();
+    this.ensureContext();
   }
 
   private get musicAudible(): boolean {
@@ -68,8 +85,16 @@ class SoundEngine {
         }
       });
     }
+    this.ensureContext();
+  }
+
+  /** Build the audio context if it does not exist yet, and resume it if the browser parked it. */
+  private ensureContext(): void {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      // No DOM (tests, offline renders): nothing to build, and the Hub calls above already stand.
+      if (typeof window === 'undefined') return;
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.buildNoiseBuffer();
@@ -407,8 +432,10 @@ class SoundEngine {
   private musicStep = 0;
 
   public setMuted(val: boolean): void {
+    const wasMuted = this.muted;
     this.muted = val;
     hubAudio.setMuted(val);
+    if (!val && wasMuted) this.resumeAudio();
     if (val) {
       this.stopMusicLoop();
       hubAudio.stopAmbience();

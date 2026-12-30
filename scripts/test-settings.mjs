@@ -124,3 +124,18 @@ test('the master switch counts even when it comes from storage', () => {
   assert.match(soundSrc, /private get sfxAudible\(\): boolean \{[\s\S]{0,220}this\.prefs\.master/, 'effects ignore a stored master=false');
   assert.match(soundSrc, /public muted = hubAudio\.getPrefs\(\)\.muted \|\| !getAudioPrefs\(\)\.master/);
 });
+
+test('the audio row stays on one line at 360 in both languages', () => {
+  assert.match(modal, /whiteSpace: 'nowrap'/, 'a wrapping label pushes the middle button out of line');
+  assert.doesNotMatch(
+    modal,
+    /\{channelLabel\(channel, lang\)\}: \{on \? copy\.on/,
+    'spelling the state into the label doubles its width; aria-pressed and the active fill carry it'
+  );
+  for (const lang of model.LANGUAGES) {
+    for (const channel of model.AUDIO_CHANNELS) {
+      const label = model.channelLabel(channel, lang);
+      assert.ok(label.length <= 10, `${lang} label "${label}" is too long for three buttons at 360`);
+    }
+  }
+});
