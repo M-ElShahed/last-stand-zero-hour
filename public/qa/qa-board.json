@@ -2,7 +2,7 @@
   "generatedAt": "2026-12-30T23:20:36Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
-  "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
+  "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
   "tabs": [
     {
       "id": "live",
@@ -91,11 +91,41 @@
     {
       "id": "coming",
       "title": "الجاي",
-      "hint": "PRs مفتوحة",
+      "hint": "PRs وخطط مفتوحة",
       "items": [
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
+          "state": "planned"
+        },
+        {
+          "id": "130",
+          "title": "Supply drops: clearer visibility and side-by-side perk cards",
+          "state": "planned"
+        },
+        {
+          "id": "129",
+          "title": "Squad gate: display a hero card for each hero at the gate",
+          "state": "planned"
+        },
+        {
+          "id": "128",
+          "title": "Mini-boss: ensure Endless mini-boss spawns and stays visible before dying",
+          "state": "planned"
+        },
+        {
+          "id": "73",
+          "title": "Hall of Fame: initial load takes ~9s before rendering leaderboard rows",
+          "state": "planned"
+        },
+        {
+          "id": "70",
+          "title": "Map: faint copy of the last region chip painted inside the map panel on first paint (RTL, 390x844)",
+          "state": "planned"
+        },
+        {
+          "id": "38",
+          "title": "Wave 4 spec: fifth hero, attachments, ultimate differentiation, cities 2-5, liberation boss",
           "state": "planned"
         }
       ]
