@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  weaponGeometry,
+  type WeaponAttachmentLevels,
+  type WeaponMaterialId,
+} from './weaponGeometry';
 import type { HeroDef, WeaponDef } from './data';
 import { modelStore } from './modelLoader';
 
@@ -99,83 +104,66 @@ const shadowDiscMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
-export function buildWeaponMesh(weapon: WeaponDef): { group: THREE.Group; muzzleZ: number } {
+export function buildWeaponMesh(
+  weapon: WeaponDef,
+  attachments: WeaponAttachmentLevels = {}
+): { group: THREE.Group; muzzleZ: number } {
   const g = new THREE.Group();
   const gunMetal = new THREE.MeshStandardMaterial({
-    color: 0x262b33,
-    roughness: 0.36,
-    metalness: 0.84,
+    color: 0x2f3641,
+    roughness: 0.34,
+    metalness: 0.86,
   });
   const polymer = new THREE.MeshStandardMaterial({
     color: weapon.color,
     roughness: 0.5,
     metalness: 0.28,
   });
-  const opticGlow = new THREE.MeshStandardMaterial({
+  // The accent is the weapon's own colour, so a tier band and the muzzle device read as this gun's
+  // trim rather than as a generic highlight.
+  const accent = new THREE.MeshStandardMaterial({
+    color: weapon.accentHex,
+    roughness: 0.3,
+    metalness: 0.7,
+  });
+  const glow = new THREE.MeshStandardMaterial({
     color: 0x111827,
     emissive: new THREE.Color(weapon.accentHex),
     emissiveIntensity: 1.6,
     roughness: 0.2,
   });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.85, metalness: 0.05 });
 
-  const isShotgun = weapon.id === 'sg_m870';
-  const isSniper = weapon.id === 'sr_m24';
-  const isSmg = weapon.id === 'smg_mp5';
+  const materials: Record<WeaponMaterialId, THREE.MeshStandardMaterial> = {
+    metal: gunMetal,
+    polymer,
+    accent,
+    glow,
+    rubber,
+  };
 
-  const barrelLen = isSniper ? 0.96 : isShotgun ? 0.72 : isSmg ? 0.42 : 0.66;
-  const receiverLen = isSniper ? 0.46 : isSmg ? 0.36 : 0.44;
-
-  const receiver = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.14, receiverLen),
-    polymer
-  );
-  receiver.position.set(0, 0, -0.05);
-  receiver.castShadow = true;
-  g.add(receiver);
-
-  const barrel = new THREE.Mesh(
-    new THREE.CylinderGeometry(isShotgun ? 0.036 : 0.024, isShotgun ? 0.036 : 0.024, barrelLen, 8),
-    gunMetal
-  );
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.02, -receiverLen * 0.5 - barrelLen * 0.45);
-  g.add(barrel);
-
-  const handguard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.095, 0.085, barrelLen * 0.58),
-    gunMetal
-  );
-  handguard.position.set(0, -0.005, -receiverLen * 0.5 - barrelLen * 0.22);
-  g.add(handguard);
-
-  if (!isShotgun) {
-    const magH = isSmg ? 0.28 : isSniper ? 0.16 : 0.24;
-    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.06, magH, 0.09), gunMetal);
-    mag.position.set(0, -magH * 0.5 - 0.04, -0.09);
-    mag.rotation.x = 0.18;
-    g.add(mag);
+  const geometry = weaponGeometry(weapon.id, attachments);
+  for (const part of geometry.parts) {
+    const shape =
+      part.shape.kind === 'box'
+        ? new THREE.BoxGeometry(part.shape.size[0], part.shape.size[1], part.shape.size[2])
+        : new THREE.CylinderGeometry(
+            part.shape.radiusTop,
+            part.shape.radiusBottom,
+            part.shape.height,
+            part.shape.segments
+          );
+    const mesh = new THREE.Mesh(shape, materials[part.material]);
+    mesh.name = part.name;
+    mesh.position.set(part.position[0], part.position[1], part.position[2]);
+    if (part.rotation) mesh.rotation.set(part.rotation[0], part.rotation[1], part.rotation[2]);
+    // The weapon is close to the camera in the lobby, so it casts; the small parts do not, which
+    // keeps the shadow map doing work where it shows.
+    if (part.material !== 'glow') mesh.castShadow = true;
+    g.add(mesh);
   }
 
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.12, 0.28), polymer);
-  stock.position.set(0, -0.02, receiverLen * 0.5 + 0.08);
-  g.add(stock);
-
-  const optic = new THREE.Mesh(
-    isSniper
-      ? new THREE.CylinderGeometry(0.038, 0.032, 0.34, 8)
-      : new THREE.BoxGeometry(0.07, 0.065, 0.14),
-    gunMetal
-  );
-  if (isSniper) optic.rotation.x = Math.PI / 2;
-  optic.position.set(0, 0.105, -0.04);
-  g.add(optic);
-
-  const reticle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.022, 0.02), opticGlow);
-  reticle.position.set(0, 0.108, -0.115);
-  g.add(reticle);
-
-  const muzzleZ = -receiverLen * 0.5 - barrelLen * 0.92;
-  return { group: g, muzzleZ };
+  return { group: g, muzzleZ: geometry.muzzleZ };
 }
 
 function attachHeroCombatExtras(
@@ -183,9 +171,10 @@ function attachHeroCombatExtras(
   weaponMount: THREE.Group,
   weapon: WeaponDef,
   isSquadmate: boolean,
-  enableFlashlight: boolean
+  enableFlashlight: boolean,
+  attachments: WeaponAttachmentLevels = {}
 ) {
-  const builtWeapon = buildWeaponMesh(weapon);
+  const builtWeapon = buildWeaponMesh(weapon, attachments);
   weaponMount.add(builtWeapon.group);
 
   const muzzlePoint = new THREE.Object3D();
@@ -359,7 +348,8 @@ export function createHeroRig(
   hero: HeroDef,
   weapon: WeaponDef,
   isSquadmate = false,
-  enableFlashlight = false
+  enableFlashlight = false,
+  attachments: WeaponAttachmentLevels = {}
 ): HumanoidRig {
   const root = new THREE.Group();
   const baseScale = isSquadmate ? (hero.id === 'tarek' ? 0.92 : 0.84) : hero.id === 'tarek' ? 1.1 : 1.0;
@@ -562,7 +552,7 @@ export function createHeroRig(
     leftGripTarget.position.set(-0.02, -0.035, -0.24);
     weaponMount.add(leftGripTarget);
 
-    const extras = attachHeroCombatExtras(root, weaponMount, weapon, isSquadmate, enableFlashlight);
+    const extras = attachHeroCombatExtras(root, weaponMount, weapon, isSquadmate, enableFlashlight, attachments);
 
     return {
       root,
@@ -678,7 +668,7 @@ export function createHeroRig(
   weaponMount.position.set(0.18, 0.24, -0.42);
   torso.add(weaponMount);
 
-  const extras = attachHeroCombatExtras(root, weaponMount, weapon, isSquadmate, enableFlashlight);
+  const extras = attachHeroCombatExtras(root, weaponMount, weapon, isSquadmate, enableFlashlight, attachments);
 
   return {
     root,
