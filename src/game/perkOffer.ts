@@ -82,3 +82,16 @@ export function offerHand<T extends { id: string }>(
   }
   return pickPerkChoices(pool, activeIds, roll, count);
 }
+
+/**
+ * Are there any cards left to deal?
+ *
+ * The bug this exists for: once a player owns every perk, `pickPerkChoices` returns an empty hand, the
+ * chip is opened, nothing is inside, and it closes. Nothing recorded that the pool was empty, so the
+ * next kill raised the flag again and the chip came back - empty - for the rest of the run. Mahmoud saw
+ * it as a supply drop that "sometimes does not appear": it appeared, and there was nothing in it.
+ */
+export function perksExhausted<T extends { id: string }>(pool: readonly T[], activeIds: Iterable<string>): boolean {
+  const active = new Set(activeIds);
+  return pool.every((perk) => active.has(perk.id));
+}

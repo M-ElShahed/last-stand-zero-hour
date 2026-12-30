@@ -45,7 +45,7 @@ import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/Ca
 import { LOBBY_CAMERA } from './lobbyFrame';
 import { daylightSkyHex } from './daylight';
 import { buildHudSnapshot } from './engine/HudBridge';
-import { offerHand, perkOfferDue } from './perkOffer';
+import { offerHand, perkOfferDue, perksExhausted } from './perkOffer';
 import {
   AMBIENT_LIGHT,
   FILL_LIGHT,
@@ -955,7 +955,9 @@ export class GameEngine {
     if (!this.perkOfferPending) return null;
     const choices = offerHand(this.perkOfferHand, PERKS, this.activePerks);
     if (choices.length === 0) {
+      // Nothing left to deal: drop the flag and leave it down, so the chip cannot come back empty.
       this.perkOfferPending = false;
+      this.perkOfferHand = null;
       this.emitHud();
       return null;
     }
@@ -2161,7 +2163,10 @@ export class GameEngine {
       // A drop is owed at 15 kills, then every 20, counted from the drops taken rather than from a
       // milestone list, so an ignored chip keeps one waiting instead of stacking several. The engine
       // only raises the flag here; the player opens the picker from the HUD chip.
-      if (!this.perkOfferPending && perkOfferDue(this.kills, this.perkOffersTaken)) {
+      // A drop is owed only while there is something to deal. Without the second half, a player who
+      // owns every perk keeps getting a chip that opens onto nothing: the flag is raised on every kill
+      // because `perkOffersTaken` never advances for a hand that was never taken.
+      if (!this.perkOfferPending && perkOfferDue(this.kills, this.perkOffersTaken) && !perksExhausted(PERKS, this.activePerks)) {
         this.perkOfferPending = true;
         this.perkOfferHand = null;
         this.emitFloating(
