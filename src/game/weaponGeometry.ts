@@ -67,8 +67,12 @@ const clampTier = (value: number | undefined): number => {
 
 /** How much longer the magazine gets at each tier. A tier 3 mag is visibly a drum. */
 export const MAG_EXTENSION_PER_TIER = 0.075;
-/** How far the tactical module hangs under the handguard at tier 1, and where it stops growing. */
-export const TACTICAL_MODULE_DROP = 0.055;
+/** The tactical module's cross-section and length. Chunky enough to read while a run is played. */
+export const TACTICAL_MODULE_WIDTH = 0.104;
+export const TACTICAL_MODULE_HEIGHT = 0.075;
+export const TACTICAL_MODULE_LENGTH = 0.14;
+/** The bracket between the handguard and the module. */
+export const TACTICAL_MOUNT_HEIGHT = 0.045;
 
 export function weaponGeometry(
   weaponId: string,
@@ -149,6 +153,7 @@ export function weaponGeometry(
 
   // Handguard with rail teeth: the detail that reads at portrait size.
   const guardLen = dims.barrel * 0.56;
+  const handguardBottom = -0.005 - 0.085 * 0.5;
   parts.push({
     name: 'handguard',
     shape: { kind: 'box', size: [0.095, 0.085, guardLen] },
@@ -259,19 +264,52 @@ export function weaponGeometry(
     });
   }
 
-  // Tactical attachment: a light/laser module under the handguard that grows a lens per tier.
+  // Tactical attachment: a light/laser module on a mount under the handguard.
+  //
+  // It has to be a shape the player can see while holding the weapon, not a detail that only exists
+  // in the showcase camera: the module is nearly as wide and as tall as the handguard it hangs from,
+  // and it carries a glowing band so it reads at the distance a run is actually played at. What it
+  // must not do is change the class silhouette - it sits entirely inside the handguard's length and
+  // above the magazine, so a rifle is still read as a rifle with everything equipped.
   if (tacTier > 0) {
+    const moduleZ = front - guardLen * 0.45;
+    const moduleTop = handguardBottom - TACTICAL_MOUNT_HEIGHT;
+    const moduleY = moduleTop - TACTICAL_MODULE_HEIGHT * 0.5;
+    parts.push({
+      name: 'tactical_mount',
+      shape: { kind: 'box', size: [0.07, TACTICAL_MOUNT_HEIGHT, 0.06] },
+      position: [0, handguardBottom - TACTICAL_MOUNT_HEIGHT * 0.5, moduleZ + 0.03],
+      material: 'metal',
+    });
     parts.push({
       name: 'tactical_module',
-      shape: { kind: 'box', size: [0.055, 0.05, 0.11 + tacTier * 0.02] },
-      position: [0, -TACTICAL_MODULE_DROP - 0.02, front - guardLen * 0.45],
+      shape: { kind: 'box', size: [TACTICAL_MODULE_WIDTH, TACTICAL_MODULE_HEIGHT, TACTICAL_MODULE_LENGTH] },
+      position: [0, moduleY, moduleZ],
       material: 'metal',
+    });
+    parts.push({
+      name: 'tactical_glow_band',
+      shape: {
+        kind: 'box',
+        size: [TACTICAL_MODULE_WIDTH + 0.002, TACTICAL_MODULE_HEIGHT * 0.44, TACTICAL_MODULE_LENGTH * 0.92],
+      },
+      position: [0, moduleY, moduleZ],
+      material: 'glow',
+    });
+    // A glowing rear cap: from the combat camera the weapon is seen from above and behind, so the
+    // module's back face is the one surface of it that faces the player. At the size a run draws the
+    // weapon (a few pixels across) brightness is what carries the upgrade, not shape.
+    parts.push({
+      name: 'tactical_glow_rear',
+      shape: { kind: 'box', size: [TACTICAL_MODULE_WIDTH * 0.96, TACTICAL_MODULE_HEIGHT * 0.8, 0.008] },
+      position: [0, moduleY, moduleZ + TACTICAL_MODULE_LENGTH * 0.5 - 0.005],
+      material: 'glow',
     });
     for (let tier = 1; tier <= tacTier; tier++) {
       parts.push({
         name: `tactical_lens_${tier}`,
-        shape: { kind: 'cylinder', radiusTop: 0.012, radiusBottom: 0.012, height: 0.014, segments: 8 },
-        position: [0, -TACTICAL_MODULE_DROP - 0.02, front - guardLen * 0.45 - 0.06 - (tier - 1) * 0.03],
+        shape: { kind: 'cylinder', radiusTop: 0.019, radiusBottom: 0.019, height: 0.016, segments: 10 },
+        position: [0, moduleY - TACTICAL_MODULE_HEIGHT * 0.5 - 0.004, moduleZ - 0.045 + (tier - 1) * 0.045],
         rotation: [Math.PI / 2, 0, 0],
         material: 'glow',
       });
