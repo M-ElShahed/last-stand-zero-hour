@@ -35,7 +35,7 @@ const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
 const when = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)} ${iso.slice(11, 16)}`;
 const arabic = (n) => String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
-/** Build the `coming` tab items: open PRs (review / draft) followed by open GitHub issues (`planned`). */
+/** Build the `coming` tab items: open PRs (review / draft `planned`) followed by open GitHub issues (`queued`). */
 export function comingItems(openPrs, openIssues = []) {
   const prs = (openPrs || []).map((pr) => ({
     id: String(pr.number),
@@ -49,7 +49,7 @@ export function comingItems(openPrs, openIssues = []) {
     .map((issue) => ({
       id: String(issue.number),
       title: issue.title,
-      state: 'planned',
+      state: 'queued',
     }));
   return [...prs, ...issues];
 }

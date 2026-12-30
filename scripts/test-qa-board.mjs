@@ -176,8 +176,8 @@ test('the coming tab lists open PRs and open queued issues without duplicating P
   assert.deepEqual(comingItems(openPrs, openIssues), [
     { id: '116', title: 'Generated floor tile', state: 'planned' },
     { id: '131', title: 'Mini-boss spawn fix', state: 'review' },
-    { id: '128', title: 'Mini-boss: queued task', state: 'planned' },
-    { id: '129', title: 'Hero gate cards: queued task', state: 'planned' },
+    { id: '128', title: 'Mini-boss: queued task', state: 'queued' },
+    { id: '129', title: 'Hero gate cards: queued task', state: 'queued' },
   ]);
   for (const row of comingItems(openPrs, openIssues)) {
     assert.ok(STATE_LABELS[row.state], `coming state ${row.state} must have a label`);

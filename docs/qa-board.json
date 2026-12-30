@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٩ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٨٨ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -94,6 +94,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "131",
+          "title": "QA board: list open queued issues in the coming tab",
+          "state": "review"
+        },
+        {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
           "state": "planned"
@@ -101,32 +106,32 @@
         {
           "id": "130",
           "title": "Supply drops: clearer visibility and side-by-side perk cards",
-          "state": "planned"
+          "state": "queued"
         },
         {
           "id": "129",
           "title": "Squad gate: display a hero card for each hero at the gate",
-          "state": "planned"
+          "state": "queued"
         },
         {
           "id": "128",
           "title": "Mini-boss: ensure Endless mini-boss spawns and stays visible before dying",
-          "state": "planned"
+          "state": "queued"
         },
         {
           "id": "73",
           "title": "Hall of Fame: initial load takes ~9s before rendering leaderboard rows",
-          "state": "planned"
+          "state": "queued"
         },
         {
           "id": "70",
           "title": "Map: faint copy of the last region chip painted inside the map panel on first paint (RTL, 390x844)",
-          "state": "planned"
+          "state": "queued"
         },
         {
           "id": "38",
           "title": "Wave 4 spec: fifth hero, attachments, ultimate differentiation, cities 2-5, liberation boss",
-          "state": "planned"
+          "state": "queued"
         }
       ]
     },
