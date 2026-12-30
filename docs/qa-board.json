@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T23:18:14Z",
+  "generatedAt": "2026-12-30T23:20:36Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "126",
+          "title": "Gate charge bar: the fill is the charge, not a count of pulls",
+          "state": "merged"
+        },
+        {
           "id": "127",
           "title": "Deploy record: the 23:00 build, which is what is actually serving",
           "state": "merged"
@@ -88,11 +93,6 @@
       "title": "الجاي",
       "hint": "PRs مفتوحة",
       "items": [
-        {
-          "id": "126",
-          "title": "Gate charge bar: the fill is the charge, not a count of pulls",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
