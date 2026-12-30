@@ -63,3 +63,9 @@ test('a broken stage reads as stage 1 rather than a zero or a negative gate', ()
   assert.equal(redGateStartMagnitude(0), RED_GATE_START_MIN);
   assert.equal(redGateStartMagnitude(2.7), redGateStartMagnitude(2));
 });
+
+test('stage 5 starts its red gate at 19, so a retune cannot slip through unnoticed', () => {
+  // Pinned because it is the number the ramp is judged by: stage 5 is the last campaign stage most
+  // players see, and a change here is a change to what the run feels like at its hardest.
+  assert.equal(redGateStartMagnitude(5), 19);
+});

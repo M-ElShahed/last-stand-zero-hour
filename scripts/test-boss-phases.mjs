@@ -294,3 +294,10 @@ test('a boss escort is spawned when phase 1 begins, not only on a later transiti
     'the phase-1 escort call must sit inside the block that first sets up the boss'
   );
 });
+
+test('the campaign boss tables keep their escorts', () => {
+  const liberation = bossPhases.BOSS_PHASES.liberation.map((p) => p.escort);
+  const sector = bossPhases.BOSS_PHASES.sector.map((p) => p.escort);
+  assert.deepEqual(liberation, ['none', 'runners', 'shielder'], 'the chapter boss brings runners, then a shielder');
+  assert.deepEqual(sector, ['none', 'none'], 'a sector boss brings nobody, which is what made endless need its own table');
+});

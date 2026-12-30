@@ -163,8 +163,6 @@ const PLAYER_Z = 5.2;
 /** How long the ambush lane is marked red before the charge lands. */
 const AMBUSH_TELEGRAPH_SEC = 1.6;
 
-/** How long the aim reticle's hit marker stays lit after a bullet connects. */
-
 const ROAD_SPEED = 4.2;
 
 export class GameEngine {
