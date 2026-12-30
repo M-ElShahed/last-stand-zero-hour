@@ -637,10 +637,11 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Update 3D showcase whenever hero, weapon, or live preview changes in lobby
   useEffect(() => {
+    engineRef.current?.setAttachments(profile.attachmentLevels || {});
     if (!inCombat && profileReady && engineRef.current) {
       engineRef.current.showLobbyHero(showcasedHero, showcasedWeapon);
     }
-  }, [inCombat, profileReady, showcasedHero, showcasedWeapon]);
+  }, [inCombat, profileReady, showcasedHero, showcasedWeapon, profile.attachmentLevels]);
 
   useEffect(() => {
     if (!profileReady) return;

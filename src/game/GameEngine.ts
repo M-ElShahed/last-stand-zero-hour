@@ -516,6 +516,18 @@ export class GameEngine {
     this.camera.lookAt(0, LOBBY_CAMERA.lookAtY, 0);
   }
 
+  /**
+   * The attachment tiers the player owns. They change what the weapon looks like, so a change has to
+   * rebuild the lobby showcase - an upgrade bought in the Armory should be visible before a run.
+   */
+  public setAttachments(levels: AttachmentLevels): void {
+    const before = JSON.stringify(this.attachmentLevels);
+    this.attachmentLevels = levels || {};
+    if (before !== JSON.stringify(this.attachmentLevels) && this.lobbyHeroDef && this.lobbyWeaponDef) {
+      this.showLobbyHero(this.lobbyHeroDef, this.lobbyWeaponDef, true);
+    }
+  }
+
   public showLobbyHero(hero: HeroDef, weapon: WeaponDef, forceRebuild = false): void {
     const heroLoaded = Boolean(modelStore.heroes[hero.id]);
     const sameShowcase =
@@ -547,7 +559,7 @@ export class GameEngine {
     if (this.lobbyHeroRig) {
       this.lobbyGroup.remove(this.lobbyHeroRig.root);
     }
-    this.lobbyHeroRig = createHeroRig(hero, weapon, false, false);
+    this.lobbyHeroRig = createHeroRig(hero, weapon, false, false, this.attachmentLevels);
     this.lobbyHeroRig.root.rotation.y = Math.PI + this.lobbySpinOffset + 0.18;
     // Nothing is shown for a hero until its own model is ready. No stand-in, no silhouette: a
     // placeholder that snaps into the real model is the pop the lobby report was about.
@@ -716,7 +728,8 @@ export class GameEngine {
       params.hero,
       params.weapon,
       false,
-      this.currentChapter.hasFlashlight
+      this.currentChapter.hasFlashlight,
+      this.attachmentLevels
     );
     this.heroRig.root.position.set(0, 0, PLAYER_Z);
     // A painted contact shadow under a body exists to stand in for a real one. With real shadows on
@@ -737,7 +750,7 @@ export class GameEngine {
     const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [params.hero];
     for (let s = 0; s < 4; s++) {
       const sqHero = roster[s % roster.length];
-      const sq = createHeroRig(sqHero, params.weapon, true, false);
+      const sq = createHeroRig(sqHero, params.weapon, true, false, this.attachmentLevels);
       this.squadRigHero.set(sq, sqHero.id);
       sq.root.position.set(0, 0, PLAYER_Z + 1.4);
       sq.root.visible = true;
