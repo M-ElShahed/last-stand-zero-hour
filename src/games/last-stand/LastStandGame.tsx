@@ -365,6 +365,7 @@ export default function LastStandGame(props: GameShellProps) {
   }, [user]);
 
   const savingRef = useRef<boolean>(false);
+  const purchaseQueueRef = useRef<Promise<void>>(Promise.resolve());
   const attemptCountsRef = useRef<Record<string, number>>({});
   // The server's run session, when it gives us one. Null is a normal state: offline, a static dev
   // server, or an older build. Verification treats null as an offline fallback, so a guest is
@@ -946,25 +947,45 @@ export default function LastStandGame(props: GameShellProps) {
     persistProfile(next);
   };
 
+  const waitForSaveIdle = async (): Promise<boolean> => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (!savingRef.current) return true;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return !savingRef.current;
+  };
+
   const handleBuyAttachment = (slot: AttachmentSlot) => {
-    // Read the live profile, not the render's copy: two taps in the same tick both have to start
-    // from what the first one produced, or the second overwrites the first and the player pays for
-    // a tier that disappears. `base` is also the rollback target, because the optimistic write below
-    // moves profileRef.current forward and persistProfile would otherwise roll back to the purchase.
-    const base = profileRef.current;
-    void purchaseAttachmentWithSave(
-      base,
-      slot,
-      (next) => persistProfile(next, undefined, base),
-      (next) => {
-        profileRef.current = next;
-        sound.playClaimReward();
+    // Purchases are serialised, so a second tap waits for the first save instead of being applied
+    // locally and never written. Nothing touches profileRef, the state or the sound until the save
+    // has settled: the profile the player ends up with is whatever purchaseAttachmentWithSave
+    // returns, which is the purchase when the write landed and the original when it did not.
+    purchaseQueueRef.current = purchaseQueueRef.current.then(async () => {
+      const base = profileRef.current;
+      if (!(await waitForSaveIdle())) {
+        setSyncNotice(
+          isArRef.current
+            ? 'فيه حفظ شغال، جرّب تاني بعد لحظة.'
+            : 'A save is in progress - try again in a moment.'
+        );
+        return;
       }
-    ).then((result) => {
-      if (!result.rolledBack) return;
-      // The save failed: put the player back where they were, gold and tier both.
+      const result = await purchaseAttachmentWithSave(base, slot, (next) =>
+        persistProfile(next, undefined, base)
+      );
       profileRef.current = result.profile;
-      setProfile(result.profile);
+      if (result.ok) {
+        sound.playClaimReward();
+        return;
+      }
+      if (result.rolledBack) {
+        setProfile(result.profile);
+        setSyncNotice(
+          isArRef.current
+            ? 'الحفظ فشل — الذهب والمستوى رجعوا زي ما كانوا.'
+            : 'The save failed - your gold and tier are unchanged.'
+        );
+      }
     });
   };
 

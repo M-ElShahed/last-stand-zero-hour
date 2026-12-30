@@ -99,12 +99,13 @@ test('two taps in the same tick both land', () => {
     'and both prices have to be charged'
   );
 
-  // And the handler has to be the thing that makes that possible: it reads the live profile and
-  // moves the ref forward on the optimistic profile, before the save is awaited.
+  // And the handler has to be the thing that makes that possible: purchases are serialised on a
+  // queue, so the second tap runs after the first save settles and starts from its result.
   const handler = screen.slice(screen.indexOf('const handleBuyAttachment'));
   const body = handler.slice(0, handler.indexOf('\n  };'));
-  assert.match(body, /const base = profileRef\.current;/, 'the handler must read the live profile');
-  assert.match(body, /profileRef\.current = next;/, 'and move it forward on the optimistic profile');
+  assert.match(body, /purchaseQueueRef\.current = purchaseQueueRef\.current\.then\(/, 'purchases have to be queued');
+  assert.match(body, /const base = profileRef\.current;/, 'each queued purchase reads the live profile');
+  assert.match(body, /profileRef\.current = result\.profile;/, 'and moves the ref only once the save settled');
 });
 
 test('the screen buys through this path, and the purchase reaches the showcase', () => {
@@ -202,20 +203,21 @@ test('a save that lands keeps the purchase', async () => {
   assert.equal(result.profile.attachmentLevels.magazine, 1);
 });
 
-test('the optimistic profile is handed over before the save resolves', async () => {
-  // This is what makes a second tap in the same tick see the first purchase.
-  const order = [];
+test('nothing is applied until the save has settled', async () => {
+  // The screen applies what this returns and nothing else, so the only profile that can reach the
+  // state is one the save agreed to.
   const base = { gold: 6000, attachmentLevels: { magazine: 0, tactical: 0 } };
-  await purchaseAttachmentWithSave(
-    base,
-    'magazine',
-    async () => {
-      order.push('save');
-      return true;
-    },
-    () => order.push('optimistic')
-  );
-  assert.deepEqual(order, ['optimistic', 'save']);
+  let settled = false;
+  const promise = purchaseAttachmentWithSave(base, 'magazine', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    settled = true;
+    return true;
+  });
+  assert.equal(base.gold, 6000, 'the base object is not mutated while the save is in flight');
+  assert.equal(base.attachmentLevels.magazine, 0);
+  const result = await promise;
+  assert.equal(settled, true);
+  assert.equal(result.profile.gold, 6000 - ATTACHMENT_COSTS.magazine[0]);
 });
 
 test('an unaffordable or maxed slot never reaches the save', async () => {
@@ -248,8 +250,18 @@ test('the handler rolls back through the same base it bought from', () => {
   assert.match(body, /const base = profileRef\.current;/, 'the handler has to read the live profile');
   assert.match(body, /purchaseAttachmentWithSave\(/, 'and buy through the tested path');
   assert.match(body, /persistProfile\(next, undefined, base\)/, 'the rollback target has to be the pre-purchase profile');
-  assert.match(body, /if \(!result\.rolledBack\) return;/, 'the handler has to notice a rolled-back purchase');
+  assert.match(body, /if \(result\.rolledBack\)/, 'the handler has to notice a rolled-back purchase');
   assert.match(body, /setProfile\(result\.profile\)/, 'and put the player back');
+  assert.match(body, /if \(!\(await waitForSaveIdle\(\)\)\)/, 'a tap during a save has to wait for it');
+  assert.match(body, /setSyncNotice\(/, 'and say so when it cannot go ahead');
+  const saveCall = body.indexOf('await purchaseAttachmentWithSave(');
+  const assignments = [...body.matchAll(/profileRef\.current\s*=/g)].map((m) => m.index);
+  assert.ok(saveCall > 0, 'the handler has to await the save');
+  assert.ok(assignments.length >= 1, 'the handler has to move the ref to the settled profile');
+  assert.ok(
+    assignments.every((at) => at > saveCall),
+    'nothing may write profileRef before the save settles - an early write is the bug this PR exists to fix'
+  );
 
   // persistProfile has to honour that target, and must not write the local cache before the account
   // write has landed.

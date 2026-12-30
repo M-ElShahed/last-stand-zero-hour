@@ -98,18 +98,17 @@ export interface SavedPurchase<T> {
  * they had, rather than paying for something that never reached the account. A screen that takes the
  * money and does not deliver is worse than a screen that refuses the sale.
  *
- * `onOptimistic` runs with the purchased profile before the save is attempted, so a second tap in
- * the same tick starts from the first purchase instead of overwriting it.
+ * Nothing is applied to the caller's state here - the returned profile is the one the player must
+ * end up with, and the caller applies it only once this settles. That is what keeps a purchase from
+ * ever existing locally without having been written.
  */
 export async function purchaseAttachmentWithSave<T extends PurchasableProfile>(
   base: T,
   slot: AttachmentSlot,
-  save: (next: T) => Promise<boolean>,
-  onOptimistic?: (next: T) => void
+  save: (next: T) => Promise<boolean>
 ): Promise<SavedPurchase<T>> {
   const local = applyAttachmentPurchase(base, slot);
   if (!local.ok) return { ok: false, reason: local.reason, profile: base, rolledBack: false };
-  onOptimistic?.(local.profile);
   const saved = await save(local.profile);
   if (saved) return { ok: true, profile: local.profile, rolledBack: false };
   return { ok: false, reason: 'save_failed', profile: base, rolledBack: true };
