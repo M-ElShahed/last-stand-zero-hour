@@ -82,9 +82,34 @@ test('tiers can only be bought in order', () => {
   assert.equal(gold, 100000 - (ATTACHMENT_COSTS.magazine[0] + ATTACHMENT_COSTS.magazine[1] + ATTACHMENT_COSTS.magazine[2]));
 });
 
+test('two taps in the same tick both land', () => {
+  // The Armory handler used to close over the render's profile, so the second tap in the same tick
+  // computed from the pre-purchase state and overwrote the first: gold spent, tier gone.
+  const start = { gold: 6000, attachmentLevels: { magazine: 0, tactical: 0 } };
+  const first = buyNextAttachmentTier(start.gold, start.attachmentLevels, 'magazine');
+  assert.equal(first.ok, true);
+  const afterFirst = { gold: first.gold, attachmentLevels: first.levels };
+  const second = buyNextAttachmentTier(afterFirst.gold, afterFirst.attachmentLevels, 'tactical');
+  assert.equal(second.ok, true, second.reason);
+  assert.deepEqual(second.levels, { magazine: 1, tactical: 1 }, 'both tiers have to survive');
+  assert.equal(
+    second.gold,
+    start.gold - ATTACHMENT_COSTS.magazine[0] - ATTACHMENT_COSTS.tactical[0],
+    'and both prices have to be charged'
+  );
+
+  // And the handler has to be the thing that makes that possible: it reads the live profile and
+  // writes the result back before persisting.
+  const handler = screen.slice(screen.indexOf('const handleBuyAttachment'));
+  const body = handler.slice(0, handler.indexOf('\n  };'));
+  assert.match(body, /const base = profileRef\.current;/, 'the handler must read the live profile');
+  assert.match(body, /profileRef\.current = next;/, 'and update it before persisting');
+  assert.match(body, /persistProfile\(next\)/, 'then persist that same profile');
+});
+
 test('the screen buys through this path, and the purchase reaches the showcase', () => {
   // The handler is the only place the Armory spends gold on an attachment.
-  assert.match(screen, /const handleBuyAttachment = \(slot: AttachmentSlot\) => \{[\s\S]{0,200}buyNextAttachmentTier\(profile\.gold, profile\.attachmentLevels, slot\)/,
+  assert.match(screen, /const handleBuyAttachment = \(slot: AttachmentSlot\) => \{[\s\S]{0,400}buyNextAttachmentTier\(base\.gold, base\.attachmentLevels, slot\)/,
     'the handler has to buy through the shared function');
   assert.match(screen, /onClick=\{\(\) => handleBuyAttachment\(slot\)\}/, 'the button has to call the handler');
   assert.match(screen, /disabled=\{offer\.maxed \|\| !offer\.affordable \|\| saving\}/, 'the button has to be disabled when it cannot be bought');

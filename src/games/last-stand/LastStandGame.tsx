@@ -937,14 +937,16 @@ export default function LastStandGame(props: GameShellProps) {
   };
 
   const handleBuyAttachment = (slot: AttachmentSlot) => {
-    const res = buyNextAttachmentTier(profile.gold, profile.attachmentLevels, slot);
+    // Read the live profile, not the render's copy: two taps in the same tick both have to start
+    // from what the first one produced, or the second overwrites the first and the player pays for
+    // a tier that disappears.
+    const base = profileRef.current;
+    const res = buyNextAttachmentTier(base.gold, base.attachmentLevels, slot);
     if (!res.ok) return;
     sound.playClaimReward();
-    persistProfile({
-      ...profile,
-      gold: res.gold,
-      attachmentLevels: res.levels,
-    });
+    const next: PlayerProfileDoc = { ...base, gold: res.gold, attachmentLevels: res.levels };
+    profileRef.current = next;
+    persistProfile(next);
   };
 
   const handleClaimBattlePass = (tierNum: number) => {
