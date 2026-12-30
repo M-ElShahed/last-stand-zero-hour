@@ -116,7 +116,7 @@ import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type Squad
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { redGateStartValue } from './redGate';
 import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
-import { gatePipCount, gatePipsFilled, gateAtFlipPoint } from './gateCharge';
+import { gateChargeEase, gateChargeFill, gateAtFlipPoint } from './gateCharge';
 import { heroGateTrait, squadGateLabel } from './heroPassive';
 import { DEATH_FALL_SEC, deathFallPose, deathGroundY } from './deathFall';
 import { gateText } from './gateCopy';
@@ -1647,34 +1647,34 @@ export class GameEngine {
       ctx.strokeRect(barX, barY, barW, 14);
     }
 
-    // How many pulls are left before this gate flips.
+    // How much charge is left before this gate flips, as one continuous bar.
     //
-    // The panel printed a percentage that moved by fractions, so the only way to read it was to
-    // remember the previous number and do arithmetic on it while being shot at - Mahmoud asked for
-    // any visual tell that answers "how many hits left", and a number was not required. One pip per
-    // pull: the pips fill as the charge lands, so what is left is countable without reading a value.
-    const pips = gatePipCount(gate.chargeStart, gate.step);
-    const filled = gatePipsFilled(gate.chargeStart, gate.value, gate.step);
+    // It used to be pips, one per pull - and the pull count was wrong: the charge a shot delivers
+    // depends on the weapon's fire rate (`gateChargePerPull`), so a gate took eleven pulls with an M4
+    // and three with an M24 while the bar drew three pips either way. The bar sat still for four shots
+    // and then jumped, which told the player something untrue about the gate he had just shot.
+    // The fill cannot disagree with the charge, because it is the charge: see gateCharge.ts.
+    const target = gateChargeFill(gate.chargeStart, gate.value);
+    const shown = Number.isFinite(gate.displayCharge) ? (gate.displayCharge as number) : target;
     const flipped = gateAtFlipPoint(gate.chargeStart, gate.value);
-    // Taller, wider apart and lifted off the bottom border: at 390 the first version drew a 7px strip
-    // against the panel edge, which read as "some lit" versus "all lit" and nothing finer. The row
-    // sits clear of the border and of the DAMAGE label, and every pip keeps its own dark edge so the
-    // full state still counts as three pips instead of melting into one white bar - the full state is
-    // the moment that matters, so it is the one that must not turn into a smear.
     const lockBarVisible = lockMax > 0 && (gate.lockHp ?? 0) > 0;
-    const pipY = lockBarVisible ? 140 : 150;
-    const pipH = 16;
-    const pipGap = 10;
-    const pipW = (canvas.width - 56 - pipGap * (pips - 1)) / pips;
-    for (let i = 0; i < pips; i += 1) {
-      const pipX = 28 + i * (pipW + pipGap);
-      const lit = i < filled;
-      ctx.fillStyle = lit ? (flipped ? '#fde047' : '#fbbf24') : 'rgba(2, 6, 23, 0.72)';
-      ctx.fillRect(pipX, pipY, pipW, pipH);
-      ctx.strokeStyle = lit ? 'rgba(2, 6, 23, 0.9)' : 'rgba(248, 250, 252, 0.45)';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(pipX, pipY, pipW, pipH);
+    const barTop = lockBarVisible ? 140 : 150;
+    const barHeight = 16;
+    const barLeft = 28;
+    const barWidth = canvas.width - 56;
+
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+    ctx.fillRect(barLeft, barTop, barWidth, barHeight);
+
+    const filledWidth = Math.max(0, Math.min(barWidth, barWidth * shown));
+    if (filledWidth > 0) {
+      ctx.fillStyle = flipped ? '#fde047' : '#fbbf24';
+      ctx.fillRect(barLeft, barTop, filledWidth, barHeight);
     }
+
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(barLeft, barTop, barWidth, barHeight);
 
     gate.texture.needsUpdate = true;
   }
@@ -3252,6 +3252,18 @@ export class GameEngine {
       if (g.pulse > 0) {
         g.pulse = Math.max(0, g.pulse - dt * 8);
         g.panelMesh.scale.setScalar(1 + g.pulse * 0.08);
+      }
+      // The bar eases toward the charge for the few frames after a hit, and the panel is only
+      // repainted while it is still moving - a canvas texture upload every frame would cost more than
+      // the animation is worth.
+      {
+        const chargeTarget = gateChargeFill(g.chargeStart, g.value);
+        const shown = Number.isFinite(g.displayCharge) ? (g.displayCharge as number) : chargeTarget;
+        if (shown !== chargeTarget) {
+          const next = gateChargeEase(shown, chargeTarget, dt);
+          g.displayCharge = next;
+          if (!g.triggered) this.redrawGateCanvas(g);
+        }
       }
       if (g.z > PLAYER_Z + 5) {
         this.combatGroup.remove(g.group);

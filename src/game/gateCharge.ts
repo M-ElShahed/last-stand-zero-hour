@@ -61,3 +61,35 @@ export function gatePipsRemaining(start: number, current: number, step: number):
 export function gateAtFlipPoint(start: number, current: number): boolean {
   return gateChargeProgress(start, current) >= 1;
 }
+
+/**
+ * How full the gate's bar should be drawn, 0..1.
+ *
+ * The pips above were the right idea and the wrong unit. A gate's charge per pull is not its `step`:
+ * `gateChargePerPull` returns `min(step, (7.5 * step / 5) / fireRate)`, so the pulls it actually takes
+ * depend on the weapon - an M4 at 5.8 rounds a second needs about eleven pulls where the Vector-X needs
+ * twenty and an M24 three. The pips were drawn from `distance / step`, which is the nominal count, so a
+ * pip filled every four shots or so: the bar sat still, then jumped, and the player shooting the gate
+ * was told something untrue about a choice he had already made.
+ *
+ * A continuous fill cannot disagree with the charge, because it is the charge.
+ */
+export function gateChargeFill(start: number, current: number): number {
+  return gateChargeProgress(start, current);
+}
+
+/**
+ * One step of the fill easing toward its target, for the frames after a hit.
+ *
+ * The panel is a canvas texture, so redrawing it costs an upload; it is redrawn while the fill is still
+ * moving and not otherwise. `rate` is per-second, so the animation is the same speed whatever the frame
+ * rate - which is the thing that makes it read as movement rather than as a flicker.
+ */
+export function gateChargeEase(display: number, target: number, dt: number, rate = 9): number {
+  const from = Number.isFinite(display) ? display : 0;
+  const to = Number.isFinite(target) ? target : 0;
+  const step = Math.max(0, Math.min(1, (Number.isFinite(dt) ? dt : 0) * rate));
+  const next = from + (to - from) * step;
+  // Land exactly, so the easing terminates instead of creeping toward the target forever.
+  return Math.abs(to - next) < 0.002 ? to : next;
+}
