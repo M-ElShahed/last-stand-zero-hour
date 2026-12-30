@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { daylightCssColor } from './daylight';
+import { HORIZON_LAYERS, LOBBY_SKY, WIDEST_PORTRAIT_HALF_WIDTH, horizonBlocks } from './lobbyHorizon';
 import { BARRIER_PROFILE, POLE_PROFILE, ROAD_PROFILE, ROAD_PROFILE_WET, SIDEWALK_PROFILE } from './roadMaterials';
 import type { CityId } from './cities';
 import { modelStore } from './modelLoader';
@@ -1065,74 +1066,67 @@ export function createLobbyStageBackdrop(): {
 } {
   const group = new THREE.Group();
 
-  // 1. Vibrant clear daylight sky + fluffy sunlit clouds + crisp skyline
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
+  // 1. Sky dome + three skyline distances.
+  //
+  // The panel that used to sit here was one plane at one depth, and its edges showed as a cut. A
+  // dome has no edges at any angle, and the skyline is three separate layers at three depths, each
+  // lighter the farther it is, so the eye reads distance instead of a wall.
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 256;
+  skyCanvas.height = 512;
+  const skyCtx = skyCanvas.getContext('2d')!;
 
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, 512);
-  bgGrad.addColorStop(0.0, '#0284c7');
-  bgGrad.addColorStop(0.45, '#0ea5e9');
-  bgGrad.addColorStop(0.66, '#7dd3fc');
-  bgGrad.addColorStop(0.84, '#e0f2fe');
-  bgGrad.addColorStop(1.0, '#cbd5e1');
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, 512, 512);
+  const bgGrad = skyCtx.createLinearGradient(0, 0, 0, 512);
+  for (const [stop, color] of LOBBY_SKY.stops) bgGrad.addColorStop(stop, color);
+  skyCtx.fillStyle = bgGrad;
+  skyCtx.fillRect(0, 0, 256, 512);
 
-  // Subtle warm sun halo behind the hero silhouette
-  const haloGrad = ctx.createRadialGradient(256, 330, 14, 256, 330, 175);
-  haloGrad.addColorStop(0, 'rgba(255, 251, 235, 0.78)');
-  haloGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.24)');
+  // A warm sun halo and a few soft clouds, kept from the painted version: they are what stops the
+  // sky reading as a flat colour ramp.
+  const haloGrad = skyCtx.createRadialGradient(128, 300, 10, 128, 300, 120);
+  haloGrad.addColorStop(0, 'rgba(255, 251, 235, 0.7)');
+  haloGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.2)');
   haloGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-  ctx.fillStyle = haloGrad;
-  ctx.fillRect(0, 130, 512, 340);
+  skyCtx.fillStyle = haloGrad;
+  skyCtx.fillRect(0, 120, 256, 260);
 
-  // Crisp bright daytime clouds positioned cleanly inside the portrait sky band
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-  const clouds = [
-    [168, 252, 46, 13],
-    [194, 246, 34, 12],
-    [332, 268, 48, 13],
-    [306, 263, 30, 11],
-    [248, 228, 38, 11],
-  ];
-  for (const [cx, cy, rx, ry] of clouds) {
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
+  skyCtx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  for (const [cx, cy, rx, ry] of [
+    [84, 216, 30, 9],
+    [104, 210, 22, 8],
+    [176, 232, 32, 9],
+    [158, 228, 20, 7],
+    [128, 194, 25, 7],
+  ] as const) {
+    skyCtx.beginPath();
+    skyCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    skyCtx.fill();
   }
 
-  // Sunlit modern city skyline silhouette in soft atmospheric blue-slate
-  let x = 0;
-  let idx = 0;
-  while (x < 512) {
-    const w = 22 + ((idx * 23) % 34);
-    const h = 50 + ((idx * 37) % 105);
-    const topY = 435 - h;
-    ctx.fillStyle = idx % 2 === 0 ? '#475569' : '#64748b';
-    ctx.fillRect(x, topY, w - 3, h + 80);
-    // Bright sunlit glass reflections on skyscraper windows
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
-    for (let wy = topY + 10; wy < 415; wy += 14) {
-      for (let wx = x + 4; wx < x + w - 8; wx += 7) {
-        if ((wx * 11 + wy * 5 + idx) % 3 !== 0) {
-          ctx.fillRect(wx, wy, 4, 6);
-        }
-      }
-    }
-    x += w;
-    idx++;
-  }
-
-  const skyTex = new THREE.CanvasTexture(canvas);
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
   skyTex.colorSpace = THREE.SRGBColorSpace;
-  const backdropMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 14),
-    new THREE.MeshBasicMaterial({ map: skyTex, fog: false })
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(LOBBY_SKY.radius, 32, 24),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
   );
-  backdropMesh.position.set(0, 2.8, -7.2);
-  group.add(backdropMesh);
+  group.add(sky);
+
+  // Three skyline layers, far to near. Each runs past the widest portrait frame so its ends are
+  // never on screen: a visible end is exactly the cut edge the panel had.
+  for (const layer of HORIZON_LAYERS) {
+    const bodyMat = new THREE.MeshBasicMaterial({ color: layer.color, fog: false });
+    const windowMat = new THREE.MeshBasicMaterial({ color: layer.windowColor, fog: false });
+    for (const block of horizonBlocks(layer, WIDEST_PORTRAIT_HALF_WIDTH)) {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(block.width, block.height, 0.4), bodyMat);
+      body.position.set(block.x, block.height / 2 - 0.28, layer.z);
+      group.add(body);
+
+      // One lit band per block near the top: a plain box reads as a slab without it.
+      const band = new THREE.Mesh(new THREE.BoxGeometry(block.width * 0.62, 0.1, 0.42), windowMat);
+      band.position.set(block.x, block.height * 0.72 - 0.28, layer.z);
+      group.add(band);
+    }
+  }
 
   // 2. Clean modern light-steel outpost framing pillars
   const pillarMat = new THREE.MeshStandardMaterial({
