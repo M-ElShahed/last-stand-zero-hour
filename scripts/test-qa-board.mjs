@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { readSource } from './lib-repo-source.mjs';
 
 import { renderBoard, STATE_LABELS } from '../public/qa/board.js';
 
-const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+// Through the harness, like every other test: one way to read source, so a Windows checkout and a
+// Linux one fail in the same place when a path is wrong.
+const read = (path) => readSource(path.replace(/^\.\.\//, ''));
 // PR titles come from GitHub, so they can carry a quote or an ampersand; the render escapes them.
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const board = JSON.parse(await read('../docs/qa-board.json'));
