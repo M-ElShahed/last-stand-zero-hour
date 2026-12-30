@@ -21,13 +21,30 @@ test('the elements are told apart by colour', () => {
   assert.ok(unique.size >= colours.length - 1, 'only crit and phase may share a colour');
 });
 
-test('what the player needs to know first wins', () => {
-  assert.equal(damageElementFor({ blocked: true, crit: true }), 'shield', 'a blocked hit is a blocked hit');
-  assert.equal(damageElementFor({ crit: true, burning: true }), 'crit', 'a crit outranks the element');
+test('what the player needs to know first wins, and a crit is not what caused the damage', () => {
+  assert.equal(damageElementFor({ blocked: true }), 'shield', 'a blocked hit is a blocked hit');
+  assert.equal(damageElementFor({ phased: true }), 'phase');
   assert.equal(damageElementFor({ burning: true }), 'fire');
   assert.equal(damageElementFor({ acid: true }), 'acid');
   assert.equal(damageElementFor({ explosive: true }), 'explosive');
   assert.equal(damageElementFor({}), 'physical');
+  // A crit is how hard the hit landed, not what caused it: it must not be able to mask the element.
+  assert.equal(damageElementFor({ crit: true, acid: true }), 'acid');
+  assert.equal(damageElementFor({ crit: true, burning: true }), 'fire');
+  assert.equal(damageElementFor({ crit: true, explosive: true }), 'explosive');
+});
+
+test('an acid crit is acid, and the element survives a crit-chance of one', () => {
+  // Elena's Bullet Time sets critChance to 1.0, so if a crit outranked the element every number in
+  // the game would be amber for the whole ultimate.
+  const acidCrit = damageNumberStyle('acid', true);
+  assert.equal(acidCrit.color, DAMAGE_NUMBER_STYLES.acid.color);
+  assert.equal(acidCrit.suffix, '!');
+  assert.equal(acidCrit.big, true);
+  const fireCrit = damageNumberStyle('fire', true);
+  assert.equal(fireCrit.color, DAMAGE_NUMBER_STYLES.fire.color);
+  // A crit on plain damage still reads as a crit.
+  assert.equal(damageNumberStyle('physical', true).color, DAMAGE_NUMBER_STYLES.crit.color);
 });
 
 test('a crit still prints its bang', () => {
@@ -35,18 +52,6 @@ test('a crit still prints its bang', () => {
   assert.equal(crit.suffix, '!');
   assert.equal(crit.big, true);
   assert.equal(damageNumberStyle('physical').suffix, '');
-});
-
-test('a crit does not repaint an acid hit amber', () => {
-  // The bug this catches: an acid explosion that happened to roll a crit printed as a crit and the
-  // player never learned it was acid.
-  const acidCrit = damageNumberStyle('acid', true);
-  assert.equal(acidCrit.color, DAMAGE_NUMBER_STYLES.acid.color);
-  assert.equal(acidCrit.suffix, '!', 'but it is still shown as a crit');
-  assert.equal(acidCrit.big, true);
-  const fireCrit = damageNumberStyle('fire', true);
-  assert.equal(fireCrit.color, DAMAGE_NUMBER_STYLES.fire.color);
-  assert.notEqual(fireCrit.color, DAMAGE_NUMBER_STYLES.crit.color);
 });
 
 test('the engine sends an element from more than one place, and none of them are dead', () => {
@@ -72,6 +77,10 @@ test('the engine sends an element from more than one place, and none of them are
 
 test('the damage number in the engine is built from the element', () => {
   assert.match(engine, /const damageElement = damageElementFor\(\{/, 'the element has to be decided once');
+  assert.ok(
+    !/damageElementFor\(\{[^}]*crit/.test(engine),
+    'crit must not be passed into the element decision - that is what hid acid and fire'
+  );
   assert.match(engine, /const numberStyle = damageNumberStyle\(damageElement, crit\)/,
     'and the number has to come from it');
   assert.match(engine, /`\$\{phaseAppliedDmg\}\$\{numberStyle\.suffix\}`/, 'with the suffix the style gives it');

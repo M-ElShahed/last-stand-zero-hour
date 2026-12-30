@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
-import { ultimateBurstPlan, type GraphicsTier } from './ultimateVfx';
+import { ULTIMATE_VFX, ultimateBurstPlan, type GraphicsTier } from './ultimateVfx';
 import { damageElementFor, damageNumberStyle } from './damageNumbers';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
@@ -899,8 +899,10 @@ export class GameEngine {
     sound.haptic(35);
     this.ultimateCharge = 0;
     this.weaponJammedSec = 0; // Ultimate clears weapon jam!
-    this.vfxShake.addTrauma(0.32);
-    this.shakeIntensity = 0.32;
+    // The cast's own shake, from its spec, rather than one number for all five.
+    const castShake = ULTIMATE_VFX[this.currentHero.id]?.shake ?? 0.2;
+    this.vfxShake.addTrauma(castShake);
+    this.shakeIntensity = castShake;
 
     const id = this.currentHero.id;
     const spec = getHeroUltimateSpec(id);
@@ -908,31 +910,36 @@ export class GameEngine {
       this.ultimateActiveSec = spec.durationSec;
       this.airstrikeStrikesLeft = 6;
       this.airstrikeTimer = 0.05;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'AIRSTRIKE!', '#f59e0b', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'AIRSTRIKE!', ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'elena') {
       this.ultimateActiveSec = spec.durationSec;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BULLET TIME!', '#38bdf8', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'BULLET TIME!', ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'tarek') {
       this.ultimateActiveSec = spec.durationSec;
       if (this.heroRig?.shieldMesh) this.heroRig.shieldMesh.visible = true;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'OVERDRIVE SHIELD!', '#ef4444', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'OVERDRIVE SHIELD!', ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'sara') {
       this.ultimateActiveSec = spec.durationSec;
       const healAmt = Math.round(this.maxHp * 0.45);
       this.hp = Math.min(this.maxHp, this.hp + healAmt);
       this.addSquadmate();
       if (this.heroRig?.droneGroup) this.heroRig.droneGroup.visible = true;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${healAmt} HP & DRONE!`, '#10b981', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), `+${healAmt} HP & DRONE!`, ULTIMATE_VFX[id].labelColor, true);
     } else if (id === 'nour') {
       this.ultimateActiveSec = spec.durationSec;
       this.thermobaricChargesLeft = 3;
       this.thermobaricTimer = 0.05;
-      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'THERMOBARIC!', '#f97316', true);
+      this.emitFloating(new THREE.Vector3(this.playerX, 2.5, PLAYER_Z), 'THERMOBARIC!', ULTIMATE_VFX[id].labelColor, true);
     }
     // The visual half of the cast: an element-coloured ring and a burst, clamped to the particle
     // room this frame actually has. The ring always plays - it is one mesh, not particles - so a
     // cast on a phone at low quality still reads as something happening.
-    const room = Math.max(0, this.graphics.particleBudget - this.particles.length);
+    // The room is what the burst pool can still take, and what the graphics budget allows on top of
+    // the meshes already alive. Both, because the pool has its own fixed capacity.
+    const room = Math.min(
+      this.particlePool.room(),
+      Math.max(0, this.graphics.particleBudget - this.particles.length)
+    );
     const plan = ultimateBurstPlan(id, room, this.graphics.tier as GraphicsTier);
     for (let i = 0; i < plan.bursts.length; i++) {
       const angle = (Math.PI * 2 * i) / Math.max(1, plan.bursts.length);
@@ -1862,7 +1869,6 @@ export class GameEngine {
     // is what sets the burn, so the number says fire even though the bullet is lead.
     const burning = element === 'burn' || (this.activePerks.has('incendiary') && !fromBarrel && z.hp > 0);
     const damageElement = damageElementFor({
-      crit,
       blocked: blocked || shieldBlockedFull,
       phased: shieldBlockedFull,
       burning,

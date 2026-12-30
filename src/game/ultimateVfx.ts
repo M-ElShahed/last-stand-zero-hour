@@ -4,8 +4,8 @@
  * The ultimates already did their jobs - an airstrike, bullet time, a shield, a drone and a heal, a
  * thermobaric wave - but five of them announced themselves with the same floating text and nothing
  * else, so from the player's seat the five buttons felt like one. This is the visual half as data:
- * an element, a colour, a ring and a burst per hero, clamped by the graphics tier and by the
- * particle budget the frame actually has left.
+ * a colour, a ring and a burst per hero, clamped by the graphics tier and by the particle room the
+ * frame actually has left.
  */
 import type { HeroId } from './data';
 /**
@@ -16,14 +16,13 @@ import type { HeroId } from './data';
 export type ParticleKindName = 'spark' | 'blood' | 'acid' | 'armor' | 'muzzle';
 type ParticleKind = ParticleKindName;
 
-export type UltimateElement = 'explosive' | 'time' | 'kinetic' | 'bio' | 'thermal';
 export type GraphicsTier = 'low' | 'medium' | 'high';
 
+/**
+ * Only fields the engine actually reads live here. A spec full of values nobody consumes is worse
+ * than a small one: it reads like the feature does more than it does, and the next person trusts it.
+ */
 export interface UltimateVfxSpec {
-  heroId: HeroId;
-  element: UltimateElement;
-  /** Burst colour, as a hex number for Three.js. */
-  color: number;
   /** The label's colour, as the string the HUD takes. */
   labelColor: string;
   particleKind: ParticleKind;
@@ -38,9 +37,6 @@ export interface UltimateVfxSpec {
 
 export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
   marcus: {
-    heroId: 'marcus',
-    element: 'explosive',
-    color: 0xf59e0b,
     labelColor: '#f59e0b',
     particleKind: 'spark',
     burstParticles: 16,
@@ -50,9 +46,6 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     shake: 0.32,
   },
   elena: {
-    heroId: 'elena',
-    element: 'time',
-    color: 0x38bdf8,
     labelColor: '#38bdf8',
     particleKind: 'muzzle',
     burstParticles: 12,
@@ -62,9 +55,6 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     shake: 0.16,
   },
   tarek: {
-    heroId: 'tarek',
-    element: 'kinetic',
-    color: 0xef4444,
     labelColor: '#ef4444',
     particleKind: 'armor',
     burstParticles: 14,
@@ -74,9 +64,6 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     shake: 0.24,
   },
   sara: {
-    heroId: 'sara',
-    element: 'bio',
-    color: 0x10b981,
     labelColor: '#10b981',
     particleKind: 'acid',
     burstParticles: 10,
@@ -86,9 +73,6 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
     shake: 0.1,
   },
   nour: {
-    heroId: 'nour',
-    element: 'thermal',
-    color: 0xf97316,
     labelColor: '#f97316',
     particleKind: 'spark',
     burstParticles: 18,
@@ -101,6 +85,12 @@ export const ULTIMATE_VFX: Record<HeroId, UltimateVfxSpec> = {
 
 /** How much of the ask a tier is willing to pay for. */
 const TIER_SCALE: Record<GraphicsTier, number> = { low: 0.55, medium: 0.8, high: 1 };
+/**
+ * And how much of the ring. The particle count alone is not a difference a player can see: at low
+ * quality the burst is thinner but the ring was identical, which made "low" look like the same effect
+ * with less confetti. The ring is the part that reads at a glance, so it shrinks too.
+ */
+const RING_SCALE: Record<GraphicsTier, number> = { low: 0.62, medium: 0.82, high: 1 };
 
 export interface UltimateBurst {
   kind: ParticleKind;
@@ -109,12 +99,11 @@ export interface UltimateBurst {
 
 export interface UltimateBurstPlan {
   bursts: UltimateBurst[];
+  /** Sum of the bursts, for the caller that wants to know what it is about to spawn. */
   particles: number;
   ringRadius: number;
   ringColor: number;
   shake: number;
-  color: number;
-  element: UltimateElement;
   /** True when the budget cut the cast down; the ring still plays, the confetti does not. */
   trimmed: boolean;
 }
@@ -142,11 +131,9 @@ export function ultimateBurstPlan(
   return {
     bursts,
     particles: count * bursts.length,
-    ringRadius: spec.ringRadius,
+    ringRadius: Math.round(spec.ringRadius * (RING_SCALE[tier] ?? 1) * 100) / 100,
     ringColor: spec.ringColor,
     shake: spec.shake,
-    color: spec.color,
-    element: spec.element,
     trimmed: count < want,
   };
 }

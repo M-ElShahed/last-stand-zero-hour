@@ -34,12 +34,20 @@ export const DAMAGE_NUMBER_STYLES: Record<DamageElement, DamageNumberStyle> = {
  */
 export function damageNumberStyle(element: DamageElement, crit = false): DamageNumberStyle {
   const base = DAMAGE_NUMBER_STYLES[element] ?? DAMAGE_NUMBER_STYLES.physical;
-  if (!crit || element === 'crit') return base;
+  if (!crit) return base;
+  // A crit on plain damage keeps the crit colour. A crit on elemental damage keeps the element's
+  // colour, because "it was acid" is the more useful thing to know, and shows the crit by size and
+  // the bang.
+  if (element === 'physical' || element === 'crit') return DAMAGE_NUMBER_STYLES.crit;
   return { color: base.color, big: true, suffix: DAMAGE_NUMBER_STYLES.crit.suffix };
 }
 
 export interface DamageContext {
-  crit?: boolean;
+  /**
+   * Not read here on purpose: a crit is how hard the hit landed, not what caused it. Passing it in
+   * used to make every crit print amber and hide the element, which meant Elena's Bullet Time - where
+   * critChance is 1.0 - painted every number in the game one colour.
+   */
   /** Absorbed by a shield rather than the body. */
   blocked?: boolean;
   /** A hit that phases through armour. */
@@ -60,7 +68,6 @@ export interface DamageContext {
 export function damageElementFor(context: DamageContext): DamageElement {
   if (context.blocked) return 'shield';
   if (context.phased) return 'phase';
-  if (context.crit) return 'crit';
   if (context.burning) return 'fire';
   if (context.acid) return 'acid';
   if (context.explosive) return 'explosive';
