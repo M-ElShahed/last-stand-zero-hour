@@ -68,6 +68,26 @@ test('the shotgun and the sniper differ in proportion, not in colour', () => {
     'the shotgun receiver is the chunkiest in the game'
   );
 
+  // The receiver cross-section is what carries the shotgun's mass in the lobby, so it is compared
+  // against both other long guns by area, not just by width: shrinking it to the rifle's size has to
+  // fail this test, which is the change that would quietly put the M870 back on the rifle template.
+  const receiverArea = (geo) => {
+    const size = part(geo, 'receiver_upper').shape.size;
+    return size[0] * size[1];
+  };
+  assert.ok(
+    receiverArea(shotgun) > receiverArea(rifle) * 1.3,
+    `the shotgun receiver has to read as a block next to the rifle: ${receiverArea(shotgun).toFixed(4)} vs ${receiverArea(rifle).toFixed(4)}`
+  );
+  assert.ok(
+    receiverArea(shotgun) > receiverArea(sniper) * 1.3,
+    'and next to the sniper'
+  );
+  assert.ok(
+    receiverArea(sniper) < receiverArea(shotgun),
+    'a sniper receiver is a slim tube, not a block'
+  );
+
   // The two parts no rifle or sniper has, which is what says "pump shotgun" at a glance.
   assert.ok(part(shotgun, 'magazine_tube'), 'a shotgun carries a tube magazine under the barrel');
   assert.ok(part(shotgun, 'pump_grip'), 'and a pump sleeve on it');
