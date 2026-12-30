@@ -32,6 +32,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 import { BESTIARY } from './game/bestiary';
 import { createReadCache } from './shared/readCache';
+import { readLeaderboardSnapshot, writeLeaderboardSnapshot, type LeaderboardSnapshot } from './shared/leaderboardSnapshot';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -1096,7 +1097,11 @@ export async function fetchLeaderboard(
       async () => {
         const q = query(collection(db, 'leaderboard'), orderBy(sortBy, 'desc'), limit(20));
         const snap = await getDocs(q);
-        return snap.docs.map((d) => d.data() as LeaderboardEntryDoc);
+        const rows = snap.docs.map((d) => d.data() as LeaderboardEntryDoc);
+        // Keep what the player last saw: on a cold session the panel draws this on its first frame
+        // while the live read is still opening the channel.
+        writeLeaderboardSnapshot(sortBy, rows);
+        return rows;
       },
       Date.now()
     );
@@ -1104,6 +1109,33 @@ export async function fetchLeaderboard(
     console.warn('Leaderboard fetch failed:', err);
     return [];
   }
+}
+
+/** What the panel can draw before the network answers. Never a source of truth. */
+export function getLeaderboardSnapshot(
+  sortBy: 'endlessBestWave' | 'totalStars' = 'endlessBestWave'
+): LeaderboardSnapshot<LeaderboardEntryDoc> | null {
+  return readLeaderboardSnapshot<LeaderboardEntryDoc>(sortBy);
+}
+
+let leaderboardPrewarm: Promise<void> | null = null;
+
+/**
+ * Start the first leaderboard read before anyone taps the trophy.
+ *
+ * The cold path is dominated by the Firestore channel being built inside the tap (4.4 to 15.5s on
+ * the shipped build, against 7 to 9ms once warm). This fires the same `fetchLeaderboard` the panel
+ * calls, so the panel joins the in-flight read through the shared read cache instead of starting a
+ * second one. Idempotent: one warm-up per session, and a failure is dropped so a later tap retries.
+ */
+export function prewarmLeaderboard(): Promise<void> {
+  if (leaderboardPrewarm) return leaderboardPrewarm;
+  leaderboardPrewarm = Promise.all([fetchLeaderboard('endlessBestWave'), fetchLeaderboard('totalStars')])
+    .then(() => undefined)
+    .catch(() => {
+      leaderboardPrewarm = null;
+    });
+  return leaderboardPrewarm;
 }
 
 export async function deleteCrashLog(id: string): Promise<void> {
