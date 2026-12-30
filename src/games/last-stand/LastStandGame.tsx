@@ -86,9 +86,9 @@ import {
   getAmmoConfigWithAttachments,
   getWeaponDamageWithAttachments,
   normalizeAttachmentTier,
-  purchaseAttachmentTier,
   type AttachmentSlot,
 } from '../../game/attachments';
+import { attachmentOffer, buyNextAttachmentTier } from '../../game/armoryAttachments';
 import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
@@ -936,8 +936,8 @@ export default function LastStandGame(props: GameShellProps) {
     persistProfile(next);
   };
 
-  const handleBuyAttachment = (slot: AttachmentSlot, targetTier: 1 | 2 | 3) => {
-    const res = purchaseAttachmentTier(profile.gold, profile.attachmentLevels, slot, targetTier);
+  const handleBuyAttachment = (slot: AttachmentSlot) => {
+    const res = buyNextAttachmentTier(profile.gold, profile.attachmentLevels, slot);
     if (!res.ok) return;
     sound.playClaimReward();
     persistProfile({
@@ -1629,6 +1629,36 @@ export default function LastStandGame(props: GameShellProps) {
                           </button>
                         )}
                       </div>
+                    </div>
+
+                    <div className="attachment-row">
+                      {(['magazine', 'tactical'] as AttachmentSlot[]).map((slot) => {
+                        const offer = attachmentOffer(slot, profile.attachmentLevels, profile.gold);
+                        const label =
+                          slot === 'magazine'
+                            ? isAr
+                              ? 'مخزن'
+                              : 'MAG'
+                            : isAr
+                              ? 'تكتيكال'
+                              : 'TAC';
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            className="mini-btn gold attachment-buy"
+                            disabled={offer.maxed || !offer.affordable || saving}
+                            onClick={() => handleBuyAttachment(slot)}
+                            aria-label={`${label} ${isAr ? 'الترقية للمستوى' : 'upgrade to tier'} ${offer.tier + 1}`}
+                          >
+                            <span className="attachment-label">{label}</span>
+                            <span className="attachment-tier">{`${offer.tier}→${offer.tier + 1}`}</span>
+                            <span className="attachment-cost">
+                              {offer.maxed ? (isAr ? 'أقصى' : 'MAX') : offer.nextCost}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 );
