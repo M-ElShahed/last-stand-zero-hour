@@ -115,7 +115,7 @@ import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { redGateStartValue } from './redGate';
-import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
+import { applyBulletToGate, deliveredFireRate, gateAppliedValue, gateChargeCeiling, nextShotInterval } from './gateBalance';
 import { gateChargeEase, gateChargeFill, gateAtFlipPoint, gatePullsRemaining } from './gateCharge';
 import { heroGateTrait, squadGateLabel } from './heroPassive';
 import { DEATH_FALL_SEC, deathFallPose, deathGroundY } from './deathFall';
@@ -1657,7 +1657,8 @@ export class GameEngine {
     // and three with an M24 while the bar drew three pips either way. The bar sat still for four shots
     // and then jumped, which told the player something untrue about the gate he had just shot.
     // The fill cannot disagree with the charge, because it is the charge: see gateCharge.ts.
-    const target = gateChargeFill(gate.chargeStart, gate.value);
+    const ceiling = gateChargeCeiling(gate.kind);
+    const target = gateChargeFill(gate.chargeStart, gate.value, ceiling);
     const shown = Number.isFinite(gate.displayCharge) ? (gate.displayCharge as number) : target;
     const flipped = gateAtFlipPoint(gate.chargeStart, gate.value);
     const lockBarVisible = lockMax > 0 && (gate.lockHp ?? 0) > 0;
@@ -1681,7 +1682,7 @@ export class GameEngine {
 
     // How many pulls are left, beside the bar. The fill says how far; this says how many, which is
     // what he asked for, and it uses the weapon's own pull charge so it cannot drift from the fill.
-    const pullsLeft = gatePullsRemaining(gate.value, gate.pullCharge ?? 0);
+    const pullsLeft = gatePullsRemaining(gate.value, gate.pullCharge ?? 0, gate.chargeStart < 0 ? 0 : ceiling);
     if (pullsLeft > 0) {
       ctx.font = 'bold 26px sans-serif';
       ctx.textAlign = 'right';
@@ -3278,7 +3279,7 @@ export class GameEngine {
       // repainted while it is still moving - a canvas texture upload every frame would cost more than
       // the animation is worth.
       {
-        const chargeTarget = gateChargeFill(g.chargeStart, g.value);
+        const chargeTarget = gateChargeFill(g.chargeStart, g.value, gateChargeCeiling(g.kind));
         const shown = Number.isFinite(g.displayCharge) ? (g.displayCharge as number) : chargeTarget;
         if (shown !== chargeTarget) {
           const next = gateChargeEase(shown, chargeTarget, dt);

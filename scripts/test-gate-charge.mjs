@@ -89,7 +89,7 @@ test('the panel draws the bar from the charge, and redraws it when charge lands'
   // Zaki's diagnosis: the pips counted pulls against `distance / step`, but the charge one pull delivers
   // depends on the weapon's fire rate, so an M4 needed eleven pulls where the bar drew three pips. The
   // bar is the charge now, which is the only version that cannot disagree with what the player did.
-  assert.match(engine, /const target = gateChargeFill\(gate\.chargeStart, gate\.value\);/, 'the bar does not come from the charge');
+  assert.match(engine, /const target = gateChargeFill\(gate\.chargeStart, gate\.value, ceiling\);/, 'the bar does not come from the charge');
   assert.match(engine, /const barWidth = canvas\.width - 56;/, 'the bar has a drawn width');
   assert.match(engine, /ctx\.fillRect\(barLeft, barTop, filledWidth, barHeight\);/, 'nothing fills the bar');
   assert.match(
@@ -147,7 +147,7 @@ test('the easing lands exactly instead of creeping', () => {
 
 test('the panel draws the fill and no longer draws pips', async () => {
   const rig = codeOnly(await readSource('src/game/GameEngine.ts'));
-  assert.match(rig, /gateChargeFill\(gate\.chargeStart, gate\.value\)/, 'the bar is not drawn from the charge');
+  assert.match(rig, /gateChargeFill\(gate\.chargeStart, gate\.value, ceiling\)/, 'the bar is not drawn from the charge');
   assert.match(rig, /gateChargeEase\(shown, chargeTarget, dt\)/, 'the fill does not ease');
   assert.doesNotMatch(rig, /gatePipCount\(/, 'the pip count is still being drawn');
 });
@@ -170,6 +170,17 @@ test('the pulls-left counter uses the weapon, not the step', () => {
 
 test('the panel draws the counter and takes the pull charge from the hit', async () => {
   const rig = codeOnly(await readSource('src/game/GameEngine.ts'));
-  assert.match(rig, /gatePullsRemaining\(gate\.value, gate\.pullCharge \?\? 0\)/, 'the counter does not come from the pull charge');
+  assert.match(rig, /gatePullsRemaining\(gate\.value, gate\.pullCharge \?\? 0, /, 'the counter does not come from the pull charge');
   assert.match(rig, /g\.pullCharge = hit\.charge \* Math\.max\(1, b\.pellets \|\| 1\)/, 'the pull charge is not recovered from the hit');
+});
+
+test('a heal gate fills toward its ceiling instead of reading empty forever', () => {
+  // Zaki's correction: the ratio divided by (0 - start), which for a gate that starts positive sent it
+  // backwards - a heal gate read as empty for the whole of its charge. Its target is the ceiling.
+  assert.equal(charge.gateChargeFill(18, 18, 30), 0, 'a fresh heal gate starts empty');
+  assert.equal(charge.gateChargeFill(18, 24, 30), 0.5, 'halfway to the ceiling is half a bar');
+  assert.equal(charge.gateChargeFill(18, 30, 30), 1, 'the ceiling is full');
+  assert.equal(charge.gateChargeFill(-15, -7.5, 30), 0.5, 'and a negative gate still fills toward zero');
+  assert.equal(charge.gatePullsRemaining(18, 1, 30), 12, 'a heal gate counts toward its ceiling too');
+  assert.equal(charge.gatePullsRemaining(18, 1), 0, 'without a ceiling it says nothing rather than a wrong number');
 });

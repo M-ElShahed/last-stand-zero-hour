@@ -74,8 +74,15 @@ export function gateAtFlipPoint(start: number, current: number): boolean {
  *
  * A continuous fill cannot disagree with the charge, because it is the charge.
  */
-export function gateChargeFill(start: number, current: number): number {
-  return gateChargeProgress(start, current);
+export function gateChargeFill(start: number, current: number, ceiling = 0): number {
+  if (!Number.isFinite(start) || !Number.isFinite(current)) return 0;
+  // A gate that starts negative fills toward zero, where it flips. A gate that starts positive - the
+  // heal gate - fills toward its ceiling instead, and the old ratio sent it backwards: it divided by
+  // (0 - start), so a heal gate read as empty for the whole of its charge.
+  const target = start < 0 ? 0 : Number.isFinite(ceiling) ? ceiling : 0;
+  const span = target - start;
+  if (span === 0) return 1;
+  return Math.max(0, Math.min(1, (current - start) / span));
 }
 
 /**
@@ -101,9 +108,11 @@ export function gateChargeEase(display: number, target: number, dt: number, rate
  * in the first place. It has to use the pull's real charge - the one the weapon's fire rate produces -
  * or it is the old pip count again in a new coat.
  */
-export function gatePullsRemaining(current: number, pullCharge: number): number {
-  if (!Number.isFinite(current) || current >= 0) return 0;
+export function gatePullsRemaining(current: number, pullCharge: number, target = 0): number {
+  if (!Number.isFinite(current)) return 0;
+  const aim = Number.isFinite(target) ? target : 0;
+  if (current >= aim) return 0;
   const perPull = Number.isFinite(pullCharge) && pullCharge > 0 ? pullCharge : 0;
   if (perPull === 0) return 0;
-  return Math.max(0, Math.ceil(-current / perPull - 1e-9));
+  return Math.max(0, Math.ceil((aim - current) / perPull - 1e-9));
 }
