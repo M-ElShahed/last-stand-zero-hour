@@ -60,13 +60,54 @@ wired into `test:all`, so a suite that CI would never run cannot sit in the repo
 A test file on disk that no script runs is invisible to the gate. Check the wiring, not just the
 count.
 
-## The browser capture needs a funded profile
+## The browser capture: seeding a funded guest
 
-The CDP check of a real failed save needs a purchase to fail, and a fresh profile starts with 100
-gold against a cheapest attachment tier of 300 (`ATTACHMENT_COSTS` is 300 / 700 / 1400). Clearing
-`localStorage` and `firebaseLocalStorageDb` gives back a new profile at 100, and the build exposes
-no debug hook to set gold.
+The CDP check of a real failed save needs a purchase to fail. A fresh profile starts with 100 gold
+against a cheapest attachment tier of 300 (`ATTACHMENT_COSTS` is 300 / 700 / 1400), so the buy
+button is disabled and there is nothing to make fail.
 
-A capture that depends on a hand-edited profile is fine as a one-off check and is not fine as a
-repeatable gate. Whoever seeds the funded state should leave the seeding method here, and a capture
-taken from a hand-made profile has to say so on the pull request it is cited in.
+What does not work: entering the game and then reading `last_stand_guest_profile_v1`. On `b9fed52`
+that key does not exist after first load or after entering the game - a fresh profile holds only
+`ls-lang`, `ls-leaderboard-snapshot-v1` and `adgames_audio_prefs_v1`, and the gold stays at 100.
+The key is written only after the first successful guest save, so there is nothing to read before
+that. Three attempts failed on exactly this.
+
+What works, repeatably:
+
+1. Launch Chrome with a fresh `--user-data-dir`, and block `*firestore.googleapis.com*`,
+   `*identitytoolkit.googleapis.com*` and `*securetoken.googleapis.com*` over CDP so the app stays a
+   guest instead of signing in anonymously.
+2. Before the game loads, write the key yourself:
+
+   ```js
+   localStorage.setItem('last_stand_guest_profile_v1', JSON.stringify({
+     gold: 6000,
+     attachmentLevels: { magazine: 0, tactical: 0 },
+   }));
+   ```
+
+   The code merges the stored profile over the initial one
+   (`{ ...createInitial(), ...parsed }` in `src/shared/hooks/useGameProfileSync.ts`), so the fields
+   left out fill themselves in.
+3. `Page.reload()`, enter the game, then replace `Storage.prototype.setItem` with a function that
+   throws `new DOMException('quota', 'QuotaExceededError')` and press the `MAG` buy button.
+
+Result on `main` `b9fed52`, 390x844: before the press, 6,000 gold and both buttons enabled at
+`MAG 0->1` (300). After the press with the throwing writer, gold still 6,000, tier still 0, and a
+visible notice, "The save failed - your gold and tier are unchanged." With `setItem` restored, a
+second press took the gold to 5,700 and the button to `MAG 1->2` (700), and a reload kept 5,700 and
+tier 1.
+
+A capture that depends on a hand-edited profile is fine as a one-off and is not fine as a repeatable
+gate. If a state has to be made by hand, say so on the pull request it is cited in. The seed above is
+two lines of JSON and needs no hand-editing.
+
+## Who produced which evidence
+
+- `shihab` - the CDP captures on `13cba0a` and `6cbf1d5`, including the two-taps-in-one-tick run at
+  6,000 gold and the first quota-throw rollback.
+- `سيف-مراجعة` - the five mutations and the restored 28/28 run, the gate wiring check, and the CDP
+  capture on `b9fed52` described above.
+- `Zaki` - the review that sent the first version back, the cloud-branch mutation, and the
+  reproduction of the guest-branch bug reaching the player.
+- `سيف-تنفيذ` - the tests and the code under test.
