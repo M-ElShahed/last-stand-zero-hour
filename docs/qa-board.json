@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T21:11:18Z",
+  "generatedAt": "2026-12-30T23:18:14Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٩٠ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٨٩ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -75,7 +75,13 @@
       "id": "on-the-way",
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
-      "items": []
+      "items": [
+        {
+          "id": "127",
+          "title": "Deploy record: the 23:00 build, which is what is actually serving",
+          "state": "merged"
+        }
+      ]
     },
     {
       "id": "coming",
