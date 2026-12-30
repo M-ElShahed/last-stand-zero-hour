@@ -15,8 +15,10 @@ test('every weapon has the parts that make it a weapon', () => {
     const geo = weaponGeometry(id);
     for (const name of REQUIRED) {
       if (name === 'optic_body' || name === 'optic_lens') {
-        const optic = part(geo, 'optic_body') || part(geo, 'scope_body');
-        assert.ok(optic, `${id} has no optic`);
+        // A pump shotgun's sight is a bead on the barrel, not a box on a rail: the M870 carried the
+        // rifle's red dot until it was given a bead, which is one of the reasons it read as a rifle.
+        const optic = part(geo, 'optic_body') || part(geo, 'scope_body') || part(geo, 'bead_sight');
+        assert.ok(optic, `${id} has no sight`);
         continue;
       }
       assert.ok(part(geo, name), `${id} is missing ${name}`);
@@ -37,6 +39,47 @@ test('the classes are actually different shapes', () => {
   assert.ok(part(sniper, 'scope_lens'), 'the sniper gets a scope with a lens, not a red dot block');
   assert.ok(part(rifle, 'optic_lens') && !part(rifle, 'scope_lens'), 'the rifle keeps the red dot');
   assert.equal(part(shotgun, 'magazine'), undefined, 'a pump shotgun has no detachable magazine');
+});
+
+test('the shotgun and the sniper differ in proportion, not in colour', () => {
+  // What this catches: the M870 used the rifle template with a 0.74 barrel, so it was longer than
+  // the M4 and as straight as the M24 - a sniper silhouette on a shotgun's class. Comparing colours
+  // or part counts would have passed that. These are measured off the spec, not restated from it.
+  const shotgun = weaponGeometry('sg_m870');
+  const sniper = weaponGeometry('sr_m24');
+  const rifle = weaponGeometry('ar_m4');
+  const barrelLen = (geo) => part(geo, 'barrel').shape.height;
+  const receiverLen = (geo) => part(geo, 'receiver_upper').shape.size[2];
+  const receiverWidth = (geo) => part(geo, 'receiver_upper').shape.size[0];
+
+  const shotgunRatio = barrelLen(shotgun) / receiverLen(shotgun);
+  const sniperRatio = barrelLen(sniper) / receiverLen(sniper);
+  assert.ok(
+    shotgunRatio < sniperRatio * 0.8,
+    `a shotgun is barrel-short next to a sniper: ${shotgunRatio.toFixed(2)} vs ${sniperRatio.toFixed(2)}`
+  );
+  assert.ok(
+    barrelLen(shotgun) < barrelLen(rifle),
+    'and shorter than the rifle, which it was not before this pass'
+  );
+  assert.ok(shotgun.muzzleZ > rifle.muzzleZ, 'the whole gun is shorter than the M4');
+  assert.ok(
+    receiverWidth(shotgun) > receiverWidth(sniper),
+    'the shotgun receiver is the chunkiest in the game'
+  );
+
+  // The two parts no rifle or sniper has, which is what says "pump shotgun" at a glance.
+  assert.ok(part(shotgun, 'magazine_tube'), 'a shotgun carries a tube magazine under the barrel');
+  assert.ok(part(shotgun, 'pump_grip'), 'and a pump sleeve on it');
+  assert.ok(part(shotgun, 'pump_rib_0'), 'ribbed, or the sleeve reads as a pipe');
+  for (const geo of [sniper, rifle]) {
+    assert.equal(part(geo, 'magazine_tube'), undefined);
+    assert.equal(part(geo, 'pump_grip'), undefined);
+  }
+  assert.ok(!part(shotgun, 'scope_body') && !part(shotgun, 'scope_lens'), 'no scope');
+  assert.ok(!part(shotgun, 'optic_body'), 'no box optic either: a bead, not a red dot');
+  assert.ok(part(shotgun, 'bead_sight'), 'a bead sight');
+  assert.ok(!part(shotgun, 'rail_tooth_0'), 'rail teeth are an AR detail');
 });
 
 test('a magazine upgrade is visible on the weapon', () => {
