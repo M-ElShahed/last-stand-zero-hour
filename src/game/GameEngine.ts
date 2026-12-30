@@ -4,6 +4,7 @@ import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
+import { advanceEscortStation, isEscortStationActive } from './engine/bossEscort';
 import {
   CameraShakeController,
   GroundDecalPool,
@@ -1074,17 +1075,22 @@ export class GameEngine {
    * lands on top of them. Called both when a phase begins (the transition branch) and when phase 1
    * is first set up, because an endless main boss brings runners from the start.
    */
-  private spawnBossEscort(spec: BossPhaseSpec, zPos: number): void {
+  private spawnBossEscort(spec: BossPhaseSpec, zPos: number, boss: ZombieEntity): void {
     if (spec.escort === 'none') return;
     const playerLane = pickNearestAmbushLane(this.playerX);
     if (spec.escort === 'runners') {
       for (const lx of AMBUSH_LANES) {
-        if (lx !== playerLane) this.spawnZombie('runner', lx, zPos);
+        if (lx === playerLane) continue;
+        const unit = this.spawnZombie('runner', lx, zPos);
+        unit.escortOf = boss.id;
+        unit.escortLane = lx;
       }
       return;
     }
     const shieldLane = playerLane >= 0 ? -2.0 : 2.0;
-    this.spawnZombie('shielder', shieldLane, zPos);
+    const unit = this.spawnZombie('shielder', shieldLane, zPos);
+    unit.escortOf = boss.id;
+    unit.escortLane = shieldLane;
   }
 
   private bossKindFor(z: ZombieEntity): BossKind {
@@ -3391,7 +3397,7 @@ export class GameEngine {
           // place phase 1 is ever set up. Without this call the escort table entry was decoration:
           // escorts were spawned only on a transition into phase 2 or later.
           const phaseOneZ = THREE.MathUtils.clamp(z.rig.root.position.z + 2, -36, -22);
-          this.spawnBossEscort(resolveBossPhase(bossKind, hpRatio), phaseOneZ);
+          this.spawnBossEscort(resolveBossPhase(bossKind, hpRatio), phaseOneZ, z);
         }
 
         z.bossPhaseElapsed = distZ <= 16.0 ? (z.bossPhaseElapsed ?? 0) + dt : (z.bossPhaseElapsed ?? 0);
@@ -3420,7 +3426,7 @@ export class GameEngine {
           const baseSpd = z.bossBaseSpeed ?? z.speed;
           z.speed = baseSpd * phaseSpec.moveSpeedMult * (z.bossEnraged ? 1.4 : 1);
 
-          this.spawnBossEscort(phaseSpec, -22);
+          this.spawnBossEscort(phaseSpec, -22, z);
 
           const banner = `⚠ BOSS PHASE ${phaseSpec.phase}!`;
           this.bossBannerText = banner;
@@ -3459,15 +3465,35 @@ export class GameEngine {
         // Regular zombies NEVER stop and magnet-stick to you:
         // They drift gently only while far back, commit to their lane well ahead of PLAYER_Z,
         // deal ONE narrow dodgeable breach strike if they clip you, then pass cleanly behind!
-        z.rig.root.position.z += z.speed * moveDt;
-        z.rig.root.position.x = computeZombieLaneStepX({
-          currentX: z.rig.root.position.x,
-          playerX: this.playerX,
-          distZ,
-          type: z.type,
-          moveDt,
-          maxHalfWidth: LANE_HALF_WIDTH,
-        });
+        const boss = z.escortOf !== undefined
+          ? this.zombies.find((other) => other.id === z.escortOf)
+          : undefined;
+        const bossDistZ = boss ? PLAYER_Z - boss.rig.root.position.z : Number.NaN;
+        if (boss && z.escortLane !== undefined && isEscortStationActive(bossDistZ)) {
+          // Walking a boss's escort: hold the lead and the lane instead of racing the player, so the
+          // boss cannot overtake its own escort and the lanes stay apart.
+          const next = advanceEscortStation({
+            escortZ: z.rig.root.position.z,
+            escortX: z.rig.root.position.x,
+            bossZ: boss.rig.root.position.z,
+            bossSpeed: boss.speed,
+            ownSpeed: z.speed,
+            laneX: z.escortLane,
+            dt: moveDt,
+          });
+          z.rig.root.position.z = next.z;
+          z.rig.root.position.x = next.x;
+        } else {
+          z.rig.root.position.z += z.speed * moveDt;
+          z.rig.root.position.x = computeZombieLaneStepX({
+            currentX: z.rig.root.position.x,
+            playerX: this.playerX,
+            distZ,
+            type: z.type,
+            moveDt,
+            maxHalfWidth: LANE_HALF_WIDTH,
+          });
+        }
 
         if (!z.breached && isLaneBreachHit(this.playerX, z.rig.root.position.x, distZ, z.radius)) {
           z.breached = true;
