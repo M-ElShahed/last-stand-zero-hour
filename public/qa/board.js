@@ -39,7 +39,7 @@ export function renderBoard(board) {
       (tab, index) => `<section class="panel" role="tabpanel" id="panel-${esc(tab.id)}"
         aria-labelledby="tab-${esc(tab.id)}"${index === 0 ? '' : ' hidden'}>
         <p class="hint">${esc(tab.hint)}</p>
-        <ul class="items">${(tab.items || [])
+        <ul class="items">${(tab.items || []).length === 0 ? '<li class="item empty-row">مفيش حاجة هنا دلوقتي</li>' : ''}${(tab.items || [])
           .map(
             (item) => `<li class="item state-${esc(item.state)}">
               <span class="pill">${esc(STATE_LABELS[item.state] || item.state)}</span>

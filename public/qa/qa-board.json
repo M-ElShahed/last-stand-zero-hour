@@ -1,14 +1,54 @@
 {
   "generatedAt": "2026-12-30T20:22:31Z",
-  "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 18:47",
+  "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 20:26",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
   "tabs": [
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٢ مدموج · النشر 30/12 18:47",
+      "hint": "آخر ١٢ من ٩٠ مدموج · النشر 30/12 20:26",
       "items": [
+        {
+          "id": "123",
+          "title": "Streetlamps: the halo cones are gone, and the bulb stays (109 -> 105 draw calls)",
+          "state": "live"
+        },
+        {
+          "id": "122",
+          "title": "Ground shadows: an ellipse along the body with a soft edge, instead of the same coin on every unit",
+          "state": "live"
+        },
+        {
+          "id": "120",
+          "title": "feat(squad): Marcus brings the squad's damage, so every hero has a perk",
+          "state": "live"
+        },
+        {
+          "id": "114",
+          "title": "Render: bake each road segment to one mesh per material, and ratchet the budget",
+          "state": "live"
+        },
+        {
+          "id": "112",
+          "title": "Render: a ceiling on the road assembly (149 draw calls), which does not cover what the engine adds after it",
+          "state": "live"
+        },
+        {
+          "id": "111",
+          "title": "test(mounts): in every src/games/*Game.tsx, a named import is rendered, and nothing sits behind a literal false",
+          "state": "live"
+        },
+        {
+          "id": "115",
+          "title": "Test harness: one way to read source, and a lint that keeps it that way",
+          "state": "live"
+        },
+        {
+          "id": "117",
+          "title": "fix(deps): the app's runtime libraries are runtime dependencies",
+          "state": "live"
+        },
         {
           "id": "118",
           "title": "feat(gates): the whole gate panel speaks the player's language",
@@ -28,46 +68,6 @@
           "id": "108",
           "title": "Render: a rim light, and the rig in one tested place",
           "state": "live"
-        },
-        {
-          "id": "109",
-          "title": "Gates: a pip per pull, so the player can count what is left",
-          "state": "live"
-        },
-        {
-          "id": "106",
-          "title": "Last Stand: the perk picker is reachable, and the player opens it",
-          "state": "live"
-        },
-        {
-          "id": "107",
-          "title": "M870: a shotgun by proportion, not by label",
-          "state": "live"
-        },
-        {
-          "id": "105",
-          "title": "Capture: the script the visual checks are made with, in the repo",
-          "state": "live"
-        },
-        {
-          "id": "102",
-          "title": "Visual Overhaul 3B: the five ultimates look like five different things",
-          "state": "live"
-        },
-        {
-          "id": "104",
-          "title": "docs: the Armory screen is behaviourally covered now",
-          "state": "live"
-        },
-        {
-          "id": "103",
-          "title": "Armory: the purchase order is a function a test can run, not a shape in the screen",
-          "state": "live"
-        },
-        {
-          "id": "101",
-          "title": "docs: the save-path test standard, and what the Armory screen is not covered by",
-          "state": "live"
         }
       ]
     },
@@ -75,48 +75,7 @@
       "id": "on-the-way",
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
-      "items": [
-        {
-          "id": "123",
-          "title": "Streetlamps: the halo cones are gone, and the bulb stays (109 -> 105 draw calls)",
-          "state": "merged"
-        },
-        {
-          "id": "122",
-          "title": "Ground shadows: an ellipse along the body with a soft edge, instead of the same coin on every unit",
-          "state": "merged"
-        },
-        {
-          "id": "120",
-          "title": "feat(squad): Marcus brings the squad's damage, so every hero has a perk",
-          "state": "merged"
-        },
-        {
-          "id": "114",
-          "title": "Render: bake each road segment to one mesh per material, and ratchet the budget",
-          "state": "merged"
-        },
-        {
-          "id": "112",
-          "title": "Render: a ceiling on the road assembly (149 draw calls), which does not cover what the engine adds after it",
-          "state": "merged"
-        },
-        {
-          "id": "111",
-          "title": "test(mounts): in every src/games/*Game.tsx, a named import is rendered, and nothing sits behind a literal false",
-          "state": "merged"
-        },
-        {
-          "id": "115",
-          "title": "Test harness: one way to read source, and a lint that keeps it that way",
-          "state": "merged"
-        },
-        {
-          "id": "117",
-          "title": "fix(deps): the app's runtime libraries are runtime dependencies",
-          "state": "merged"
-        }
-      ]
+      "items": []
     },
     {
       "id": "coming",

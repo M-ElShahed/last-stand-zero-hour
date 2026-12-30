@@ -71,7 +71,11 @@ test('every tab and every item reaches the page', () => {
     }
   }
   assert.equal((html.match(/role="tab"/g) || []).length, board.tabs.length);
-  assert.equal((html.match(/<li class="item/g) || []).length, board.tabs.reduce((sum, tab) => sum + tab.items.length, 0));
+  assert.equal(
+    (html.match(/<li class="item state-/g) || []).length,
+    board.tabs.reduce((sum, tab) => sum + tab.items.length, 0),
+    'an empty tab must not add an item, and a full tab must not lose one'
+  );
 });
 
 test('only the first tab is open, the rest are hidden', () => {
@@ -145,6 +149,11 @@ test('the deploy record is read from Cloud Run, and refuses to guess', async () 
   assert.equal(record.deployedAt, '2026-12-30T18:47:35Z');
   assert.equal(record.revision, 'last-stand-action-00069-279');
 
+  // Cloud Shell deploys set no label, so the commit can be passed explicitly - and is still never guessed.
+  assert.equal(
+    readDeployRecord({ status: { latestReadyRevisionName: 'r1', conditions: [{ type: 'Ready', lastTransitionTime: 'x' }] }, spec: { template: { metadata: { labels: {} } } } }, 'def84bd').commit,
+    'def84bd'
+  );
   assert.throws(
     () => readDeployRecord({ status: { latestReadyRevisionName: 'r1', conditions: [{ type: 'Ready', lastTransitionTime: 'x' }] }, spec: { template: { metadata: { labels: {} } } } }),
     /no commit label/,
