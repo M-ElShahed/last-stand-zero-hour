@@ -2,8 +2,8 @@
   "_why": "What is live, and since when. Read from Cloud Run (gcloud run services describe last-stand-action --region europe-west2 --project macro-ruler-3lhpf): the latest ready revision, its Ready time, and the commit it was built from. The board decides live versus on-the-way by asking whether a merge commit is an ancestor of the commit named here.",
   "service": "last-stand-action",
   "region": "europe-west2",
-  "revision": "last-stand-action-00070-86p",
-  "commit": "def84bd",
-  "deployedAt": "2026-12-30T20:26:14Z",
+  "revision": "last-stand-action-00071-xtq",
+  "commit": "d7af990",
+  "deployedAt": "2026-12-30T23:00:42Z",
   "source": "cloud-run"
 }
