@@ -25,17 +25,27 @@ the path so the test is known to fail on it.
 - `saveGuestProfile` - quota and blocked storage are failures with their own reason.
 - `armoryAttachments` - the cost table, tier ordering, the cap, and two taps in one tick.
 
-## What is not: the Armory screen
+## The Armory screen: behaviour now, not just text
 
-`LastStandGame.tsx` is checked by regular expressions over its source text
-(`scripts/test-armory-attachments.mjs:13` reads the file, and the two screen tests at lines 111 and
-130 assert on its text). They check that `handleBuyAttachment` calls `purchaseAttachmentWithSave`,
-that the button calls the handler, that the button is disabled while saving, and that the row is
-rendered in the Armory tab and not in Heroes.
+This used to be the gap. `handleBuyAttachment` was the only place that knew the order of
+operations, so the only test available was a regular expression over the screen's source: that the
+handler called `purchaseAttachmentWithSave`, that the button called the handler, that the button was
+disabled while saving, and that the row was rendered in the Armory tab. A change that kept those
+strings and broke what the screen did passed the suite.
 
-That is a wiring check, not a behaviour check. A change that keeps those strings and breaks what
-the screen does passes the suite. Do not describe the Armory screen as behaviourally covered until
-a test drives the screen itself.
+As of `c773596` that order is `requestAttachmentPurchase` in `src/game/armoryPurchaseFlow.ts`, with
+its dependencies passed in, and the screen builds them and does nothing else.
+`scripts/test-armory-purchase-flow.mjs` (wired as `test:armory-purchase`, in `test:all`) drives the
+real function with a writer that actually fails: the rollback, the one notice, the refusal to write
+anything before the save returns, a throwing writer, two taps in one tick, and a tap during an
+in-flight save.
+
+What remains a text check in `scripts/test-armory-attachments.mjs` is delegation only: that the
+handler calls the flow, on the shared queue, with the live ref and the persist call, and that the
+screen does not keep a second copy of the order. That is the right thing for a text check to assert.
+
+So: the screen is behaviourally covered for the purchase path. Anything the screen does outside that
+path is still only checked by text, and should be treated that way.
 
 ## The mutations that must go red
 
