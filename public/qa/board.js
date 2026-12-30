@@ -11,7 +11,8 @@ export const STATE_LABELS = {
   live: 'لايف',
   merged: 'مستني النشر',
   review: 'مراجعة',
-  planned: 'لسه ما بدأش',
+  planned: 'مسودة شغّالة',
+  queued: 'في الكيو',
   waiting: 'مستني قرارك',
 };
 

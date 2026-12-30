@@ -16,7 +16,8 @@
         --live: #2fbf71;
         --merged: #3d8bfd;
         --review: #d9a13b;
-        --planned: #6b7686;
+        --planned: #8b7cf6;
+        --queued: #6b7686;
         --waiting: #e0655a;
       }
       * { box-sizing: border-box; }
@@ -86,6 +87,7 @@
       .state-merged .pill { color: var(--merged); }
       .state-review .pill { color: var(--review); }
       .state-planned .pill { color: var(--planned); }
+      .state-queued .pill { color: var(--queued); }
       .state-waiting .pill { color: var(--waiting); }
       .empty { color: var(--muted); text-align: center; padding: 40px 0; }
     </style>
