@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { daylightCssColor } from './daylight';
+import { BARRIER_PROFILE, POLE_PROFILE, ROAD_PROFILE, ROAD_PROFILE_WET, SIDEWALK_PROFILE } from './roadMaterials';
 import type { CityId } from './cities';
 import { modelStore } from './modelLoader';
 
@@ -347,11 +349,13 @@ export function createSkyBackdrop(actId: number, cityId?: CityId): THREE.Mesh {
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
   if (cityTheme) {
-    grad.addColorStop(0.0, cityTheme.skyTop);
-    grad.addColorStop(0.34, cityTheme.skyMid);
-    grad.addColorStop(0.62, cityTheme.skyLow);
-    grad.addColorStop(0.8, cityTheme.skyHorizon);
-    grad.addColorStop(1.0, cityTheme.skyGround);
+    // Authored for the old dusk look; lifted to daylight so the top of the frame is not a dark band
+    // under a midday sun. Hue is preserved, so each city keeps its identity.
+    grad.addColorStop(0.0, daylightCssColor(cityTheme.skyTop));
+    grad.addColorStop(0.34, daylightCssColor(cityTheme.skyMid));
+    grad.addColorStop(0.62, daylightCssColor(cityTheme.skyLow));
+    grad.addColorStop(0.8, daylightCssColor(cityTheme.skyHorizon));
+    grad.addColorStop(1.0, daylightCssColor(cityTheme.skyGround));
   } else if (actId === 1) {
     // Cinematic Golden Hour sunset
     grad.addColorStop(0.0, '#1e3254');
@@ -454,8 +458,12 @@ export function createSkyBackdrop(actId: number, cityId?: CityId): THREE.Mesh {
   }
 
   // Distant ruined city skyline silhouette
-  const skylineColor =
-    actId === 1 ? '#29222b' : actId === 2 ? '#0c1829' : '#0b0e14';
+  // Daylight silhouette: still darker than its sky, but concrete rather than a black cut-out.
+  const skylineColor = daylightCssColor(
+    actId === 1 ? '#29222b' : actId === 2 ? '#0c1829' : '#0b0e14',
+    0.62,
+    0.1
+  );
   ctx.fillStyle = skylineColor;
   let bx = 0;
   let idx = 0;
@@ -824,27 +832,30 @@ export function buildDetailedHighwaySegments(
     actId,
     Boolean(cityTheme?.wetAsphalt)
   );
+  const wet = actId === 2 || Boolean(cityTheme?.wetAsphalt);
+  const roadProfile = wet ? ROAD_PROFILE_WET : ROAD_PROFILE;
   const roadMat = new THREE.MeshStandardMaterial({
     map: colorMap,
     roughnessMap,
-    roughness: actId === 2 || cityTheme?.wetAsphalt ? 0.55 : 0.82,
-    metalness: actId === 2 || cityTheme?.wetAsphalt ? 0.22 : 0.1,
+    roughness: roadProfile.roughness,
+    metalness: roadProfile.metalness,
   });
 
   const barrierTex = createBarrierTexture();
   const barrierMat = new THREE.MeshStandardMaterial({
     map: barrierTex,
-    roughness: 0.78,
-    metalness: 0.12,
+    roughness: BARRIER_PROFILE.roughness,
+    metalness: BARRIER_PROFILE.metalness,
   });
   const sidewalkMat = new THREE.MeshStandardMaterial({
-    color: actId === 3 ? 0x2a303b : 0x565d68,
-    roughness: 0.88,
+    color: actId === 3 ? 0x333a45 : 0x5d646f,
+    roughness: SIDEWALK_PROFILE.roughness,
+    metalness: SIDEWALK_PROFILE.metalness,
   });
   const poleMat = new THREE.MeshStandardMaterial({
-    color: 0x475569,
-    roughness: 0.35,
-    metalness: 0.8,
+    color: 0x4c5a6b,
+    roughness: POLE_PROFILE.roughness,
+    metalness: POLE_PROFILE.metalness,
   });
 
   const facadeMats = [0, 1, 2].map(
