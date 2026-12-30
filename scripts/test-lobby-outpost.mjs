@@ -138,3 +138,19 @@ test('the pad reads as a deck: a light rim under a darker deck', () => {
     'a rim that does not read against its deck is not a rim'
   );
 });
+
+test('the pad is actually in the composition, not just present in the file', () => {
+  // Zaki's point: every test left standing guarded the rim, the contrast and the frame, and none of
+  // them guarded the pad's own presence. Shrink the disc and the ring to dots and all of them stayed
+  // green while the landing pad disappeared from the picture. A prop that is meant to be seen has to
+  // be checked for size on screen, not for existence in the array.
+  const pad = OUTPOST_PROPS.find((p) => p.name === 'helipadDisc');
+  assert.ok(pad, 'the deck must exist');
+  for (const [w, h] of ASPECTS) {
+    const aspect = w / h;
+    const left = lobbyFrameNdc(pad.x - pad.width / 2, pad.y, pad.z, aspect).x;
+    const right = lobbyFrameNdc(pad.x + pad.width / 2, pad.y, pad.z, aspect).x;
+    const span = Math.min(1, right) - Math.max(-1, left);
+    assert.ok(span >= 1 / 3, `the deck covers ${span.toFixed(2)} of the frame width on ${w}x${h}: it has left the composition`);
+  }
+});
