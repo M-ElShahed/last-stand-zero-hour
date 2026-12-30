@@ -3,12 +3,7 @@ import { findCityForCampaignStage } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
-import {
-  advanceBossPhaseTransition,
-  applyBossDamageWithPhaseFloor,
-  resolveBossPhase,
-  type BossKind,
-} from './bossPhases';
+import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
 import {
   CameraShakeController,
   GroundDecalPool,
@@ -1073,6 +1068,36 @@ export class GameEngine {
    */
   private knownZombieVariants = 0;
 
+  /**
+   * Which phase table a boss reads from. Campaign keeps its two. An Endless run uses the kind the
+   * clock stamped on the body when it spawned, so a main boss brings a heavier escort than a mini
+   * instead of both of them reading the campaign's sector table and spawning no escort at all.
+   */
+  /**
+   * Spawns the escort a boss phase calls for, strictly off the player's current lane so it never
+   * lands on top of them. Called both when a phase begins (the transition branch) and when phase 1
+   * is first set up, because an endless main boss brings runners from the start.
+   */
+  private spawnBossEscort(spec: BossPhaseSpec, zPos: number): void {
+    if (spec.escort === 'none') return;
+    const playerLane = pickNearestAmbushLane(this.playerX);
+    if (spec.escort === 'runners') {
+      for (const lx of AMBUSH_LANES) {
+        if (lx !== playerLane) this.spawnZombie('runner', lx, zPos);
+      }
+      return;
+    }
+    const shieldLane = playerLane >= 0 ? -2.0 : 2.0;
+    this.spawnZombie('shielder', shieldLane, zPos);
+  }
+
+  private bossKindFor(z: ZombieEntity): BossKind {
+    if (this.runMode === 'endless') {
+      return z.bossEndlessKind === 'main' ? 'main' : 'mini';
+    }
+    return this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+  }
+
   private acquireZombieRig(type: ZombieArchetype): ZombieRig {
     const loaded = Object.keys(modelStore.zombies).length;
     if (loaded !== this.knownZombieVariants) {
@@ -1704,7 +1729,7 @@ export class GameEngine {
     let phaseCapped = false;
     let phaseAppliedDmg = finalDmg;
     if (z.type === 'boss') {
-      const bossKind: BossKind = this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+      const bossKind: BossKind = this.bossKindFor(z);
       const floored = applyBossDamageWithPhaseFloor({
         kind: bossKind,
         phase: z.bossPhase ?? 1,
@@ -2630,7 +2655,10 @@ export class GameEngine {
       // turns over: a boss due at 120s must appear at 120s, not at the next 20s wave boundary.
       if (!this.runEnded && this.runMode === 'endless') {
         for (const event of bossEventsBetween(this.prevRunTime, this.runTime)) {
-          this.spawnZombie('boss', 0, -42);
+          const boss = this.spawnZombie('boss', 0, -42);
+          // The clock says which boss this is; the phase table needs it to know what escort it
+          // brings, and Endless used to throw that away here.
+          boss.bossEndlessKind = event.kind;
           sound.setMusicMode('boss');
           sound.haptic(event.kind === 'main' ? [60, 40, 80] : [40, 30, 60]);
         }
@@ -3202,7 +3230,7 @@ export class GameEngine {
         z.burnTimer -= dt;
         const bDmg = (z.burnDps || 4) * dt;
         if (z.type === 'boss') {
-          const bossKind: BossKind = this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+          const bossKind: BossKind = this.bossKindFor(z);
           const floored = applyBossDamageWithPhaseFloor({
             kind: bossKind,
             phase: z.bossPhase ?? 1,
@@ -3343,8 +3371,7 @@ export class GameEngine {
 
       // BOSS: holds clean frontal standoff (9.5u ahead) and executes HP-driven phases!
       if (z.type === 'boss') {
-        const bossKind: BossKind =
-          this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+        const bossKind: BossKind = this.bossKindFor(z);
         const hpRatio = Math.max(0, z.hp / Math.max(1, z.maxHp));
         const activeCity = this.currentStage
           ? findCityForCampaignStage(this.currentStage.stage)
@@ -3360,6 +3387,11 @@ export class GameEngine {
           z.bossPhaseAnnouncementShown = false;
           z.bossBaseSpeed = z.speed;
           trackBossPhase({ cityId, phase: 1, atSec: this.runTime, hpRatio });
+          // Phase 1 is where an endless main boss brings its first escort, and this is the only
+          // place phase 1 is ever set up. Without this call the escort table entry was decoration:
+          // escorts were spawned only on a transition into phase 2 or later.
+          const phaseOneZ = THREE.MathUtils.clamp(z.rig.root.position.z + 2, -36, -22);
+          this.spawnBossEscort(resolveBossPhase(bossKind, hpRatio), phaseOneZ);
         }
 
         z.bossPhaseElapsed = distZ <= 16.0 ? (z.bossPhaseElapsed ?? 0) + dt : (z.bossPhaseElapsed ?? 0);
@@ -3388,18 +3420,7 @@ export class GameEngine {
           const baseSpd = z.bossBaseSpeed ?? z.speed;
           z.speed = baseSpd * phaseSpec.moveSpeedMult * (z.bossEnraged ? 1.4 : 1);
 
-          // Spawn phase escort strictly off the player's current lane (never directly on top).
-          const playerLane = pickNearestAmbushLane(this.playerX);
-          if (phaseSpec.escort === 'runners') {
-            for (const lx of AMBUSH_LANES) {
-              if (lx !== playerLane) {
-                this.spawnZombie('runner', lx, -22);
-              }
-            }
-          } else if (phaseSpec.escort === 'shielder') {
-            const shieldLane = playerLane >= 0 ? -2.0 : 2.0;
-            this.spawnZombie('shielder', shieldLane, -22);
-          }
+          this.spawnBossEscort(phaseSpec, -22);
 
           const banner = `⚠ BOSS PHASE ${phaseSpec.phase}!`;
           this.bossBannerText = banner;
@@ -3517,8 +3538,7 @@ export class GameEngine {
           this.emitFloating(new THREE.Vector3(targetX, 2.3, targetZ - 1.5), '☣ ACID INCOMING!', '#a3e635', true);
         }
       } else if (z.type === 'boss' && distZ > 2.5 && distZ <= 18) {
-        const bossKind: BossKind =
-          this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+        const bossKind: BossKind = this.bossKindFor(z);
         const phaseSpec = resolveBossPhase(
           bossKind,
           Math.max(0, z.hp / Math.max(1, z.maxHp))

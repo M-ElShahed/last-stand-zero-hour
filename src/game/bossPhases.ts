@@ -1,4 +1,9 @@
-export type BossKind = 'sector' | 'liberation';
+/**
+ * `sector` and `liberation` are the campaign's two bosses. `mini` and `main` are the Endless run's
+ * two, which used to share `sector` and therefore spawned no escorts at all: a 15-minute run threw
+ * eight bosses at the player and not one of them brought company.
+ */
+export type BossKind = 'sector' | 'liberation' | 'mini' | 'main';
 
 export interface BossPhaseSpec {
   phase: 1 | 2 | 3;
@@ -47,6 +52,55 @@ export const BOSS_PHASES: Record<BossKind, readonly BossPhaseSpec[]> = {
       escort: 'shielder',
       moveSpeedMult: 1.3,
       ageEnrage: false,
+    },
+  ],
+  // Endless mini-bosses keep the sector cadence exactly - the rhythm of the fight does not change -
+  // and bring runners once they are past half HP.
+  mini: [
+    {
+      phase: 1,
+      fromRatio: 0.5,
+      smashIntervalSec: 7.0,
+      telegraphSec: 1.6,
+      smashLanesPerCycle: 1,
+      escort: 'none',
+      moveSpeedMult: 1.0,
+      ageEnrage: true,
+    },
+    {
+      phase: 2,
+      fromRatio: 0.0,
+      smashIntervalSec: 6.0,
+      telegraphSec: 1.6,
+      smashLanesPerCycle: 1,
+      escort: 'runners',
+      moveSpeedMult: 1.2,
+      ageEnrage: true,
+    },
+  ],
+  // Endless main-bosses keep the same cadence and bring a real escort: runners at half HP, a
+  // shielder for the last band. Same numbers as the mini so the only difference the player feels is
+  // the company, not a faster smash.
+  main: [
+    {
+      phase: 1,
+      fromRatio: 0.5,
+      smashIntervalSec: 7.0,
+      telegraphSec: 1.6,
+      smashLanesPerCycle: 1,
+      escort: 'runners',
+      moveSpeedMult: 1.0,
+      ageEnrage: true,
+    },
+    {
+      phase: 2,
+      fromRatio: 0.0,
+      smashIntervalSec: 6.0,
+      telegraphSec: 1.6,
+      smashLanesPerCycle: 1,
+      escort: 'shielder',
+      moveSpeedMult: 1.2,
+      ageEnrage: true,
     },
   ],
   sector: [
