@@ -101,7 +101,7 @@ import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
-import { leakDamage, leakLabel } from './leaks';
+import { leakLabel, resolveEscape } from './leaks';
 import {
   endlessWaveGold,
   mutatorForWave,
@@ -309,8 +309,11 @@ export class GameEngine {
   private spotlightHint: { en: string; ar: string } | null = null;
   private spotlightHintSec = 0;
   private killGoldEarned = 0;
-  /** Escape damage paid on this stage, so the per-stage cap is enforced across leaks. */
+  /** Escape damage paid on this stage, so the per-stage cap is enforced across leaks. In endless
+   *  there is no stage end, so this resets on each wave instead of once per run. */
   private leakDamageThisStage = 0;
+  /** True once an endless run has used its one non-lethal escape. Campaign never sets it. */
+  private escapeProtectionUsed = false;
   /** Kill gold waiting to be shown, coalesced so kills never spam the screen. */
   private pendingKillGold = 0;
   private lastKillGoldToastAt = -99;
@@ -643,6 +646,7 @@ export class GameEngine {
     this.playerVelX = 0;
     this.kills = 0;
     this.leakDamageThisStage = 0;
+    this.escapeProtectionUsed = false;
     this.combo = 0;
     this.comboTimer = 0;
     this.maxCombo = 0;
@@ -2602,6 +2606,9 @@ export class GameEngine {
       const endlessWave = endlessClockAt(this.runTime).wave;
       if (this.runMode === 'endless' && endlessWave > this.wave) {
         this.wave = endlessWave;
+        // A new wave re-arms the escape cap. Without this the cap is spent once and every later
+        // escape in the run costs nothing, which is a free pass to leak for the rest of the run.
+        this.leakDamageThisStage = 0;
         this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z), `WAVE ${this.wave}!`, '#38bdf8', true);
         const nextMutator = mutatorForWave(this.wave);
         if (nextMutator.id !== this.mutator.id) {
@@ -3450,19 +3457,23 @@ export class GameEngine {
           if (!z.breached) {
             // An escape is its own event, not a second kind of breach: it costs a share of the
             // zombie's damage, capped per stage, and it breaks the combo either way.
-            const leak = leakDamage({
+            const escape = resolveEscape({
               damage: z.damage,
               maxHp: this.maxHp,
               damageSoFar: this.leakDamageThisStage,
+              hp: this.hp,
+              mode: this.runMode === 'endless' ? 'endless' : 'campaign',
+              protectionUsed: this.escapeProtectionUsed,
             });
-            this.leakDamageThisStage += leak.damage;
+            this.leakDamageThisStage += escape.damage;
             this.combo = 0;
-            if (leak.damage > 0) {
-              this.damagePlayer(leak.damage, {
+            if (escape.spendsProtection) this.escapeProtectionUsed = true;
+            if (escape.damage > 0) {
+              this.damagePlayer(escape.damage, {
                 bypassGrace: true,
                 directHp: true,
-                nonLethal: true,
-                label: leakLabel(leak.damage),
+                nonLethal: escape.protected,
+                label: leakLabel(escape.damage),
               });
             } else {
               // The stage cap is spent. Say so instead of letting a free escape look like a bug.

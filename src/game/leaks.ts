@@ -47,10 +47,15 @@ export function leakDamageCap(maxHp: number): number {
   return Math.max(0, Math.floor(Math.max(0, maxHp) * LEAK_DAMAGE_CAP_SHARE));
 }
 
+/** What one escape wants to cost before any cap is applied. */
+export function leakWantedDamage(damage: number): number {
+  return Math.max(LEAK_MIN_DAMAGE, Math.round(Math.max(0, damage) * LEAK_DAMAGE_SHARE));
+}
+
 export function leakDamage({ damage, maxHp, damageSoFar }: LeakInput): LeakResult {
   const cap = leakDamageCap(maxHp);
   const remaining = Math.max(0, cap - Math.max(0, damageSoFar));
-  const wanted = Math.max(LEAK_MIN_DAMAGE, Math.round(Math.max(0, damage) * LEAK_DAMAGE_SHARE));
+  const wanted = leakWantedDamage(damage);
   const applied = Math.min(wanted, remaining);
   return { damage: applied, capped: applied < wanted };
 }
@@ -67,4 +72,87 @@ export function hpAfterEscape(hp: number, damage: number): number {
 /** The HUD label for an escape. Distinct from BREACH!, which is a lane clip. */
 export function leakLabel(damage: number): string {
   return damage > 0 ? `ESCAPED -${damage}` : 'ESCAPED';
+}
+
+/** A run either keeps the escape floor for its whole life, or spends it once. */
+export type EscapeMode = 'campaign' | 'endless';
+
+export interface EscapeInput {
+  /** The zombie's own hit damage. */
+  damage: number;
+  maxHp: number;
+  /** Escape damage already paid in the current stage (campaign) or wave (endless). */
+  damageSoFar: number;
+  /** The player's HP before this escape. */
+  hp: number;
+  mode: EscapeMode;
+  /** True once the one-shot floor has already saved this run. */
+  protectionUsed: boolean;
+}
+
+export interface EscapeResult {
+  /** Damage to apply now. */
+  damage: number;
+  /** True when the cap reduced this escape. */
+  capped: boolean;
+  /** True when this escape is floored at 1 HP instead of being allowed to kill. */
+  protected: boolean;
+  /** True when this escape spends the run's one-shot floor. */
+  spendsProtection: boolean;
+  /** The player's HP after this escape. */
+  hpAfter: number;
+}
+
+/**
+ * The whole escape rule for one escape, in one place.
+ *
+ * Campaign is unchanged: the per-stage cap applies and an escape is never lethal, because a
+ * campaign stage hands out a fresh cap and the player who is already losing should not be finished
+ * by a leak.
+ *
+ * Endless has no stage end, so the floor cannot be free forever. The run's floor saves the player
+ * exactly once; after that an escape is allowed to kill, and the per-wave cap stops applying to it,
+ * so a player who keeps letting bodies through keeps paying instead of reaching a cap and then
+ * leaking for free. The caller resets `damageSoFar` at the start of each endless wave, which is
+ * what keeps a spent cap from turning every later escape into zero damage.
+ */
+export function resolveEscape({
+  damage,
+  maxHp,
+  damageSoFar,
+  hp,
+  mode,
+  protectionUsed,
+}: EscapeInput): EscapeResult {
+  if (mode === 'campaign') {
+    const leak = leakDamage({ damage, maxHp, damageSoFar });
+    return {
+      damage: leak.damage,
+      capped: leak.capped,
+      protected: true,
+      spendsProtection: false,
+      hpAfter: hpAfterEscape(hp, leak.damage),
+    };
+  }
+
+  if (!protectionUsed) {
+    const leak = leakDamage({ damage, maxHp, damageSoFar });
+    const wouldKill = hp - leak.damage <= 0;
+    return {
+      damage: leak.damage,
+      capped: leak.capped,
+      protected: true,
+      spendsProtection: wouldKill,
+      hpAfter: wouldKill ? 1 : Math.max(1, hp - leak.damage),
+    };
+  }
+
+  const damageNow = leakWantedDamage(damage);
+  return {
+    damage: damageNow,
+    capped: false,
+    protected: false,
+    spendsProtection: false,
+    hpAfter: Math.max(0, hp - damageNow),
+  };
 }
