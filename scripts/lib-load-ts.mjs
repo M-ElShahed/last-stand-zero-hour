@@ -57,3 +57,47 @@ export async function loadEconomyBundle() {
   const economy = await loadEconomy(url);
   return { balance, economy };
 }
+
+/**
+ * Loads a TypeScript module *and its relative imports* into Node as data URLs.
+ *
+ * `loadBalanceConfig` above rewrites one known specifier for the economy pair. A module with a
+ * deeper graph - `data.ts` pulls in `cities.ts`, which pulls in the platform data - needs the whole
+ * graph walked, so every relative import is resolved (bare specifiers get `.ts`, then `/index.ts`),
+ * loaded the same way, and rewritten to the loaded module's data URL. One copy of each file.
+ */
+const graphCache = new Map();
+
+async function resolveTs(url) {
+  for (const candidate of [url, new URL(`${url.href}.ts`), new URL(`${url.href}/index.ts`)]) {
+    try {
+      await readFile(candidate, 'utf8');
+      return candidate;
+    } catch {
+      /* try the next shape */
+    }
+  }
+  throw new Error(`cannot resolve ${url.href}`);
+}
+
+export async function loadTsGraph(rel, fromUrl = import.meta.url) {
+  const url = await resolveTs(new URL(rel, fromUrl));
+  if (graphCache.has(url.href)) return graphCache.get(url.href);
+  const src = await readFile(url, 'utf8');
+  const specs = [...src.matchAll(/from\s+['"](\.[^'"]+)['"]/g)].map((m) => m[1]);
+  const rewritten = new Map();
+  for (const spec of new Set(specs)) {
+    const dep = await loadTsGraph(spec, url);
+    rewritten.set(spec, dep.dataUrl);
+  }
+  let out = ts.transpileModule(src, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+  }).outputText;
+  for (const [spec, dataUrl] of rewritten) {
+    out = out.split(`'${spec}'`).join(`'${dataUrl}'`).split(`"${spec}"`).join(`"${dataUrl}"`);
+  }
+  const dataUrl = `data:text/javascript;base64,${Buffer.from(out).toString('base64')}`;
+  const entry = { mod: await import(dataUrl), dataUrl };
+  graphCache.set(url.href, entry);
+  return entry;
+}

@@ -4,7 +4,7 @@ import { createPlating, platingPoolFor } from '../armorPlating';
 import { disposeTransientRoot } from './disposal';
 import type { ZombieEntity } from './entityTypes';
 import { LIBERATION_BOSS_BASE_HP } from '../bossPhases';
-import { bossMaxHp } from './bossHp';
+import { bossHpForStage } from './bossHp';
 
 /**
  * Enemy construction: the rig pool and the per-archetype stat table.
@@ -109,14 +109,7 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
   } else if (type === 'boss') {
     // The formula lives in bossHp.ts so a balance harness can read it without a rig or a renderer.
     // It already carries the stage and wave scaling, so the shared multiply below skips bosses.
-    bossTotalHp = bossMaxHp({
-      wave,
-      runMode,
-      stageHpScale: stageScale,
-      isChapterBoss: Boolean(stage?.isChapterBoss && stage.stage === 5),
-      inCampaignStage: Boolean(stage),
-      chapterBossBaseHp: LIBERATION_BOSS_BASE_HP,
-    });
+    bossTotalHp = bossHpForStage(stage, runMode, wave, LIBERATION_BOSS_BASE_HP);
     ownWalkSpeed = 1.75;
     damage = Math.round(normalMaxHp * 0.22);
     radius = 1.7;

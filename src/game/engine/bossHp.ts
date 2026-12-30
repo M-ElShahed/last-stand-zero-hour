@@ -49,12 +49,45 @@ export function bossMaxHp(input: BossHpInput): number {
     runMode,
     stageHpScale = 1,
     isChapterBoss = false,
+    stageNumber,
     inCampaignStage = false,
     chapterBossBaseHp,
   } = input;
   const waveScale = runMode === 'endless' ? Math.pow(ENDLESS_WAVE_HP_GROWTH, wave - 1) : 1;
-  const isLiberation = Boolean(isChapterBoss && runMode === 'campaign');
+  const isLiberation = Boolean(isChapterBoss && stageNumber === 5 && runMode === 'campaign');
   const bossMult = inCampaignStage && !isChapterBoss && runMode === 'campaign' ? SECTOR_BOSS_HP_MULT : 1.0;
   const base = isLiberation && chapterBossBaseHp !== undefined ? chapterBossBaseHp : BOSS_BASE_HP * bossMult;
   return Math.round(base * stageHpScale * waveScale);
+}
+
+/** The stage fields the boss formula reads. A subset of the campaign stage row. */
+export interface BossStageLike {
+  stage: number;
+  zombieHpScale: number;
+  isChapterBoss?: boolean;
+}
+
+/**
+ * The whole boss question for a spawn, from the stage it spawned in.
+ *
+ * The mapping from a stage row to the formula's inputs lives here, next to the formula, because the
+ * last bug in this area was a mapping error at the call site: passing "this is a chapter boss" as
+ * "this is the liberation boss" halved every chapter boss after stage five. A harness that builds
+ * the inputs itself cannot see that; one that calls this function with a real stage row can.
+ */
+export function bossHpForStage(
+  stage: BossStageLike | null,
+  runMode: 'campaign' | 'endless',
+  wave: number,
+  chapterBossBaseHp?: number
+): number {
+  return bossMaxHp({
+    wave,
+    runMode,
+    stageHpScale: stage ? stage.zombieHpScale : 1,
+    isChapterBoss: Boolean(stage?.isChapterBoss),
+    stageNumber: stage?.stage,
+    inCampaignStage: Boolean(stage),
+    chapterBossBaseHp,
+  });
 }
