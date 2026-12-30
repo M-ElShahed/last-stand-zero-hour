@@ -35,7 +35,8 @@ const bounded = (stage: number) => {
 
 /**
  * The magnitude a red gate starts at on this stage, always positive.
- * Stage 1 is the floor; the ramp reaches the ceiling at stage 7 and stays there.
+ * Stage 1 is the floor; the ramp reaches the ceiling at RED_GATE_START_RAMP_STAGES (10) and stays
+ * there.
  */
 export function redGateStartMagnitude(stage: number): number {
   const s = bounded(stage);

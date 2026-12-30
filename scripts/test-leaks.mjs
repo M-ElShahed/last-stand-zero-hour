@@ -149,3 +149,28 @@ test('a spent cap is re-armed by the per-wave reset, so endless never leaks for 
   const nextWave = m.resolveEscape({ damage: 40, maxHp: 120, damageSoFar: 0, hp: 100, mode: 'endless', protectionUsed: false });
   assert.ok(nextWave.damage > 0, 'the next wave starts a fresh cap instead of zero damage for the rest of the run');
 });
+
+test('the endless cap reset is wired to the wave, and the floor is not re-armed by it', async () => {
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+
+  const waveBlockAt = engine.indexOf('if (this.runMode === \'endless\' && endlessWave > this.wave)');
+  assert.ok(waveBlockAt > 0, 'the endless wave block must exist');
+  const waveBlock = engine.slice(waveBlockAt, waveBlockAt + 400);
+  assert.ok(
+    waveBlock.includes('this.leakDamageThisStage = 0;'),
+    'a new endless wave must re-arm the escape cap, or a spent cap costs nothing for the rest of the run'
+  );
+  assert.ok(
+    !waveBlock.includes('this.escapeProtectionUsed = false;'),
+    'a new wave must NOT hand the floor back - the floor is once per run'
+  );
+
+  const floorResets = engine.split('this.escapeProtectionUsed = false;').length - 1;
+  assert.equal(floorResets, 1, 'the floor must be reset in exactly one place: the start of a run');
+  const floorResetAt = engine.indexOf('this.escapeProtectionUsed = false;');
+  const runResetAt = engine.indexOf('this.leakDamageThisStage = 0;');
+  assert.ok(
+    runResetAt > 0 && floorResetAt > runResetAt && floorResetAt - runResetAt < 200,
+    'that reset must sit with the run reset, not somewhere else'
+  );
+});

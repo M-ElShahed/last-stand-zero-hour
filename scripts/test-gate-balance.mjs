@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { loadTsGraph } from './lib-load-ts.mjs';
+
 const {
   GATE_CHARGE_MAX_PER_SEC,
+  applyBulletToGate,
   deliveredFireRate,
   isFiringGap,
   nextShotInterval,
@@ -15,11 +18,26 @@ const {
   gateFlipSeconds,
 } = await import('../src/game/gateBalance.ts');
 
-// The four weapons the game ships, at their real fire rates (src/game/data.ts).
-const rifle = { pellets: 1, fireRate: 5.8 };
-const shotgun = { pellets: 5, fireRate: 2.15 };
-const smg = { pellets: 1, fireRate: 10 };
-const sniper = { pellets: 1, fireRate: 1.85 };
+/**
+ * The real weapon table, read from `src/game/data.ts` rather than copied.
+ *
+ * The four profiles used to be hand-written here with a comment saying they matched `data.ts`,
+ * which is a claim nothing checked: change a fire rate in the game and the balance test kept
+ * certifying the old number. They are derived from the shipped table now.
+ */
+const { mod: dataMod } = await loadTsGraph('../src/game/data.ts');
+const { WEAPONS } = dataMod;
+
+const byId = (id) => {
+  const w = WEAPONS.find((x) => x.id === id);
+  assert.ok(w, `the weapon table must still contain ${id}`);
+  return { pellets: w.pellets, fireRate: w.fireRate };
+};
+
+const rifle = byId('ar_m4');
+const shotgun = byId('sg_m870');
+const smg = byId('smg_mp5');
+const sniper = byId('sr_m24');
 
 /**
  * The bug this replaces: a five-pellet shotgun charged a gate +25 in one trigger pull and flipped
@@ -269,4 +287,71 @@ test('the charge ceiling keeps a squad gate from growing like a damage gate', ()
   assert.equal(gateChargeCeiling('squad'), 2);
   assert.equal(gateChargeCeiling('damage'), 30);
   assert.equal(gateChargeCeiling('heal'), 30);
+});
+
+// --- the extraction, and the two numbers that had no coverage --------------------------------
+
+test('a bullet landing on a gate clamps at that gate ceiling and says so', () => {
+  const nearCeiling = applyBulletToGate({ step: 5, kind: 'damage', value: 29, pellets: 1, fireRate: rifle.fireRate, squad: false });
+  assert.equal(nearCeiling.value, gateChargeCeiling('damage'), 'the value must clamp at the ceiling');
+  assert.ok(nearCeiling.charge > 0, 'the bullet still delivered charge');
+  assert.equal(nearCeiling.changed, true, 'the value moved from 29 to the ceiling');
+
+  const atCeiling = applyBulletToGate({ step: 5, kind: 'damage', value: 30, pellets: 1, fireRate: rifle.fireRate, squad: false });
+  assert.equal(atCeiling.value, 30);
+  assert.equal(atCeiling.changed, false, 'a bullet on a full gate must not pretend to move it');
+
+  const squadBullet = applyBulletToGate({ step: 5, kind: 'squad', value: 0, pellets: 1, fireRate: rifle.fireRate, squad: true });
+  assert.equal(squadBullet.charge, 0, 'squad bullets come back at weight 0');
+  assert.equal(squadBullet.value, 0);
+  assert.equal(squadBullet.changed, false);
+  assert.equal(GATE_SQUAD_CHARGE_WEIGHT, 0, 'and that weight is the reason');
+
+  // A gate whose value has gone non-finite must not propagate the NaN into the charge.
+  const brokenValue = applyBulletToGate({ step: 5, kind: 'damage', value: Number.NaN, pellets: 1, fireRate: rifle.fireRate, squad: false });
+  assert.ok(Number.isFinite(brokenValue.value), `a broken gate value produced ${brokenValue.value}`);
+  assert.equal(brokenValue.changed, true);
+});
+
+test('the delivered rate is capped by the interval the gun actually fired at, on every real weapon', () => {
+  for (const id of ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24']) {
+    const w = byId(id);
+    const atRate = deliveredFireRate(w.fireRate, 1 / w.fireRate);
+    assert.ok(
+      Math.abs(atRate - w.fireRate) < 1e-9,
+      `${id}: firing at its own rate must deliver that rate, got ${atRate} for ${w.fireRate}`
+    );
+    const slower = deliveredFireRate(w.fireRate, 1 / w.fireRate + 0.1);
+    assert.ok(slower < w.fireRate, `${id}: a slower shot interval must deliver less`);
+    const faster = deliveredFireRate(w.fireRate, 1 / (w.fireRate * 2));
+    assert.ok(faster <= w.fireRate + 1e-9, `${id}: a buff cannot deliver more than was asked for`);
+    assert.equal(deliveredFireRate(w.fireRate, 0), w.fireRate, `${id}: no measurement yet means the asked rate`);
+    assert.equal(
+      deliveredFireRate(w.fireRate, 1 / (w.fireRate * 30)),
+      w.fireRate,
+      `${id}: a measured interval far faster than the request cannot raise it`
+    );
+    assert.equal(deliveredFireRate(0, 0), 1, `${id}: a nonsense request falls back to one shot a second`);
+  }
+});
+
+test('no real weapon reaches the charge cap, and nothing can climb over it', () => {
+  for (const id of ['ar_m4', 'smg_mp5', 'sg_m870', 'sr_m24']) {
+    const w = byId(id);
+    for (const squad of [0, 1, 2, 3, 4]) {
+      const rate = gateChargePerSecond(5, w, squad);
+      assert.ok(
+        rate <= GATE_CHARGE_MAX_PER_SEC + 1e-9,
+        `${id} with ${squad} squad: ${rate.toFixed(2)}/s is above the cap`
+      );
+    }
+  }
+  // The rate is deliberately flat in fire rate - a faster gun charges less per bullet - so the cap
+  // is a guard rather than a number anything reaches. It still has to hold for absurd inputs.
+  for (const step of [5, 50, 500]) {
+    for (const fireRate of [1, 60, 600]) {
+      const rate = gateChargePerSecond(step, { pellets: 12, fireRate }, 8);
+      assert.ok(rate <= GATE_CHARGE_MAX_PER_SEC + 1e-9, `step ${step} at ${fireRate}/s produced ${rate}/s`);
+    }
+  }
 });

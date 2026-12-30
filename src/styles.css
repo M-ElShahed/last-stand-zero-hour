@@ -1030,10 +1030,12 @@ body,
   gap: 8px;
 }
 
-/* At 360 the four readouts plus the pause button need about 365px in a 360px row, so the pause
-   button was being pushed off the screen. The readouts give up their padding before anything is
-   dropped: the numbers stay, the chrome shrinks. */
-@media (max-width: 380px) {
+/* The four readouts plus the pause button do not fit a narrow row once the numbers are at their
+   widest (9999 gold, 59:59, BOSS III 300s), and the pause button was being pushed off the right
+   edge. Measured at 390px: 19px over in EN and 11px in AR; at 360px: 7px over in EN. The readouts
+   give up their padding before anything is dropped: the numbers stay, the chrome shrinks.
+   The first tier covers every phone width where the row can overflow, not only 360. */
+@media (max-width: 430px) {
   .hud-row {
     gap: 5px;
   }
@@ -1041,6 +1043,17 @@ body,
   .hud-row .pill {
     padding: 6px 8px;
     gap: 4px;
+  }
+}
+
+@media (max-width: 380px) {
+  .hud-row {
+    gap: 4px;
+  }
+
+  .hud-row .pill {
+    padding: 5px 6px;
+    gap: 3px;
   }
 }
 
@@ -1117,8 +1130,7 @@ body,
   justify-content: space-between;
 }
 
-/* Combat aim reticle + hit marker. Fixed vertical band: the aim point sits at a constant
-   distance ahead of the hero, so only its screen x changes as the lane shifts. */
+/* The drag-to-aim hint pill shown over the road while the player has not moved yet. */
 .drag-hint {
   font-size: 12px;
   font-weight: 700;

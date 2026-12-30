@@ -39,8 +39,11 @@ test('every wired test script points at a file that exists', async () => {
 test('every test file on disk is wired into a script that test:all runs', async () => {
   const dir = new URL('../scripts/', import.meta.url);
   const files = (await readdir(dir)).filter((name) => /^test-.*\.mjs$/.test(name));
+  // Only `test:` scripts count as wiring. A file run from some other kind of script is still a file
+  // `test:all` never runs, which is the failure this check exists for.
   const wiredPaths = new Set();
-  for (const [, command] of Object.entries(scripts)) {
+  for (const [name, command] of Object.entries(scripts)) {
+    if (!/^test:/.test(name) || name === 'test:all') continue;
     for (const match of command.matchAll(/node --test (\S+)/g)) wiredPaths.add(match[1]);
   }
   const missing = files

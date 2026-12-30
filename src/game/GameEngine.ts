@@ -91,7 +91,7 @@ import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
 import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
 import { redGateStartValue } from './redGate';
-import { deliveredFireRate, gateAppliedValue, gateChargeCeiling, gateChargePerBullet, nextShotInterval } from './gateBalance';
+import { applyBulletToGate, deliveredFireRate, gateAppliedValue, nextShotInterval } from './gateBalance';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
 import { calculateStageStars, computeKillRatePct } from './starRating';
@@ -160,11 +160,8 @@ export interface RunResult {
 const LANE_HALF_WIDTH = 3.45;
 const PLAYER_Z = 5.2;
 
-/** How long the ambush lane stays marked. Long enough that the road is still red when the charger lands. */
+/** How long the ambush lane is marked red before the charge lands. */
 const AMBUSH_TELEGRAPH_SEC = 1.6;
-
-/** How long the aim reticle's hit marker stays lit after a bullet connects. */
-const HIT_FLASH_SEC = 0.16;
 
 const ROAD_SPEED = 4.2;
 
@@ -354,7 +351,6 @@ export class GameEngine {
   private onPerkChoices?: (choices: PerkDef[]) => void;
   private onInfectedDiscovered?: (kind: string) => void;
   private hudEmitTimer = 0;
-  private hitFlashSec = 0;
   private nextEntityId = 1;
 
   constructor(
@@ -2298,7 +2294,6 @@ export class GameEngine {
         hardcore: this.hardcore,
         overdriveSec: this.overdriveSec,
         weaponJammedSec: this.weaponJammedSec,
-        hitFlashSec: this.hitFlashSec,
         fireRateMult: this.fireRateMult,
         damageMult: this.damageMult,
         explosiveAmmo: this.explosiveAmmo,
@@ -2810,7 +2805,6 @@ export class GameEngine {
           const r = z.radius + 0.36;
           if (dx * dx + dz * dz <= r * r) {
             b.hitIds.add(z.id);
-            this.hitFlashSec = HIT_FLASH_SEC;
             this.damageZombie(
               z,
               b.damage,
@@ -2936,9 +2930,16 @@ export class GameEngine {
             // a five-pellet pull charges the same as a single-pellet pull. Squad bullets come back
             // at weight 0, so this per-bullet call is the whole charge model and there is no
             // second place that adds charge the rate function does not know about.
-            const charge = gateChargePerBullet(g.step, { pellets: b.pellets, fireRate: b.fireRate, squad: b.isSquad });
-            if (charge > 0) {
-              g.value = Math.min(gateChargeCeiling(g.kind), g.value + charge);
+            const hit = applyBulletToGate({
+              step: g.step,
+              kind: g.kind,
+              value: g.value,
+              pellets: b.pellets,
+              fireRate: b.fireRate,
+              squad: b.isSquad,
+            });
+            if (hit.charge > 0) {
+              g.value = hit.value;
               g.pulse = 1.0;
               this.redrawGateCanvas(g);
               this.spawnHitParticles(b.mesh.position, gateAppliedValue(g.value) >= 0 ? 0x10b981 : 0xf87171, 2);
@@ -3203,7 +3204,6 @@ export class GameEngine {
         const dx = this.playerX - pool.x;
         const dz = PLAYER_Z - pool.z;
         if (dx * dx + dz * dz <= pool.radius * pool.radius) {
-          this.hitFlashSec = HIT_FLASH_SEC;
           sound.playGateBuff(false);
           this.damagePlayer(10, { directHp: true, label: '☣ ACID BURN!' });
         }
@@ -3689,7 +3689,6 @@ export class GameEngine {
 
     this.particlePool.update(dt);
     this.decalPool.update(dt);
-    this.hitFlashSec = Math.max(0, this.hitFlashSec - dt);
     this.shakeIntensity = THREE.MathUtils.lerp(this.shakeIntensity, 0, Math.min(1, dt * 12));
     const vfxShake = this.vfxShake.step(dt);
     const sx = (Math.random() - 0.5) * this.shakeIntensity + vfxShake.x;

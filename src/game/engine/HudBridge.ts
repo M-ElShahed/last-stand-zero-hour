@@ -50,10 +50,6 @@ export interface CombatHudSnapshot {
   objectiveTarget: number;
   objectiveComplete: boolean;
   objectiveEnabled: boolean;
-  /** Screen x (0-100) of the point the hero's fire converges on, for the combat reticle. */
-  aimX: number;
-  /** 1 right after a bullet connects, decaying to 0 over HIT_FLASH_SEC. */
-  hitFlash: number;
   /** Rounds left in the magazine, and its size, for the ammo readout. */
   ammoInMagazine: number;
   ammoMagazineSize: number;
@@ -91,7 +87,6 @@ export interface HudSource {
   hardcore: boolean;
   overdriveSec: number;
   weaponJammedSec: number;
-  hitFlashSec: number;
   fireRateMult: number;
   damageMult: number;
   explosiveAmmo: boolean;
@@ -115,7 +110,6 @@ export interface HudSource {
   mutator?: MutatorDef;
 }
 
-const HIT_FLASH_SEC = 0.16;
 
 export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
   const buffs: string[] = [];
@@ -146,11 +140,6 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     : BOSS_PHASES[bossKind][0];
   const bossPhaseMax = (BOSS_PHASES[bossKind][BOSS_PHASES[bossKind].length - 1]?.phase ?? 2) as 1 | 2 | 3;
   const bossEnrageLeft = src.bossEntity && bossPhaseSpec.ageEnrage ? Math.max(0, Math.ceil(28 - bossAge)) : 0;
-
-  // Aim point: a little ahead of the hero on the lane, projected to screen space. The camera
-  // leans toward the hero, so this is not a plain linear map of playerX.
-  const aimPoint = new THREE.Vector3(src.playerX, 1.15, src.playerZ - 3.4).project(src.camera);
-  const aimX = THREE.MathUtils.clamp((aimPoint.x * 0.5 + 0.5) * 100, 2, 98);
 
   const endlessClock = endlessClockAt(src.runTime);
   const endlessActive = src.runMode === 'endless';
@@ -193,8 +182,6 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     nextBossKind: endlessClock.nextBossKind,
     nextBossMark: bossMarkLabel(endlessClock.nextMainBossMark),
     objectiveEnabled: src.runMode === 'campaign',
-    aimX,
-    hitFlash: Math.min(1, src.hitFlashSec / HIT_FLASH_SEC),
     ammoInMagazine: src.ammo.inMagazine,
     ammoMagazineSize: src.ammoConfig.magazineSize,
     ammoReloading: src.ammo.reloading,
