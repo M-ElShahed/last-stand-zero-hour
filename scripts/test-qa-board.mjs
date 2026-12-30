@@ -102,3 +102,51 @@ test('the pill is the Arabic label, and an unknown state says itself', () => {
   assert.ok(html.includes(`>${STATE_LABELS.live}<`));
   assert.ok(html.includes('>weird<'), 'an unknown state was silently swallowed');
 });
+
+/**
+ * The live tab turns on one question: is this merge in the deployed build? Getting it wrong in the
+ * "everything is live" direction is the expensive mistake, so the fallback for a shallow clone is
+ * allowed to understate and never to overstate.
+ */
+const ancestry = await import('./lib-deploy-ancestry.mjs');
+const deploy = { commit: 'e6e9a60', deployedAt: '2026-12-30T18:47:35Z' };
+
+test('with full history, ancestry decides', () => {
+  const inHistory = (args) => args.startsWith('cat-file') || args === 'merge-base --is-ancestor abc123 e6e9a60';
+  const notInHistory = (args) => args.startsWith('cat-file');
+  // The commit is present and is an ancestor: live, even though its merge time would also say so.
+  assert.equal(ancestry.deployed('abc123', '2026-12-30T10:00:00Z', deploy, inHistory), true);
+  // The commit is present and is NOT an ancestor: not live, whatever the clock says.
+  assert.equal(ancestry.deployed('abc123', '2026-12-30T10:00:00Z', deploy, notInHistory), false);
+});
+
+test('in a shallow clone, time decides and it can only understate', () => {
+  const noHistory = () => false;
+  assert.equal(ancestry.deployed('abc123', '2026-12-30T10:00:00Z', deploy, noHistory), true, 'merged before the deploy');
+  assert.equal(ancestry.deployed('abc123', '2026-12-30T22:00:00Z', deploy, noHistory), false, 'merged after the deploy is never live');
+});
+
+test('no deploy record means nothing is live, whatever the history says', () => {
+  assert.equal(ancestry.deployed('abc123', '2026-12-30T10:00:00Z', null, () => true), false);
+});
+
+test('the deploy record is read from Cloud Run, and refuses to guess', async () => {
+  const { readDeployRecord } = await import('./record-deploy.mjs');
+  const record = readDeployRecord({
+    status: {
+      latestReadyRevisionName: 'last-stand-action-00069-279',
+      conditions: [{ type: 'Ready', lastTransitionTime: '2026-12-30T18:47:35Z' }],
+    },
+    spec: { template: { metadata: { labels: { 'commit-sha': 'e6e9a60' } } } },
+  });
+  assert.equal(record.commit, 'e6e9a60');
+  assert.equal(record.deployedAt, '2026-12-30T18:47:35Z');
+  assert.equal(record.revision, 'last-stand-action-00069-279');
+
+  assert.throws(
+    () => readDeployRecord({ status: { latestReadyRevisionName: 'r1', conditions: [{ type: 'Ready', lastTransitionTime: 'x' }] }, spec: { template: { metadata: { labels: {} } } } }),
+    /no commit label/,
+    'a revision with no commit must fail loudly: a guessed commit rewrites the live tab'
+  );
+  assert.throws(() => readDeployRecord({ status: {} }), /no ready revision/);
+});

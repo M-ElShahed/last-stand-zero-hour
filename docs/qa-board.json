@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T20:16:57Z",
+  "generatedAt": "2026-12-30T20:22:31Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 18:47",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "123",
+          "title": "Streetlamps: the halo cones are gone, and the bulb stays (109 -> 105 draw calls)",
+          "state": "merged"
+        },
+        {
           "id": "122",
           "title": "Ground shadows: an ellipse along the body with a soft edge, instead of the same coin on every unit",
           "state": "merged"
@@ -121,11 +126,6 @@
         {
           "id": "121",
           "title": "QA board: four Arabic tabs the owner can open on his phone, read-only until the write path exists",
-          "state": "review"
-        },
-        {
-          "id": "123",
-          "title": "Streetlamps: the halo cones are gone, and the bulb stays (109 -> 105 draw calls)",
           "state": "review"
         },
         {

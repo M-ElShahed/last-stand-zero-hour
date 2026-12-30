@@ -19,6 +19,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { deployed } from './lib-deploy-ancestry.mjs';
 import { fileURLToPath } from 'node:url';
 
 const root = new URL('..', import.meta.url);
@@ -45,16 +46,16 @@ const deploy = await readFile(deployPath, 'utf8')
   .then((text) => JSON.parse(text))
   .catch(() => null);
 
-/** True when `commit` is already in the deployed tree. `git merge-base --is-ancestor` is the check. */
-function deployed(commit) {
-  if (!deploy || !commit) return false;
+const runGit = (args) => {
   try {
-    execFileSync('git', ['merge-base', '--is-ancestor', commit, deploy.commit], { cwd: fileURLToPath(root), stdio: 'ignore' });
+    execFileSync('git', args.split(' '), { cwd: fileURLToPath(root), stdio: 'ignore' });
     return true;
   } catch {
     return false;
   }
-}
+};
+
+const isDeployed = (commit, mergedAt) => deployed(commit, mergedAt, deploy, runGit);
 
 const all = await pulls();
 const open = all.filter((pr) => pr.state === 'open');
@@ -62,11 +63,11 @@ const merged = all.filter((pr) => pr.merged_at).sort((a, b) => Date.parse(b.merg
 
 const item = (pr, state) => ({ id: String(pr.number), title: pr.title, state });
 
-const liveAll = merged.filter((pr) => deployed(pr.merge_commit_sha));
+const liveAll = merged.filter((pr) => isDeployed(pr.merge_commit_sha, pr.merged_at));
 // The live tab is a list of what just shipped, not an archive of every merge since the repo began.
 const LIVE_SHOWN = 12;
 const live = liveAll.slice(0, LIVE_SHOWN).map((pr) => item(pr, 'live'));
-const onTheWay = merged.filter((pr) => !deployed(pr.merge_commit_sha)).map((pr) => item(pr, 'merged'));
+const onTheWay = merged.filter((pr) => !isDeployed(pr.merge_commit_sha, pr.merged_at)).map((pr) => item(pr, 'merged'));
 const coming = open.map((pr) => item(pr, pr.draft ? 'planned' : 'review'));
 
 const decisions = JSON.parse(await readFile(decisionsPath, 'utf8').catch(() => '{"items":[]}'));

@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "prebuild": "node scripts/build-qa-board.mjs",
     "typecheck": "tsc --noEmit",
     "start": "node server.js",
     "test:anticheat": "node --test scripts/test-anticheat.mjs",
@@ -91,7 +90,8 @@
     "test:scene-budget": "node --test scripts/test-scene-budget.mjs",
     "test:segment-merge": "node --test scripts/test-segment-merge.mjs",
     "test:unit-shadows": "node --test scripts/test-unit-shadows.mjs",
-    "test:qa-board": "node --test scripts/test-qa-board.mjs"
+    "test:qa-board": "node --test scripts/test-qa-board.mjs",
+    "deploy:record": "node scripts/record-deploy.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",
