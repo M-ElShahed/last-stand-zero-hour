@@ -67,6 +67,8 @@ export interface ZombieRig {
   hitMeshes: THREE.Mesh[];
   originalEmissives: number[];
   hpBarFill?: THREE.Mesh;
+  /** The bar's frame and fill together, so a dead unit can put the whole thing away. */
+  hpBar?: THREE.Group;
   riotShield?: THREE.Mesh;
   // Real GLB skeletal animation properties
   isGlb: boolean;
@@ -1138,13 +1140,18 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     }
 
     let hpBarFill: THREE.Mesh | undefined;
+    let hpBar: THREE.Group | undefined;
     if (type === 'brute' || type === 'bloater' || type === 'charger' || type === 'shielder') {
+      // One group for the bar, so hiding it hides the frame and the fill together. They used to be two
+      // meshes on the root, and a dead brute kept its empty black frame floating over the corpse.
+      hpBar = new THREE.Group();
+      hpBar.position.set(0, 2.2, 0);
+
       const barBg = new THREE.Mesh(
         new THREE.PlaneGeometry(1.15, 0.13),
         new THREE.MeshBasicMaterial({ color: 0x0f172a })
       );
-      barBg.position.set(0, 2.2, 0);
-      root.add(barBg);
+      hpBar.add(barBg);
 
       hpBarFill = new THREE.Mesh(
         new THREE.PlaneGeometry(1.08, 0.09),
@@ -1152,8 +1159,10 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
           color: type === 'shielder' ? 0x38bdf8 : type === 'charger' ? 0xf97316 : 0xef4444,
         })
       );
-      hpBarFill.position.set(0, 2.2, 0.01);
-      root.add(hpBarFill);
+      hpBarFill.position.set(0, 0, 0.01);
+      hpBar.add(hpBarFill);
+
+      root.add(hpBar);
     }
 
     // Play real skeletal Walk / Run animation with randomized phase offset!
@@ -1199,6 +1208,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       hitMeshes,
       originalEmissives,
       hpBarFill,
+      hpBar,
       riotShield,
       isGlb: true,
       mixer,

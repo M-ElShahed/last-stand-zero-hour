@@ -2147,6 +2147,9 @@ export class GameEngine {
       this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
       // The model's own Death clip does the collapse; the rig only adds the shove off its feet.
       z.rig.deathAction?.reset().play();
+      // A dead unit puts its health bar away with it: the bar was two meshes on the root, so a brute
+      // kept an empty black frame hanging over the corpse for the whole fall and fade.
+      if (z.rig.hpBar) z.rig.hpBar.visible = false;
       z.deathVel.set(
         (Math.random() - 0.5) * 1.0,
         0.4 + Math.random() * 0.3,

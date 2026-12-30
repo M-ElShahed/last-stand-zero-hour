@@ -61,3 +61,19 @@ test('the engine falls the body instead of spinning it', async () => {
   assert.doesNotMatch(rig, /rotation\.x \+= z\.deathSpin\.x/, 'the uncapped spin is still there');
   assert.doesNotMatch(rig, /rotation\.z \+= z\.deathSpin\.z/, 'the uncapped roll is still there');
 });
+
+/**
+ * Zaki's note on the fall: a dead brute kept its health bar hanging over the corpse, black and empty,
+ * for the whole fall and fade. The bar was two meshes on the root - frame and fill - so nothing could
+ * put it away as one thing.
+ */
+test('a dead unit puts its health bar away with it', async () => {
+  const mesh = codeOnly(await readSource('src/game/characterMesh.ts'));
+  assert.match(mesh, /hpBar = new THREE\.Group\(\)/, 'the bar is not one group, so it cannot be hidden as one thing');
+  assert.match(mesh, /hpBar\.add\(barBg\)/, 'the frame is not in the bar group');
+  assert.match(mesh, /hpBar\.add\(hpBarFill\)/, 'the fill is not in the bar group');
+  assert.match(mesh, /root\.add\(hpBar\)/, 'the bar group never reaches the rig');
+
+  const engine = codeOnly(await readSource('src/game/GameEngine.ts'));
+  assert.match(engine, /z\.rig\.hpBar\) z\.rig\.hpBar\.visible = false/, 'nothing hides the bar when the unit dies');
+});
