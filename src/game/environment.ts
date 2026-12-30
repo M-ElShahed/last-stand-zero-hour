@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticByMaterial } from './segmentMerge';
 import { daylightCssColor } from './daylight';
 import { OUTPOST_MATERIALS, OUTPOST_PROPS, type OutpostProp } from './lobbyFrame';
 import {
@@ -1064,6 +1065,10 @@ export function buildDetailedHighwaySegments(
     car.rotation.y = carSide * 0.18 + (i % 2 === 0 ? Math.PI : 0);
     seg.add(car);
 
+    // One mesh per material: 40 submissions become one per material the segment uses, and the frame
+    // pays for shader states rather than for boxes. Nothing inside a segment moves, so the bake is
+    // exact; named pieces and instanced meshes are left alone.
+    mergeStaticByMaterial(seg);
     segments.push(seg);
   }
 
@@ -1139,6 +1144,9 @@ export function buildOutpostProps(): THREE.Group {
     group.add(mesh);
   }
 
+  // Same treatment as the road segments: the apron is a handful of static boxes and discs sharing
+  // five materials, so it is one submission per material rather than fifteen.
+  mergeStaticByMaterial(group);
   return group;
 }
 
