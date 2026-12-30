@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { daylightCssColor } from './daylight';
-import { OUTPOST_PROPS } from './lobbyFrame';
+import { OUTPOST_MATERIALS, OUTPOST_PROPS, type OutpostProp } from './lobbyFrame';
 import {
   HORIZON_LAYERS,
   LOBBY_CLOUDS,
@@ -1082,27 +1082,54 @@ export function buildDetailedHighwaySegments(
 export function buildOutpostProps(): THREE.Group {
   const group = new THREE.Group();
 
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x5c6572, roughness: 0.88, metalness: 0.04 });
-  const painted = new THREE.MeshStandardMaterial({ color: 0xe8eef5, roughness: 0.7, metalness: 0.02 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.8 });
-  const hazard = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.55, metalness: 0.2 });
+  const apronMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.apron,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+  // The pad deck is dark and only its marking is white: white on white erased the H on the first
+  // render, and the pad read as a flat disc behind the hero's knees.
+  const padMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.padDeck,
+    roughness: 0.82,
+    metalness: 0.06,
+  });
+  const markingMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.marking,
+    roughness: 0.7,
+    metalness: 0.02,
+  });
+  const mastMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.mast,
+    roughness: 0.38,
+    metalness: 0.8,
+  });
+  const headMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.head,
+    roughness: 0.45,
+    metalness: 0.7,
+  });
+  const barrierMat = new THREE.MeshStandardMaterial({
+    color: OUTPOST_MATERIALS.barrier,
+    roughness: 0.55,
+    metalness: 0.2,
+  });
+
+  const materialFor = (prop: OutpostProp): THREE.MeshStandardMaterial => {
+    if (prop.kind === 'disc') return padMat;
+    if (prop.name.startsWith('helipad')) return markingMat;
+    if (prop.kind === 'mast') return mastMat;
+    if (prop.kind === 'housing') return headMat;
+    if (prop.kind === 'post') return barrierMat;
+    return apronMat;
+  };
 
   for (const prop of OUTPOST_PROPS) {
-    const material =
-      prop.kind === 'disc' || prop.name.startsWith('helipad')
-        ? painted
-        : prop.kind === 'housing'
-          ? steel
-          : prop.kind === 'post'
-            ? hazard
-            : prop.kind === 'mast'
-              ? steel
-              : concrete;
     const geometry =
       prop.kind === 'disc'
         ? new THREE.CylinderGeometry(prop.width / 2, prop.width / 2, prop.height, 32)
         : new THREE.BoxGeometry(prop.width, prop.height, prop.depth);
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, materialFor(prop));
     mesh.position.set(prop.x, prop.y, prop.z);
     // Wide flat pieces take the shadow; thin masts cast one, which is what makes them read as
     // standing on the apron rather than pasted over it.

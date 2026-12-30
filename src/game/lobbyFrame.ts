@@ -113,3 +113,20 @@ export const OUTPOST_PROPS: readonly OutpostProp[] = [
   { name: 'barrierC', kind: 'post', x: 0.55, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
   { name: 'barrierD', kind: 'post', x: 1.6, y: 0.21, z: -3.95, width: 0.14, height: 0.42, depth: 0.14 },
 ];
+
+/**
+ * Outpost materials, by hex, so the legibility checks can read them.
+ *
+ * The first render of the props shipped the helipad disc in the same white as its own H marking:
+ * white on white, the H disappeared and the pad read as a flat white disc behind the hero's knees.
+ * The disc is dark concrete now and only the marking is white. The masts are galvanised rather than
+ * dark steel, because against the dark near skyline layer a dark mast is invisible.
+ */
+export const OUTPOST_MATERIALS = {
+  apron: 0x5c6572,
+  padDeck: 0x3b4452,
+  marking: 0xe8eef5,
+  mast: 0x9aa7b6,
+  head: 0x6b7889,
+  barrier: 0xf59e0b,
+} as const;

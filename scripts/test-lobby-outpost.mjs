@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const { OUTPOST_PROPS, lobbyFrameNdc, LOBBY_CAMERA } = await import('../src/game/lobbyFrame.ts');
+const { OUTPOST_PROPS, OUTPOST_MATERIALS, lobbyFrameNdc, LOBBY_CAMERA } = await import('../src/game/lobbyFrame.ts');
 const { HORIZON_LAYERS } = await import('../src/game/lobbyHorizon.ts');
 const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
 const env = await readFile(new URL('../src/game/environment.ts', import.meta.url), 'utf8');
@@ -98,4 +98,29 @@ test('the engine frames the lobby with the pose the test projects with', () => {
   assert.match(engine, /this\.camera\.position\.set\(0, LOBBY_CAMERA\.height, LOBBY_CAMERA\.distance\)/);
   assert.match(engine, /this\.camera\.lookAt\(0, LOBBY_CAMERA\.lookAtY, 0\)/);
   assert.ok(LOBBY_CAMERA.distance > 0 && LOBBY_CAMERA.height > 0);
+});
+
+const lumOf = (hex) => {
+  const channel = (v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel((hex >> 16) & 0xff) + 0.7152 * channel((hex >> 8) & 0xff) + 0.0722 * channel(hex & 0xff);
+};
+const contrastOf = (a, b) => {
+  const [hi, lo] = [lumOf(a), lumOf(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('the helipad H is readable on its own deck', () => {
+  const ratio = contrastOf(OUTPOST_MATERIALS.marking, OUTPOST_MATERIALS.padDeck);
+  assert.ok(ratio >= 4.5, `marking on deck is ${ratio.toFixed(2)}:1: white on white erases the H`);
+  assert.ok(lumOf(OUTPOST_MATERIALS.padDeck) < lumOf(OUTPOST_MATERIALS.marking), 'the deck must be the dark one');
+});
+
+test('the masts stay visible against the near skyline layer', () => {
+  const nearLayer = HORIZON_LAYERS.find((l) => l.name === 'near');
+  const ratio = contrastOf(OUTPOST_MATERIALS.mast, nearLayer.color);
+  assert.ok(ratio >= 2.2, `mast against the near layer is ${ratio.toFixed(2)}:1: a dark mast on dark buildings disappears`);
+  assert.ok(lumOf(OUTPOST_MATERIALS.mast) > lumOf(nearLayer.color), 'the mast must be the lighter of the two');
 });
