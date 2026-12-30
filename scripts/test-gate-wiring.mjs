@@ -20,20 +20,25 @@ const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.u
 test('the engine charges a gate from the bullet profile, through the tested module', () => {
   assert.match(
     engine,
-    /import \{[^}]*gateChargePerBullet[^}]*\} from '\.\/gateBalance';/,
-    'the engine must import gateChargePerBullet from the module the tests exercise'
+    /import \{[^}]*applyBulletToGate[^}]*\} from '\.\/gateBalance';/,
+    'the engine must import the gate-charge function from the module the tests exercise'
   );
   assert.match(
     engine,
-    /gateChargePerBullet\(g\.step, \{ pellets: b\.pellets, fireRate: b\.fireRate, squad: b\.isSquad \}\)/,
+    /applyBulletToGate\(\{[\s\S]{0,200}?pellets: b\.pellets,[\s\S]{0,80}?fireRate: b\.fireRate,[\s\S]{0,80}?squad: b\.isSquad,/,
     'the charge must come from the bullet that hit the gate, not from the weapon in hand'
+  );
+  assert.match(
+    engine,
+    /g\.value = hit\.value;/,
+    'the engine must take the value the tested function returns, not recompute it'
   );
 });
 
 test('a bullet that charges nothing does not charge the gate', () => {
   assert.match(
     engine,
-    /const charge = gateChargePerBullet\([\s\S]{0,200}?if \(charge > 0\) \{/,
+    /const hit = applyBulletToGate\([\s\S]{0,400}?if \(hit\.charge > 0\) \{/,
     'squad bullets come back at zero weight, so the engine must skip a zero charge rather than add it'
   );
 });
@@ -56,10 +61,16 @@ test('a gate resolves at the value the board shows', () => {
   );
 });
 
-test('the gate value is clamped to the kind ceiling where it is charged', () => {
+test('the gate value is clamped to the kind ceiling where it is charged', async () => {
+  const gateBalance = await readFile(new URL('../src/game/gateBalance.ts', import.meta.url), 'utf8');
   assert.match(
-    engine,
-    /g\.value = Math\.min\(gateChargeCeiling\(g\.kind\), g\.value \+ charge\);/,
+    gateBalance,
+    /const next = Math\.min\(gateChargeCeiling\(kind\), value \+ charge\);/,
     'charge must stop at the gate kind ceiling, in the one place that adds it'
+  );
+  assert.doesNotMatch(
+    engine,
+    /g\.value = Math\.min\(/,
+    'the engine must not clamp on its own: two places that add charge is how they drift apart'
   );
 });

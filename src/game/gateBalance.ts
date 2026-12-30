@@ -156,3 +156,42 @@ export function deliveredFireRate(requestedRate: number, shotIntervalSec: number
 export function gateChargeCeiling(kind: string): number {
   return kind === 'squad' ? 2 : 30;
 }
+
+export interface GateBulletHitInput {
+  step: number;
+  kind: string;
+  value: number;
+  pellets: number;
+  fireRate: number;
+  squad: boolean;
+}
+
+export interface GateBulletHitResult {
+  /** The gate's value after the bullet. */
+  value: number;
+  /** The charge this bullet delivered before the ceiling clamped it. */
+  charge: number;
+  /** True when the value actually moved; false when it was already at the ceiling. */
+  changed: boolean;
+}
+
+/**
+ * One bullet landing on one gate: the charge it delivers, clamped to that gate's ceiling.
+ *
+ * This lived inside the engine's bullet loop, where nothing could test it and where the ceiling and
+ * the charge model could drift apart. The engine now only decides that a bullet hit a gate and what
+ * to redraw; the arithmetic is here.
+ */
+export function applyBulletToGate({
+  step,
+  kind,
+  value,
+  pellets,
+  fireRate,
+  squad,
+}: GateBulletHitInput): GateBulletHitResult {
+  const charge = gateChargePerBullet(step, { pellets, fireRate, squad });
+  if (charge <= 0) return { value, charge: 0, changed: false };
+  const next = Math.min(gateChargeCeiling(kind), value + charge);
+  return { value: next, charge, changed: next !== value };
+}
