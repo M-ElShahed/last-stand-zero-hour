@@ -25,7 +25,10 @@ export interface ZombieEntity {
   dying: boolean;
   deathTimer: number;
   deathVel: THREE.Vector3;
+  /** Direction the body falls: the sign of x is which way it tips. See deathFall.ts. */
   deathSpin: THREE.Vector3;
+  /** Seconds since the death started, for the fall. */
+  deathElapsed?: number;
   attackCooldown: number;
   specialTimer: number;
   // Charger state machine
