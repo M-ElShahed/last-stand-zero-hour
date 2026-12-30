@@ -16,8 +16,31 @@
 export const ESCORT_LEAD_Z = 3.5;
 /** How fast an escort slides back to its assigned lane, in units/s. Never a snap. */
 export const ESCORT_STRAFE_PER_SEC = 2.4;
-/** The boss stops closing on the player this far away, and the escort station ends with it. */
-export const ESCORT_HANDOFF_DIST_Z = 13.5;
+/** Where a boss stops walking and starts fighting. */
+export const BOSS_STANDOFF_DIST_Z = 9.5;
+/**
+ * An escort holds station for as long as the boss is still walking. Releasing it earlier hands the
+ * boss a stretch where it moves and the escort only walks, which is the overtake again in miniature.
+ */
+export const ESCORT_HANDOFF_DIST_Z = BOSS_STANDOFF_DIST_Z;
+/** Beyond this distance a boss closes at its approach multiplier rather than its walk speed. */
+export const BOSS_APPROACH_FAST_DIST_Z = 13.5;
+/**
+ * How much faster than its walk speed a boss closes while it is still far from the player.
+ *
+ * This lives here because the escort has to know it: the engine moved the boss at `speed * 2.4` and
+ * handed the escort only `speed`, so the escort held a lead it could not keep and the boss walked
+ * through it. One function, used by both, is the only way the two speeds cannot drift apart again.
+ */
+export function bossApproachMultiplier(bossDistZ: number): number {
+  return bossDistZ > BOSS_APPROACH_FAST_DIST_Z ? 2.4 : 1.0;
+}
+
+/** The speed a boss actually closes at, which is what an escort has to keep up with. */
+export function bossClosingSpeed(bossSpeed: number, bossDistZ: number): number {
+  const speed = Number.isFinite(bossSpeed) ? Math.max(0, bossSpeed) : 0;
+  return speed * bossApproachMultiplier(bossDistZ);
+}
 
 export interface EscortStationInput {
   escortZ: number;

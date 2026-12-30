@@ -4,7 +4,12 @@ import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
-import { advanceEscortStation, isEscortStationActive } from './engine/bossEscort';
+import {
+  advanceEscortStation,
+  bossClosingSpeed,
+  BOSS_STANDOFF_DIST_Z,
+  isEscortStationActive,
+} from './engine/bossEscort';
 import {
   CameraShakeController,
   GroundDecalPool,
@@ -3450,10 +3455,9 @@ export class GameEngine {
         if (z.bossSlamTimer && z.bossSlamTimer > 0) {
           z.bossSlamTimer = Math.max(0, z.bossSlamTimer - dt);
         }
-        const bossStandoff = 9.5;
+        const bossStandoff = BOSS_STANDOFF_DIST_Z;
         if (distZ > bossStandoff) {
-          const approachMult = distZ > 13.5 ? 2.4 : 1.0;
-          z.rig.root.position.z += z.speed * approachMult * moveDt;
+          z.rig.root.position.z += bossClosingSpeed(z.speed, distZ) * moveDt;
         }
         // Trigger first boss strike after entering standoff range with clear reaction time.
         if (distZ <= 12.5 && z.specialTimer > 1.4 && (z.bossAge || 0) < 4.5) {
@@ -3476,7 +3480,7 @@ export class GameEngine {
             escortZ: z.rig.root.position.z,
             escortX: z.rig.root.position.x,
             bossZ: boss.rig.root.position.z,
-            bossSpeed: boss.speed,
+            bossSpeed: bossClosingSpeed(boss.speed, bossDistZ),
             ownSpeed: z.speed,
             laneX: z.escortLane,
             dt: moveDt,
