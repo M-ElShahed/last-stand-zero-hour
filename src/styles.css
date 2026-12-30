@@ -2421,3 +2421,45 @@ body,
   font-weight: 700;
   color: #94a3b8;
 }
+
+/* Attachment tiers: two buttons, the price on the button, disabled when it cannot be bought. */
+.attachment-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.attachment-buy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  /* .mini-btn.gold is a bright yellow button with dark text; anything lighter than #1c1404 on it
+     drops below AA. The three parts are told apart by weight, not by colour. */
+  color: #1c1404;
+}
+
+.attachment-buy .attachment-label {
+  color: #1c1404;
+  font-weight: 800;
+}
+
+.attachment-buy .attachment-tier {
+  color: #1c1404;
+  font-weight: 900;
+}
+
+.attachment-buy .attachment-cost {
+  color: #1c1404;
+  font-weight: 900;
+}
+
+.attachment-buy:disabled {
+  opacity: 0.5;
+}
