@@ -52,7 +52,7 @@ import {
   HEMI_LIGHT,
   KEY_LIGHT,
   RIM_LIGHT,
-  rimLightFor,
+  applyRimTo,
   TONE,
 } from './renderLook';
 import {
@@ -488,10 +488,7 @@ export class GameEngine {
    * rim that is right in one place is invisible or blown out in the other.
    */
   private applyRimForMode(mode: 'lobby' | 'combat'): void {
-    const spec = rimLightFor(mode);
-    this.rimLight.intensity = spec.intensity;
-    this.rimLight.color.setHex(spec.color);
-    this.rimLight.position.set(...spec.position);
+    applyRimTo(this.rimLight, mode);
   }
 
   private setupLobbyEnvironment(): void {

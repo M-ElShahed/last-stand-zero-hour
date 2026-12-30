@@ -91,3 +91,74 @@ export function frameHasDirection(): boolean {
   const ambientShare = AMBIENT_LIGHT.intensity + HEMI_LIGHT.intensity;
   return KEY_LIGHT.intensity > ambientShare && KEY_LIGHT.intensity > RIM_LIGHT.intensity;
 }
+
+/**
+ * What the rim actually has to do, in numbers a test can check.
+ *
+ * Zaki's point on the first version: the test checked the sign of z and that the two positions
+ * differed, so a rim moved to z -0.1 - behind the hero, different from the lobby, and useless -
+ * passed every assertion. It kept the numbers and lost the effect: a light beside the hero colours
+ * his shoulder and draws no edge at all.
+ *
+ * So the shape of the light is expressed as the two things that make it a rim: it has to sit far
+ * enough behind the hero to be outside his silhouette, and low enough to rake across it rather than
+ * stand over it. Both are computed from the spec, so retuning the position is fine and collapsing it
+ * is not.
+ */
+export interface RimGeometry {
+  /** Horizontal distance from the hero along the camera axis, in world units. */
+  distanceBehind: number;
+  /** Elevation above the hero's feet, in degrees. */
+  elevationDeg: number;
+  /** How far the light is off the camera axis, in degrees: 0 would light the face the player sees. */
+  offAxisDeg: number;
+}
+
+/** The hero stands here in combat; the camera looks down -z from behind him. */
+export const HERO_Z = 5.2;
+
+/** Below this the light is inside the silhouette and colours the body instead of edging it. */
+export const RIM_MIN_DISTANCE_BEHIND = 12;
+/** Above this it is a top light: the edge disappears and the shoulders take the hit. */
+export const RIM_MAX_ELEVATION_DEG = 45;
+/** Below this it is a back light at eye level, which lights the back rather than the edge. */
+export const RIM_MIN_ELEVATION_DEG = 6;
+
+export function rimGeometry(spec: LightSpec, heroZ: number = HERO_Z): RimGeometry {
+  const [x, y, z] = spec.position;
+  const distanceBehind = heroZ - z;
+  const horizontal = Math.hypot(x, distanceBehind);
+  const elevationDeg = (Math.atan2(y, Math.max(horizontal, 1e-6)) * 180) / Math.PI;
+  const offAxisDeg = (Math.atan2(Math.abs(x), Math.max(Math.abs(distanceBehind), 1e-6)) * 180) / Math.PI;
+  return { distanceBehind, elevationDeg, offAxisDeg };
+}
+
+/** True when the light is placed where a rim does its job rather than merely existing. */
+export function rimPlacementWorks(spec: LightSpec, heroZ: number = HERO_Z): boolean {
+  const geo = rimGeometry(spec, heroZ);
+  return (
+    geo.distanceBehind >= RIM_MIN_DISTANCE_BEHIND &&
+    geo.elevationDeg >= RIM_MIN_ELEVATION_DEG &&
+    geo.elevationDeg <= RIM_MAX_ELEVATION_DEG
+  );
+}
+
+/** The part of a THREE light this needs, so a test can pass a fake and watch what is written. */
+export interface RimLightTarget {
+  intensity: number;
+  color: { setHex(hex: number): void };
+  position: { set(x: number, y: number, z: number): void };
+}
+
+/**
+ * Writes the rim for a mode onto a light. One function, so the engine cannot keep a second copy and
+ * a test can prove the values land: emptying this body turns the rim into a no-op, and a test that
+ * only checks the call site stays green while the light does nothing.
+ */
+export function applyRimTo(target: RimLightTarget, mode: 'lobby' | 'combat'): RimLightTarget {
+  const spec = rimLightFor(mode);
+  target.intensity = spec.intensity;
+  target.color.setHex(spec.color);
+  target.position.set(spec.position[0], spec.position[1], spec.position[2]);
+  return target;
+}

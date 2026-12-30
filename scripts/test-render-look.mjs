@@ -96,8 +96,60 @@ test('the rim is not one value for two cameras', () => {
 });
 
 test('the engine applies the rim per mode, in one place', () => {
-  assert.match(engine, /import \{[\s\S]{0,400}?rimLightFor[\s\S]{0,400}?\} from '\.\/renderLook';/);
+  assert.match(engine, /import \{[\s\S]{0,400}?applyRimTo[\s\S]{0,400}?\} from '\.\/renderLook';/);
   assert.match(engine, /private applyRimForMode\(mode: 'lobby' \| 'combat'\): void \{/, 'one helper, not two copies');
   assert.match(engine, /this\.mode = 'lobby';\s*this\.applyRimForMode\('lobby'\);/, 'entering the lobby sets the lobby rim');
   assert.match(engine, /this\.mode = 'combat';\s*this\.applyRimForMode\('combat'\);/, 'starting a run sets the combat rim');
+});
+
+test('the mode switch actually writes to the light', () => {
+  // Zaki replaced the three assignments inside the engine's applyRimForMode with `void spec` and left
+  // the call site: the suite stayed 8/8. The engine could be wired to a function that does nothing.
+  // This runs the switch on a fake light and watches what lands on it.
+  const fake = () => ({
+    intensity: -1,
+    color: { hex: null, setHex(h) { this.hex = h; } },
+    position: { xyz: null, set(x, y, z) { this.xyz = [x, y, z]; } },
+  });
+
+  const combat = look.applyRimTo(fake(), 'combat');
+  assert.equal(combat.intensity, look.rimLightFor('combat').intensity, 'intensity must be written, not merely intended');
+  assert.deepEqual(combat.position.xyz, [...look.rimLightFor('combat').position], 'and so must the position');
+  assert.equal(combat.color.hex, look.rimLightFor('combat').color, 'and the colour');
+
+  const lobby = look.applyRimTo(fake(), 'lobby');
+  assert.notEqual(combat.intensity, lobby.intensity, 'the two modes must not land on the same value');
+  assert.notDeepEqual(combat.position.xyz, lobby.position.xyz, 'or the same place');
+
+  // A fake that starts empty must come out fully written: a partial write is the same no-op in part.
+  assert.ok(combat.intensity > 0 && lobby.intensity > 0);
+  assert.ok(Array.isArray(combat.position.xyz) && combat.position.xyz.length === 3);
+});
+
+test('the combat rim is placed where a rim works, not merely behind', () => {
+  // Zaki moved the combat rim to z -0.1: still behind the hero, still different from the lobby, so
+  // isBehindHero and notDeepEqual both passed - and the light sat beside him, colouring a shoulder
+  // and drawing no edge. Distance and elevation are what make it a rim.
+  const combat = look.rimLightFor('combat');
+  const geo = look.rimGeometry(combat);
+  assert.ok(
+    geo.distanceBehind >= look.RIM_MIN_DISTANCE_BEHIND,
+    `the rim must sit outside the silhouette: ${geo.distanceBehind.toFixed(1)} units behind`
+  );
+  assert.ok(geo.elevationDeg >= look.RIM_MIN_ELEVATION_DEG, `too flat: ${geo.elevationDeg.toFixed(1)} degrees`);
+  assert.ok(geo.elevationDeg <= look.RIM_MAX_ELEVATION_DEG, `too overhead: ${geo.elevationDeg.toFixed(1)} degrees`);
+  assert.ok(look.rimPlacementWorks(combat), 'the shipped combat rim must pass its own rule');
+
+  // And the rule must reject the placement that fooled the old test.
+  const beside = { ...combat, position: [-5, 5.5, -0.1] };
+  assert.equal(look.rimPlacementWorks(beside), false, 'a light beside the hero is not a rim');
+  const overhead = { ...combat, position: [-2, 40, -20] };
+  assert.equal(look.rimPlacementWorks(overhead), false, 'a light above the hero is a top light');
+  const eyeLevel = { ...combat, position: [-5, 0.2, -20] };
+  assert.equal(look.rimPlacementWorks(eyeLevel), false, 'a light at eye level lights the back, not the edge');
+});
+
+test('the engine delegates the write instead of keeping a second copy', () => {
+  assert.match(engine, /applyRimTo\(this\.rimLight, mode\);/, 'one writer, so a test can prove it lands');
+  assert.doesNotMatch(engine, /this\.rimLight\.intensity = spec\.intensity;/, 'no second copy of the assignments');
 });
