@@ -88,7 +88,7 @@ import {
   normalizeAttachmentTier,
   type AttachmentSlot,
 } from '../../game/attachments';
-import { attachmentOffer, buyNextAttachmentTier } from '../../game/armoryAttachments';
+import { attachmentOffer, purchaseAttachmentWithSave } from '../../game/armoryAttachments';
 import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
@@ -377,9 +377,16 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Persist helper: saves to cloud if signed in, or seamlessly to localStorage for Guest play
   const persistProfile = useCallback(
-    async (next: PlayerProfileDoc, runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>): Promise<boolean> => {
+    async (
+      next: PlayerProfileDoc,
+      runToRecord?: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'>,
+      rollbackTo?: PlayerProfileDoc
+    ): Promise<boolean> => {
       if (savingRef.current) return false;
-      const prev = profileRef.current;
+      // A caller that already moved profileRef.current forward (the Armory does, so a second tap
+      // sees the first) has to name the state to fall back to, or the rollback would restore the
+      // very change it is meant to undo.
+      const prev = rollbackTo ?? profileRef.current;
       setProfile(next);
       setSyncNotice(null);
       const activeUser = auth.currentUser;
@@ -399,13 +406,16 @@ export default function LastStandGame(props: GameShellProps) {
           ownerId: activeUser.uid,
           displayName: (activeUser.displayName || next.displayName || 'Commander').slice(0, 40),
         };
-        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, owned);
         await savePlayerProfile(owned);
+        // Only after the write landed: a cache that says "bought" while the account never got it
+        // survives a reload and turns a failed save into a lost purchase.
+        saveCachedAccountProfile('last-stand', activeUser.uid, GUEST_KEY, owned);
         if (runToRecord) {
           await recordRunHistory(runToRecord);
         }
         return true;
       } catch (err: unknown) {
+        profileRef.current = prev;
         setProfile(prev);
         const msg = formatSyncError(err, isArRef.current);
         setSyncNotice(msg);
@@ -939,14 +949,23 @@ export default function LastStandGame(props: GameShellProps) {
   const handleBuyAttachment = (slot: AttachmentSlot) => {
     // Read the live profile, not the render's copy: two taps in the same tick both have to start
     // from what the first one produced, or the second overwrites the first and the player pays for
-    // a tier that disappears.
+    // a tier that disappears. `base` is also the rollback target, because the optimistic write below
+    // moves profileRef.current forward and persistProfile would otherwise roll back to the purchase.
     const base = profileRef.current;
-    const res = buyNextAttachmentTier(base.gold, base.attachmentLevels, slot);
-    if (!res.ok) return;
-    sound.playClaimReward();
-    const next: PlayerProfileDoc = { ...base, gold: res.gold, attachmentLevels: res.levels };
-    profileRef.current = next;
-    persistProfile(next);
+    void purchaseAttachmentWithSave(
+      base,
+      slot,
+      (next) => persistProfile(next, undefined, base),
+      (next) => {
+        profileRef.current = next;
+        sound.playClaimReward();
+      }
+    ).then((result) => {
+      if (!result.rolledBack) return;
+      // The save failed: put the player back where they were, gold and tier both.
+      profileRef.current = result.profile;
+      setProfile(result.profile);
+    });
   };
 
   const handleClaimBattlePass = (tierNum: number) => {

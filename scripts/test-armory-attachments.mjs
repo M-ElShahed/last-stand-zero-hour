@@ -9,9 +9,10 @@ import { loadTsGraph } from './lib-load-ts.mjs';
 const { mod: attachments } = await loadTsGraph('../src/game/attachments.ts');
 const { mod: armory } = await loadTsGraph('../src/game/armoryAttachments.ts');
 const { ATTACHMENT_COSTS } = attachments;
-const { attachmentOffer, buyNextAttachmentTier } = armory;
+const { attachmentOffer, buyNextAttachmentTier, applyAttachmentPurchase, purchaseAttachmentWithSave } = armory;
 const screen = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+const armoryModule = await readFile(new URL('../src/game/armoryAttachments.ts', import.meta.url), 'utf8');
 
 test('the button shows the price the cost table charges', () => {
   for (const slot of ['magazine', 'tactical']) {
@@ -99,24 +100,28 @@ test('two taps in the same tick both land', () => {
   );
 
   // And the handler has to be the thing that makes that possible: it reads the live profile and
-  // writes the result back before persisting.
+  // moves the ref forward on the optimistic profile, before the save is awaited.
   const handler = screen.slice(screen.indexOf('const handleBuyAttachment'));
   const body = handler.slice(0, handler.indexOf('\n  };'));
   assert.match(body, /const base = profileRef\.current;/, 'the handler must read the live profile');
-  assert.match(body, /profileRef\.current = next;/, 'and update it before persisting');
-  assert.match(body, /persistProfile\(next\)/, 'then persist that same profile');
+  assert.match(body, /profileRef\.current = next;/, 'and move it forward on the optimistic profile');
 });
 
 test('the screen buys through this path, and the purchase reaches the showcase', () => {
   // The handler is the only place the Armory spends gold on an attachment.
-  assert.match(screen, /const handleBuyAttachment = \(slot: AttachmentSlot\) => \{[\s\S]{0,400}buyNextAttachmentTier\(base\.gold, base\.attachmentLevels, slot\)/,
-    'the handler has to buy through the shared function');
+  assert.match(screen, /const handleBuyAttachment = \(slot: AttachmentSlot\) => \{[\s\S]{0,900}purchaseAttachmentWithSave\(/,
+    'the handler has to buy through the shared, save-aware path');
   assert.match(screen, /onClick=\{\(\) => handleBuyAttachment\(slot\)\}/, 'the button has to call the handler');
   assert.match(screen, /disabled=\{offer\.maxed \|\| !offer\.affordable \|\| saving\}/, 'the button has to be disabled when it cannot be bought');
   assert.match(screen, /\{offer\.maxed \? \(isAr \? 'أقصى' : 'MAX'\) : offer\.nextCost\}/, 'the price has to be on the button');
   // A purchase has to reach the engine: the profile carries the new levels, and the showcase
   // effect depends on them, so the model rebuilds before the next run.
-  assert.match(screen, /attachmentLevels: res\.levels/, 'the purchase has to persist the new tiers');
+  // The purchased profile carries the new tiers and the reduced gold, and persistProfile is what
+  // puts it in the account, so the showcase effect (which depends on profile.attachmentLevels)
+  // rebuilds the weapon before the next run.
+  assert.match(armoryModule, /attachmentLevels: res\.levels/, 'the purchased profile has to carry the new tiers');
+  assert.match(armoryModule, /gold: res\.gold/, 'and the reduced gold');
+  assert.match(screen, /persistProfile\(next, undefined, base\)/, 'the handler has to persist it');
   assert.match(screen, /engineRef\.current\?\.setAttachments\(profile\.attachmentLevels \|\| \{\}\)/, 'the engine has to be told');
   assert.match(screen, /\}, \[inCombat, profileReady, showcasedHero, showcasedWeapon, profile\.attachmentLevels\]\);/, 'and the showcase effect has to depend on them');
 });
@@ -166,4 +171,93 @@ test('the button text is readable on the gold button it sits on', () => {
 test('a maxed slot reads as a tier, not as the next one', () => {
   assert.match(screen, /offer\.maxed \? `T\$\{offer\.tier\}` : `\$\{offer\.tier\}→\$\{offer\.tier \+ 1\}`/,
     'a maxed slot must not advertise a tier it cannot buy');
+});
+
+test('a failed save gives the gold and the tier back', async () => {
+  // The worst thing a purchase screen can do is take the money and not deliver. If the write to the
+  // account fails, the player has to end up exactly where they started.
+  const base = { gold: 6000, attachmentLevels: { magazine: 0, tactical: 0 } };
+  const attempted = [];
+  const result = await purchaseAttachmentWithSave(base, 'magazine', async (next) => {
+    attempted.push(next);
+    return false;
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'save_failed');
+  assert.equal(result.rolledBack, true);
+  assert.deepEqual(result.profile, base, 'gold and tier both have to come back');
+  assert.equal(result.profile.gold, 6000);
+  assert.equal(result.profile.attachmentLevels.magazine, 0);
+  assert.equal(attempted.length, 1, 'the save has to have been attempted with the purchase');
+  assert.equal(attempted[0].gold, 6000 - ATTACHMENT_COSTS.magazine[0], 'and with the price actually deducted');
+});
+
+test('a save that lands keeps the purchase', async () => {
+  const base = { gold: 6000, attachmentLevels: { magazine: 0, tactical: 0 } };
+  const result = await purchaseAttachmentWithSave(base, 'magazine', async () => true);
+  assert.equal(result.ok, true);
+  assert.equal(result.rolledBack, false);
+  assert.equal(result.profile.gold, 6000 - ATTACHMENT_COSTS.magazine[0]);
+  assert.equal(result.profile.attachmentLevels.magazine, 1);
+});
+
+test('the optimistic profile is handed over before the save resolves', async () => {
+  // This is what makes a second tap in the same tick see the first purchase.
+  const order = [];
+  const base = { gold: 6000, attachmentLevels: { magazine: 0, tactical: 0 } };
+  await purchaseAttachmentWithSave(
+    base,
+    'magazine',
+    async () => {
+      order.push('save');
+      return true;
+    },
+    () => order.push('optimistic')
+  );
+  assert.deepEqual(order, ['optimistic', 'save']);
+});
+
+test('an unaffordable or maxed slot never reaches the save', async () => {
+  let called = 0;
+  const broke = await purchaseAttachmentWithSave(
+    { gold: 0, attachmentLevels: {} },
+    'tactical',
+    async () => {
+      called++;
+      return true;
+    }
+  );
+  assert.equal(broke.ok, false);
+  assert.equal(broke.rolledBack, false, 'nothing was saved, so there is nothing to roll back');
+  const maxed = await purchaseAttachmentWithSave(
+    { gold: 99999, attachmentLevels: { tactical: 3 } },
+    'tactical',
+    async () => {
+      called++;
+      return true;
+    }
+  );
+  assert.equal(maxed.ok, false);
+  assert.equal(called, 0, 'a purchase that cannot happen must not call the save at all');
+});
+
+test('the handler rolls back through the same base it bought from', () => {
+  const handler = screen.slice(screen.indexOf('const handleBuyAttachment'));
+  const body = handler.slice(0, handler.indexOf('\n  };'));
+  assert.match(body, /const base = profileRef\.current;/, 'the handler has to read the live profile');
+  assert.match(body, /purchaseAttachmentWithSave\(/, 'and buy through the tested path');
+  assert.match(body, /persistProfile\(next, undefined, base\)/, 'the rollback target has to be the pre-purchase profile');
+  assert.match(body, /if \(!result\.rolledBack\) return;/, 'the handler has to notice a rolled-back purchase');
+  assert.match(body, /setProfile\(result\.profile\)/, 'and put the player back');
+
+  // persistProfile has to honour that target, and must not write the local cache before the account
+  // write has landed.
+  const persist = screen.slice(screen.indexOf('const persistProfile = useCallback'));
+  const persistBody = persist.slice(0, persist.indexOf('\n    []\n  );'));
+  assert.match(persistBody, /rollbackTo\?: PlayerProfileDoc/, 'persistProfile has to accept a rollback target');
+  assert.match(persistBody, /const prev = rollbackTo \?\? profileRef\.current;/, 'and use it instead of the live ref');
+  const saveIdx = persistBody.indexOf('await savePlayerProfile(owned);');
+  const cacheIdx = persistBody.indexOf("saveCachedAccountProfile('last-stand'");
+  assert.ok(saveIdx > 0 && cacheIdx > saveIdx, 'the local cache must be written after the account save, not before');
 });
