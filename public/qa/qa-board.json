@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T01:32:01Z",
+  "generatedAt": "2026-12-31T01:46:04Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "135",
+          "title": "QA board: tell 'already published' apart from 'the generator went blind'",
+          "state": "merged"
+        },
+        {
           "id": "132",
           "title": "QA board: add hero-pricing and cloud-run-deploy-path to decisions",
           "state": "merged"
@@ -104,11 +109,6 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "135",
-          "title": "QA board: tell 'already published' apart from 'the generator went blind'",
-          "state": "review"
-        },
-        {
           "id": "134",
           "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
           "state": "review"
@@ -117,6 +117,16 @@
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
           "state": "planned"
+        },
+        {
+          "id": "137",
+          "title": "QA board workflow: verify generator convergence without history heuristic",
+          "state": "queued"
+        },
+        {
+          "id": "136",
+          "title": "QA board: prove the generator is idempotent (two runs, same bytes)",
+          "state": "queued"
         },
         {
           "id": "130",
