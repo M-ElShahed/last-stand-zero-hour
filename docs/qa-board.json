@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٨ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٨٧ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -99,6 +99,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "132",
+          "title": "QA board: add hero-pricing and cloud-run-deploy-path to decisions",
+          "state": "review"
+        },
+        {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
           "state": "planned"
@@ -148,6 +153,16 @@
         {
           "id": "realism",
           "title": "الواقعية: إضاءة وخامات على الموديلات الحالية، ولا موديلات أعلى بوليجون؟",
+          "state": "waiting"
+        },
+        {
+          "id": "hero-pricing",
+          "title": "تسعير الأبطال: بكام، وإيه اللي بيتفتح بالدهب وإيه اللي بيتفتح باللعب؟",
+          "state": "waiting"
+        },
+        {
+          "id": "deploy-path",
+          "title": "النشر: service account بدور النشر للفريق، ولا النشر يفضل من Cloud Shell عندك؟",
           "state": "waiting"
         }
       ]
