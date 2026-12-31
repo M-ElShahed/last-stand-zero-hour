@@ -442,3 +442,39 @@ test('the board paints before anything that can fail', async () => {
   assert.match(source, /catch \{\s*\n\s*feedback = null;/, 'a failed module load is not caught');
   assert.match(source, /state: 'unavailable',\s*\n\s*message:/, 'a failed module load leaves the page with no explanation');
 });
+
+/**
+ * Both halves of the round trip were broken in a way every other test here passed over: the buttons were
+ * rendered correctly, and a tap on one was taken for a tap on a tab.
+ */
+test('a vote or a report button is not mistaken for a tab', async () => {
+  const { renderBoard: render, TAB_SELECTOR } = await import('../public/qa/board.js');
+  assert.equal(TAB_SELECTOR, '[role="tab"]');
+  const html = render(
+    { tabs: [{ id: 'decisions', title: 'd', items: [{ id: 'x', title: 't', state: 'waiting' }] }] },
+    { session: { state: 'ready' } },
+  );
+  const buttons = html.match(/<button[^>]*data-act="(?:approve|reject|bug)"[^>]*>/g) || [];
+  assert.equal(buttons.length, 3);
+  for (const button of buttons) assert.doesNotMatch(button, /role="tab"/);
+  assert.match(html, /<button[^>]*role="tab"/, 'the tabs themselves still have to match');
+  const page = await readSource('public/qa/board.js');
+  assert.doesNotMatch(page, /(?:closest|querySelectorAll)\('\[data-tab\]'\)/, 'a lookup by data-tab is back');
+});
+
+test('the ledger the reader writes is the one the page can show', async () => {
+  const { submissionsByItem, renderBoard: render } = await import('../public/qa/board.js');
+  const ledger = {
+    docA: { kind: 'bug', itemId: 'x', outcome: 'raised', issue: 12, at: '2026-12-30T10:00:00Z' },
+    docB: { kind: 'vote', vote: 'approve', itemId: 'x', outcome: 'applied', at: '2026-12-31T10:00:00Z' },
+  };
+  const submissions = submissionsByItem(ledger);
+  assert.deepEqual(submissions.x.map((r) => r.id), ['docB', 'docA'], 'newest first');
+  assert.deepEqual(submissionsByItem(undefined), {});
+  const html = render(
+    { tabs: [{ id: 'decisions', title: 'd', items: [{ id: 'x', title: 't', state: 'waiting' }] }] },
+    { submissions },
+  );
+  assert.match(html, /#12/);
+  assert.match(html, /اتطبّق/);
+});

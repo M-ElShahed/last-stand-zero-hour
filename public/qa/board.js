@@ -18,9 +18,36 @@ export const STATE_LABELS = {
   planned: 'مسودة شغّالة',
   queued: 'في الكيو',
   waiting: 'مستني قرارك',
+  // A decision the owner has answered. Added with the mini-boss curve, the first item to leave
+  // `waiting`; without a label the board would print the raw state name at him.
   decided: 'اتقرر',
   rejected: 'مرفوض',
 };
+
+/**
+ * What makes an element a tab. Not `[data-tab]`: every vote and report button carries that attribute too,
+ * to say which tab its item is on, so matching on it turned each of those taps into a tab switch and
+ * nothing was ever sent.
+ */
+export const TAB_SELECTOR = '[role="tab"]';
+
+/**
+ * Where the reader's ledger is read from. The reader commits it to `main`, not into a deploy, so the copy
+ * beside this page would stay at whatever the last deploy shipped. The repo is public.
+ */
+export const LEDGER_URL =
+  'https://raw.githubusercontent.com/M-ElShahed/last-stand-zero-hour/main/docs/qa-feedback-status.json';
+
+/** The ledger is keyed by Firestore document id; the page needs it by board item, newest first. */
+export function submissionsByItem(items) {
+  const byItem = {};
+  for (const [id, record] of Object.entries(items && typeof items === 'object' ? items : {})) {
+    if (!record || !record.itemId) continue;
+    (byItem[record.itemId] ||= []).push({ ...record, id });
+  }
+  for (const list of Object.values(byItem)) list.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  return byItem;
+}
 
 const VOTE_LABELS = { approve: 'موافق', reject: 'مرفوض' };
 
@@ -135,7 +162,7 @@ export function renderBoard(board, view = {}) {
 }
 
 function selectTab(root, id) {
-  for (const tab of root.querySelectorAll('[data-tab]')) {
+  for (const tab of root.querySelectorAll(TAB_SELECTOR)) {
     const on = tab.dataset.tab === id;
     tab.setAttribute('aria-selected', String(on));
     tab.tabIndex = on ? 0 : -1;
@@ -194,10 +221,10 @@ async function boot() {
   // The reader's record of what happened to each write. Missing is normal before the first one.
   let submissions = {};
   try {
-    const status = await fetch('./qa-feedback-status.json', { cache: 'no-store' });
+    const status = await fetch(LEDGER_URL, { cache: 'no-store' });
     if (status.ok) {
       const data = await status.json();
-      submissions = data && typeof data.items === 'object' ? data.items : {};
+      submissions = submissionsByItem(data && data.items);
     }
   } catch {
     submissions = {};
@@ -260,7 +287,7 @@ async function boot() {
   }
 
   root.addEventListener('click', async (event) => {
-      const tabButton = event.target.closest('[data-tab]');
+      const tabButton = event.target.closest(TAB_SELECTOR);
       if (tabButton) {
         selectTab(root, tabButton.dataset.tab);
         history.replaceState(null, '', `#${tabButton.dataset.tab}`);
@@ -336,7 +363,7 @@ async function boot() {
   }
   render();
 
-  const known = new Set(Array.from(root.querySelectorAll('[data-tab]'), (tab) => tab.dataset.tab));
+  const known = new Set(Array.from(root.querySelectorAll(TAB_SELECTOR), (tab) => tab.dataset.tab));
   const wanted = decodeURIComponent(location.hash.replace(/^#/, ''));
   if (known.has(wanted)) selectTab(root, wanted);
 }
