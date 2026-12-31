@@ -154,6 +154,16 @@
           "id": "realism",
           "title": "الواقعية: إضاءة وخامات على الموديلات الحالية، ولا موديلات أعلى بوليجون؟",
           "state": "waiting"
+        },
+        {
+          "id": "hero-pricing",
+          "title": "تسعير الأبطال: نضاعف مكافآت الذهب، ولا نخفض أسعار الأبطال؟",
+          "state": "waiting"
+        },
+        {
+          "id": "cloud-run-deploy-path",
+          "title": "مسار نشر Cloud Run: نكمل بـ Cloud Shell ولا Service Account للنشر التلقائي؟",
+          "state": "waiting"
         }
       ]
     }
