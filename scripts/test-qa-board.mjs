@@ -229,8 +229,10 @@ test('two builds a moment apart are byte-identical', async () => {
   assert.equal(second, first, 'a rebuild that sees nothing new must produce the same bytes');
 });
 
-test('the fixture exercises every tab, so the comparison above is about something', () => {
+test('the fixture exercises every tab and formats the CLI summary without throwing', async () => {
+  const { formatSummary } = await import('./build-qa-board.mjs');
   const built = assembleBoard(FIXTURE);
   const byId = Object.fromEntries(built.tabs.map((tab) => [tab.id, tab.items.length]));
   assert.deepEqual(byId, { live: 1, 'on-the-way': 1, coming: 2, decisions: 1 });
+  assert.equal(formatSummary(built), 'qa-board: 1 live, 1 on the way, 2 open, 1 decisions');
 });

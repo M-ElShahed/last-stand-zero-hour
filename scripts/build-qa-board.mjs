@@ -110,6 +110,12 @@ export function assembleBoard({ all, issues = [], deploy = null, decisions = { i
   };
 }
 
+/** Format the one-line summary printed after writing docs/qa-board.json. */
+export function formatSummary(board) {
+  const byId = Object.fromEntries((board?.tabs || []).map((tab) => [tab.id, (tab.items || []).length]));
+  return `qa-board: ${byId.live ?? 0} live, ${byId['on-the-way'] ?? 0} on the way, ${byId.coming ?? 0} open, ${byId.decisions ?? 0} decisions`;
+}
+
 async function main() {
   const deploy = await readFile(deployPath, 'utf8')
     .then((text) => JSON.parse(text))
@@ -152,7 +158,7 @@ async function main() {
   } else {
     await writeFile(sourcePath, text);
     await writeFile(servedPath, text);
-    console.log(`qa-board: ${live.length} live, ${onTheWay.length} on the way, ${coming.length} open, ${decisions.items.length} decisions`);
+    console.log(formatSummary(board));
   }
 }
 
