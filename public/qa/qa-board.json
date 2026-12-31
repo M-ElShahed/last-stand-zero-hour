@@ -159,6 +159,11 @@
           "state": "planned"
         },
         {
+          "id": "153",
+          "title": "Last Stand's shell uses a height:100% chain, so the bottom row sits behind iOS Safari's toolbar",
+          "state": "queued"
+        },
+        {
           "id": "151",
           "title": "Endless mini-boss HP curve: slow post-8m growth 3-4x for mid-build TTK",
           "state": "queued"
