@@ -984,12 +984,14 @@ export class GameEngine {
   /** Manual reload. The player can reload early; the magazine is not the only way to make the hole. */
   public reloadWeapon(): void {
     if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    this.lastInputAt = this.runTime;
     this.beginReload();
     this.emitHud();
   }
 
   public triggerUltimate(): void {
     if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    this.lastInputAt = this.runTime;
     if (this.ultimateCharge < 100) return;
 
     sound.unlock();
@@ -1057,6 +1059,7 @@ export class GameEngine {
 
   public throwGrenade(): void {
     if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    this.lastInputAt = this.runTime;
     if (this.grenades <= 0) return;
 
     sound.unlock();
@@ -2708,6 +2711,10 @@ export class GameEngine {
     // kept running on the raw frame time - an idle player was paid for standing still, at wave one,
     // for as long as they stayed alive. The gate is here, before anything consumes `dt`, so a system
     // added later cannot quietly opt out of it.
+    //
+    // A finger resting on the screen is a player holding a lane, not a quiet one. A still finger sends
+    // no pointermove, so without this the whole run would stop under somebody who is playing it.
+    if (this.dragging) this.lastInputAt = this.runTime;
     this.idleNow =
       this.mode === 'combat' && this.runMode === 'endless' && isIdle(this.runTime - this.lastInputAt);
     const simDt = simulationDt(dt, { runMode: this.runMode, idle: this.idleNow });

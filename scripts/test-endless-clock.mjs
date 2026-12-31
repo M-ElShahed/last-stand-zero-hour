@@ -158,3 +158,22 @@ test('the engine gates the frame before anything consumes it, and hands the gate
   // One answer, not two: the idle decision is made once and read, never recomputed downstream.
   assert.equal((engine.match(/isIdle\(this\.runTime - this\.lastInputAt\)/g) || []).length, 1, 'idle is computed in more than one place');
 });
+
+/**
+ * The freeze stops the whole run now, so calling a playing player idle costs them the game and not just
+ * the clock. Neither of these players moves a finger across the canvas: one holds a lane, one only taps
+ * the skill buttons, which sit in the HUD and never reach the canvas's pointer handlers.
+ */
+test('a held finger and the skill buttons both count as playing', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+  const held = engine.indexOf('if (this.dragging) this.lastInputAt = this.runTime;');
+  assert.ok(held > 0, 'a finger resting on the screen reads as idle');
+  assert.ok(held < engine.indexOf('this.idleNow =\n'), 'the held finger has to count before idle is decided');
+  for (const action of ['reloadWeapon', 'triggerUltimate', 'throwGrenade']) {
+    const start = engine.indexOf(`public ${action}(): void {`);
+    assert.ok(start > 0, `${action} moved; this test no longer knows where to look`);
+    const body = engine.slice(start, start + 260);
+    assert.match(body, /this\.lastInputAt = this\.runTime;/, `${action} does not count as input`);
+  }
+});
