@@ -30,22 +30,62 @@ export const ENDLESS_WAVE_HP_GROWTH = 1.12;
  * 59x. Measured against that, the mini-boss went from a 17-second fight at minute two to 158 seconds
  * at minute fourteen.
  *
- * So the mini-boss gets a straight line instead: HP rises with the wave, but slowly, calibrated so a
- * typical account (an M4 at level 4, tier-1 attachments, a squad growing from none to three, and the
- * damage gates it takes on the way) spends 15 to 20 seconds on it wherever it appears. The owner chose
- * this band over keeping the exponential curve and redefining the target.
+ * So the mini-boss gets its own curve, calibrated so a typical account (an M4 at level 4, tier-1
+ * attachments, a squad growing from none to three, and the damage gates it takes on the way) spends
+ * 15 to 20 seconds on it wherever it appears. The owner chose this band over keeping the exponential
+ * curve and redefining the target.
+ *
+ * The shape is his: three curves were put to him on 31 December with real numbers, and he picked the
+ * third - leave the curve alone to minute four, then slow it. On a typical account's damage (214 /
+ * 474 / 681 at minutes 2 / 8 / 14) that gives 8.5 / 16.0 / 16.0 seconds, and those are the numbers he
+ * was shown when he chose.
+ *
+ * Why not a straight line, which is simpler: a flat HP value holds the fight at minute eight and then
+ * falls to eleven seconds by minute fourteen, because the player's damage keeps climbing while the
+ * boss's health stops. Holding a *kill time* means the health has to keep growing at roughly the rate
+ * the damage does. Hence three segments rather than one line.
+ *
+ * The joints are waves, not seconds: Endless spawns one wave every twenty seconds, so minute four is
+ * wave 13, minute eight is wave 25 and minute fourteen is wave 43.
  *
  * The main boss keeps the exponential curve. It is the fight the run builds to, and its budget is a
  * separate question that this change does not answer.
  */
 export const MINI_BOSS_HP_FIRST_WAVE = 7;
-export const MINI_BOSS_HP_AT_FIRST = 3745;
-export const MINI_BOSS_HP_PER_WAVE = 226.5;
+/** Last wave on the unchanged curve: minute four. */
+export const MINI_BOSS_HOLD_TO_WAVE = 13;
+/** Minute eight, where the second segment ends. */
+export const MINI_BOSS_RAMP_TO_WAVE = 25;
+/** Minute fourteen, the last checkpoint the owner was shown. */
+export const MINI_BOSS_END_WAVE = 43;
+/** 16.0 seconds at 474 dps. */
+export const MINI_BOSS_HP_AT_RAMP = 7584;
+/** 16.0 seconds at 681 dps. */
+export const MINI_BOSS_HP_AT_END = 10896;
 
-/** Max HP for an Endless mini-boss at this wave. */
+/** The health the unchanged wave curve gives at the wave the mini-boss leaves it. */
+function miniBossHpOnWaveCurve(wave: number): number {
+  return BOSS_BASE_HP * Math.pow(ENDLESS_WAVE_HP_GROWTH, wave - 1);
+}
+
+/**
+ * Max HP for an Endless mini-boss at this wave.
+ *
+ * The segments are geometric, not linear, so the health at each joint is the health the segment
+ * before it ended on: the curve is continuous, and the only thing that changes at minute four and
+ * minute eight is how fast it climbs.
+ */
 export function miniBossMaxHp(wave: number): number {
   const w = Number.isFinite(wave) ? Math.max(MINI_BOSS_HP_FIRST_WAVE, Math.floor(wave)) : MINI_BOSS_HP_FIRST_WAVE;
-  return Math.round(MINI_BOSS_HP_AT_FIRST + MINI_BOSS_HP_PER_WAVE * (w - MINI_BOSS_HP_FIRST_WAVE));
+  if (w <= MINI_BOSS_HOLD_TO_WAVE) return Math.round(miniBossHpOnWaveCurve(w));
+
+  const atHold = miniBossHpOnWaveCurve(MINI_BOSS_HOLD_TO_WAVE);
+  if (w <= MINI_BOSS_RAMP_TO_WAVE) {
+    const t = (w - MINI_BOSS_HOLD_TO_WAVE) / (MINI_BOSS_RAMP_TO_WAVE - MINI_BOSS_HOLD_TO_WAVE);
+    return Math.round(atHold * Math.pow(MINI_BOSS_HP_AT_RAMP / atHold, t));
+  }
+  const t = (w - MINI_BOSS_RAMP_TO_WAVE) / (MINI_BOSS_END_WAVE - MINI_BOSS_RAMP_TO_WAVE);
+  return Math.round(MINI_BOSS_HP_AT_RAMP * Math.pow(MINI_BOSS_HP_AT_END / MINI_BOSS_HP_AT_RAMP, t));
 }
 
 export interface BossHpInput {

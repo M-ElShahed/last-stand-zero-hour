@@ -113,8 +113,38 @@ const TYPICAL_DPS_AT_CHECKPOINT = [
   [14, 681],
 ];
 
-test('a mini-boss is a 15 to 20 second fight for a typical account, wherever it appears', () => {
-  for (const [minute, dps] of TYPICAL_DPS_AT_CHECKPOINT) {
+const ttkAt = (minute, dps) => {
+  const wave = Math.floor((minute * 60) / 20) + 1;
+  return bossHp.bossMaxHp({ wave, runMode: 'endless', kind: 'mini' }) / dps;
+};
+
+/**
+ * The numbers the owner chose, at the checkpoints he was shown.
+ *
+ * He was given three curves with real kill times on 31 December and picked the third, so this is the
+ * assertion that matters most: not that the function has the shape someone intended, but that the fight
+ * lasts the length he was told it would. A curve implemented correctly and landing at 22 seconds at
+ * minute fourteen is a failure, and only a checkpoint test says so.
+ */
+test('the mini-boss dies in the time the owner was shown: 8.5 / 16.0 / 16.0 at minutes 2 / 8 / 14', () => {
+  const chosen = [
+    [2, 214, 8.5],
+    [8, 474, 16.0],
+    [14, 681, 16.0],
+  ];
+  for (const [minute, dps, want] of chosen) {
+    const seconds = ttkAt(minute, dps);
+    assert.ok(
+      Math.abs(seconds - want) < 0.15,
+      `minute ${minute}: ${seconds.toFixed(2)}s against the ${want}s he was shown`
+    );
+  }
+});
+
+test('a mini-boss from the end of the hold on is a 15 to 20 second fight for a typical account', () => {
+  // Minutes two and four are the opening, and his choice was that they do not change - so they are
+  // judged by the wave curve they keep, not by a band he did not set for them.
+  for (const [minute, dps] of TYPICAL_DPS_AT_CHECKPOINT.filter(([m]) => m > 4)) {
     const wave = Math.floor((minute * 60) / 20) + 1;
     const hp = bossHp.bossMaxHp({ wave, runMode: 'endless', kind: 'mini' });
     const seconds = hp / dps;
@@ -125,15 +155,36 @@ test('a mini-boss is a 15 to 20 second fight for a typical account, wherever it 
   }
 });
 
-test('the mini-boss curve rises with the wave but nowhere near the exponential', () => {
-  const first = bossHp.miniBossMaxHp(7);
-  const last = bossHp.miniBossMaxHp(43);
-  assert.equal(first, 3745);
-  assert.equal(last, 11899);
-  // The wave curve grows 59x over the same span; the mini-boss grows about 3.2x, which is what the
-  // player's own damage does across a run.
-  const ratio = last / first;
-  assert.ok(ratio > 3 && ratio < 3.5, `the curve should grow about 3.2x, not ${ratio.toFixed(1)}x`);
+test('the opening is untouched: the first mini-bosses keep the wave curve exactly', () => {
+  for (let wave = bossHp.MINI_BOSS_HP_FIRST_WAVE; wave <= bossHp.MINI_BOSS_HOLD_TO_WAVE; wave += 1) {
+    const waveCurve = Math.round(bossHp.BOSS_BASE_HP * Math.pow(bossHp.ENDLESS_WAVE_HP_GROWTH, wave - 1));
+    assert.equal(
+      bossHp.miniBossMaxHp(wave),
+      waveCurve,
+      `wave ${wave} is inside the hold, so it must be the wave curve to the HP`
+    );
+  }
+});
+
+test('the mini-boss curve is continuous at its joints and nowhere near the exponential', () => {
+  assert.equal(bossHp.miniBossMaxHp(7), 1816);
+  assert.equal(bossHp.miniBossMaxHp(bossHp.MINI_BOSS_HOLD_TO_WAVE), 3584);
+  assert.equal(bossHp.miniBossMaxHp(bossHp.MINI_BOSS_RAMP_TO_WAVE), 7584);
+  assert.equal(bossHp.miniBossMaxHp(bossHp.MINI_BOSS_END_WAVE), 10896);
+
+  // The wave curve grows 59x over the same span; this one grows 6x, which is close to what the player's
+  // own damage does across a run.
+  const ratio = bossHp.miniBossMaxHp(43) / bossHp.miniBossMaxHp(7);
+  assert.ok(ratio > 5.5 && ratio < 6.5, `the curve should grow about 6x, not ${ratio.toFixed(1)}x`);
+
+  // A jump at a joint would be a step the player feels as a wall, so the segments have to meet.
+  for (const joint of [bossHp.MINI_BOSS_HOLD_TO_WAVE, bossHp.MINI_BOSS_RAMP_TO_WAVE]) {
+    const before = bossHp.miniBossMaxHp(joint);
+    const after = bossHp.miniBossMaxHp(joint + 1);
+    assert.ok(after > before, `wave ${joint + 1} must be worth more than wave ${joint}`);
+    assert.ok(after / before < 1.1, `the step at wave ${joint + 1} is ${((after / before - 1) * 100).toFixed(1)}%, which is a wall`);
+  }
+
   for (let wave = 8; wave <= 60; wave += 1) {
     assert.ok(bossHp.miniBossMaxHp(wave) > bossHp.miniBossMaxHp(wave - 1), 'and it must never go backwards');
   }

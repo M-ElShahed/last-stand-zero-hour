@@ -141,9 +141,18 @@ const typicalDpsAt = (sec) => {
   return dps;
 };
 
-/** The band the owner chose for a mini-boss: a typical account spends this long on one. */
+/**
+ * The band the owner chose for a mini-boss: a typical account spends this long on one.
+ *
+ * It starts at the first mini-boss after the curve's hold, not at the first one in the run. His choice
+ * on 31 December was explicit that the opening must not change - the curve is untouched to minute four
+ * - so the mini-bosses before that are fast on purpose, and judging them by this band would be judging
+ * them by a target he did not set for them.
+ */
 const MINI_MIN_SEC = 15;
 const MINI_MAX_SEC = 20;
+const MINI_BAND_FROM_WAVE = bossHp.MINI_BOSS_HOLD_TO_WAVE + 1;
+const inBand = (row) => row.wave < MINI_BAND_FROM_WAVE || (row.typicalTtk >= MINI_MIN_SEC && row.typicalTtk <= MINI_MAX_SEC);
 
 const RUN_SEC = Number(process.env.RUN_SEC ?? 15 * 60);
 const events = clock.bossEventsBetween(0, RUN_SEC);
@@ -165,7 +174,13 @@ if (!process.argv.includes('--check')) {
   console.log('time   boss          wave      hp    base ttk   typical dps   typical ttk');
   for (const r of rows) {
     const band =
-      r.kind !== 'mini' ? '' : r.typicalTtk < MINI_MIN_SEC || r.typicalTtk > MINI_MAX_SEC ? '  OUT OF BAND' : '  in band';
+      r.kind !== 'mini'
+        ? ''
+        : r.wave < MINI_BAND_FROM_WAVE
+          ? '  opening (unchanged)'
+          : inBand(r)
+            ? '  in band'
+            : '  OUT OF BAND';
     const over = r.kind === 'main' && r.ttk > BUDGET_SEC ? '  OVER' : '';
     console.log(
       `${clock.formatClock(r.at)}  ${label(r).padEnd(12)}  ${String(r.wave).padStart(3)}  ${String(r.hp).padStart(7)}  ` +
@@ -173,23 +188,30 @@ if (!process.argv.includes('--check')) {
     );
   }
   const mini = rows.filter((r) => r.kind === 'mini');
-  const inBand = mini.filter((r) => r.typicalTtk >= MINI_MIN_SEC && r.typicalTtk <= MINI_MAX_SEC);
-  console.log(`\n${inBand.length} of ${mini.length} mini-bosses fall in ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account.`);
+  const judged = mini.filter((r) => r.wave >= MINI_BAND_FROM_WAVE);
+  const ok = judged.filter(inBand);
+  console.log(
+    `\n${ok.length} of ${judged.length} mini-bosses from wave ${MINI_BAND_FROM_WAVE} on fall in ${MINI_MIN_SEC}-${MINI_MAX_SEC}s ` +
+      `for a typical account; the ${mini.length - judged.length} before it are the untouched opening.`
+  );
   const over = rows.filter((r) => r.kind === 'main' && r.ttk > BUDGET_SEC);
   console.log(`${over.length} of ${rows.filter((r) => r.kind === 'main').length} main bosses exceed ${BUDGET_SEC}s at ${SOLO_DPS.toFixed(0)} DPS.`);
 }
 
 if (process.argv.includes('--check')) {
   const mini = rows.filter((r) => r.kind === 'mini');
-  const outOfBand = mini.filter((r) => r.typicalTtk < MINI_MIN_SEC || r.typicalTtk > MINI_MAX_SEC);
+  const judged = mini.filter((r) => r.wave >= MINI_BAND_FROM_WAVE);
+  const outOfBand = judged.filter((r) => !inBand(r));
   if (outOfBand.length > 0) {
     const worst = outOfBand[0];
     throw new Error(
-      `${outOfBand.length} of ${mini.length} mini-bosses fall outside ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account; ` +
+      `${outOfBand.length} of ${judged.length} mini-bosses from wave ${MINI_BAND_FROM_WAVE} on fall outside ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account; ` +
         `the first is ${label(worst)} at ${clock.formatClock(worst.at)} (${worst.typicalTtk.toFixed(1)}s at ${worst.typicalDps} dps).`
     );
   }
-  console.log(`all ${mini.length} mini-bosses fall inside ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account`);
+  console.log(
+    `all ${judged.length} mini-bosses from wave ${MINI_BAND_FROM_WAVE} on fall inside ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account`
+  );
 
   const over = rows.filter((r) => r.kind === 'main' && r.ttk > BUDGET_SEC);
   if (over.length > 0) {
