@@ -177,3 +177,57 @@ test('a held finger and the skill buttons both count as playing', async () => {
     assert.match(body, /this\.lastInputAt = this\.runTime;/, `${action} does not count as input`);
   }
 });
+
+test('lifting one of two fingers hands the drag over instead of ending it', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+
+  // The Endless idle gate reads `dragging`. A single boolean is disarmed by a second finger leaving,
+  // which freezes the whole run under a player who is still touching the screen.
+  assert.match(
+    engine,
+    /private readonly pointersDown = new Map<number, number>\(\)/,
+    'dragging is a single flag again; a second finger lifting will disarm a live drag'
+  );
+
+  const upStart = engine.indexOf('const onPointerUp = (e: PointerEvent) => {');
+  assert.ok(upStart > 0, 'onPointerUp moved; this test no longer knows where to look');
+  const upBody = engine.slice(upStart, upStart + 900);
+  assert.match(upBody, /this\.pointersDown\.delete\(e\.pointerId\)/, 'pointerup does not remove the pointer that lifted');
+  assert.match(
+    upBody,
+    /this\.pointersDown\.keys\(\)\.next\(\)/,
+    'pointerup ends the drag instead of handing it to a finger that is still down'
+  );
+
+  // Neither of these delivers a pointerup, so a drag held across them would never end.
+  assert.ok(
+    engine.includes("window.addEventListener('blur', releaseAllPointers)"),
+    'a window that loses focus mid-drag leaves the pointer down for ever'
+  );
+  assert.ok(
+    engine.includes("document.addEventListener('visibilitychange', onVisibilityChange)"),
+    'a hidden tab never delivers pointerup'
+  );
+});
+
+test('a pointer left over from a previous run cannot keep the gate open', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+
+  // A run can end with a finger down, and the listeners go with the run. An id left in the set would
+  // make the next run start with `dragging` true and no finger, and the gate would never close.
+  const start = engine.indexOf('public startRun(params: {');
+  assert.ok(start > 0, 'startRun moved; this test no longer knows where to look');
+  assert.match(engine.slice(start, start + 4000), /this\.forgetPointers\?\.\(\)/, 'a new run does not reset the pointer state');
+
+  const end = engine.indexOf('this.runEnded = true;');
+  assert.ok(end > 0, 'the run end moved; this test no longer knows where to look');
+  assert.match(engine.slice(end, end + 120), /this\.forgetPointers\?\.\(\)/, 'a finished run does not reset the pointer state');
+
+  // Only a pointer this engine dropped may come back from movement. A finger sliding off a HUD button
+  // must not be adopted as a drag and steer the player.
+  const move = engine.indexOf('const onPointerMove = (e: PointerEvent) => {');
+  assert.ok(move > 0, 'onPointerMove moved');
+  assert.match(engine.slice(move, move + 700), /!this\.droppedPointers\.has\(e\.pointerId\)/, 'any finger moving can be adopted as a drag');
+});
