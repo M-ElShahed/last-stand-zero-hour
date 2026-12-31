@@ -119,34 +119,79 @@ function ttkWithPhases(maxHp, dps, kind = 'sector') {
   return t;
 }
 
+/**
+ * A typical account's sustained damage, by minute of the run.
+ *
+ * Not the base rifle: a weapon's level is fixed for the run, but the squad grows through the gates and
+ * the damage multiplier climbs, so a player who is still on the base rifle at minute twelve is not the
+ * player the mini-boss band is about. These are the numbers the owner's choice was made against -
+ * an M4 at level 4, tier-1 attachments, a squad going from none to three, and the damage gates taken
+ * on the way. They are a model, not a measurement, which is why the band is checked as a range.
+ */
+const TYPICAL_DPS = [
+  [0, 214],
+  [240, 333],
+  [480, 474],
+  [720, 529],
+  [840, 681],
+];
+const typicalDpsAt = (sec) => {
+  let dps = TYPICAL_DPS[0][1];
+  for (const [from, value] of TYPICAL_DPS) if (sec >= from) dps = value;
+  return dps;
+};
+
+/** The band the owner chose for a mini-boss: a typical account spends this long on one. */
+const MINI_MIN_SEC = 15;
+const MINI_MAX_SEC = 20;
+
 const RUN_SEC = Number(process.env.RUN_SEC ?? 15 * 60);
 const events = clock.bossEventsBetween(0, RUN_SEC);
 
 const rows = events.map((e) => {
   const wave = Math.floor(e.at / clock.ENDLESS_WAVE_SEC) + 1;
-  const hp = bossHp.bossMaxHp({ wave, runMode: 'endless' });
-  const ttk = ttkWithPhases(hp, SOLO_DPS);
-  return { at: e.at, kind: e.kind, mark: e.mark, wave, hp, ttk };
+  // The kind is part of the question now: a mini-boss has its own curve.
+  const hp = bossHp.bossMaxHp({ wave, runMode: 'endless', kind: e.kind });
+  const ttk = ttkWithPhases(hp, SOLO_DPS, e.kind);
+  const typicalTtk = ttkWithPhases(hp, typicalDpsAt(e.at), e.kind);
+  return { at: e.at, kind: e.kind, mark: e.mark, wave, hp, ttk, typicalTtk, typicalDps: typicalDpsAt(e.at) };
 });
 
 const label = (e) => (e.kind === 'main' ? `main Mk ${clock.bossMarkLabel(e.mark)}` : `mini #${e.mark}`);
 
 if (!process.argv.includes('--check')) {
-  console.log(`damage per second modelled: ${SOLO_DPS.toFixed(1)} (no reload, no misses)`);
-  console.log(`run length modelled: ${RUN_SEC / 60} min, budget ${BUDGET_SEC}s per boss\n`);
-  console.log('time   boss          wave      hp     ttk');
+  console.log(`base-rifle damage per second modelled: ${SOLO_DPS.toFixed(1)} (no reload, no misses)`);
+  console.log(`run length modelled: ${RUN_SEC / 60} min, main-boss budget ${BUDGET_SEC}s\n`);
+  console.log('time   boss          wave      hp    base ttk   typical dps   typical ttk');
   for (const r of rows) {
-    const flag = r.ttk > BUDGET_SEC ? '  OVER' : '';
+    const band =
+      r.kind !== 'mini' ? '' : r.typicalTtk < MINI_MIN_SEC || r.typicalTtk > MINI_MAX_SEC ? '  OUT OF BAND' : '  in band';
+    const over = r.kind === 'main' && r.ttk > BUDGET_SEC ? '  OVER' : '';
     console.log(
-      `${clock.formatClock(r.at)}  ${label(r).padEnd(12)}  ${String(r.wave).padStart(3)}  ${String(r.hp).padStart(7)}  ${r.ttk.toFixed(1).padStart(6)}s${flag}`
+      `${clock.formatClock(r.at)}  ${label(r).padEnd(12)}  ${String(r.wave).padStart(3)}  ${String(r.hp).padStart(7)}  ` +
+        `${r.ttk.toFixed(1).padStart(7)}s  ${String(r.typicalDps).padStart(10)}  ${r.typicalTtk.toFixed(1).padStart(9)}s${band}${over}`
     );
   }
-  const over = rows.filter((r) => r.ttk > BUDGET_SEC);
-  console.log(`\n${over.length} of ${rows.length} bosses exceed ${BUDGET_SEC}s at ${SOLO_DPS.toFixed(0)} DPS.`);
+  const mini = rows.filter((r) => r.kind === 'mini');
+  const inBand = mini.filter((r) => r.typicalTtk >= MINI_MIN_SEC && r.typicalTtk <= MINI_MAX_SEC);
+  console.log(`\n${inBand.length} of ${mini.length} mini-bosses fall in ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account.`);
+  const over = rows.filter((r) => r.kind === 'main' && r.ttk > BUDGET_SEC);
+  console.log(`${over.length} of ${rows.filter((r) => r.kind === 'main').length} main bosses exceed ${BUDGET_SEC}s at ${SOLO_DPS.toFixed(0)} DPS.`);
 }
 
 if (process.argv.includes('--check')) {
-  const over = rows.filter((r) => r.ttk > BUDGET_SEC);
+  const mini = rows.filter((r) => r.kind === 'mini');
+  const outOfBand = mini.filter((r) => r.typicalTtk < MINI_MIN_SEC || r.typicalTtk > MINI_MAX_SEC);
+  if (outOfBand.length > 0) {
+    const worst = outOfBand[0];
+    throw new Error(
+      `${outOfBand.length} of ${mini.length} mini-bosses fall outside ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account; ` +
+        `the first is ${label(worst)} at ${clock.formatClock(worst.at)} (${worst.typicalTtk.toFixed(1)}s at ${worst.typicalDps} dps).`
+    );
+  }
+  console.log(`all ${mini.length} mini-bosses fall inside ${MINI_MIN_SEC}-${MINI_MAX_SEC}s for a typical account`);
+
+  const over = rows.filter((r) => r.kind === 'main' && r.ttk > BUDGET_SEC);
   if (over.length > 0) {
     const worst = over[over.length - 1];
     throw new Error(

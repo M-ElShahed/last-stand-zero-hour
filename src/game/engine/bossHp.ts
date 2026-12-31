@@ -20,6 +20,34 @@ export const SECTOR_BOSS_HP_MULT = 0.5;
 /** Endless waves scale enemy health by this much per wave. */
 export const ENDLESS_WAVE_HP_GROWTH = 1.12;
 
+/**
+ * The mini-boss's own health curve, which does not follow the wave.
+ *
+ * The wave curve is exponential: 1.12 per wave is a doubling every six waves, and it reaches 107,385
+ * HP by the last mini-boss of a fifteen-minute run. Nothing the player has grows like that. A weapon's
+ * level is fixed for the run, the damage multiplier is clamped at 1.7 in the engine, and a full squad
+ * is 2.4x, so a typical account's damage goes from roughly 214 to 681 across the run - about 3x, not
+ * 59x. Measured against that, the mini-boss went from a 17-second fight at minute two to 158 seconds
+ * at minute fourteen.
+ *
+ * So the mini-boss gets a straight line instead: HP rises with the wave, but slowly, calibrated so a
+ * typical account (an M4 at level 4, tier-1 attachments, a squad growing from none to three, and the
+ * damage gates it takes on the way) spends 15 to 20 seconds on it wherever it appears. The owner chose
+ * this band over keeping the exponential curve and redefining the target.
+ *
+ * The main boss keeps the exponential curve. It is the fight the run builds to, and its budget is a
+ * separate question that this change does not answer.
+ */
+export const MINI_BOSS_HP_FIRST_WAVE = 7;
+export const MINI_BOSS_HP_AT_FIRST = 3745;
+export const MINI_BOSS_HP_PER_WAVE = 226.5;
+
+/** Max HP for an Endless mini-boss at this wave. */
+export function miniBossMaxHp(wave: number): number {
+  const w = Number.isFinite(wave) ? Math.max(MINI_BOSS_HP_FIRST_WAVE, Math.floor(wave)) : MINI_BOSS_HP_FIRST_WAVE;
+  return Math.round(MINI_BOSS_HP_AT_FIRST + MINI_BOSS_HP_PER_WAVE * (w - MINI_BOSS_HP_FIRST_WAVE));
+}
+
 export interface BossHpInput {
   /** Endless wave the boss spawned in. Ignored outside endless. */
   wave: number;
@@ -34,6 +62,11 @@ export interface BossHpInput {
   stageNumber?: number;
   /** Chapter-boss base health, when the caller has a stage-specific value. */
   chapterBossBaseHp?: number;
+  /**
+   * Which Endless boss this is. Absent means a main boss, which keeps the wave curve; `'mini'` takes
+   * the flat curve above. Campaign bosses ignore it.
+   */
+  kind?: 'mini' | 'main';
 }
 
 /**
@@ -52,7 +85,10 @@ export function bossMaxHp(input: BossHpInput): number {
     stageNumber,
     inCampaignStage = false,
     chapterBossBaseHp,
+    kind,
   } = input;
+  // A mini-boss is a different fight, not a smaller number on the same curve.
+  if (runMode === 'endless' && kind === 'mini') return miniBossMaxHp(wave);
   const waveScale = runMode === 'endless' ? Math.pow(ENDLESS_WAVE_HP_GROWTH, wave - 1) : 1;
   const isLiberation = Boolean(isChapterBoss && stageNumber === 5 && runMode === 'campaign');
   const bossMult = inCampaignStage && !isChapterBoss && runMode === 'campaign' ? SECTOR_BOSS_HP_MULT : 1.0;
@@ -79,7 +115,8 @@ export function bossHpForStage(
   stage: BossStageLike | null,
   runMode: 'campaign' | 'endless',
   wave: number,
-  chapterBossBaseHp?: number
+  chapterBossBaseHp?: number,
+  kind?: 'mini' | 'main'
 ): number {
   return bossMaxHp({
     wave,
@@ -89,5 +126,6 @@ export function bossHpForStage(
     stageNumber: stage?.stage,
     inCampaignStage: Boolean(stage),
     chapterBossBaseHp,
+    kind,
   });
 }
