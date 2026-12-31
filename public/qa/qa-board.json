@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٥ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٨٤ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -104,6 +104,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "135",
+          "title": "QA board: tell 'already published' apart from 'the generator went blind'",
+          "state": "review"
+        },
+        {
           "id": "134",
           "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
           "state": "review"
@@ -121,11 +126,6 @@
         {
           "id": "129",
           "title": "Squad gate: display a hero card for each hero at the gate",
-          "state": "queued"
-        },
-        {
-          "id": "128",
-          "title": "Mini-boss: ensure Endless mini-boss spawns and stays visible before dying",
           "state": "queued"
         },
         {
