@@ -13,6 +13,8 @@
 import * as THREE from 'three';
 import type { CityId } from './cities';
 import { buildDetailedHighwaySegments, createSkyBackdrop } from './environment';
+import { buildNightHighwaySegments, createNightSkyBackdrop } from './nightEnvironment';
+import { nightLookFor } from './nightLook';
 
 export interface CombatEnvironmentOptions {
   /** The act whose sky and road are drawn, from the run's current chapter. */
@@ -33,10 +35,15 @@ export interface CombatEnvironment {
  * baked to one mesh per material in `buildDetailedHighwaySegments`.
  */
 export function assembleRoadInto(target: THREE.Group, options: CombatEnvironmentOptions): CombatEnvironment {
-  const skyBackdrop = createSkyBackdrop(options.actId, options.cityId);
+  const nightCity = nightLookFor(options.cityId) ? options.cityId : undefined;
+  const skyBackdrop = nightCity
+    ? createNightSkyBackdrop(nightCity)
+    : createSkyBackdrop(options.actId, options.cityId);
   target.add(skyBackdrop);
 
-  const segments = buildDetailedHighwaySegments(options.actId, 24, options.cityId);
+  const segments = nightCity
+    ? buildNightHighwaySegments(24, nightCity)
+    : buildDetailedHighwaySegments(options.actId, 24, options.cityId);
   for (const segment of segments) target.add(segment);
 
   return { segments, skyBackdrop };

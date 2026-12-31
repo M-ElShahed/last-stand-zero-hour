@@ -45,6 +45,8 @@ import {
 import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/CameraRig';
 import { LOBBY_CAMERA } from './lobbyFrame';
 import { daylightSkyHex } from './daylight';
+import { applyNightTo, nightLookFor, type NightLook } from './nightLook';
+import { createNightEnvMap } from './nightEnvironment';
 import { buildHudSnapshot } from './engine/HudBridge';
 import { offerHand, perkOfferDue, perksExhausted } from './perkOffer';
 import {
@@ -228,6 +230,12 @@ export class GameEngine {
   private combatGroup = new THREE.Group();
   private roadSegments: THREE.Group[] = [];
   private skyBackdrop: THREE.Mesh | null = null;
+  /** The night this run is fought in, or null under the daylight rig. */
+  private night: NightLook | null = null;
+  private torch: THREE.SpotLight | null = null;
+  private dayEnvMap: THREE.Texture;
+  /** Built the first time a night city is played, then kept. */
+  private nightEnvMap: THREE.Texture | null = null;
   private heroRig: HumanoidRig | null = null;
   private squadRigs: HumanoidRig[] = [];
   /** Hero rigs the squad deploys, in the order they are handed out. */
@@ -457,7 +465,8 @@ export class GameEngine {
     container.appendChild(this.renderer.domElement);
 
     // Procedural IBL reflections for metallic armor, visors, vehicles & wet road
-    this.scene.environment = createProceduralEnvMap(this.renderer);
+    this.dayEnvMap = createProceduralEnvMap(this.renderer);
+    this.scene.environment = this.dayEnvMap;
 
     this.ambientLight = new THREE.AmbientLight(AMBIENT_LIGHT.color, AMBIENT_LIGHT.intensity);
     this.scene.add(this.ambientLight);
@@ -513,6 +522,49 @@ export class GameEngine {
     applyRimTo(this.rimLight, mode);
   }
 
+  /** Puts the light rig, the sky colour and the reflections into a night, or back into the day. */
+  private applyNight(night: NightLook | null): void {
+    this.night = night;
+    applyNightTo(
+      {
+        ambient: this.ambientLight,
+        hemi: this.hemiLight,
+        sun: this.sunLight,
+        fill: this.fillLight,
+        rim: this.rimLight,
+        scene: this.scene,
+        renderer: this.renderer,
+      },
+      night,
+      KEY_LIGHT
+    );
+    if (night) {
+      this.nightEnvMap ??= createNightEnvMap(this.renderer);
+      this.scene.background = new THREE.Color(night.skyHex);
+      this.scene.fog = new THREE.FogExp2(night.fogHex, night.fogDensity * this.graphics.fogScale);
+    }
+    this.scene.environment = night && this.nightEnvMap ? this.nightEnvMap : this.dayEnvMap;
+  }
+
+  /**
+   * The torch at the hero's shoulder. It hangs off the lane rather than the weapon: on the weapon it
+   * swings with every step of the run cycle, and the one lit part of the road shakes with it.
+   */
+  private addTorch({ torch }: NightLook): void {
+    const light = new THREE.SpotLight(
+      torch.color, torch.intensity, torch.distance, torch.angle, torch.penumbra, torch.decay
+    );
+    this.torch = light;
+    this.combatGroup.add(light, light.target);
+    this.aimTorch();
+  }
+
+  private aimTorch(): void {
+    if (!this.torch) return;
+    this.torch.position.set(this.playerX + 0.4, 3.2, PLAYER_Z + 0.4);
+    this.torch.target.position.set(this.playerX, 0, PLAYER_Z - 13);
+  }
+
   private setupLobbyEnvironment(): void {
     const stage = createLobbyStageBackdrop();
     this.lobbyGroup.add(stage.group);
@@ -541,7 +593,7 @@ export class GameEngine {
     this.sunLight.shadow.map?.dispose();
     this.sunLight.shadow.map = null as unknown as THREE.WebGLRenderTarget;
     if (this.scene.fog instanceof THREE.FogExp2 && this.currentChapter) {
-      this.scene.fog.density = this.currentChapter.fogDensity * this.graphics.fogScale;
+      this.scene.fog.density = (this.night ?? this.currentChapter).fogDensity * this.graphics.fogScale;
     }
     this.renderer.compile(this.scene, this.camera);
   }
@@ -584,6 +636,7 @@ export class GameEngine {
     this.hemiLight.intensity = 1.15;
     this.sunLight.color.setHex(0xfff1d6);
     this.sunLight.intensity = 2.45;
+    this.applyNight(null);
 
     // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
     this.camera.position.set(0, LOBBY_CAMERA.height, LOBBY_CAMERA.distance);
@@ -735,6 +788,7 @@ export class GameEngine {
       this.hemiLight.groundColor.setHex(0x1f1922);
       this.hemiLight.intensity = 0.78;
     }
+    this.applyNight(nightLookFor(activeCity?.id));
 
     // Hardcore mode = 50% HP for extreme stakes & 2x rewards!
     this.normalMaxHp = getEffectiveHeroHp(params.hero, params.heroLevel);
@@ -806,6 +860,7 @@ export class GameEngine {
     this.combatGroup.add(this.decalPool.group);
 
     this.buildRoadSegments();
+    if (this.night) this.addTorch(this.night);
     this.heroRig = createHeroRig(
       params.hero,
       params.weapon,
@@ -1150,6 +1205,8 @@ export class GameEngine {
     this.decalPool.clear();
     this.roadSegments = [];
     this.skyBackdrop = null;
+    this.torch?.dispose();
+    this.torch = null;
     this.zombies = [];
     this.bullets = [];
     this.gates = [];
@@ -2911,6 +2968,7 @@ export class GameEngine {
     }
     this.playerVelX = (this.playerX - prevX) / Math.max(dt, 0.001);
     this.heroRig.root.position.x = this.playerX;
+    this.aimTorch();
 
     const segLen = 24;
     for (const seg of this.roadSegments) {
@@ -4320,7 +4378,8 @@ export class GameEngine {
         lobbyTextures
       );
     }
-    this.scene.environment?.dispose();
+    this.dayEnvMap.dispose();
+    this.nightEnvMap?.dispose();
     this.particlePool.dispose();
     this.decalPool.dispose();
     this.renderer.dispose();
