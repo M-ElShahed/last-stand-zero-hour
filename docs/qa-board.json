@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٤ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٧٣ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -163,6 +163,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "158",
+          "title": "CI: give the suites a token, and stop running commit messages as shell",
+          "state": "review"
+        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
