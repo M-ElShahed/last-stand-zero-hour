@@ -114,6 +114,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "134",
+          "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
+          "state": "review"
+        },
+        {
           "id": "141",
           "title": "QA board: prove the generator writes the same board twice",
           "state": "review"
@@ -124,14 +129,14 @@
           "state": "review"
         },
         {
-          "id": "134",
-          "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
-          "state": "review"
-        },
-        {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
           "state": "planned"
+        },
+        {
+          "id": "142",
+          "title": "Endless: one boss bar for N bosses, and it belongs to the last spawn",
+          "state": "queued"
         },
         {
           "id": "140",
