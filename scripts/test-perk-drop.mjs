@@ -116,6 +116,9 @@ test('a drop that is owed pulses in place, and the pulse is actually wired', asy
   // And it must not grow the chip: the boss bar sits directly above this area, and a notice that
   // adds height covers the thing the player is shooting at. `scale` is a transform, so it costs none.
   assert.doesNotMatch(block[1], /(^|[^-])padding\s*:/, 'the pulse must not change the chip\'s box');
+  // No border either: a border this class could win would be part of the button's box and make it
+  // taller, and one it cannot win is dead code. The contrast lives in the inline style.
+  assert.doesNotMatch(block[1], /(^|[^-])border\s*:/, 'the pulse must not touch the border');
   assert.doesNotMatch(block[1], /(^|[^-])(height|width)\s*:/, 'the pulse must not change the chip\'s size');
   // The movement itself has to be a transform, in the keyframes: animating width or height would
   // reflow the HUD and push the boss bar around every second and a half.
@@ -123,6 +126,21 @@ test('a drop that is owed pulses in place, and the pulse is actually wired', asy
   assert.ok(frames, 'the keyframes must have a body');
   assert.match(frames[1], /transform:\s*scale/, 'the movement comes from a transform');
   assert.doesNotMatch(frames[1], /(^|[^-])(height|width)\s*:/, 'and never from a box the layout measures');
+});
+
+test('the contrast reaches the element that wins, and does not grow it', () => {
+  const html = render({ ready: true, runEnded: false });
+
+  // The chip's border is set inline by the component, and an inline style beats any class rule. The
+  // first version of this change declared a brighter, wider border in `.perk-chip-ready`: it read
+  // correctly in the stylesheet, lost to the inline style on the phone, and changed nothing. So the
+  // assertion is about the style that actually applies.
+  const chip = html.slice(html.indexOf('data-testid="perk-chip"'));
+  assert.match(chip.slice(0, 400), /border:1px solid rgba\(253,224,71,0\.95\)/, 'the ready border is the bright one');
+
+  // And it stays 1px: a border on an auto-height button is part of its box, so a wider border makes
+  // the chip taller, which is exactly what the pulse promises not to do.
+  assert.doesNotMatch(chip.slice(0, 400), /border:1\.5px/, 'the border width must not change');
 });
 
 test('a player who asked for less motion still gets a still, visible chip', async () => {
@@ -170,9 +188,9 @@ test('the three perk cards sit side by side, not stacked', () => {
 
 test('a card can shrink to the width a 360-wide phone leaves it', () => {
   const html = renderPicker({});
-  // The modal is capped at 380 and the backdrop takes 18 a side, so on a 360-wide screen the content
-  // box is 292: three cards and two 8px gaps is 92 pixels each. Without these two properties the
-  // cards keep their content width and the row runs off the phone instead.
+  // On a 360-wide screen the box is 360 minus 18 a side of backdrop, 16 a side of padding and 1.5 a
+  // side of border: 289 of content, and three cards with two 8px gaps is 91 pixels each. Without
+  // these two properties the cards keep their content width and the row runs off the phone instead.
   //
   // Scoped to the card's own style, not the whole markup: there is a second `minWidth: 0` on the
   // inner text block, and an assertion that matches either one passes while the card itself has lost
@@ -182,7 +200,7 @@ test('a card can shrink to the width a 360-wide phone leaves it', () => {
   assert.match(firstCard, /min-width:0/, 'and are allowed to go narrower than their content');
 });
 
-test('each card stacks its icon over its words, because 92px does not fit them side by side', () => {
+test('each card stacks its icon over its words, because 91px does not fit them side by side', () => {
   const html = renderPicker({});
   const firstCard = html.slice(html.indexOf('data-testid="perk-card"'));
   assert.match(firstCard.slice(0, 500), /flex-direction:column/, 'the card itself is a column');

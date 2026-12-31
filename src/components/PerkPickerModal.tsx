@@ -41,12 +41,12 @@ export const PerkPickerModal: React.FC<Props> = ({ choices, isAr, onSelect }) =>
           the screen; the player is choosing between them, and a column makes that a list to read
           rather than a choice to compare.
 
-          The row is why each card is laid out vertically. The modal is capped at 380 and the
-          backdrop eats 18 a side, so on a 360-wide phone the content box is 292: three cards and two
-          8px gaps leave 92 pixels each, and 102 on a 390. Ninety-two pixels does not fit a 44px icon
-          beside a title, so the icon goes on top and the words under it. `flex: 1 1 0` and
-          `minWidth: 0` are what let a card go below its content's natural width instead of pushing
-          the row wider than the phone.
+          The row is why each card is laid out vertically. On a 360-wide phone the box is 360 minus
+          18 a side of backdrop, 16 a side of padding and 1.5 a side of border: 289 of content, and
+          three cards with two 8px gaps leave 91 pixels each. On a 390 it is 101. Ninety-one pixels
+          does not fit a 44px icon beside a title, so the icon goes on top and the words under it.
+          `flex: 1 1 0` and `minWidth: 0` are what let a card go below its content's natural width
+          instead of pushing the row wider than the phone.
         */}
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
           {choices.map((perk) => (
