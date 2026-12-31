@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T02:29:51Z",
+  "generatedAt": "2026-12-31T02:42:17Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٠ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٧٩ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -77,6 +77,26 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "145",
+          "title": "QA board: fix ReferenceError in write summary log after #141",
+          "state": "merged"
+        },
+        {
+          "id": "144",
+          "title": "Boss phase warning: on the bar, not on a panel over the boss",
+          "state": "merged"
+        },
+        {
+          "id": "141",
+          "title": "QA board: prove the generator writes the same board twice",
+          "state": "merged"
+        },
+        {
+          "id": "139",
+          "title": "QA board: add mini-boss HP curve decision (4.2x vs 59x)",
+          "state": "merged"
+        },
+        {
           "id": "134",
           "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
           "state": "merged"
@@ -119,24 +139,14 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "144",
-          "title": "Boss phase warning: on the bar, not on a panel over the boss",
-          "state": "review"
-        },
-        {
-          "id": "141",
-          "title": "QA board: prove the generator writes the same board twice",
-          "state": "review"
-        },
-        {
-          "id": "139",
-          "title": "QA board: add mini-boss HP curve decision (4.2x vs 59x)",
-          "state": "review"
-        },
-        {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
           "state": "planned"
+        },
+        {
+          "id": "146",
+          "title": "Boss HUD bar: prevent long boss name + callout wrapping HP onto a second line on 360px",
+          "state": "queued"
         },
         {
           "id": "140",
@@ -193,6 +203,11 @@
         {
           "id": "cloud-run-deploy-path",
           "title": "مسار نشر Cloud Run: نكمل بـ Cloud Shell ولا Service Account للنشر التلقائي؟",
+          "state": "waiting"
+        },
+        {
+          "id": "miniboss-hp-curve",
+          "title": "منحنى الميني بوس (15–20ث ببناء عادي): ينمو خطياً ×4.2 حتى الدقيقة 14 بدل ×59 الحالي، ولا نترك ×59؟",
           "state": "waiting"
         }
       ]
