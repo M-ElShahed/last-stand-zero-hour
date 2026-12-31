@@ -429,3 +429,16 @@ test('a failure that will not fix itself stops offering the controls', async () 
   assert.equal((source.match(/if \(error\.permanent\) shutDown\(root, error\.message\);/g) || []).length, 2);
   assert.match(source, /for \(const button of root\.querySelectorAll\('\.act\[data-item\]'\)\) button\.disabled = true;/);
 });
+
+test('the board paints before anything that can fail', async () => {
+  const source = await read('../public/qa/board.js');
+  // The first render must happen before the module that can 404 is asked for. The live site answers a
+  // missing file with the app's HTML and a 200, so a browser given that as a module rejects it - and a
+  // page that waits for it first sits on "بتحمّل…" with nothing to say.
+  const firstRender = source.indexOf('\n  render();');
+  const moduleLoad = source.indexOf("await import('./feedback.js')");
+  assert.ok(firstRender > -1 && moduleLoad > -1, 'the boot sequence changed shape');
+  assert.ok(firstRender < moduleLoad, 'the board waits for the write module before it paints');
+  assert.match(source, /catch \{\s*\n\s*feedback = null;/, 'a failed module load is not caught');
+  assert.match(source, /state: 'unavailable',\s*\n\s*message:/, 'a failed module load leaves the page with no explanation');
+});

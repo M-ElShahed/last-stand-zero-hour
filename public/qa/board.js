@@ -203,8 +203,12 @@ async function boot() {
     submissions = {};
   }
 
-  const feedback = await import('./feedback.js');
-  let session = await feedback.getSession();
+  // The board paints before anything that can fail. If the write module never arrives - a soft 404 that
+  // serves the app's HTML instead of JavaScript, a blocked CDN - he still gets the board, read-only, with
+  // a sentence saying why. Waiting for the module before the first paint is how a page ends up stuck on
+  // "بتحمّل…" with no explanation.
+  let feedback = null;
+  let session = { state: 'checking' };
   let current = null;
 
   const form = () => document.getElementById('bug-form');
@@ -219,7 +223,7 @@ async function boot() {
 
   async function onSubmit(event) {
         event.preventDefault();
-        if (!current) return;
+        if (!current || !feedback) return;
         const text = document.getElementById('bug-text').value.trim();
         const note = document.getElementById('bug-note');
         if (text.length < 3) {
@@ -297,7 +301,7 @@ async function boot() {
         return;
       }
 
-      if (act === 'approve' || act === 'reject') {
+      if ((act === 'approve' || act === 'reject') && feedback) {
         const { item, tab, title } = button.dataset;
         for (const b of root.querySelectorAll(`.act[data-item="${CSS.escape(item)}"]`)) b.disabled = true;
         showLine(root, item, 'بنكتب…', 'pending');
@@ -318,6 +322,20 @@ async function boot() {
     });
 
   render();
+
+  // Only now does the page ask for the module that can fail, and it paints again when it has an answer.
+  try {
+    feedback = await import('./feedback.js');
+    session = await feedback.getSession();
+  } catch {
+    feedback = null;
+    session = {
+      state: 'unavailable',
+      message: 'أداة الكتابة مش حملت على الصفحة دي. جرّب تحديث الصفحة، ولو فضلت كده ابعت ملاحظتك في جروب pachat.',
+    };
+  }
+  render();
+
   const known = new Set(Array.from(root.querySelectorAll('[data-tab]'), (tab) => tab.dataset.tab));
   const wanted = decodeURIComponent(location.hash.replace(/^#/, ''));
   if (known.has(wanted)) selectTab(root, wanted);
