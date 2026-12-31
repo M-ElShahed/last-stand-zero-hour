@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T18:48:53Z",
+  "generatedAt": "2026-12-31T18:53:03Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,16 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "157",
+          "title": "Endless idle: stop the whole run, not just the clock",
+          "state": "merged"
+        },
+        {
+          "id": "155",
+          "title": "QA board: a write path, and a reader that acts on it",
+          "state": "merged"
+        },
+        {
           "id": "152",
           "title": "Mini-boss HP: the owner's curve, in three segments",
           "state": "merged"
@@ -153,16 +163,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "157",
-          "title": "Endless idle: stop the whole run, not just the clock",
-          "state": "review"
-        },
-        {
-          "id": "155",
-          "title": "QA board: a write path, and a reader that acts on it",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
