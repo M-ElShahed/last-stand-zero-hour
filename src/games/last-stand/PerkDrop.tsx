@@ -81,12 +81,17 @@ export const PerkDrop: React.FC<PerkDropProps> = ({ ready, isAr, runEnded, engin
       {!choices && (
         <button
           type="button"
-          className="reward-toast-pill interactive"
+          className="reward-toast-pill perk-chip-ready interactive"
           onClick={open}
           data-testid="perk-chip"
           style={{
             cursor: 'pointer',
-            border: '1px solid rgba(251,191,36,0.75)',
+            // The contrast lives here, not in `.perk-chip-ready`: this inline style wins over any
+            // class rule, so a brighter border declared in CSS would be dead code that looks right
+            // in the stylesheet and changes nothing on the phone. Same 1px width on purpose - a
+            // border on an auto-height button is part of its box, so widening it would make the chip
+            // 1px taller and undo the one thing the pulse is allowed to promise.
+            border: '1px solid rgba(253,224,71,0.95)',
             background: 'rgba(251,191,36,0.18)',
             color: '#fde047',
             fontWeight: 900,

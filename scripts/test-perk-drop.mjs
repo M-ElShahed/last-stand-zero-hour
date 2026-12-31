@@ -99,6 +99,63 @@ test('a chip appears when a drop is owed, with the words a player reads', () => 
   assert.match(html, /interactive/, 'the HUD swallows taps on anything without the interactive class');
 });
 
+test('a drop that is owed pulses in place, and the pulse is actually wired', async () => {
+  const html = render({ ready: true, runEnded: false });
+  assert.match(html, /perk-chip-ready/, 'the chip carries the ready class');
+
+  // A class with no rule behind it, or a rule naming a keyframe that does not exist, looks right in
+  // the markup and does nothing on the phone. That is the wiring failure this repo keeps hitting, so
+  // it is asserted rather than assumed.
+  const css = await readSource('src/styles.css');
+  const block = /\.perk-chip-ready\s*\{([^}]*)\}/.exec(css);
+  assert.ok(block, '.perk-chip-ready must have a rule');
+  const animation = /animation:\s*([A-Za-z0-9_-]+)/.exec(block[1]);
+  assert.ok(animation, 'the ready class must set an animation');
+  assert.match(css, new RegExp(`@keyframes\\s+${animation[1]}\\b`), `no @keyframes ${animation[1]} to run`);
+
+  // And it must not grow the chip: the boss bar sits directly above this area, and a notice that
+  // adds height covers the thing the player is shooting at. `scale` is a transform, so it costs none.
+  assert.doesNotMatch(block[1], /(^|[^-])padding\s*:/, 'the pulse must not change the chip\'s box');
+  // No border either: a border this class could win would be part of the button's box and make it
+  // taller, and one it cannot win is dead code. The contrast lives in the inline style.
+  assert.doesNotMatch(block[1], /(^|[^-])border\s*:/, 'the pulse must not touch the border');
+  assert.doesNotMatch(block[1], /(^|[^-])(height|width)\s*:/, 'the pulse must not change the chip\'s size');
+  // The movement itself has to be a transform, in the keyframes: animating width or height would
+  // reflow the HUD and push the boss bar around every second and a half.
+  const frames = new RegExp(`@keyframes\\s+${animation[1]}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(css);
+  assert.ok(frames, 'the keyframes must have a body');
+  assert.match(frames[1], /transform:\s*scale/, 'the movement comes from a transform');
+  assert.doesNotMatch(frames[1], /(^|[^-])(height|width)\s*:/, 'and never from a box the layout measures');
+});
+
+test('the contrast reaches the element that wins, and does not grow it', () => {
+  const html = render({ ready: true, runEnded: false });
+
+  // The chip's border is set inline by the component, and an inline style beats any class rule. The
+  // first version of this change declared a brighter, wider border in `.perk-chip-ready`: it read
+  // correctly in the stylesheet, lost to the inline style on the phone, and changed nothing. So the
+  // assertion is about the style that actually applies.
+  const chip = html.slice(html.indexOf('data-testid="perk-chip"'));
+  assert.match(chip.slice(0, 400), /border:1px solid rgba\(253,224,71,0\.95\)/, 'the ready border is the bright one');
+
+  // And it stays 1px: a border on an auto-height button is part of its box, so a wider border makes
+  // the chip taller, which is exactly what the pulse promises not to do.
+  assert.doesNotMatch(chip.slice(0, 400), /border:1\.5px/, 'the border width must not change');
+});
+
+test('a player who asked for less motion still gets a still, visible chip', async () => {
+  const css = await readSource('src/styles.css');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, 'the pulse must have a still fallback');
+  // Scoped to the media block's own body. "Everything after the media query" reaches the rest of
+  // the stylesheet, which contains another `animation: none`, and an assertion that can be satisfied
+  // from outside the block passes on the bug it was written to catch.
+  const media = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css);
+  assert.ok(media, 'the reduced-motion block must have a body');
+  assert.match(media[1], /\.perk-chip-ready/, 'the fallback is for this chip');
+  assert.match(media[1], /animation:\s*none/, 'and it stops the movement');
+  assert.match(media[1], /box-shadow/, 'while keeping a glow, so the drop is still noticeable');
+});
+
 test('the Arabic chip is Arabic', () => {
   const html = render({ ready: true, runEnded: false, isAr: true });
   assert.match(html, /إمداد تكتيكي/);
@@ -114,6 +171,45 @@ test('the picker is not up until the player taps', () => {
   const html = render({ ready: true, runEnded: false });
   assert.doesNotMatch(html, /TACTICAL SUPPLY DROP/, 'the modal must not be open on its own');
   assert.doesNotMatch(html, /Incendiary Rounds/);
+});
+
+const pickerPath = fileURLToPath(new URL('../src/components/PerkPickerModal.tsx', import.meta.url));
+const picker = await import(await loadTsx(pickerPath));
+
+const renderPicker = (props) =>
+  renderToStaticMarkup(React.createElement(picker.PerkPickerModal, { choices: CARDS, isAr: false, onSelect: () => {}, ...props }));
+
+test('the three perk cards sit side by side, not stacked', () => {
+  const html = renderPicker({});
+  assert.equal((html.match(/data-testid="perk-card"/g) ?? []).length, 3, 'one card per choice');
+  assert.match(html, /flex-direction:row/, 'the cards are a row, so the player compares instead of reading a list');
+  assert.doesNotMatch(html, /flex-direction:column;gap:9/, 'the old stacked column is gone');
+});
+
+test('a card can shrink to the width a 360-wide phone leaves it', () => {
+  const html = renderPicker({});
+  // On a 360-wide screen the box is 360 minus 18 a side of backdrop, 16 a side of padding and 1.5 a
+  // side of border: 289 of content, and three cards with two 8px gaps is 91 pixels each. Without
+  // these two properties the cards keep their content width and the row runs off the phone instead.
+  //
+  // Scoped to the card's own style, not the whole markup: there is a second `minWidth: 0` on the
+  // inner text block, and an assertion that matches either one passes while the card itself has lost
+  // the property it needs.
+  const firstCard = html.slice(html.indexOf('data-testid="perk-card"')).slice(0, 320);
+  assert.match(firstCard, /flex:1 1 0/, 'the cards share the row equally');
+  assert.match(firstCard, /min-width:0/, 'and are allowed to go narrower than their content');
+});
+
+test('each card stacks its icon over its words, because 91px does not fit them side by side', () => {
+  const html = renderPicker({});
+  const firstCard = html.slice(html.indexOf('data-testid="perk-card"'));
+  assert.match(firstCard.slice(0, 500), /flex-direction:column/, 'the card itself is a column');
+  assert.match(firstCard.slice(0, 500), /width:30px/, 'the icon shrinks to leave room for the words');
+});
+
+test('the Arabic picker is Arabic and the English one is not', () => {
+  assert.match(renderPicker({ isAr: true }), /رصاص حارق/);
+  assert.doesNotMatch(renderPicker({ isAr: false }), /رصاص حارق/);
 });
 
 test('the tap asks the engine for the hand and shows the cards it gets', () => {
