@@ -52,7 +52,16 @@ export const ENDLESS_WAVE_HP_GROWTH = 1.12;
  * separate question that this change does not answer.
  */
 export const MINI_BOSS_HP_FIRST_WAVE = 7;
-/** Last wave on the unchanged curve: minute four. */
+/**
+ * Last wave on the unchanged curve: minute four.
+ *
+ * What this deliberately does not answer: a mini-boss still dies in about eight and a half seconds at
+ * minute two, and that is where the complaint started - it dies before the player sees it. Zaki raised
+ * it on 31 December as the real problem, and it was left out of the decision on purpose, because the
+ * owner was choosing the shape of the late curve and said the opening should not move. If this comes
+ * back as a player complaint it will look new and will not be: it is this, and it needs its own numbers
+ * rather than a nudge to the segments below.
+ */
 export const MINI_BOSS_HOLD_TO_WAVE = 13;
 /** Minute eight, where the second segment ends. */
 export const MINI_BOSS_RAMP_TO_WAVE = 25;
