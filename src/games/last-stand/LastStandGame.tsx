@@ -2348,24 +2348,6 @@ export default function LastStandGame(props: GameShellProps) {
             {/* Boss HP Bar + Phase Status */}
             {hud.bossName && hud.bossMaxHp > 0 && (
               <div className="boss-bar">
-                {hud.bossBanner && (
-                  <div
-                    style={{
-                      marginBottom: 5,
-                      padding: '4px 10px',
-                      borderRadius: 8,
-                      background: 'rgba(245, 158, 11, 0.22)',
-                      border: '1px solid rgba(251, 191, 36, 0.65)',
-                      color: '#fef3c7',
-                      fontSize: 12,
-                      fontWeight: 900,
-                      textAlign: 'center',
-                      letterSpacing: '0.03em',
-                    }}
-                  >
-                    {hud.bossBanner}
-                  </div>
-                )}
                 <div
                   style={{
                     fontSize: 11,
@@ -2386,18 +2368,39 @@ export default function LastStandGame(props: GameShellProps) {
                   >
                     ⚠ {hud.bossName} — {hud.bossHp}/{hud.bossMaxHp}
                   </span>
-                  <span style={{ color: hud.bossPhaseShielded ? '#fbbf24' : hud.bossEnraged ? '#f87171' : '#e2e8f0', whiteSpace: 'nowrap' }}>
-                    {hud.bossPhaseShielded
-                      ? isAr
-                        ? `🛡 درع الطور ${hud.bossPhase}/${hud.bossPhaseMax}`
-                        : `🛡 PHASE ${hud.bossPhase}/${hud.bossPhaseMax} SHIELD`
-                      : hud.bossAgeEnrage
-                        ? hud.bossEnraged
-                          ? isAr
-                            ? '🔥 غاضب!'
-                            : '🔥 ENRAGED!'
-                          : `P${hud.bossPhase}/${hud.bossPhaseMax} · ⏱ ${hud.bossEnrageLeft}s`
-                        : `PHASE ${hud.bossPhase}/${hud.bossPhaseMax}`}
+                  {/*
+                    The phase warning lives on this line, not in a panel above it. As a panel it was
+                    a block with padding and a bottom margin, so it grew the boss bar upward into the
+                    road and covered the boss it was warning about: measured at the phase-change
+                    frame, 73% of the boss on a 390-wide screen and 72% on a 360. A warning that hides
+                    the thing it tells you to watch is worse than no warning. Here it takes the slot
+                    the phase counter already occupies, so the row's height does not change.
+                  */}
+                  <span
+                    style={{
+                      color: hud.bossBanner
+                        ? '#fde68a'
+                        : hud.bossPhaseShielded
+                          ? '#fbbf24'
+                          : hud.bossEnraged
+                            ? '#f87171'
+                            : '#e2e8f0',
+                      textShadow: hud.bossBanner ? '0 0 8px rgba(253, 224, 71, 0.95)' : undefined,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {hud.bossBanner ??
+                      (hud.bossPhaseShielded
+                        ? isAr
+                          ? `🛡 درع الطور ${hud.bossPhase}/${hud.bossPhaseMax}`
+                          : `🛡 PHASE ${hud.bossPhase}/${hud.bossPhaseMax} SHIELD`
+                        : hud.bossAgeEnrage
+                          ? hud.bossEnraged
+                            ? isAr
+                              ? '🔥 غاضب!'
+                              : '🔥 ENRAGED!'
+                            : `P${hud.bossPhase}/${hud.bossPhaseMax} · ⏱ ${hud.bossEnrageLeft}s`
+                          : `PHASE ${hud.bossPhase}/${hud.bossPhaseMax}`)}
                   </span>
                 </div>
                 <div className="bar-wrap" style={{ height: 11 }}>

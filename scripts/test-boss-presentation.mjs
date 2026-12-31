@@ -133,3 +133,19 @@ test('a per-spawn size does not follow a rig back into the pool', async () => {
     'both rig builders (the GLB path and the fallback) must record the scale they were built at'
   );
 });
+
+test('a phase warning does not grow a panel over the boss', async () => {
+  const screen = await read('src/games/last-stand/LastStandGame.tsx');
+  // As a block above the bar it carried padding and a bottom margin, so it grew the boss bar upward
+  // into the road: 73% of the boss covered at the phase-change frame on a 390-wide screen, 72% on a
+  // 360. A warning that hides the thing it tells you to watch is worse than no warning.
+  assert.equal(
+    /\{hud\.bossBanner && \(/.test(screen),
+    false,
+    'the phase warning must not render as its own block above the bar'
+  );
+  assert.ok(
+    screen.includes('hud.bossBanner ??'),
+    'it must take the slot the phase counter already occupies, so the row height does not change'
+  );
+});
