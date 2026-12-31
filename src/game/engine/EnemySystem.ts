@@ -56,11 +56,13 @@ export interface EnemyStatInput {
   wave: number;
   normalMaxHp: number;
   roadSpeed: number;
+  /** Endless only: which boss this is. Absent means a main boss, which keeps the wave curve. */
+  bossKind?: 'mini' | 'main';
 }
 
 /** One enemy, with its archetype stats and the stage's scaling applied. */
 export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
-  const { id, type, rig, stage, runMode, wave, normalMaxHp, roadSpeed } = input;
+  const { id, type, rig, stage, runMode, wave, normalMaxHp, roadSpeed, bossKind } = input;
   const stageScale = stage ? stage.zombieHpScale : 1;
   const waveScale = runMode === 'endless' ? Math.pow(1.12, wave - 1) : 1;
   const totalHpScale = stageScale * waveScale;
@@ -109,7 +111,7 @@ export function buildZombieEntity(input: EnemyStatInput): ZombieEntity {
   } else if (type === 'boss') {
     // The formula lives in bossHp.ts so a balance harness can read it without a rig or a renderer.
     // It already carries the stage and wave scaling, so the shared multiply below skips bosses.
-    bossTotalHp = bossHpForStage(stage, runMode, wave, LIBERATION_BOSS_BASE_HP);
+    bossTotalHp = bossHpForStage(stage, runMode, wave, LIBERATION_BOSS_BASE_HP, bossKind);
     ownWalkSpeed = 1.75;
     damage = Math.round(normalMaxHp * 0.22);
     radius = 1.7;

@@ -14,6 +14,10 @@ export const STATE_LABELS = {
   planned: 'مسودة شغّالة',
   queued: 'في الكيو',
   waiting: 'مستني قرارك',
+  // A decision the owner has answered. Added with the mini-boss curve, the first item to leave
+  // `waiting`; without a label the board would print the raw state name at him.
+  decided: 'اتقرر',
+  rejected: 'مرفوض',
 };
 
 const esc = (value) =>

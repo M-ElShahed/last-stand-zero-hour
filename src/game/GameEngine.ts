@@ -1334,7 +1334,11 @@ export class GameEngine {
     this.onInfectedDiscovered?.(type);
   }
 
-  private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40): ZombieEntity {
+  /**
+   * `bossKind` is Endless only, and it has to be given at spawn rather than stamped afterwards: the
+   * boss's max HP is decided here, and a mini-boss and a main boss no longer share a curve.
+   */
+  private spawnZombie(type: ZombieArchetype, xPos?: number, zPos = -40, bossKind?: 'mini' | 'main'): ZombieEntity {
     this.enemiesSpawned += 1;
     this.maybeSpotlight(type);
     this.noteInfectedSeen(type);
@@ -1350,6 +1354,7 @@ export class GameEngine {
       wave: this.wave,
       normalMaxHp: this.normalMaxHp,
       roadSpeed: ROAD_SPEED,
+      bossKind,
     });
     this.zombies.push(entity);
     if (type === 'boss') {
@@ -2988,7 +2993,7 @@ export class GameEngine {
       // turns over: a boss due at 120s must appear at 120s, not at the next 20s wave boundary.
       if (!this.runEnded && this.runMode === 'endless') {
         for (const event of bossEventsBetween(this.prevRunTime, this.runTime)) {
-          const boss = this.spawnZombie('boss', 0, -42);
+          const boss = this.spawnZombie('boss', 0, -42, event.kind);
           // The clock says which boss this is; the phase table needs it to know what escort it
           // brings, and Endless used to throw that away here.
           boss.bossEndlessKind = event.kind;
