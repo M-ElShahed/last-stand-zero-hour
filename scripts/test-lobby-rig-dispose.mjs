@@ -64,3 +64,11 @@ test('the swap site releases the rig it replaces instead of only detaching it', 
     'the old rig has to be released before the replacement is built'
   );
 });
+
+test('the run boundary releases the combat hero rig too', () => {
+  const start = engineSrc.indexOf('private clearCombatWorld');
+  const release = engineSrc.indexOf('this.disposeLobbyRig(this.heroRig.root)', start);
+  const drop = engineSrc.indexOf('this.heroRig = null', start);
+  assert.ok(release !== -1, 'the combat hero rig was dropped at the run boundary the same way, one rig per run');
+  assert.ok(release < drop, 'release it before the reference goes');
+});

@@ -1251,7 +1251,10 @@ export class GameEngine {
     this.squadRigs = [];
     this.squadPool = [];
     this.zombiePool.clear();
-    this.heroRig = null;
+    if (this.heroRig) {
+      this.disposeLobbyRig(this.heroRig.root);
+      this.heroRig = null;
+    }
     this.bossEntity = null;
   }
 
