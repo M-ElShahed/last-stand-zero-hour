@@ -154,11 +154,6 @@
           "state": "planned"
         },
         {
-          "id": "149",
-          "title": "Perk drop HUD: resolve 360px collision between Supply Drop chip and grenade button",
-          "state": "queued"
-        },
-        {
           "id": "148",
           "title": "CI browser tests: assert real rendered card layout and scrollWidth <= clientWidth",
           "state": "queued"
