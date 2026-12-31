@@ -13,8 +13,8 @@
 import * as THREE from 'three';
 import type { CityId } from './cities';
 import { buildDetailedHighwaySegments, createSkyBackdrop } from './environment';
-import { buildNightHighwaySegments, createNightSkyBackdrop } from './nightEnvironment';
-import { nightLookFor } from './nightLook';
+import { cityLookFor } from './cityLook';
+import { buildCitySegments, createCitySky } from './cityStreet';
 
 export interface CombatEnvironmentOptions {
   /** The act whose sky and road are drawn, from the run's current chapter. */
@@ -35,14 +35,13 @@ export interface CombatEnvironment {
  * baked to one mesh per material in `buildDetailedHighwaySegments`.
  */
 export function assembleRoadInto(target: THREE.Group, options: CombatEnvironmentOptions): CombatEnvironment {
-  const nightCity = nightLookFor(options.cityId) ? options.cityId : undefined;
-  const skyBackdrop = nightCity
-    ? createNightSkyBackdrop(nightCity)
-    : createSkyBackdrop(options.actId, options.cityId);
+  // A stage is fought on its city's own street. An endless run has no city, and keeps the act's.
+  const city = cityLookFor(options.cityId) ? options.cityId : undefined;
+  const skyBackdrop = city ? createCitySky(city) : createSkyBackdrop(options.actId, options.cityId);
   target.add(skyBackdrop);
 
-  const segments = nightCity
-    ? buildNightHighwaySegments(24, nightCity)
+  const segments = city
+    ? buildCitySegments(24, city)
     : buildDetailedHighwaySegments(options.actId, 24, options.cityId);
   for (const segment of segments) target.add(segment);
 

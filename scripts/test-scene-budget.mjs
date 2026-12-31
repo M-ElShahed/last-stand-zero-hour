@@ -124,12 +124,12 @@ function measure(root) {
  * fighters, zombies, gates, barrels, projectiles. Those are dynamic and are not in this number, and the
  * comment says so rather than implying the budget is the frame.
  *
- * Measured on Alexandria, a daylight city. Cairo is fought at night on a street of its own, which
- * `test-night-look.mjs` holds to a lower number.
+ * Measured on the endless road, which has no city. Each campaign city is fought on a street of its own,
+ * and `test-city-look.mjs` holds all fifteen to a lower number.
  */
 function combatEnvironment() {
   const group = new three.Group();
-  const built = combatEnvironmentModule.assembleRoadInto(group, { actId: 1, cityId: 'alexandria' });
+  const built = combatEnvironmentModule.assembleRoadInto(group, { actId: 1 });
   return { group, segments: built.segments };
 }
 
@@ -177,7 +177,7 @@ test('the counter measures the group the engine fills, not a scene this file inv
   // adds to that group - a prop, a cornice, a new piece of road furniture - moves the number and fails
   // the ratchet below.
   const probe = new three.Group();
-  combatEnvironmentModule.assembleRoadInto(probe, { actId: 1, cityId: 'alexandria' });
+  combatEnvironmentModule.assembleRoadInto(probe, { actId: 1 });
   const before = measure(probe).drawCalls;
   probe.add(new three.Mesh(new three.BoxGeometry(1, 1, 1), new three.MeshStandardMaterial()));
   const after = measure(probe).drawCalls;
