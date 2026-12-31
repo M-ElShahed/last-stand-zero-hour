@@ -139,11 +139,6 @@
           "state": "planned"
         },
         {
-          "id": "143",
-          "title": "Boss phase HUD: move phase callout onto the bar label instead of the 88px panel",
-          "state": "queued"
-        },
-        {
           "id": "140",
           "title": "Endless boss HUD: keep a live boss bar when one overlapping boss dies",
           "state": "queued"
