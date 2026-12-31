@@ -17,8 +17,28 @@ const SDK_BASE = `https://www.gstatic.com/firebasejs/${SDK_VERSION}`;
 /** Where the config comes from. Written next to the board by scripts/build-qa-board.mjs. */
 const CONFIG_URL = './qa-firebase.json';
 
-/** One line of explanation the board can show when the controls are not usable. */
-export class FeedbackError extends Error {}
+/**
+ * One line of explanation the board can show when the controls are not usable.
+ *
+ * `permanent` means trying again will not help until somebody changes something, so the page stops
+ * offering the controls instead of letting him tap five of them and watch five failures. The message is
+ * written for him, not for us: it says what is wrong in plain Arabic and what he can do instead. It never
+ * says "permission-denied", because he is not going to debug Firestore and he should not have to.
+ */
+export class FeedbackError extends Error {
+  constructor(message, { permanent = false } = {}) {
+    super(message);
+    this.permanent = permanent;
+  }
+}
+
+/** What he sees when the server is not ready to take a write yet. */
+export const NOT_OPEN_YET =
+  'الكتابة لسه مش متفتحة على السيرفر. محتاجة خطوة إعداد واحدة بتتعمل من الكمبيوتر مش من الموبايل، وهتتظبط قبل النشر. لحد ساعتها ابعت ملاحظتك في جروب pachat وهي هتوصل.';
+
+/** What he sees when the page cannot load the tools it needs. */
+export const TOOLS_UNAVAILABLE =
+  'أداة الكتابة مش حملت على الصفحة دي (يمكن الشبكة). جرّب تحديث الصفحة، ولو فضلت كده ابعت ملاحظتك في جروب pachat.';
 
 let sdkPromise = null;
 
@@ -30,9 +50,7 @@ function loadSdk() {
       import(`${SDK_BASE}/firebase-firestore.js`),
     ]).catch((error) => {
       sdkPromise = null;
-      throw new FeedbackError(
-        `مكتبة Firebase مش حملت (${error && error.message ? error.message : 'الشبكة'}). الكتابة مش هتشتغل.`,
-      );
+      throw new FeedbackError(TOOLS_UNAVAILABLE, { permanent: true });
     });
   }
   return sdkPromise;
@@ -45,7 +63,7 @@ async function context() {
     contextPromise = (async () => {
       const [config, [appMod, authMod, storeMod]] = await Promise.all([
         fetch(CONFIG_URL, { cache: 'no-store' }).then((r) => {
-          if (!r.ok) throw new FeedbackError('ملف إعدادات Firebase مش موجود جانب اللوحة.');
+          if (!r.ok) throw new FeedbackError(TOOLS_UNAVAILABLE, { permanent: true });
           return r.json();
         }),
         loadSdk(),
@@ -133,7 +151,7 @@ function platform() {
 export async function submitFeedback(input) {
   const ctx = await context();
   const { db, storeMod, auth } = ctx;
-  if (!auth.currentUser) throw new FeedbackError('مش مسجّل دخول، فمفيش حاجة تتبعت.');
+  if (!auth.currentUser) throw new FeedbackError('محتاج تسجّل دخول الأول عشان اللي بتكتبه يتسجل باسمك.');
 
   const payload = {
     ownerId: auth.currentUser.uid,
@@ -155,9 +173,12 @@ export async function submitFeedback(input) {
     // permission-denied is the one failure worth naming: it means the rules for this collection have not
     // been published yet, and telling the owner that is more useful than the raw Firebase string.
     const code = error?.code || '';
-    const message = /permission-denied/i.test(code)
-      ? 'السيرفر رفض الكتابة (permission-denied): قواعد Firestore للمجموعة دي لسه منتشرتش.'
-      : error?.message || String(error);
-    throw new FeedbackError(message);
+    // permission-denied is the one failure worth naming, and the one worth giving up on: it means the
+    // rules for this collection have not been published, and no amount of tapping will change that.
+    if (/permission-denied/i.test(code)) throw new FeedbackError(NOT_OPEN_YET, { permanent: true });
+    if (/unavailable|network-request-failed|deadline-exceeded/i.test(code)) {
+      throw new FeedbackError('الشبكة مش وصلت للسيرفر. جرّب تاني بعد شوية.');
+    }
+    throw new FeedbackError(error?.message || String(error));
   }
 }

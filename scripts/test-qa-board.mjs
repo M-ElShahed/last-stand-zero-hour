@@ -409,3 +409,23 @@ test('a Firestore document is read into plain fields, including its id', () => {
   assert.equal(record.kind, 'bug');
   assert.equal(record.ownerId, 'u1');
 });
+
+test('the reason a write is unavailable is written for him, not for us', async () => {
+  const source = await read('../public/qa/feedback.js');
+  const notOpen = (source.match(/NOT_OPEN_YET =\s*\n?\s*'([^']+)'/) || [])[1] || '';
+  assert.ok(notOpen.length > 0, 'the not-open message is gone');
+  // The failure that will actually happen first, because the rules deploy comes after this merge.
+  assert.doesNotMatch(notOpen, /permission|denied|firestore|rules|قواعد/i, 'the message talks about Firestore instead of telling him what to do');
+  assert.match(notOpen, /pachat/, 'it does not tell him where to send the note instead');
+  assert.match(notOpen, /الكمبيوتر/, 'it does not say the fix is not something he does on the phone');
+
+  const tools = (source.match(/TOOLS_UNAVAILABLE =\s*\n?\s*'([^']+)'/) || [])[1] || '';
+  assert.match(tools, /pachat/, 'a page that cannot load the tool leaves him with nowhere to go');
+});
+
+test('a failure that will not fix itself stops offering the controls', async () => {
+  const source = await read('../public/qa/board.js');
+  // Both write paths, the vote and the bug form, hand a permanent error to the same shutdown.
+  assert.equal((source.match(/if \(error\.permanent\) shutDown\(root, error\.message\);/g) || []).length, 2);
+  assert.match(source, /for \(const button of root\.querySelectorAll\('\.act\[data-item\]'\)\) button\.disabled = true;/);
+});

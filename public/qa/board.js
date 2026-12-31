@@ -150,6 +150,22 @@ function slotFor(root, itemId) {
   return root.querySelector(`.item[data-id="${CSS.escape(itemId)}"] .mine-slot`);
 }
 
+/**
+ * Turn the page's controls off and say why, in place.
+ *
+ * Used when a failure is not going to fix itself: the reason goes where the banner is, and every control
+ * that would write stops being tappable. The line on the item that failed stays where it is, so he can
+ * see which one it was.
+ */
+function shutDown(root, message) {
+  const banner = root.querySelector('.banner');
+  if (banner) {
+    banner.className = 'banner bad';
+    banner.textContent = message;
+  }
+  for (const button of root.querySelectorAll('.act[data-item]')) button.disabled = true;
+}
+
 function showLine(root, itemId, html, kind) {
   const slot = slotFor(root, itemId);
   if (!slot) return;
@@ -226,6 +242,7 @@ async function boot() {
         } catch (error) {
           note.textContent = `ماوصلتش: ${error.message}`;
           note.className = 'bug-note bad';
+          if (error.permanent) shutDown(root, error.message);
         } finally {
           const send = document.getElementById('bug-send');
           if (send) send.disabled = false;
@@ -293,6 +310,7 @@ async function boot() {
           showLine(root, item, feedbackLine({ kind: 'vote', vote: act, outcome: 'new' }), 'ok');
         } catch (error) {
           showLine(root, item, `✗ ماوصلتش: ${esc(error.message)}`, 'bad');
+          if (error.permanent) shutDown(root, error.message);
         } finally {
           for (const b of root.querySelectorAll(`.act[data-item="${CSS.escape(item)}"]`)) b.disabled = false;
         }
