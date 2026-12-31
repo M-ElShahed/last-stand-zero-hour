@@ -2377,7 +2377,13 @@ export default function LastStandGame(props: GameShellProps) {
                     gap: 8,
                   }}
                 >
-                  <span>
+                  <span
+                    style={
+                      hud.bossArrivalSec > 0
+                        ? { color: '#fde68a', textShadow: '0 0 10px rgba(253, 224, 71, 0.95)' }
+                        : undefined
+                    }
+                  >
                     ⚠ {hud.bossName} — {hud.bossHp}/{hud.bossMaxHp}
                   </span>
                   <span style={{ color: hud.bossPhaseShielded ? '#fbbf24' : hud.bossEnraged ? '#f87171' : '#e2e8f0', whiteSpace: 'nowrap' }}>
