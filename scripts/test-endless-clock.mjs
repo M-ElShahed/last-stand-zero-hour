@@ -12,6 +12,7 @@ const {
   endlessClockAt,
   formatClock,
   isIdle,
+  simulationDt,
 } = await import('../src/game/endlessClock.ts');
 
 /**
@@ -118,4 +119,61 @@ test('a frozen clock on a cadence boundary produces no boss events, frame after 
   }
   assert.equal(prev, 300, 'the clock did not advance while idle');
   assert.equal(fired, 0, 'a frozen clock must not re-fire the boss on every frame');
+});
+
+/**
+ * The bug this closes, stated as the rule it broke: the clock stopped for a quiet player and nothing
+ * else did. Kills kept landing, gold kept being paid, HP kept falling, the combo kept climbing, and the
+ * wave never moved - a player who put the phone down was paid for it, at wave one, for as long as they
+ * stayed alive.
+ */
+test('an idle Endless frame advances the simulation by nothing at all', () => {
+  assert.equal(simulationDt(1 / 60, { runMode: 'endless', idle: true }), 0);
+  assert.equal(simulationDt(0.25, { runMode: 'endless', idle: true }), 0);
+});
+
+test('a playing Endless frame advances by the frame, and a campaign frame ignores idling', () => {
+  assert.equal(simulationDt(1 / 60, { runMode: 'endless', idle: false }), 1 / 60);
+  // Campaign stages end on their timer, so an idle campaign player is still escalated by it.
+  assert.equal(simulationDt(1 / 60, { runMode: 'campaign', idle: true }), 1 / 60);
+});
+
+test('a negative frame cannot run the simulation backwards', () => {
+  assert.equal(simulationDt(-1, { runMode: 'endless', idle: false }), 0);
+});
+
+/**
+ * The wiring, because the defect was wiring: the gate existed and one system read it. A test on
+ * `simulationDt` alone passes with the engine still handing `updateCombat` the raw frame time.
+ */
+test('the engine gates the frame before anything consumes it, and hands the gate to the whole simulation', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+  const loop = engine.slice(engine.indexOf('let dt = rawDt;'), engine.indexOf('this.updateCombat('));
+  assert.ok(loop.length > 0, 'the frame loop moved; this test no longer knows where to look');
+  assert.match(loop, /const simDt = simulationDt\(dt, \{ runMode: this\.runMode, idle: this\.idleNow \}\)/, 'the frame is not gated');
+  assert.match(loop, /this\.elapsed \+= simDt;/, 'the run clock still advances on the ungated frame');
+  assert.match(engine, /this\.updateCombat\(simDt\);/, 'updateCombat still receives the raw frame');
+  assert.doesNotMatch(engine, /this\.updateCombat\(dt\);/, 'a raw-frame call to updateCombat is back');
+  // One answer, not two: the idle decision is made once and read, never recomputed downstream.
+  assert.equal((engine.match(/isIdle\(this\.runTime - this\.lastInputAt\)/g) || []).length, 1, 'idle is computed in more than one place');
+});
+
+/**
+ * The freeze stops the whole run now, so calling a playing player idle costs them the game and not just
+ * the clock. Neither of these players moves a finger across the canvas: one holds a lane, one only taps
+ * the skill buttons, which sit in the HUD and never reach the canvas's pointer handlers.
+ */
+test('a held finger and the skill buttons both count as playing', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+  const held = engine.indexOf('if (this.dragging) this.lastInputAt = this.runTime;');
+  assert.ok(held > 0, 'a finger resting on the screen reads as idle');
+  assert.ok(held < engine.indexOf('this.idleNow =\n'), 'the held finger has to count before idle is decided');
+  for (const action of ['reloadWeapon', 'triggerUltimate', 'throwGrenade']) {
+    const start = engine.indexOf(`public ${action}(): void {`);
+    assert.ok(start > 0, `${action} moved; this test no longer knows where to look`);
+    const body = engine.slice(start, start + 260);
+    assert.match(body, /this\.lastInputAt = this\.runTime;/, `${action} does not count as input`);
+  }
 });

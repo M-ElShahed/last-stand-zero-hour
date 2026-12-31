@@ -135,3 +135,19 @@ export function advanceRunClock(elapsedSec: number, dtSec: number, gate: ClockGa
 export function isIdle(sinceInputSec: number): boolean {
   return atLeast0(sinceInputSec) >= ENDLESS_AFK_SEC;
 }
+
+/**
+ * The slice of a frame the simulation is allowed to advance by.
+ *
+ * Zero while the Endless clock is stopped for a quiet player, because a stopped clock that the rest of
+ * the simulation ignores is not a stopped run - it is a frozen wave with the damage, kills, gold and
+ * combo still running, which pays a player for putting the phone down. Campaign is untouched: its
+ * stages end on their timer.
+ */
+export function simulationDt(
+  dtSec: number,
+  options: { runMode: 'campaign' | 'endless'; idle: boolean }
+): number {
+  if (options.runMode === 'endless' && options.idle) return 0;
+  return atLeast0(dtSec);
+}

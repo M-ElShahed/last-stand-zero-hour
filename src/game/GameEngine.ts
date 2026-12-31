@@ -114,7 +114,7 @@ import { explosionHits } from './combatMath';
 import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
-import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle } from './endlessClock';
+import { advanceRunClock, bossEventsBetween, endlessClockAt, isIdle, simulationDt } from './endlessClock';
 import { redGateStartValue } from './redGate';
 import { applyBulletToGate, deliveredFireRate, gateAppliedValue, gateChargeCeiling, nextShotInterval } from './gateBalance';
 import { gateChargeEase, gateChargeFill, gateAtFlipPoint, gatePullsRemaining } from './gateCharge';
@@ -303,6 +303,13 @@ export class GameEngine {
   private runTime = 0;
   /** Run time of the player's last input, so Endless can tell an idle player from a busy one. */
   private lastInputAt = 0;
+  /**
+   * True while the Endless clock is stopped for a player who has gone quiet.
+   *
+   * One field rather than a fresh `isIdle()` call at each site: the bug this replaces was one system
+   * freezing and the rest not, and two places deciding "are we idle" is how they drift apart again.
+   */
+  private idleNow = false;
   /** Run time at the start of the current frame, so boss windows never re-fire on a frozen clock. */
   private prevRunTime = 0;
   private wave = 1;
@@ -977,12 +984,14 @@ export class GameEngine {
   /** Manual reload. The player can reload early; the magazine is not the only way to make the hole. */
   public reloadWeapon(): void {
     if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    this.lastInputAt = this.runTime;
     this.beginReload();
     this.emitHud();
   }
 
   public triggerUltimate(): void {
     if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    this.lastInputAt = this.runTime;
     if (this.ultimateCharge < 100) return;
 
     sound.unlock();
@@ -1050,6 +1059,7 @@ export class GameEngine {
 
   public throwGrenade(): void {
     if (this.mode !== 'combat' || this.paused || this.runEnded) return;
+    this.lastInputAt = this.runTime;
     if (this.grenades <= 0) return;
 
     sound.unlock();
@@ -2700,7 +2710,20 @@ export class GameEngine {
     if (this.vfxHitStop.isActive()) {
       dt = Math.min(dt, this.vfxHitStop.step(rawDt));
     }
-    this.elapsed += dt;
+    // Endless stops its clock for a player who has gone quiet, so idling cannot escalate them into a
+    // boss they are not fighting. That rule only means anything if the whole simulation stops with it:
+    // this used to gate `runTime` alone, which froze the wave while damage, kills, gold and the combo
+    // kept running on the raw frame time - an idle player was paid for standing still, at wave one,
+    // for as long as they stayed alive. The gate is here, before anything consumes `dt`, so a system
+    // added later cannot quietly opt out of it.
+    //
+    // A finger resting on the screen is a player holding a lane, not a quiet one. A still finger sends
+    // no pointermove, so without this the whole run would stop under somebody who is playing it.
+    if (this.dragging) this.lastInputAt = this.runTime;
+    this.idleNow =
+      this.mode === 'combat' && this.runMode === 'endless' && isIdle(this.runTime - this.lastInputAt);
+    const simDt = simulationDt(dt, { runMode: this.runMode, idle: this.idleNow });
+    this.elapsed += simDt;
 
     if (this.mode === 'lobby') {
       if (this.lobbyHeroRig) {
@@ -2724,7 +2747,7 @@ export class GameEngine {
       }
     }
 
-    this.updateCombat(dt);
+    this.updateCombat(simDt);
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -2738,9 +2761,9 @@ export class GameEngine {
       this.mutator.enemySpeedMult;
 
     if (!this.runEnded) {
-      // Endless stops its clock for a player who has gone quiet, so idling cannot escalate them
-      // into a boss they are not fighting. Campaign keeps its timer running: its stages end on it.
-      const idle = this.runMode === 'endless' && isIdle(this.runTime - this.lastInputAt);
+      // Campaign keeps its timer running: its stages end on it. Endless decides once, in the frame
+      // loop, and hands the whole simulation the same answer.
+      const idle = this.idleNow;
       // The window for boss events is the time actually elapsed this frame. While the clock is
       // stopped it is empty, so a frozen clock sitting on a 120s or 300s multiple cannot spawn a
       // boss on every frame.
