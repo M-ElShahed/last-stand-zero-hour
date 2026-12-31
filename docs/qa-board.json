@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T02:05:15Z",
+  "generatedAt": "2026-12-31T02:29:51Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "134",
+          "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
+          "state": "merged"
+        },
+        {
           "id": "138",
           "title": "QA board: one run at a time, and never cancel one that is writing",
           "state": "merged"
@@ -114,11 +119,6 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "134",
-          "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
-          "state": "review"
-        },
-        {
           "id": "141",
           "title": "QA board: prove the generator writes the same board twice",
           "state": "review"
@@ -132,6 +132,11 @@
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
           "state": "planned"
+        },
+        {
+          "id": "143",
+          "title": "Boss phase HUD: move phase callout onto the bar label instead of the 88px panel",
+          "state": "queued"
         },
         {
           "id": "140",
