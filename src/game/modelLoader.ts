@@ -333,6 +333,31 @@ class ModelAssetStore {
     return wrapper;
   }
 
+  /**
+   * Registers shared hero GLB geometries and materials so rig cleanup keeps cached templates intact.
+   *
+   * A rig is built from `SkeletonUtils.clone`, which shares geometry and material references with
+   * the cached scene; disposing them from a rig would pull the template out from under every later
+   * rig for that hero.
+   */
+  public collectProtectedHeroAssets(
+    geometries: Set<THREE.BufferGeometry>,
+    materials: Set<THREE.Material>
+  ): void {
+    for (const asset of Object.values(this.heroes)) {
+      if (!asset) continue;
+      asset.scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (mesh.geometry) geometries.add(mesh.geometry);
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m) materials.add(m);
+        }
+      });
+    }
+  }
+
   /** Registers shared prop GLB geometries and materials so scene cleanup keeps cached templates intact. */
   public collectProtectedPropAssets(
     geometries: Set<THREE.BufferGeometry>,
