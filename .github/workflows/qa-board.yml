@@ -14,6 +14,17 @@ on:
 permissions:
   contents: write
 
+# One board run at a time, and never cancel one that is already writing.
+#
+# A merge fires `push` and `pull_request: closed` together, an issue edit fires a third, and all
+# three regenerate the same two files and push them. Left to race, they reject each other with
+# `fetch first` and the merge's board update is the one that loses. Serialised, each run starts from
+# whatever the last one published, so the loser of the race finds the board already current - which
+# the check below now recognises as a pass rather than a failure.
+concurrency:
+  group: qa-board
+  cancel-in-progress: false
+
 jobs:
   regenerate:
     # Skip our own commit, or this loops forever.
