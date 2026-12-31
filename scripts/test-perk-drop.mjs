@@ -116,6 +116,45 @@ test('the picker is not up until the player taps', () => {
   assert.doesNotMatch(html, /Incendiary Rounds/);
 });
 
+const pickerPath = fileURLToPath(new URL('../src/components/PerkPickerModal.tsx', import.meta.url));
+const picker = await import(await loadTsx(pickerPath));
+
+const renderPicker = (props) =>
+  renderToStaticMarkup(React.createElement(picker.PerkPickerModal, { choices: CARDS, isAr: false, onSelect: () => {}, ...props }));
+
+test('the three perk cards sit side by side, not stacked', () => {
+  const html = renderPicker({});
+  assert.equal((html.match(/data-testid="perk-card"/g) ?? []).length, 3, 'one card per choice');
+  assert.match(html, /flex-direction:row/, 'the cards are a row, so the player compares instead of reading a list');
+  assert.doesNotMatch(html, /flex-direction:column;gap:9/, 'the old stacked column is gone');
+});
+
+test('a card can shrink to the width a 360-wide phone leaves it', () => {
+  const html = renderPicker({});
+  // The modal is capped at 380 and the backdrop takes 18 a side, so on a 360-wide screen the content
+  // box is 292: three cards and two 8px gaps is 92 pixels each. Without these two properties the
+  // cards keep their content width and the row runs off the phone instead.
+  //
+  // Scoped to the card's own style, not the whole markup: there is a second `minWidth: 0` on the
+  // inner text block, and an assertion that matches either one passes while the card itself has lost
+  // the property it needs.
+  const firstCard = html.slice(html.indexOf('data-testid="perk-card"')).slice(0, 320);
+  assert.match(firstCard, /flex:1 1 0/, 'the cards share the row equally');
+  assert.match(firstCard, /min-width:0/, 'and are allowed to go narrower than their content');
+});
+
+test('each card stacks its icon over its words, because 92px does not fit them side by side', () => {
+  const html = renderPicker({});
+  const firstCard = html.slice(html.indexOf('data-testid="perk-card"'));
+  assert.match(firstCard.slice(0, 500), /flex-direction:column/, 'the card itself is a column');
+  assert.match(firstCard.slice(0, 500), /width:30px/, 'the icon shrinks to leave room for the words');
+});
+
+test('the Arabic picker is Arabic and the English one is not', () => {
+  assert.match(renderPicker({ isAr: true }), /رصاص حارق/);
+  assert.doesNotMatch(renderPicker({ isAr: false }), /رصاص حارق/);
+});
+
 test('the tap asks the engine for the hand and shows the cards it gets', () => {
   const engine = stubEngine();
   const dealt = drop.openPerkDrop(engine);

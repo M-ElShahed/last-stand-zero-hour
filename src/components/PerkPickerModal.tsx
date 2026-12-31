@@ -36,23 +36,56 @@ export const PerkPickerModal: React.FC<Props> = ({ choices, isAr, onSelect }) =>
           {isAr ? 'اختر تطويراً للجولة' : 'Choose a Combat Perk'}
         </h3>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+        {/*
+          Side by side, not stacked. Stacked, three cards took three rows and pushed the choice down
+          the screen; the player is choosing between them, and a column makes that a list to read
+          rather than a choice to compare.
+
+          The row is why each card is laid out vertically. The modal is capped at 380 and the
+          backdrop eats 18 a side, so on a 360-wide phone the content box is 292: three cards and two
+          8px gaps leave 92 pixels each, and 102 on a 390. Ninety-two pixels does not fit a 44px icon
+          beside a title, so the icon goes on top and the words under it. `flex: 1 1 0` and
+          `minWidth: 0` are what let a card go below its content's natural width instead of pushing
+          the row wider than the phone.
+        */}
+        <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
           {choices.map((perk) => (
             <button
               key={perk.id}
               type="button"
               onClick={() => onSelect(perk.id)}
               className="perk-card"
-              style={{ borderColor: perk.accent }}
+              data-testid="perk-card"
+              style={{
+                borderColor: perk.accent,
+                flex: '1 1 0',
+                minWidth: 0,
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'flex-start',
+                gap: 6,
+                padding: '9px 6px',
+                textAlign: 'center',
+              }}
             >
-              <div className="perk-icon" style={{ background: `${perk.accent}28`, borderColor: perk.accent }}>
+              <div
+                className="perk-icon"
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 9,
+                  fontSize: 15,
+                  background: `${perk.accent}28`,
+                  borderColor: perk.accent,
+                }}
+              >
                 {perk.icon}
               </div>
-              <div style={{ flex: 1, textAlign: 'start' }}>
-                <div style={{ fontWeight: 900, fontSize: 14, color: '#fff' }}>
+              <div style={{ minWidth: 0, width: '100%' }}>
+                <div style={{ fontWeight: 900, fontSize: 11.5, lineHeight: 1.15, color: '#fff', overflowWrap: 'anywhere' }}>
                   {isAr ? perk.titleAr : perk.titleEn}
                 </div>
-                <div style={{ fontSize: 11.5, color: '#bae6fd', marginTop: 2, lineHeight: 1.35 }}>
+                <div style={{ fontSize: 10, color: '#bae6fd', marginTop: 3, lineHeight: 1.25, overflowWrap: 'anywhere' }}>
                   {isAr ? perk.descAr : perk.descEn}
                 </div>
               </div>
