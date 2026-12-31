@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨١ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٨٠ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -118,6 +118,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "144",
+          "title": "Boss phase warning: on the bar, not on a panel over the boss",
+          "state": "review"
+        },
         {
           "id": "141",
           "title": "QA board: prove the generator writes the same board twice",
