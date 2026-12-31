@@ -10,7 +10,7 @@ import type { CityId } from './cities';
 
 export type Side = 'blocks' | 'sea' | 'field' | 'canyon' | 'port' | 'refinery';
 export type TreeKind = 'palm' | 'broadleaf' | 'jacaranda' | 'acacia' | 'banana' | 'baobab';
-export type FarShape = 'pyramids' | 'sea' | 'hills' | 'skyline' | 'mesa' | 'mountain' | 'cranes' | 'refinery' | 'plain';
+export type FarShape = 'pyramids' | 'harbour' | 'sails' | 'hills' | 'skyline' | 'mesa' | 'mountain' | 'cranes' | 'refinery' | 'plain';
 
 export interface RoadSpec {
   surface: 'asphalt' | 'concrete' | 'dirt' | 'cobble';
@@ -70,26 +70,26 @@ export const STREETS: Record<CityId, StreetSpec> = {
     sky: { stops: ['#04070f', '#0a1426', '#1b2740', '#3d3035'], sun: { x: 222, y: 282, r: 15, rgb: '226, 236, 252' }, clouds: null, far: 'pyramids', farColor: '#141b2a', nearColor: '#080d17' },
   },
   alexandria: {
-    road: { surface: 'asphalt', base: '#50565b', pools: 6, roughness: 0.7, edge: '#e2e4e2', lane: '#e2e4e2', drift: null, shade: null, litter: null },
-    barrier: { style: 'stone', base: '#b9b1a0', stripe: null },
-    verge: 0x9a958a, ground: '#8f8b80', left: 'sea', right: 'blocks',
+    road: { surface: 'asphalt', base: '#565b60', pools: 5, roughness: 0.8, edge: '#f0c02a', lane: '#e2e4e2', drift: null, shade: null, litter: null },
+    barrier: { style: 'rail', base: '#f2f4f2', stripe: null },
+    verge: 0xcabfa6, ground: '#8f8b80', left: 'sea', right: 'blocks',
     /** One wall colour per block, taken in turn. */
-  facade: { style: 'stucco', colors: ['#cbbfa6', '#b7b4ab'], shutter: ['#4d6b62', '#5d6f80'], floors: [10, 16] },
+  facade: { style: 'stucco', colors: ['#e8d8b4', '#d8c4a0', '#e4b890', '#c8d4d0'], shutter: ['#2a6a8a', '#3a7a5a'], floors: [10, 16] },
     trees: { kind: 'palm', perSide: 1 }, lamps: null, cars: [0xd2d4d2, 0xd9a514, 0x4a5a66, 0x7d2a26],
     minibus: [0xe6e4dc, 0x1f6f86], kiosk: 0x2b7a8c, fires: false,
     signs: ['سمك طازة', 'قهوة البحر', 'فندق الكورنيش', 'جيلاتي'], signColors: ['#14506b', '#1f6b5a'],
-    sky: { stops: ['#7f939f', '#93a7b2', '#aebfc8', '#cfdbe0'], sun: null, clouds: '232, 240, 244', far: 'sea', farColor: '#6d8794', nearColor: '#7f919b' },
+    sky: { stops: ['#2f7fc0', '#58a2d8', '#94c8e6', '#e2f0f4'], sun: null, clouds: '255, 255, 255', far: 'harbour', farColor: '#1f62a0', nearColor: '#d8bc88' },
   },
   khartoum: {
-    road: { surface: 'asphalt', base: '#6b5f52', pools: 0, roughness: 1, edge: '#d8c49a', lane: '#d8c8a8', drift: { rgb: '206, 152, 92', amount: 1 }, shade: null, litter: null },
-    barrier: { style: 'jersey', base: '#b08a5e', stripe: null },
-    verge: 0xb98650, ground: '#bd8a54', left: 'blocks', right: 'field',
+    road: { surface: 'asphalt', base: '#625f5b', pools: 0, roughness: 1, edge: '#d8c49a', lane: '#d8c8a8', drift: { rgb: '196, 164, 118', amount: 0.6 }, shade: null, litter: null },
+    barrier: { style: 'jersey', base: '#b0a48e', stripe: null },
+    verge: 0xb09a74, ground: '#b89a6c', left: 'blocks', right: 'field',
     /** One wall colour per block, taken in turn. */
-  facade: { style: 'stucco', colors: ['#b8895a', '#a67648'], shutter: ['#3f6a72', '#6b4a2e'], floors: [4, 7] },
+  facade: { style: 'stucco', colors: ['#c8a47a', '#d8c4a0', '#a88460'], shutter: ['#3f6a72', '#6b4a2e'], floors: [4, 7] },
     trees: { kind: 'palm', perSide: 1 }, lamps: null, cars: [0xc7b79a, 0xd9a514, 0x8a7a62, 0xb8a888],
     minibus: [0xd8c8a4, 0x3a7a4a], kiosk: 0x4a7a86, fires: false,
     signs: ['مطعم النيل', 'شاي وقهوة', 'بقالة البركة', 'صيدلية'], signColors: ['#1f5f6b', '#7a3a1c'],
-    sky: { stops: ['#a8652e', '#c07a3c', '#d6965a', '#dba768'], sun: { x: 300, y: 360, r: 13, rgb: '255, 236, 200' }, clouds: '228, 170, 104', far: 'plain', farColor: '#b57c48', nearColor: '#a86f3e' },
+    sky: { stops: ['#7f98a8', '#a8aca4', '#ccba98', '#dcc8a0'], sun: { x: 300, y: 360, r: 13, rgb: '255, 236, 200' }, clouds: '222, 200, 160', far: 'plain', farColor: '#b8a27c', nearColor: '#a48c64' },
   },
   nairobi: {
     road: { surface: 'concrete', base: '#5f6668', pools: 6, roughness: 0.55, edge: '#e0b52e', lane: '#d6dadb', drift: null, shade: null, litter: ['#4c6a34', '#7a7a34'] },
@@ -158,26 +158,26 @@ export const STREETS: Record<CityId, StreetSpec> = {
     sky: { stops: ['#7fb0cc', '#a4c4d2', '#d4d2c4', '#ecd4b0'], sun: null, clouds: '250, 244, 234', far: 'plain', farColor: '#b49a78', nearColor: '#a07a50' },
   },
   harare: {
-    road: { surface: 'asphalt', base: '#5c5856', pools: 1, roughness: 0.9, edge: '#eadfe8', lane: '#eadfe8', drift: { rgb: '150, 110, 186', amount: 0.32 }, shade: 'leaves', litter: ['#a87ad8', '#8a5ac4', '#c49aea', '#9a6ad0'] },
+    road: { surface: 'asphalt', base: '#4c5158', pools: 1, roughness: 0.9, edge: '#eadfe8', lane: '#eadfe8', drift: null, shade: 'leaves', litter: ['#a888cc', '#8a9a4a', '#b8a060', '#9478bc'] },
     barrier: { style: 'stone', base: '#a8988e', stripe: null },
-    verge: 0x9a8a90, ground: '#7a7a4a', left: 'blocks', right: 'field',
+    verge: 0x7f9450, ground: '#64883c', left: 'field', right: 'blocks',
     /** One wall colour per block, taken in turn. */
   facade: { style: 'stucco', colors: ['#d8b8a0', '#c4ae9c'], shutter: ['#5a3a5a', '#3a5a4a'], floors: [6, 11] },
     trees: { kind: 'jacaranda', perSide: 2 }, lamps: null, cars: [0xe4dce0, 0x3a3a5a, 0x8a2a3a, 0xb8a8a0],
-    minibus: [0xf0ecea, 0xc4341c], kiosk: 0x6a3a8a, fires: false,
-    signs: ['SADZA', 'TUCK SHOP', 'KOMBI RANK', 'FLOWERS'], signColors: ['#5a2a7a', '#a82a3a'],
-    sky: { stops: ['#5a4a94', '#a06aa8', '#ee9a94', '#ffc48c'], sun: { x: 206, y: 382, r: 18, rgb: '255, 232, 190' }, clouds: '255, 178, 160', far: 'skyline', farColor: '#8f5f8c', nearColor: '#6a4674' },
+    minibus: [0xf0ecea, 0xc4341c], kiosk: 0x2a7a5a, fires: false,
+    signs: ['SADZA', 'TUCK SHOP', 'KOMBI RANK', 'FLOWERS'], signColors: ['#1f5a3a', '#a82a3a'],
+    sky: { stops: ['#3f86c8', '#7ab4dc', '#c8dce0', '#fbe4bc'], sun: { x: 206, y: 382, r: 18, rgb: '255, 232, 190' }, clouds: '255, 224, 180', far: 'skyline', farColor: '#a4a8a8', nearColor: '#7f8a80' },
   },
   gaborone: {
-    road: { surface: 'dirt', base: '#b9ac94', pools: 0, roughness: 1, edge: null, lane: null, drift: { rgb: '240, 234, 218', amount: 1 }, shade: null, litter: ['#f4efe2', '#8f8470'] },
-    barrier: { style: 'rail', base: '#9a8c74', stripe: null },
-    verge: 0xd6cbb2, ground: '#ded5c0', left: 'field', right: 'field',
+    road: { surface: 'dirt', base: '#a8885c', pools: 0, roughness: 1, edge: null, lane: null, drift: { rgb: '226, 212, 180', amount: 0.42 }, shade: null, litter: ['#d8b868', '#7a6440'] },
+    barrier: { style: 'rail', base: '#8a765a', stripe: null },
+    verge: 0xb09460, ground: '#c0a058', left: 'field', right: 'field',
     /** One wall colour per block, taken in turn. */
   facade: { style: 'stucco', colors: ['#dccfb4', '#b89a78'], shutter: ['#3a6a7a', '#6a4a2a'], floors: [3, 5] },
     trees: { kind: 'baobab', perSide: 1 }, lamps: null, cars: [0xe8e4d8, 0x8a7a5a, 0x4a6a7a, 0xc4b48a],
     minibus: [0xf0eee6, 0x3a8ab8], kiosk: 0x3a8ab8, fires: false,
     signs: ['SESWAA GRILL', 'WATER', 'FUEL', 'TUCK SHOP'], signColors: ['#1f6a94', '#8a5a1c'],
-    sky: { stops: ['#5fa4cc', '#94c4dc', '#cfe2e6', '#f4f0e4'], sun: null, clouds: '255, 255, 255', far: 'plain', farColor: '#d0c8b4', nearColor: '#c4b89c' },
+    sky: { stops: ['#2f86c4', '#62aad8', '#a8d0e0', '#ecdcb0'], sun: null, clouds: '255, 255, 255', far: 'plain', farColor: '#f0ead8', nearColor: '#b89a5c' },
   },
   windhoek: {
     road: { surface: 'asphalt', base: '#7a6660', pools: 0, roughness: 1, edge: '#e0a848', lane: '#e8cca4', drift: { rgb: '190, 96, 52', amount: 0.75 }, shade: 'walls', litter: ['#8a4a30', '#b8683c'] },
@@ -199,7 +199,7 @@ export const STREETS: Record<CityId, StreetSpec> = {
     trees: { kind: 'palm', perSide: 2 }, lamps: null, cars: [0xf0e8d8, 0x3a8a9a, 0xd85a3a, 0xe8c45a],
     minibus: [0xf4f0e4, 0x2a9a6a], kiosk: 0xd85a3a, fires: false,
     signs: ['PASTELARIA', 'PEIXE FRESCO', 'FARMÁCIA', 'CAFÉ DO MAR'], signColors: ['#1f7a7a', '#c4441c'],
-    sky: { stops: ['#5aa4cc', '#8fc4d8', '#f0dcc0', '#ffdcac'], sun: null, clouds: '255, 236, 214', far: 'sea', farColor: '#5f9cae', nearColor: '#4a8a9c' },
+    sky: { stops: ['#5aa4cc', '#8fc4d8', '#f0dcc0', '#ffdcac'], sun: null, clouds: '255, 236, 214', far: 'sails', farColor: '#5f9cae', nearColor: '#4a8a9c' },
   },
   luanda: {
     road: { surface: 'concrete', base: '#54504a', pools: 4, roughness: 0.75, edge: '#c49a24', lane: null, drift: { rgb: '20, 18, 16', amount: 0.75 }, shade: null, litter: ['#22201e', '#8a7a5a'] },

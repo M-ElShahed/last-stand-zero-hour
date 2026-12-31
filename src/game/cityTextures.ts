@@ -41,8 +41,8 @@ export function blot(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
 const ROAD_W = 512;
 const ROAD_H = 1024;
 
-/** One segment of road, 10.6 by 24 metres. `sheen` is the sky its water reflects, as "r, g, b". */
-export function createRoadSurface(road: RoadSpec, sheen: string): { map: THREE.Texture; roughnessMap: THREE.Texture } {
+/** One segment of road, 10.6 by 24 metres. */
+export function createRoadSurface(road: RoadSpec): { map: THREE.Texture; roughnessMap: THREE.Texture } {
   const [W, H] = [ROAD_W, ROAD_H];
   const [cc, c] = canvas2d(W, H);
   const [rc, r] = canvas2d(W, H);
@@ -156,27 +156,19 @@ export function createRoadSurface(road: RoadSpec, sheen: string): { map: THREE.T
     }
   }
 
-  // Standing water, kept faint and stretched along the road. Dark stains read as soot, and a pool with a
-  // clear outline reads as the acid the zombies spit, which is a thing the player has to dodge.
+  // Standing water is a change of shine and almost none of colour: the road goes smooth and the light in
+  // the scene does the rest. Every painted version - stains, outlines, a sheen - read as something spilt.
   for (let i = 0; i < road.pools; i++) {
-    const px = 70 + hash(i, 81) * 370;
-    const outline = (ctx: CanvasRenderingContext2D, y: number, grow: number) => {
-      ctx.beginPath();
-      for (let k = 0; k <= 28; k++) {
-        const a = (k / 28) * Math.PI * 2;
-        const wobble = 1 + 0.22 * Math.sin(a * 2 + i * 2.1) + 0.07 * Math.sin(a * 3 + i * 4.7);
-        ctx.lineTo(px + Math.cos(a) * (20 + hash(i, 85) * 22) * wobble * grow, y + Math.sin(a) * (46 + hash(i, 86) * 50) * wobble * grow);
-      }
-      ctx.fill();
-    };
-    wrapped(((i + 0.2 + hash(i, 84) * 0.6) / road.pools) * H, (y) => {
-      for (let step = 0; step < 12; step++) {
-        c.fillStyle = step < 6 ? 'rgba(12, 14, 18, 0.022)' : `rgba(${sheen}, 0.045)`;
-        outline(c, y, 1.5 - step * 0.075);
-        r.fillStyle = 'rgba(60, 60, 60, 0.13)';
-        outline(r, y, 1.5 - step * 0.075);
-      }
-    });
+    const px = 50 + hash(i, 81) * 410;
+    const py = ((i + hash(i, 84)) / road.pools) * H;
+    for (let k = 0; k < 14; k++) {
+      const x = px + (hash(i * 14 + k, 85) - 0.5) * 90;
+      const rad = 26 + hash(i * 14 + k, 87) * 34;
+      wrapped(py + (hash(i * 14 + k, 86) - 0.5) * 210, (y) => {
+        blot(r, x, y, rad, '60, 60, 60', 0.15);
+        blot(c, x, y, rad, '16, 19, 26', 0.012);
+      });
+    }
   }
 
   if (road.litter) {

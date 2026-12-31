@@ -164,27 +164,58 @@ function drawFar(ctx: CanvasRenderingContext2D, far: StreetSpec['sky']['far'], c
   };
 
   if (far === 'pyramids') {
-    for (const [x1, x2, x3, top] of [[150, 226, 302, 330], [262, 322, 382, 352]]) {
-      poly(color, [[x1, base], [x2, top], [x3, base]]);
-      // The moonlit face, which is what makes a triangle read as a pyramid.
-      poly('#2a354c', [[x1, base], [x2, top], [x2 - (x2 - x1) * 0.25, base]]);
+    towers(near, 6, 92, 92, 7);
+    blot(ctx, 256, base, 120, '255, 150, 70', 0.4);
+    // Floodlit, as Giza is after dark. In moonlight alone they were black shapes on a black sky.
+    for (const [x, half, top] of [[212, 27, 30], [306, 25, 28], [258, 41, 47]]) {
+      const gold = ctx.createLinearGradient(0, base - top, 0, base);
+      gold.addColorStop(0, '#a8733a');
+      gold.addColorStop(1, '#ffc56e');
+      poly('#5a3c24', [[x - half, base], [x, base - top], [x + half, base]]);
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.moveTo(x - half, base);
+      ctx.lineTo(x, base - top);
+      ctx.lineTo(x + half * 0.3, base);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(60, 34, 14, 0.2)';
+      for (let y = 4; y < top; y += 3) ctx.fillRect(x - half * (1 - y / top), base - y, half * 2 * (1 - y / top), 1);
     }
-    blot(ctx, 330, 405, 95, '255, 116, 40', 0.5);
-    towers(near, 14, 100, 85, 7);
-  } else if (far === 'sea') {
+  } else if (far === 'harbour' || far === 'sails') {
     ctx.fillStyle = color;
-    ctx.fillRect(0, base - 20, 512, 20);
-    for (let i = 0; i < 60; i++) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-      ctx.fillRect(hash(i, 1) * 512, base - 19 + hash(i, 2) * 18, 6 + hash(i, 3) * 20, 1);
+    ctx.fillRect(0, base - 22, 512, 22);
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(hash(i, 1) * 512, base - 21 + hash(i, 2) * 20, 5 + hash(i, 3) * 16, 1);
     }
-    // A breakwater with a light on the end.
-    poly(near, [[250, base], [262, base - 11], [512, base - 15], [512, base]]);
-    poly('#e8e4d8', [[266, base - 10], [269, base - 44], [277, base - 44], [280, base - 10]]);
-    ctx.fillStyle = '#a83a2a';
-    ctx.fillRect(268, base - 36, 10, 6);
-    ctx.fillRect(268, base - 50, 10, 6);
-    towers(near, 10, 60, 130, 5);
+    if (far === 'sails') {
+      for (const [x, size] of [[214, 20], [262, 28], [304, 17]]) {
+        poly('#6a4630', [[x - size * 0.55, base - 7], [x + size * 0.6, base - 8], [x + size * 0.4, base - 2], [x - size * 0.4, base - 2]]);
+        poly('#fff4e0', [[x - size * 0.45, base - 11], [x + size * 0.1, base - 10 - size], [x + size * 0.5, base - 10]]);
+      }
+    } else {
+      // The citadel at the harbour mouth, a ship coming in, and room between them for the sea.
+      ctx.save();
+      ctx.translate(-16, 0);
+      poly('#a89468', [[176, base], [186, base - 9], [262, base - 9], [270, base]]);
+      ctx.fillStyle = near;
+      ctx.fillRect(194, base - 25, 58, 17);
+      ctx.fillRect(210, base - 38, 27, 15);
+      for (const x of [191, 249]) ctx.fillRect(x, base - 29, 7, 21);
+      for (let x = 194; x < 252; x += 5) ctx.fillRect(x, base - 27, 3, 3);
+      for (let x = 210; x < 237; x += 5) ctx.fillRect(x, base - 41, 3, 4);
+      ctx.fillStyle = '#5a4a34';
+      for (const [x, y] of [[203, 19], [214, 19], [232, 19], [243, 19], [217, 32], [228, 32]]) ctx.fillRect(x, base - y, 3, 5);
+      ctx.translate(-8, 0);
+      poly('#a8281c', [[282, base - 11], [346, base - 11], [340, base - 2], [288, base - 2]]);
+      for (let i = 0; i < 10; i++) {
+        ctx.fillStyle = ['#e0a02a', '#2a8a6a', '#f0ece0', '#3a6ab0'][i % 4];
+        ctx.fillRect(288 + (i % 5) * 9, base - 17 - Math.floor(i / 5) * 6, 8, 5);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(335, base - 24, 8, 13);
+      ctx.restore();
+    }
   } else if (far === 'hills') {
     ridge(color, 58, 62, 1.2);
     ridge(near, 34, 38, 4);
@@ -318,7 +349,7 @@ function createPalette(cityId: CityId, spec: StreetSpec, look: CityLook): Palett
   const lit = look.dark ? 0x9a948a : 0xe8e4dc;
   return {
     road: new THREE.MeshStandardMaterial({
-      ...createRoadSurface(spec.road, cssRgb(look.dark ? 0x4a5a78 : look.skyHex)),
+      ...createRoadSurface(spec.road),
       normalMap: grain,
       normalScale: new THREE.Vector2(0.22, 0.22),
       roughness: spec.road.roughness,
@@ -343,7 +374,7 @@ function createPalette(cityId: CityId, spec: StreetSpec, look: CityLook): Palett
     ground: new THREE.MeshStandardMaterial({ map: createGround(spec.ground), roughness: 1 }),
     rock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }),
     sea: new THREE.MeshStandardMaterial({
-      map: cityId === 'alexandria' ? createSea('#4a6672', '#a4bac2') : createSea('#1f8a9c', '#7ad0d0'),
+      map: cityId === 'alexandria' ? createSea('#1660a0', '#6ab0dc') : createSea('#1f8a9c', '#7ad0d0'),
       roughness: 0.28, metalness: 0.1,
     }),
     leaf: new THREE.MeshStandardMaterial({ map: createFoliage(), vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }),
@@ -582,8 +613,11 @@ function buildSide(kit: SegmentKit, mat: Palette, spec: StreetSpec, kind: Side, 
     // Rocks at the foot of the wall, and foam along them.
     for (let k = 0; k < 9; k++) kit.rock(side * (6.75 + kit.rnd(k + s) * 0.5), -11 + k * 2.7, 0.34 + kit.rnd(k + 30) * 0.2, 0x7d776c);
     kit.box(0.5, 0.02, segLen, 0xeef6f6, [side * 7.3, -0.52, 0]);
-    if (i % 2 === 0) kit.boat(side * 9.2, -5, 0.35 * side, [0x2a6a9a, 0xb83a2a][i / 2], 0xe8e0cc);
-    if (i !== 1) kit.boat(side * 11.4, 6, -0.7, 0xe8e4d8, 0x2a7a6a);
+    // Moored nose to the wall, painted the way harbour boats are.
+    const hulls = [0x1f6ab0, 0xc8341c, 0x1f8a5a, 0xf0b81c, 0xf0ece0, 0x1f9ab0];
+    for (let k = 0; k < 4; k++) {
+      kit.boat(side * (8.9 + kit.rnd(k + s) * 0.9), -9 + k * 6, side * (1.2 + kit.rnd(k + 40) * 0.6), hulls[(i * 2 + k) % 6], hulls[(i + k * 2 + 3) % 6]);
+    }
     return;
   }
 
