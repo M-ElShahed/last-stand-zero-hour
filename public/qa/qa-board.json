@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٦ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٧٥ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -143,6 +143,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "155",
+          "title": "QA board: a write path, and a reader that acts on it",
+          "state": "review"
+        },
         {
           "id": "152",
           "title": "Mini-boss HP: a straight line, not the wave curve (#1686)",
