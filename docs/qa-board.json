@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T19:37:35Z",
+  "generatedAt": "2026-12-31T20:14:58Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "160",
+          "title": "Fifteen cities, fifteen streets: each with its own light, ground and roadside",
+          "state": "merged"
+        },
         {
           "id": "159",
           "title": "Cairo at night: a dark, wet street under sodium lamps",
@@ -173,11 +178,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "160",
-          "title": "Fifteen cities, fifteen streets: each with its own light, ground and roadside",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
