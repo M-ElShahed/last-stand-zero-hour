@@ -43,6 +43,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/build-qa-board.mjs
       - name: Commit the new board, or fail if a merge changed nothing
+        # Read from the environment, never pasted into the script: a commit message is text somebody
+        # wrote, and pasted in, its quotes and backticks are run as shell with this job's write token.
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           if git diff --quiet -- docs/qa-board.json public/qa/qa-board.json; then
             # "Nothing to write" has two meanings, and they are not the same event. It is a pass when
@@ -58,7 +62,7 @@ jobs:
               echo "the board for this commit was already published by another run"
               exit 0
             fi
-            if echo "${{ github.event.head_commit.message }}" | grep -qE '\(#[0-9]+\)'; then
+            if printf '%s\n' "$COMMIT_MESSAGE" | grep -qE '\(#[0-9]+\)'; then
               echo "::error::a pull request merged but the board did not change - the generator is not seeing it"
               exit 1
             fi

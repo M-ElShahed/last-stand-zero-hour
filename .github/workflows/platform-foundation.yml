@@ -26,6 +26,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: Run all automated suites (anti-cheat + games)
+        # The board suite asks the GitHub API. Without a token it shares 60 requests an hour with every
+        # other job on the runner's address, and fails at random with a 403.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run test:all
       # The economy's expected shape, pinned in scripts/progression-expectations.json.
       # Deliberately in this workflow: it has no path filter, so it runs on every PR
