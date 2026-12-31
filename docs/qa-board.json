@@ -139,11 +139,6 @@
           "state": "queued"
         },
         {
-          "id": "136",
-          "title": "QA board: prove the generator is idempotent (two runs, same bytes)",
-          "state": "queued"
-        },
-        {
           "id": "130",
           "title": "Supply drops: clearer visibility and side-by-side perk cards",
           "state": "queued"
