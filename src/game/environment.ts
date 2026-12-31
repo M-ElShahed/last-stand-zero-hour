@@ -742,7 +742,7 @@ function createBarrierTexture(): THREE.CanvasTexture {
 /**
  * Creates a glowing neon sign or highway overhead gantry sign texture.
  */
-function createSignTexture(
+export function createSignTexture(
   title: string,
   subtitle: string,
   bgHex: string,
