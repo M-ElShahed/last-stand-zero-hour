@@ -243,3 +243,37 @@ test('the button is wired to the tap handler', () => {
   assert.match(dropSource, /const dealt = openPerkDrop\(engine\);/, 'open() must go through the tested function');
   assert.match(dropSource, /choosePerk\(engine, id\);/, 'choose() must go through the tested function');
 });
+
+/**
+ * The chip has its own row above the bottom controls.
+ *
+ * It used to be a third item inside `.combat-bottom`, which is `space-between`: at 360 that row has
+ * 332px of width and its items need about 437, so the chip and the grenade button sat on top of each
+ * other. That was invisible until the chip started pulsing, which is how it was found.
+ *
+ * A source assertion is weaker than the capture that measures the real overlap, and this file says so
+ * rather than implying otherwise. What it can hold is the structure: the chip is not a child of the
+ * controls row any more, and the row that holds it costs no height when no drop is owed.
+ */
+const screenPath = 'src/games/last-stand/LastStandGame.tsx';
+
+test('the drop chip is not one of the items fighting for the bottom row', async () => {
+  const screen = await readSource(screenPath);
+  const stack = screen.indexOf('className="combat-bottom-stack"');
+  const chipRow = screen.indexOf('className="perk-drop-row"');
+  const controls = screen.indexOf('className="combat-bottom"');
+  assert.ok(stack > 0 && chipRow > 0 && controls > 0, 'all three containers must exist');
+  assert.ok(stack < chipRow, 'the stack opens before the chip row');
+  assert.ok(chipRow < controls, 'and the chip row sits above the controls, not inside them');
+});
+
+test('the chip row costs no height when no drop is owed', async () => {
+  const css = await readSource('src/styles.css');
+  const rule = /\.perk-drop-row\s*\{([^}]*)\}/.exec(css);
+  assert.ok(rule, '.perk-drop-row must have a rule');
+  // With no drop owed the chip renders nothing, so the row is an empty box: any vertical padding or
+  // margin would push the controls down for the whole run.
+  assert.doesNotMatch(rule[1], /padding\s*:\s*[^;]*\d+(px|em|rem)\s+(calc|\d)/, 'no vertical padding');
+  assert.doesNotMatch(rule[1], /margin/, 'and no margin, in either direction');
+  assert.match(rule[1], /justify-content:\s*flex-end/, 'the chip sits over the buttons, not over the player');
+});
