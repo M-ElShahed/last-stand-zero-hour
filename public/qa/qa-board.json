@@ -144,6 +144,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "152",
+          "title": "Mini-boss HP: the owner's curve, in three segments",
+          "state": "review"
+        },
+        {
           "id": "157",
           "title": "Endless idle: stop the whole run, not just the clock",
           "state": "review"
@@ -151,11 +156,6 @@
         {
           "id": "155",
           "title": "QA board: a write path, and a reader that acts on it",
-          "state": "review"
-        },
-        {
-          "id": "152",
-          "title": "Mini-boss HP: a straight line, not the wave curve (#1686)",
           "state": "review"
         },
         {
