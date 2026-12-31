@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T03:12:15Z",
+  "generatedAt": "2026-12-31T18:48:53Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -77,6 +77,16 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "152",
+          "title": "Mini-boss HP: the owner's curve, in three segments",
+          "state": "merged"
+        },
+        {
+          "id": "150",
+          "title": "Supply drop chip: its own row, so it stops sitting on the grenade button (#149)",
+          "state": "merged"
+        },
+        {
           "id": "147",
           "title": "Perk picker: three cards side by side, sized for a 360-wide phone",
           "state": "merged"
@@ -144,11 +154,6 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "152",
-          "title": "Mini-boss HP: the owner's curve, in three segments",
-          "state": "review"
-        },
-        {
           "id": "157",
           "title": "Endless idle: stop the whole run, not just the clock",
           "state": "review"
@@ -156,11 +161,6 @@
         {
           "id": "155",
           "title": "QA board: a write path, and a reader that acts on it",
-          "state": "review"
-        },
-        {
-          "id": "150",
-          "title": "Supply drop chip: its own row, so it stops sitting on the grenade button (#149)",
           "state": "review"
         },
         {
@@ -253,7 +253,12 @@
         {
           "id": "miniboss-hp-curve",
           "title": "منحنى الميني بوس (15–20ث ببناء عادي): ينمو خطياً ×4.2 حتى الدقيقة 14 بدل ×59 الحالي، ولا نترك ×59؟",
-          "state": "waiting"
+          "state": "decided",
+          "ownerWords": "خلينا C",
+          "decidedBy": "owner",
+          "decidedAt": "2026-12-31T08:46:03Z",
+          "via": "app chat",
+          "answer": "المنحنى زي ما هو لحد دقيقة 4، بعدها ينمو 6.44% للموجة لحد دقيقة 8، وبعدها 2.03% للموجة. النتيجة: 8.5 / 16.0 / 16.0 ثانية عند دقايق 2 / 8 / 14 على الحساب المتوسط. مش \"تسطيح\" — الثبات بيكسر دقيقة 14."
         }
       ]
     }
