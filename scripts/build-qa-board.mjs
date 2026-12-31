@@ -68,6 +68,48 @@ const pulls = () =>
 const openIssues = () =>
   githubJson(`https://api.github.com/repos/${repo}/issues?state=open&per_page=100&sort=created&direction=desc`);
 
+/**
+ * The board, from what GitHub and the deploy record said, with nothing else in it.
+ *
+ * Exported and pure so a test can build the same board twice and compare the bytes. That comparison
+ * is the only way to catch the one property this file is easy to lose: `generatedAt` must come from
+ * the newest merge, never from the clock. A clock in here makes every push to main produce a commit,
+ * and then nobody can tell a real board change from a tick.
+ *
+ * `isDeployed` is a parameter rather than a closure over git for the same reason: a test that has to
+ * stand up a repository to ask what the board looks like is a test that will not be written.
+ */
+export function assembleBoard({ all, issues = [], deploy = null, decisions = { items: [] }, isDeployed }) {
+  const open = all.filter((pr) => pr.state === 'open');
+  const merged = all.filter((pr) => pr.merged_at).sort((a, b) => Date.parse(b.merged_at) - Date.parse(a.merged_at));
+
+  const item = (pr, state) => ({ id: String(pr.number), title: pr.title, state });
+
+  const liveAll = merged.filter((pr) => isDeployed(pr.merge_commit_sha, pr.merged_at));
+  // The live tab is a list of what just shipped, not an archive of every merge since the repo began.
+  const LIVE_SHOWN = 12;
+  const live = liveAll.slice(0, LIVE_SHOWN).map((pr) => item(pr, 'live'));
+  const onTheWay = merged.filter((pr) => !isDeployed(pr.merge_commit_sha, pr.merged_at)).map((pr) => item(pr, 'merged'));
+  const coming = comingItems(open, issues);
+
+  // The newest merge, not the clock: a rebuild that sees nothing new must produce the same bytes, or the
+  // workflow that regenerates on main commits on every push and nobody can tell a real change from a tick.
+  const generatedAt = merged[0] ? merged[0].merged_at : new Date().toISOString();
+
+  return {
+    generatedAt,
+    generatedLabel: `اتولّدت من GitHub${deploy ? ` · آخر نشر ${when(deploy.deployedAt)}` : ' · مفيش سجل نشر'}`,
+    headline: 'حالة الشغل على Last Stand',
+    note: 'اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.',
+    tabs: [
+      { id: 'live', title: 'جاهز لايف', hint: deploy ? `آخر ${arabic(live.length)} من ${arabic(liveAll.length)} مدموج · النشر ${when(deploy.deployedAt)}` : 'مفيش سجل نشر، فمفيش حاجة متأكدة إنها لايف', items: live },
+      { id: 'on-the-way', title: 'في الطريق', hint: 'مدموج، مستني النشر', items: onTheWay },
+      { id: 'coming', title: 'الجاي', hint: 'PRs وخطط مفتوحة', items: coming },
+      { id: 'decisions', title: 'قرارات', hint: 'مستنية كلمة منك', items: decisions.items },
+    ],
+  };
+}
+
 async function main() {
   const deploy = await readFile(deployPath, 'utf8')
     .then((text) => JSON.parse(text))
@@ -85,35 +127,8 @@ async function main() {
   const isDeployed = (commit, mergedAt) => deployed(commit, mergedAt, deploy, runGit);
 
   const [all, issues] = await Promise.all([pulls(), openIssues()]);
-  const open = all.filter((pr) => pr.state === 'open');
-  const merged = all.filter((pr) => pr.merged_at).sort((a, b) => Date.parse(b.merged_at) - Date.parse(a.merged_at));
-
-  const item = (pr, state) => ({ id: String(pr.number), title: pr.title, state });
-
-  const liveAll = merged.filter((pr) => isDeployed(pr.merge_commit_sha, pr.merged_at));
-  // The live tab is a list of what just shipped, not an archive of every merge since the repo began.
-  const LIVE_SHOWN = 12;
-  const live = liveAll.slice(0, LIVE_SHOWN).map((pr) => item(pr, 'live'));
-  const onTheWay = merged.filter((pr) => !isDeployed(pr.merge_commit_sha, pr.merged_at)).map((pr) => item(pr, 'merged'));
-  const coming = comingItems(open, issues);
-
   const decisions = JSON.parse(await readFile(decisionsPath, 'utf8').catch(() => '{"items":[]}'));
-  // The newest merge, not the clock: a rebuild that sees nothing new must produce the same bytes, or the
-  // workflow that regenerates on main commits on every push and nobody can tell a real change from a tick.
-  const generatedAt = merged[0] ? merged[0].merged_at : new Date().toISOString();
-
-  const board = {
-    generatedAt,
-    generatedLabel: `اتولّدت من GitHub${deploy ? ` · آخر نشر ${when(deploy.deployedAt)}` : ' · مفيش سجل نشر'}`,
-    headline: 'حالة الشغل على Last Stand',
-    note: 'اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.',
-    tabs: [
-      { id: 'live', title: 'جاهز لايف', hint: deploy ? `آخر ${arabic(live.length)} من ${arabic(liveAll.length)} مدموج · النشر ${when(deploy.deployedAt)}` : 'مفيش سجل نشر، فمفيش حاجة متأكدة إنها لايف', items: live },
-      { id: 'on-the-way', title: 'في الطريق', hint: 'مدموج، مستني النشر', items: onTheWay },
-      { id: 'coming', title: 'الجاي', hint: 'PRs وخطط مفتوحة', items: coming },
-      { id: 'decisions', title: 'قرارات', hint: 'مستنية كلمة منك', items: decisions.items },
-    ],
-  };
+  const board = assembleBoard({ all, issues, deploy, decisions, isDeployed });
 
   const check = process.argv.includes('--check');
   const text = `${JSON.stringify(board, null, 2)}\n`;

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readSource } from './lib-repo-source.mjs';
 
 import { renderBoard, STATE_LABELS } from '../public/qa/board.js';
+import { assembleBoard, comingItems } from '../scripts/build-qa-board.mjs';
 
 // Through the harness, like every other test: one way to read source, so a Windows checkout and a
 // Linux one fail in the same place when a path is wrong.
@@ -182,4 +183,54 @@ test('the coming tab lists open PRs and open queued issues without duplicating P
   for (const row of comingItems(openPrs, openIssues)) {
     assert.ok(STATE_LABELS[row.state], `coming state ${row.state} must have a label`);
   }
+});
+
+/**
+ * The generator has to be idempotent, and the property is one line away from being lost.
+ *
+ * `generatedAt` comes from the newest merge rather than from the clock, so that a run which sees
+ * nothing new writes nothing. Put a `new Date()` back in and every push to main commits a board that
+ * changed only its timestamp, and after a week nobody can tell a real board change from a tick. The
+ * workflow's history check cannot see this: it compares the board on HEAD with the board before the
+ * push, and a timestamp-only change moves both.
+ */
+const FIXTURE = {
+  all: [
+    { number: 12, state: 'open', title: 'open one', merged_at: null, draft: false },
+    { number: 11, state: 'closed', title: 'merged newer', merged_at: '2026-12-31T01:00:00Z', merge_commit_sha: 'bbb' },
+    { number: 10, state: 'closed', title: 'merged older', merged_at: '2026-12-30T22:00:00Z', merge_commit_sha: 'aaa' },
+  ],
+  issues: [{ number: 20, title: 'queued issue' }],
+  deploy: { deployedAt: '2026-12-30T23:00:00Z', revision: 'rev-1', commit: 'aaa' },
+  decisions: { items: [{ id: 'one', question: '؟', status: 'waiting' }] },
+  isDeployed: (commit) => commit === 'aaa',
+};
+
+const serialise = (board) => `${JSON.stringify(board, null, 2)}\n`;
+
+test('the same inputs build the same board, twice', () => {
+  const first = serialise(assembleBoard(FIXTURE));
+  const second = serialise(assembleBoard(FIXTURE));
+  assert.equal(second, first);
+});
+
+test('the board is dated by its newest merge, not by the clock', () => {
+  const built = assembleBoard(FIXTURE);
+  assert.equal(built.generatedAt, '2026-12-31T01:00:00Z');
+  // The clock moved between the two builds above; the board did not. This is the assertion a
+  // `new Date()` in `generatedAt` cannot pass, whatever the millisecond happens to be.
+  assert.notEqual(built.generatedAt, new Date().toISOString().replace(/\.\d{3}Z$/, '.000Z'));
+});
+
+test('two builds a moment apart are byte-identical', async () => {
+  const first = serialise(assembleBoard(FIXTURE));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const second = serialise(assembleBoard(FIXTURE));
+  assert.equal(second, first, 'a rebuild that sees nothing new must produce the same bytes');
+});
+
+test('the fixture exercises every tab, so the comparison above is about something', () => {
+  const built = assembleBoard(FIXTURE);
+  const byId = Object.fromEntries(built.tabs.map((tab) => [tab.id, tab.items.length]));
+  assert.deepEqual(byId, { live: 1, 'on-the-way': 1, coming: 2, decisions: 1 });
 });
