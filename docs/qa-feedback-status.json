@@ -1,0 +1,5 @@
+{
+  "_why": "The ledger of what happened to what the owner sent from the board. Written by scripts/qa-feedback-reader.mjs, one entry per Firestore document id, and read by public/qa/board.js at page load so the board can show him 'وصلت · لسه متقرأش' or 'اتحولت لـ #N' instead of a button that looks like it worked. Hand-editing this is how the board starts lying: the reader skips anything already here, so a wrong entry means a write nobody ever looks at again.",
+  "generatedAt": null,
+  "items": {}
+}

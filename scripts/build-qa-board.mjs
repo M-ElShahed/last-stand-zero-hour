@@ -28,6 +28,12 @@ const sourcePath = fileURLToPath(new URL('docs/qa-board.json', root));
 const servedPath = fileURLToPath(new URL('public/qa/qa-board.json', root));
 const decisionsPath = fileURLToPath(new URL('docs/qa-decisions.json', root));
 const deployPath = fileURLToPath(new URL('docs/deploy-record.json', root));
+// The board writes to Firestore in the browser, and the page is served from `public/`, which has no
+// bundler. So the config it needs is generated from the same file the app itself imports, rather than
+// copied into a second place where the two can drift. Everything in it already ships in the app's own
+// JavaScript bundle; nothing here is a secret.
+const firebaseConfigPath = fileURLToPath(new URL('firebase-applet-config.json', root));
+const boardFirebasePath = fileURLToPath(new URL('public/qa/qa-firebase.json', root));
 
 const repo = process.env.GITHUB_REPOSITORY || 'M-ElShahed/last-stand-zero-hour';
 const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
@@ -100,7 +106,7 @@ export function assembleBoard({ all, issues = [], deploy = null, decisions = { i
     generatedAt,
     generatedLabel: `اتولّدت من GitHub${deploy ? ` · آخر نشر ${when(deploy.deployedAt)}` : ' · مفيش سجل نشر'}`,
     headline: 'حالة الشغل على Last Stand',
-    note: 'اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.',
+    note: 'اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.',
     tabs: [
       { id: 'live', title: 'جاهز لايف', hint: deploy ? `آخر ${arabic(live.length)} من ${arabic(liveAll.length)} مدموج · النشر ${when(deploy.deployedAt)}` : 'مفيش سجل نشر، فمفيش حاجة متأكدة إنها لايف', items: live },
       { id: 'on-the-way', title: 'في الطريق', hint: 'مدموج، مستني النشر', items: onTheWay },
@@ -114,6 +120,17 @@ export function assembleBoard({ all, issues = [], deploy = null, decisions = { i
 export function formatSummary(board) {
   const byId = Object.fromEntries((board?.tabs || []).map((tab) => [tab.id, (tab.items || []).length]));
   return `qa-board: ${byId.live ?? 0} live, ${byId['on-the-way'] ?? 0} on the way, ${byId.coming ?? 0} open, ${byId.decisions ?? 0} decisions`;
+}
+
+/** The subset of the app's Firebase config the board's browser code needs. */
+export function boardFirebaseConfig(config) {
+  return {
+    apiKey: config.apiKey,
+    authDomain: config.authDomain,
+    projectId: config.projectId,
+    appId: config.appId,
+    firestoreDatabaseId: config.firestoreDatabaseId,
+  };
 }
 
 async function main() {
@@ -135,6 +152,15 @@ async function main() {
   const [all, issues] = await Promise.all([pulls(), openIssues()]);
   const decisions = JSON.parse(await readFile(decisionsPath, 'utf8').catch(() => '{"items":[]}'));
   const board = assembleBoard({ all, issues, deploy, decisions, isDeployed });
+
+  // Written on every run, checked like the board: a config that has drifted from the app's is a page
+  // that signs in to the wrong project, and it would fail with nothing on screen to explain it.
+  const firebaseConfig = boardFirebaseConfig(
+    JSON.parse(await readFile(firebaseConfigPath, 'utf8')),
+  );
+  const firebaseText = `${JSON.stringify(firebaseConfig, null, 2)}\n`;
+  const currentFirebase = await readFile(boardFirebasePath, 'utf8').catch(() => '');
+  if (currentFirebase !== firebaseText) await writeFile(boardFirebasePath, firebaseText);
 
   const check = process.argv.includes('--check');
   const text = `${JSON.stringify(board, null, 2)}\n`;
