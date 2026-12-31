@@ -100,6 +100,9 @@ export const PerkDrop: React.FC<PerkDropProps> = ({ ready, isAr, runEnded, engin
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
+            // The gap above the button row. It lives on the chip rather than on the row so that a
+            // run with no drop owed has no gap to pay for.
+            marginBottom: 6,
           }}
         >
           <Sparkles size={14} />

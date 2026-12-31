@@ -1192,6 +1192,34 @@ body,
   justify-content: space-between;
 }
 
+/*
+ * The bottom of the HUD: the drop chip's row, then the controls, as one block.
+ *
+ * The chip used to be a third item inside `.combat-bottom`, which is `space-between`. At 360 that row
+ * has 332px of width and its items need about 437, so the chip and the grenade button ended up on top
+ * of each other - a collision that only became visible when the chip started pulsing.
+ */
+.combat-bottom-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * The chip's own row, above the controls. It cannot collide with anything here.
+ *
+ * No vertical padding or margin: with no drop owed the chip renders nothing, and the row has to cost
+ * zero height so the controls do not move. The gap above the buttons is the chip's own margin, which
+ * exists only when the chip does.
+ */
+.perk-drop-row {
+  display: flex;
+  /* Above the skill buttons, not in the middle: the middle of this row is the player's own lane, and
+     a pill over the character is a pill over the thing the player is watching. `flex-end` puts it over
+     the buttons on both sides of the direction, since the row flips with the document. */
+  justify-content: flex-end;
+  padding: 0 14px;
+}
+
 /* The drag-to-aim hint pill shown over the road while the player has not moved yet. */
 .drag-hint {
   font-size: 12px;

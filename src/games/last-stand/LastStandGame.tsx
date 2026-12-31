@@ -2475,141 +2475,153 @@ export default function LastStandGame(props: GameShellProps) {
             )}
           </div>
 
-          <div className="combat-bottom">
-            {/* Bottom-left: Dodge readiness + Reload button + Ammo indicator */}
-            <div className="interactive" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
-              <div
-                className="stat-badge"
-                style={{
-                  background: hud.dodgeReadiness >= 1 ? 'rgba(6, 182, 212, 0.28)' : 'rgba(15, 23, 42, 0.72)',
-                  border: hud.dodgeReadiness >= 1 ? '1px solid rgba(103, 232, 249, 0.6)' : '1px solid rgba(148, 163, 184, 0.22)',
-                  color: hud.dodgeReadiness >= 1 ? '#a5f3fc' : '#94a3b8',
-                  fontSize: 10.5,
-                  fontWeight: 800,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                <span>⚡ {hud.dodgeReadiness >= 1 ? (isAr ? 'مراوغة جاهزة' : 'DODGE READY') : (isAr ? 'مراوغة' : 'DODGE')}</span>
-                <span style={{ width: 28, height: 4, borderRadius: 2, background: 'rgba(15,23,42,0.8)', overflow: 'hidden', display: 'inline-block' }}>
-                  <span
-                    style={{
-                      display: 'block',
-                      height: '100%',
-                      width: `${Math.round(hud.dodgeReadiness * 100)}%`,
-                      background: hud.dodgeReadiness >= 1 ? '#22d3ee' : '#64748b',
-                    }}
-                  />
-                </span>
-              </div>
-              <button
-                className="skill-btn"
-                disabled={hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize}
-                onClick={() => engineRef.current?.reloadWeapon()}
-                style={{
-                  width: 56,
-                  height: 56,
-                  opacity: hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize ? 0.45 : 1,
-                }}
-              >
-                <span style={{ fontSize: 18, lineHeight: 1 }}>⟳</span>
-                <span>{isAr ? 'تلقيم' : 'RELOAD'}</span>
-              </button>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span
-                  className="stat-badge"
-                  style={{
-                    background: hud.ammoReloading
-                      ? 'rgba(220,38,38,0.75)'
-                      : hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize) <= 0.25
-                        ? 'rgba(217,119,6,0.75)'
-                        : 'rgba(15,23,42,0.72)',
-                    color: '#f8fafc',
-                    fontWeight: 700,
-                  }}
-                >
-                  {hud.ammoReloading
-                    ? isAr
-                      ? `تلقيم ${hud.ammoReloadSecLeft}s`
-                      : `RELOADING ${hud.ammoReloadSecLeft}s`
-                    : isAr
-                      ? `ذخيرة ${hud.ammoInMagazine}/${hud.ammoMagazineSize}`
-                      : `${hud.ammoInMagazine}/${hud.ammoMagazineSize}`}
-                </span>
-                <div
-                  style={{
-                    width: 48,
-                    height: 6,
-                    borderRadius: 3,
-                    background: 'rgba(15,23,42,0.7)',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${Math.round((hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize)) * 100)}%`,
-                      height: '100%',
-                      background: hud.ammoReloading ? '#ef4444' : '#a3e635',
-                    }}
-                  />
-                </div>
-              </div>
+          {/*
+            The bottom of the screen is one stack: the drop chip on its own row, then the controls.
+            The chip used to be the third item inside `.combat-bottom`, which is `space-between` - so
+            at 360 it, the left column and the skill stack were fighting over 332px while needing
+            about 437, and the chip lost by sitting on top of the grenade button. Its own row cannot
+            collide with anything. With no drop owed the chip renders nothing and the row is an
+            empty box of zero height, so the controls do not move.
+          */}
+          <div className="combat-bottom-stack">
+            <div className="perk-drop-row">
+              {/* The chip opens the picker, so a firefight is never interrupted by a choice the
+                  player did not ask for; it hides itself when the run ends. */}
+              <PerkDrop
+                ready={hud.perkReady}
+                isAr={isAr}
+                runEnded={Boolean(lastResult)}
+                engine={engineRef.current}
+                onOpen={onPerkOpen}
+                onChoose={onPerkChosen}
+              />
             </div>
 
-            {/* One-time dismissible hint for bottom-edge double-tap dodge */}
-            {showDodgeHint && (
-              <button
-                type="button"
-                className="drag-hint interactive"
-                onClick={dismissDodgeHint}
-                style={{ cursor: 'pointer', fontSize: 11 }}
-              >
-                {isAr ? '⚡ دبل-تاب أسفل يمين أو شمال للمراوغة' : '⚡ Double-tap bottom left/right edge to Dodge'}
-              </button>
-            )}
+            <div className="combat-bottom">
+              {/* Bottom-left: Dodge readiness + Reload button + Ammo indicator */}
+              <div className="interactive" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                <div
+                  className="stat-badge"
+                  style={{
+                    background: hud.dodgeReadiness >= 1 ? 'rgba(6, 182, 212, 0.28)' : 'rgba(15, 23, 42, 0.72)',
+                    border: hud.dodgeReadiness >= 1 ? '1px solid rgba(103, 232, 249, 0.6)' : '1px solid rgba(148, 163, 184, 0.22)',
+                    color: hud.dodgeReadiness >= 1 ? '#a5f3fc' : '#94a3b8',
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <span>⚡ {hud.dodgeReadiness >= 1 ? (isAr ? 'مراوغة جاهزة' : 'DODGE READY') : (isAr ? 'مراوغة' : 'DODGE')}</span>
+                  <span style={{ width: 28, height: 4, borderRadius: 2, background: 'rgba(15,23,42,0.8)', overflow: 'hidden', display: 'inline-block' }}>
+                    <span
+                      style={{
+                        display: 'block',
+                        height: '100%',
+                        width: `${Math.round(hud.dodgeReadiness * 100)}%`,
+                        background: hud.dodgeReadiness >= 1 ? '#22d3ee' : '#64748b',
+                      }}
+                    />
+                  </span>
+                </div>
+                <button
+                  className="skill-btn"
+                  disabled={hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize}
+                  onClick={() => engineRef.current?.reloadWeapon()}
+                  style={{
+                    width: 56,
+                    height: 56,
+                    opacity: hud.ammoReloading || hud.ammoInMagazine >= hud.ammoMagazineSize ? 0.45 : 1,
+                  }}
+                >
+                  <span style={{ fontSize: 18, lineHeight: 1 }}>⟳</span>
+                  <span>{isAr ? 'تلقيم' : 'RELOAD'}</span>
+                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span
+                    className="stat-badge"
+                    style={{
+                      background: hud.ammoReloading
+                        ? 'rgba(220,38,38,0.75)'
+                        : hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize) <= 0.25
+                          ? 'rgba(217,119,6,0.75)'
+                          : 'rgba(15,23,42,0.72)',
+                      color: '#f8fafc',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {hud.ammoReloading
+                      ? isAr
+                        ? `تلقيم ${hud.ammoReloadSecLeft}s`
+                        : `RELOADING ${hud.ammoReloadSecLeft}s`
+                      : isAr
+                        ? `ذخيرة ${hud.ammoInMagazine}/${hud.ammoMagazineSize}`
+                        : `${hud.ammoInMagazine}/${hud.ammoMagazineSize}`}
+                  </span>
+                  <div
+                    style={{
+                      width: 48,
+                      height: 6,
+                      borderRadius: 3,
+                      background: 'rgba(15,23,42,0.7)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${Math.round((hud.ammoInMagazine / Math.max(1, hud.ammoMagazineSize)) * 100)}%`,
+                        height: '100%',
+                        background: hud.ammoReloading ? '#ef4444' : '#a3e635',
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
 
-            {/* A perk drop is owed. The chip opens the picker, so a firefight is never interrupted
-                by a choice the player did not ask for; it hides itself when the run ends. */}
-            <PerkDrop
-              ready={hud.perkReady}
-              isAr={isAr}
-              runEnded={Boolean(lastResult)}
-              engine={engineRef.current}
-              onOpen={onPerkOpen}
-              onChoose={onPerkChosen}
-            />
+              {/* One-time dismissible hint for bottom-edge double-tap dodge */}
+              {showDodgeHint && (
+                <button
+                  type="button"
+                  className="drag-hint interactive"
+                  onClick={dismissDodgeHint}
+                  style={{ cursor: 'pointer', fontSize: 11 }}
+                >
+                  {isAr ? '⚡ دبل-تاب أسفل يمين أو شمال للمراوغة' : '⚡ Double-tap bottom left/right edge to Dodge'}
+                </button>
+              )}
 
-            {/* Bottom-right: Grenade & Ultimate arranged horizontally for the right thumb */}
-            <div className="skill-stack interactive" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
-              <button
-                className="skill-btn"
-                disabled={hud.grenades <= 0}
-                onClick={() => engineRef.current?.throwGrenade()}
-                style={{ width: 58, height: 58, opacity: hud.grenades > 0 ? 1 : 0.4 }}
-              >
-                <Bomb size={20} color="#fb923c" />
-                <span>×{hud.grenades}</span>
-              </button>
+              {/* Bottom-right: Grenade & Ultimate arranged horizontally for the right thumb */}
+              <div className="skill-stack interactive" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+                <button
+                  className="skill-btn"
+                  disabled={hud.grenades <= 0}
+                  onClick={() => engineRef.current?.throwGrenade()}
+                  style={{ width: 58, height: 58, opacity: hud.grenades > 0 ? 1 : 0.4 }}
+                >
+                  <Bomb size={20} color="#fb923c" />
+                  <span>×{hud.grenades}</span>
+                </button>
 
-              <button
-                className={`skill-btn ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
-                disabled={hud.ultimateCharge < 100}
-                title={isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
-                onClick={() => engineRef.current?.triggerUltimate()}
-              >
-                <Zap size={22} color={hud.ultimateCharge >= 100 ? '#fff' : '#fbbf24'} />
-                <span style={{ fontSize: 10, lineHeight: 1.05, textAlign: 'center' }}>
-                  {hud.ultimateCharge >= 100
-                    ? isAr
-                      ? currentHero.ultimateAr
-                      : currentHero.ultimateEn
-                    : `${hud.ultimateCharge}%`}
-                </span>
-                <span style={{ fontSize: 8.5, opacity: 0.85, maxWidth: 64, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
-                </span>
-              </button>
+                <button
+                  className={`skill-btn ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
+                  disabled={hud.ultimateCharge < 100}
+                  title={isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
+                  onClick={() => engineRef.current?.triggerUltimate()}
+                >
+                  <Zap size={22} color={hud.ultimateCharge >= 100 ? '#fff' : '#fbbf24'} />
+                  <span style={{ fontSize: 10, lineHeight: 1.05, textAlign: 'center' }}>
+                    {hud.ultimateCharge >= 100
+                      ? isAr
+                        ? currentHero.ultimateAr
+                        : currentHero.ultimateEn
+                      : `${hud.ultimateCharge}%`}
+                  </span>
+                  <span style={{ fontSize: 8.5, opacity: 0.85, maxWidth: 64, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
