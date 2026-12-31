@@ -81,7 +81,7 @@ export const PerkDrop: React.FC<PerkDropProps> = ({ ready, isAr, runEnded, engin
       {!choices && (
         <button
           type="button"
-          className="reward-toast-pill interactive"
+          className="reward-toast-pill perk-chip-ready interactive"
           onClick={open}
           data-testid="perk-chip"
           style={{

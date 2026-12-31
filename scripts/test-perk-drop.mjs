@@ -99,6 +99,45 @@ test('a chip appears when a drop is owed, with the words a player reads', () => 
   assert.match(html, /interactive/, 'the HUD swallows taps on anything without the interactive class');
 });
 
+test('a drop that is owed pulses in place, and the pulse is actually wired', async () => {
+  const html = render({ ready: true, runEnded: false });
+  assert.match(html, /perk-chip-ready/, 'the chip carries the ready class');
+
+  // A class with no rule behind it, or a rule naming a keyframe that does not exist, looks right in
+  // the markup and does nothing on the phone. That is the wiring failure this repo keeps hitting, so
+  // it is asserted rather than assumed.
+  const css = await readSource('src/styles.css');
+  const block = /\.perk-chip-ready\s*\{([^}]*)\}/.exec(css);
+  assert.ok(block, '.perk-chip-ready must have a rule');
+  const animation = /animation:\s*([A-Za-z0-9_-]+)/.exec(block[1]);
+  assert.ok(animation, 'the ready class must set an animation');
+  assert.match(css, new RegExp(`@keyframes\\s+${animation[1]}\\b`), `no @keyframes ${animation[1]} to run`);
+
+  // And it must not grow the chip: the boss bar sits directly above this area, and a notice that
+  // adds height covers the thing the player is shooting at. `scale` is a transform, so it costs none.
+  assert.doesNotMatch(block[1], /(^|[^-])padding\s*:/, 'the pulse must not change the chip\'s box');
+  assert.doesNotMatch(block[1], /(^|[^-])(height|width)\s*:/, 'the pulse must not change the chip\'s size');
+  // The movement itself has to be a transform, in the keyframes: animating width or height would
+  // reflow the HUD and push the boss bar around every second and a half.
+  const frames = new RegExp(`@keyframes\\s+${animation[1]}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(css);
+  assert.ok(frames, 'the keyframes must have a body');
+  assert.match(frames[1], /transform:\s*scale/, 'the movement comes from a transform');
+  assert.doesNotMatch(frames[1], /(^|[^-])(height|width)\s*:/, 'and never from a box the layout measures');
+});
+
+test('a player who asked for less motion still gets a still, visible chip', async () => {
+  const css = await readSource('src/styles.css');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, 'the pulse must have a still fallback');
+  // Scoped to the media block's own body. "Everything after the media query" reaches the rest of
+  // the stylesheet, which contains another `animation: none`, and an assertion that can be satisfied
+  // from outside the block passes on the bug it was written to catch.
+  const media = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css);
+  assert.ok(media, 'the reduced-motion block must have a body');
+  assert.match(media[1], /\.perk-chip-ready/, 'the fallback is for this chip');
+  assert.match(media[1], /animation:\s*none/, 'and it stops the movement');
+  assert.match(media[1], /box-shadow/, 'while keeping a glow, so the drop is still noticeable');
+});
+
 test('the Arabic chip is Arabic', () => {
   const html = render({ ready: true, runEnded: false, isAr: true });
   assert.match(html, /إمداد تكتيكي/);

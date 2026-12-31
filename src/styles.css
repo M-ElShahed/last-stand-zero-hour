@@ -207,6 +207,42 @@ body,
   50% { transform: translateY(-2px); }
 }
 
+/*
+ * A supply drop is owed. In a firefight a static pill is easy to miss, and the chip is the only thing
+ * on screen asking for a tap.
+ *
+ * It pulses in place: the size, the padding and the place on the HUD do not change, and `scale` is a
+ * transform, so it costs no layout height. That matters more than it sounds - the boss bar is directly
+ * above this area and a notice that grows into the road covers the thing the player is shooting at.
+ * Louder without taller.
+ */
+.perk-chip-ready {
+  border: 1.5px solid rgba(253, 224, 71, 0.95);
+  box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55), 0 4px 16px rgba(251, 191, 36, 0.5);
+  animation: perkChipPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes perkChipPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55), 0 4px 16px rgba(251, 191, 36, 0.45);
+  }
+  50% {
+    transform: scale(1.045);
+    box-shadow: 0 0 0 7px rgba(251, 191, 36, 0), 0 6px 22px rgba(251, 191, 36, 0.75);
+  }
+}
+
+/* The pulse is decoration on top of a chip that is already amber and already labelled. A player who
+   has asked their phone for less motion still gets the drop, still sees the words, and still gets a
+   glow to notice - just not one that moves. */
+@media (prefers-reduced-motion: reduce) {
+  .perk-chip-ready {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.45), 0 4px 16px rgba(251, 191, 36, 0.5);
+  }
+}
+
 /* Open transparent window so the FULL 3D hero (boots -> helmet) owns the screen */
 .hero-stage-spacer {
   flex: 1;
