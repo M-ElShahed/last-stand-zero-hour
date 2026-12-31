@@ -134,11 +134,6 @@
           "state": "planned"
         },
         {
-          "id": "142",
-          "title": "Endless: one boss bar for N bosses, and it belongs to the last spawn",
-          "state": "queued"
-        },
-        {
           "id": "140",
           "title": "Endless boss HUD: keep a live boss bar when one overlapping boss dies",
           "state": "queued"
