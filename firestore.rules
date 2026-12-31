@@ -123,6 +123,41 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
+    // ===============================================================
+    // QA board feedback: the owner's votes and bug reports from /qa/
+    // ===============================================================
+    //
+    // Shape, one document per tap:
+    //   ownerId    string  the signed-in admin UID, == auth.uid
+    //   kind       'vote' | 'bug'
+    //   itemId     string  the board item the tap was about
+    //   itemTitle  string  its title at the time, so a reader needs no board to understand it
+    //   tab        'live' | 'on-the-way' | 'coming' | 'decisions'
+    //   vote       'approve' | 'reject'   (kind == 'vote')
+    //   text       string  what went wrong   (kind == 'bug', 3..1000 chars)
+    //   status     'new'   always, and immutable - the reader never writes back into this collection
+    //   createdAt  ISO-8601 Z, within the recent window
+    //   platform, appVersion  optional context
+    function isValidQaFeedback(data) {
+      return data.keys().hasOnly([
+          'ownerId', 'kind', 'itemId', 'itemTitle', 'tab', 'vote', 'text',
+          'status', 'createdAt', 'platform', 'appVersion'
+        ])
+        && data.keys().hasAll(['ownerId', 'kind', 'itemId', 'itemTitle', 'tab', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.kind in ['vote', 'bug']
+        && isValidNonBlankString(data.itemId, 128)
+        && isValidNonBlankString(data.itemTitle, 300)
+        && data.tab in ['live', 'on-the-way', 'coming', 'decisions']
+        && data.status == 'new'
+        && isValidRecentIsoTimestamp(data.createdAt)
+        && (data.kind != 'vote' || data.get('vote', '') in ['approve', 'reject'])
+        && (data.kind != 'bug' || (data.get('text', '') is string
+              && data.text.size() <= 1000 && data.text.trim().size() >= 3))
+        && (!('platform' in data) || data.platform in ['ios', 'android', 'desktop'])
+        && (!('appVersion' in data) || isValidNonBlankString(data.appVersion, 32));
+    }
+
     function isValidIsoTimestamp(val) {
       // Realistic year range (2020..2039) prevents far-future spam pinning in top-N desc queries;
       // bounded fractional digits (1..9) strictly cap valid length at 20..30 chars.
@@ -798,6 +833,21 @@ service cloud.firestore {
       allow update: if isAdmin()
         && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
         && isValidBugReport(request.resource.data);
+    }
+
+    // The QA board's write path. Read is open on purpose and nothing else is: the scheduled reader on
+    // the repo side has no Firebase credential, and this collection is built to hold nothing that
+    // would need one - a board item id, a vote, or a sentence the owner wrote about his own product.
+    // `hasOnly` above is what keeps that promise: a document with any other field is refused, so this
+    // collection cannot quietly become a second profile store. Nobody can edit or delete a write once
+    // it is in, so what the owner sees on the board is what he sent.
+    match /qaFeedback/{feedbackId} {
+      allow get, list: if true;
+      allow create: if isAdmin()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'new'
+        && isValidQaFeedback(request.resource.data);
+      allow update, delete: if false;
     }
 
     match /leaderboard/{userId} {

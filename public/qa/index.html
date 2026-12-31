@@ -90,6 +90,65 @@
       .state-queued .pill { color: var(--queued); }
       .state-waiting .pill { color: var(--waiting); }
       .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+
+      /* The write path. Everything here is drawn by board.js from the board data, never hand-placed:
+         the page itself stays a shell, so a control cannot exist without a handler behind it. */
+      .banner {
+        margin: 0 0 12px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        border: 1px solid var(--line);
+        background: #131922;
+        color: var(--muted);
+      }
+      .banner.ok { color: #9fe6bd; border-color: #1f5a3c; background: #10201a; }
+      .banner.bad { color: #ffb4ac; border-color: #6b2a25; background: #241413; }
+      .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+      .act {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 12px;
+        border-radius: 9px;
+        border: 1px solid #33415a;
+        background: #1b2330;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .act:active { background: #232d3d; }
+      .act[disabled] { opacity: 0.42; cursor: not-allowed; }
+      .act-yes { border-color: #1f5a3c; color: #9fe6bd; }
+      .act-no { border-color: #6b2a25; color: #ffb4ac; }
+      .act-bug { color: var(--muted); }
+      .act-send { border-color: #2f5c8a; color: #bcd9ff; }
+      .mine-slot { grid-column: 1 / -1; }
+      .mine { margin: 2px 0 0; font-size: 12.5px; }
+      .mine.ok { color: #7fd3a1; }
+      .mine.pending { color: var(--review); }
+      .mine.bad { color: #ff9a90; }
+      .mine .at { color: var(--muted); margin-inline-start: 6px; }
+      .bug-form {
+        margin-top: 14px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--card);
+      }
+      .bug-what { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); }
+      .bug-form textarea {
+        width: 100%;
+        font: inherit;
+        font-size: 14.5px;
+        color: var(--ink);
+        background: #0b0f14;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 9px 10px;
+        resize: vertical;
+      }
+      .bug-acts { display: flex; gap: 8px; margin-top: 9px; }
+      .bug-note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+      .bug-note.bad { color: #ff9a90; }
     </style>
   </head>
   <body>

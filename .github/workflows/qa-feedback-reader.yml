@@ -1,0 +1,54 @@
+name: QA board feedback reader
+
+# The other half of the board's write path. The board writes the owner's votes and bug reports to
+# Firestore; this picks them up and turns them into work - a bug becomes an issue, a vote is applied to
+# docs/qa-decisions.json - then commits the ledger the board reads back to him.
+#
+# Every 20 minutes, because that is the resolution he will notice: a complaint raised on the board should
+# not sit unread for an hour. `workflow_dispatch` is there so it can be run by hand right after he uses it.
+on:
+  schedule:
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+# One reader at a time. Two overlapping runs would both see an unhandled document and open two issues.
+concurrency:
+  group: qa-feedback
+  cancel-in-progress: false
+
+jobs:
+  read:
+    # The schedule only runs once the Firestore rules for `qaFeedback` are published, which is a deploy
+    # the owner makes from Cloud Shell. Until then every run would fail on a 403 and there would be 72 red
+    # runs a day saying the same thing, which is how a real red gets ignored. Set the repository variable
+    # QA_FEEDBACK_LIVE=true after that deploy; `workflow_dispatch` works either way, for a first test.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.QA_FEEDBACK_LIVE == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the board's feedback
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/qa-feedback-reader.mjs
+      - name: Commit the ledger and any applied vote
+        run: |
+          if git diff --quiet -- docs/qa-feedback-status.json docs/qa-decisions.json; then
+            echo "qa-feedback: nothing new"
+            exit 0
+          fi
+          git config user.name "qa-feedback-reader"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/qa-feedback-status.json docs/qa-decisions.json
+          git commit -m "QA feedback: ledger and applied votes [qa-feedback]"
+          git pull --rebase origin main
+          git push

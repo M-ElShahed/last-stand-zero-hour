@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readSource } from './lib-repo-source.mjs';
 
-import { renderBoard, STATE_LABELS } from '../public/qa/board.js';
+import { renderBoard, STATE_LABELS, feedbackLine, sessionBanner, canWrite } from '../public/qa/board.js';
+import { parseDoc, issueFor, applyVote, planActions } from './qa-feedback-reader.mjs';
 import { assembleBoard, comingItems } from '../scripts/build-qa-board.mjs';
 
 // Through the harness, like every other test: one way to read source, so a Windows checkout and a
@@ -44,16 +45,15 @@ test('the served copy cannot drift from the source in docs/', async () => {
 });
 
 /**
- * The honesty constraint, as a test: there are no action controls on the page until the
- * write path exists. A dead button teaches the owner the tool does not work.
+ * The honesty constraint, restated now that the write path exists: the page shell still has no controls
+ * of its own. Every button on screen is rendered by board.js from the board data and has a handler behind
+ * it, so a control cannot exist on this page without something that can act on it.
  */
-test('the page has no controls of its own', () => {
+test('the page shell has no controls of its own', () => {
   for (const pattern of [/<button/i, /<input/i, /<form/i, /onclick=/i]) {
     assert.doesNotMatch(page, pattern, `index.html contains ${pattern}`);
   }
-  // The line that replaces the buttons: where feedback actually goes. It lives in the data,
-  // so it renders with the board rather than sitting in the page as decoration.
-  assert.match(board.note, /جروب/, 'the board does not say where feedback goes');
+  assert.match(board.note, /بيتسجل باسمك/, 'the board does not say that a write is recorded');
   assert.ok(renderBoard(board).includes(board.note), 'the note never reaches the page');
 });
 
@@ -81,8 +81,11 @@ test('every tab and every item reaches the page', () => {
 
 test('only the first tab is open, the rest are hidden', () => {
   const html = renderBoard(board);
-  assert.equal((html.match(/<section class="panel"/g) || []).length, board.tabs.length);
-  assert.equal((html.match(/ hidden>/g) || []).length, board.tabs.length - 1);
+  const panels = html.match(/<section class="panel"[\s\S]*?>/g) || [];
+  assert.equal(panels.length, board.tabs.length);
+  // Counted on the panel tags themselves: the bug form is also `hidden`, and counting every hidden
+  // element would make this test pass for the wrong reason on the day the form disappears.
+  assert.equal(panels.filter((tag) => tag.includes('hidden')).length, board.tabs.length - 1);
 });
 
 test('an empty tab keeps its place instead of vanishing', () => {
@@ -235,4 +238,174 @@ test('the fixture exercises every tab and formats the CLI summary without throwi
   const byId = Object.fromEntries(built.tabs.map((tab) => [tab.id, tab.items.length]));
   assert.deepEqual(byId, { live: 1, 'on-the-way': 1, coming: 2, decisions: 1 });
   assert.equal(formatSummary(built), 'qa-board: 1 live, 1 on the way, 2 open, 1 decisions');
+});
+
+
+// ===========================================================================================
+// The write path
+// ===========================================================================================
+//
+// What these tests are for: the failure the owner has been burned by all night is a control that looks
+// like it worked. So they assert the shape of the promise, not the presence of a button - every item can
+// be reported, only a decision can be voted on, nothing is tappable until there is something behind it,
+// and an unread write never reads as finished.
+
+const decisionsTab = board.tabs.find((tab) => tab.id === 'decisions');
+const allItems = board.tabs.flatMap((tab) => tab.items.map((item) => ({ ...item, tab: tab.id })));
+
+test('only the decisions tab carries a vote, and every decision carries one', () => {
+  for (const tab of board.tabs) {
+    const html = renderBoard({ tabs: [tab] }, { session: { state: 'ready' } });
+    const votes = (html.match(/data-act="approve"/g) || []).length;
+    if (tab.id === 'decisions') {
+      assert.equal(votes, tab.items.length, 'a decision with no vote is the tab not doing its job');
+      assert.equal((html.match(/data-act="reject"/g) || []).length, tab.items.length);
+    } else {
+      assert.equal(votes, 0, `the ${tab.id} tab offered a vote on something that is not a decision`);
+    }
+  }
+});
+
+test('every item on every tab can be reported, including the decisions', () => {
+  const html = renderBoard(board, { session: { state: 'ready' } });
+  assert.equal((html.match(/data-act="bug"/g) || []).length, allItems.length);
+});
+
+test('the controls are disabled until there is something behind them', () => {
+  for (const session of [{ state: 'checking' }, { state: 'signed-out' }, { state: 'unavailable', message: 'x' }]) {
+    const html = renderBoard(board, { session });
+    // Every control that would write, which is the ones carrying an item. The form's own cancel
+    // button is not one of them: closing a form is always allowed.
+    const buttons = (html.match(/<button type="button" class="act[^>]*>/g) || []).filter((tag) => tag.includes('data-item='));
+    assert.ok(buttons.length > 0, 'the controls vanished instead of being disabled');
+    for (const button of buttons) {
+      assert.match(button, /disabled/, `a control is tappable while the session is ${session.state}: ${button}`);
+    }
+  }
+  const ready = renderBoard(board, { session: { state: 'ready' } });
+  const readyButtons = (ready.match(/<button type="button" class="act[^>]*>/g) || []).filter((tag) => tag.includes('data-item='));
+  assert.equal(readyButtons.filter((tag) => tag.includes('disabled')).length, 0, 'the controls stayed disabled while signed in');
+});
+
+test('the banner says which of the three states the page is in', () => {
+  assert.match(sessionBanner({ state: 'ready', email: 'a@b.c' }), /الكتابة متاحة/);
+  assert.match(sessionBanner({ state: 'signed-out' }), /تسجيل دخول/);
+  assert.match(sessionBanner({ state: 'unavailable', message: 'مكتبة Firebase مش حملت' }), /مش متاحة/);
+  assert.equal(canWrite({ state: 'signed-out' }), false);
+  assert.equal(canWrite({ state: 'ready' }), true);
+});
+
+test('a write nobody has read yet says exactly that', () => {
+  const line = feedbackLine({ kind: 'bug', outcome: 'new', at: '2026-12-31T08:00:00.000Z' });
+  assert.match(line, /لسه متقرأش/);
+  assert.doesNotMatch(line, /#\d/, 'an unread bug claimed an issue number');
+});
+
+test('a bug that became an issue names it', () => {
+  assert.match(feedbackLine({ kind: 'bug', outcome: 'raised', issue: 155 }), /#155/);
+});
+
+test('a vote reads as applied only once it has been applied', () => {
+  const applied = feedbackLine({ kind: 'vote', vote: 'approve', outcome: 'applied' });
+  const pending = feedbackLine({ kind: 'vote', vote: 'approve', outcome: 'new' });
+  assert.match(applied, /اتطبّق/);
+  assert.match(pending, /لسه متطبّقش/);
+  assert.notEqual(applied, pending);
+});
+
+test('a title from the data cannot break out of the attribute that carries it', () => {
+  const html = renderBoard(
+    { tabs: [{ id: 'decisions', title: 'قرارات', hint: '', items: [{ id: 'x', title: 'a" onmouseover="alert(1)', state: 'waiting' }] }] },
+    { session: { state: 'ready' } },
+  );
+  assert.doesNotMatch(html, /onmouseover="alert/, 'a quote in a title escaped into the markup');
+  assert.match(html, /data-title="a&quot; onmouseover=&quot;alert\(1\)"/);
+});
+
+test('the text limit the page enforces is the one the rules enforce', async () => {
+  const source = await read('../public/qa/board.js');
+  const rules = await read('../firestore.rules');
+  const pageLimit = Number((source.match(/maxlength="(\d+)"/) || [])[1]);
+  assert.ok(pageLimit > 0, 'the form has no length limit, so a long paste fails at the server instead');
+  assert.match(rules, new RegExp(`data\\.text\\.size\\(\\) <= ${pageLimit}\\b`), 'the page and the rules disagree about how long a bug report can be');
+});
+
+test('the board signs in to the same project the app does', async () => {
+  const { boardFirebaseConfig } = await import('./build-qa-board.mjs');
+  const appConfig = JSON.parse(await read('../firebase-applet-config.json'));
+  const served = JSON.parse(await read('../public/qa/qa-firebase.json'));
+  assert.deepEqual(served, boardFirebaseConfig(appConfig), 'public/qa/qa-firebase.json has drifted from firebase-applet-config.json');
+  assert.equal(served.firestoreDatabaseId, appConfig.firestoreDatabaseId, 'the board would write to a different database');
+});
+
+test('the feedback collection is the owner\'s to write and nobody\'s to rewrite', async () => {
+  const rules = await read('../firestore.rules');
+  const block = (rules.match(/match \/qaFeedback\/\{feedbackId\} \{[\s\S]*?\n    \}/) || [''])[0];
+  assert.ok(block, 'the qaFeedback rules are gone');
+  assert.match(block, /allow create: if isAdmin\(\)/, 'anyone could write feedback as the owner');
+  assert.match(block, /request\.resource\.data\.ownerId == request\.auth\.uid/, 'a write could be attributed to somebody else');
+  assert.match(block, /allow update, delete: if false/, 'a write could be edited or removed after the fact');
+  // Open reads are the one deliberate hole: the reader on the repo side has no Firebase credential.
+  // The shape check above it is what keeps the collection from ever holding anything worth hiding.
+  assert.match(block, /allow get, list: if true/);
+  assert.match(rules, /function isValidQaFeedback/, 'nothing constrains what a document in this collection may contain');
+});
+
+test('the reader skips what the ledger already holds', () => {
+  const records = [
+    { docId: 'a', kind: 'bug', createdAt: '2026-12-31T08:00:00Z' },
+    { docId: 'b', kind: 'vote', vote: 'approve', createdAt: '2026-12-31T07:00:00Z' },
+  ];
+  const plan = planActions(records, { items: { a: { outcome: 'raised', issue: 1 } } });
+  assert.deepEqual(plan.bugs, [], 'a handled bug was raised a second time');
+  assert.equal(plan.votes.length, 1);
+  assert.equal(plan.skipped, 1);
+});
+
+test('the reader raises the oldest complaint first', () => {
+  const plan = planActions(
+    [
+      { docId: 'new', kind: 'bug', createdAt: '2026-12-31T09:00:00Z' },
+      { docId: 'old', kind: 'bug', createdAt: '2026-12-31T06:00:00Z' },
+    ],
+    { items: {} },
+  );
+  assert.deepEqual(plan.bugs.map((r) => r.docId), ['old', 'new']);
+});
+
+test('a vote moves the state and leaves the question exactly as it was written', () => {
+  const decisions = { items: [{ id: 'x', title: 'السؤال زي ما هو', state: 'waiting' }] };
+  const approved = applyVote(decisions, { itemId: 'x', vote: 'approve', createdAt: '2026-12-31T08:00:00Z' });
+  assert.equal(approved.applied, true);
+  assert.equal(approved.decisions.items[0].state, 'decided');
+  assert.equal(approved.decisions.items[0].title, 'السؤال زي ما هو', 'the question was rewritten to match the answer');
+  assert.equal(approved.decisions.items[0].ownerVote, 'approve');
+  assert.equal(decisions.items[0].state, 'waiting', 'the input record was mutated in place');
+
+  const rejected = applyVote(decisions, { itemId: 'x', vote: 'reject' });
+  assert.equal(rejected.decisions.items[0].state, 'rejected');
+});
+
+test('a vote on something the board no longer has is reported, not dropped', () => {
+  const result = applyVote({ items: [] }, { itemId: 'gone', vote: 'approve' });
+  assert.equal(result.applied, false);
+});
+
+test('the issue a bug becomes carries the item and the words', () => {
+  const issue = issueFor({ docId: 'd1', itemId: 'heroes-screen', itemTitle: 'شاشة الأبطال', tab: 'decisions', text: 'الزر مش بيشتغل' });
+  assert.match(issue.title, /شاشة الأبطال/);
+  assert.match(issue.body, /heroes-screen/);
+  assert.match(issue.body, /الزر مش بيشتغل/);
+  assert.match(issue.body, /qaFeedback\/d1/, 'the issue does not point back at the write it came from');
+});
+
+test('a Firestore document is read into plain fields, including its id', () => {
+  const record = parseDoc({
+    name: 'projects/p/databases/d/documents/qaFeedback/abc123',
+    fields: { kind: { stringValue: 'bug' }, text: { stringValue: 'x' }, ownerId: { stringValue: 'u1' } },
+    createTime: '2026-12-31T08:00:00Z',
+  });
+  assert.equal(record.docId, 'abc123');
+  assert.equal(record.kind, 'bug');
+  assert.equal(record.ownerId, 'u1');
 });
