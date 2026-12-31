@@ -34,6 +34,19 @@ jobs:
       - name: Commit the new board, or fail if a merge changed nothing
         run: |
           if git diff --quiet -- docs/qa-board.json public/qa/qa-board.json; then
+            # "Nothing to write" has two meanings, and they are not the same event. It is a pass when
+            # another run already published this board for this commit: a merged PR fires both
+            # `push` and `pull_request: closed`, the two race, and whichever loses finds the file
+            # already written. It is a failure when a merge landed and the generator produced the
+            # board from before it - that is the generator going blind, and it is what this check
+            # exists to catch. The difference is whether the board on HEAD moved since the commit
+            # this push started from.
+            if [ -n "${{ github.event.before }}" ] \
+               && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null \
+               && ! git diff --quiet "${{ github.event.before }}" HEAD -- docs/qa-board.json public/qa/qa-board.json; then
+              echo "the board for this commit was already published by another run"
+              exit 0
+            fi
             if echo "${{ github.event.head_commit.message }}" | grep -qE '\(#[0-9]+\)'; then
               echo "::error::a pull request merged but the board did not change - the generator is not seeing it"
               exit 1
