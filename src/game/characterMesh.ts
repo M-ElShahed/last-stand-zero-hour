@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   weaponGeometry,
   type WeaponAttachmentLevels,
@@ -128,14 +129,14 @@ export function buildWeaponMesh(
 ): { group: THREE.Group; muzzleZ: number } {
   const g = new THREE.Group();
   const gunMetal = new THREE.MeshStandardMaterial({
-    color: 0x2f3641,
-    roughness: 0.34,
-    metalness: 0.86,
+    color: 0x33363b,
+    roughness: 0.5,
+    metalness: 0.62,
   });
   const polymer = new THREE.MeshStandardMaterial({
     color: weapon.color,
-    roughness: 0.5,
-    metalness: 0.28,
+    roughness: 0.62,
+    metalness: 0.16,
   });
   // The accent is the weapon's own colour, so a tier band and the muzzle device read as this gun's
   // trim rather than as a generic highlight.
@@ -149,6 +150,14 @@ export function buildWeaponMesh(
     emissive: new THREE.Color(weapon.accentHex),
     emissiveIntensity: 1.6,
     roughness: 0.2,
+  });
+  // Glass in front of the sights: dark and reflective, where the glow used to read as a white tile.
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x0c1c2c,
+    emissive: new THREE.Color(weapon.accentHex),
+    emissiveIntensity: 0.12,
+    roughness: 0.06,
+    metalness: 0.9,
   });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.85, metalness: 0.05 });
 
@@ -164,14 +173,21 @@ export function buildWeaponMesh(
   for (const part of geometry.parts) {
     const shape =
       part.shape.kind === 'box'
-        ? new THREE.BoxGeometry(part.shape.size[0], part.shape.size[1], part.shape.size[2])
+        ? // Bevelled edges catch the light; that thin line is what separates metal from a cardboard box.
+          new RoundedBoxGeometry(
+            part.shape.size[0],
+            part.shape.size[1],
+            part.shape.size[2],
+            1,
+            Math.min(0.012, Math.min(...part.shape.size) * 0.24)
+          )
         : new THREE.CylinderGeometry(
             part.shape.radiusTop,
             part.shape.radiusBottom,
             part.shape.height,
             part.shape.segments
           );
-    const mesh = new THREE.Mesh(shape, materials[part.material]);
+    const mesh = new THREE.Mesh(shape, /^(optic|scope)_lens$/.test(part.name) ? glass : materials[part.material]);
     mesh.name = part.name;
     mesh.position.set(part.position[0], part.position[1], part.position[2]);
     if (part.rotation) mesh.rotation.set(part.rotation[0], part.rotation[1], part.rotation[2]);
@@ -181,6 +197,8 @@ export function buildWeaponMesh(
     g.add(mesh);
   }
 
+  // The parts are drawn thick to be legible; on a body wearing real kit that much width reads as a toy.
+  g.scale.x = 0.78;
   return { group: g, muzzleZ: geometry.muzzleZ };
 }
 
@@ -274,6 +292,9 @@ function attachHeroCombatExtras(
  */
 const coolTintCache = new Map<string, THREE.Texture>();
 const nourShirtCache = new Map<string, THREE.Texture>();
+const tarekTintCache = new Map<string, THREE.Texture>();
+const elenaClothCache = new Map<string, THREE.Texture>();
+const saraTintCache = new Map<string, THREE.Texture>();
 const zombieTintCaches = new Map<ZombieArchetype, Map<string, THREE.Texture>>();
 
 function tintedTextureMap(
@@ -319,23 +340,89 @@ function tintedTextureMap(
   return out;
 }
 
-function coolTintedMap(tex: THREE.Texture): THREE.Texture {
-  return tintedTextureMap(tex, coolTintCache, 0.78, 46, 0.86, 52, 0.92, 62);
+/** Repaints a texture pixel by pixel, once per source texture. The callback edits `out` in place. */
+function repaintedMap(
+  tex: THREE.Texture,
+  cache: Map<string, THREE.Texture>,
+  paint: (r: number, g: number, b: number, u: number, v: number, out: [number, number, number]) => void
+): THREE.Texture {
+  const cached = cache.get(tex.uuid);
+  if (cached) return cached;
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return tex;
+  ctx.drawImage(img as CanvasImageSource, 0, 0);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = image.data;
+  const out: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < px.length; i += 4) {
+    const at = i >> 2;
+    out[0] = px[i];
+    out[1] = px[i + 1];
+    out[2] = px[i + 2];
+    paint(px[i], px[i + 1], px[i + 2], (at % canvas.width) / canvas.width, Math.floor(at / canvas.width) / canvas.height, out);
+    px[i] = out[0];
+    px[i + 1] = out[1];
+    px[i + 2] = out[2];
+  }
+  ctx.putImageData(image, 0, 0);
+  const painted = tex.clone();
+  painted.image = canvas;
+  painted.needsUpdate = true;
+  cache.set(tex.uuid, painted);
+  return painted;
 }
 
-/** Re-tints only Nour's jersey UV quadrant so face, hair, and pants keep natural RPM realism. */
+const luminance = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
+
+/** Pale urban camo. The black point stays low, so folds and plate edges keep their depth. */
+function coolTintedMap(tex: THREE.Texture): THREE.Texture {
+  return tintedTextureMap(tex, coolTintCache, 0.8, 4, 0.84, 7, 0.84, 9);
+}
+
+/** The same uniform in Tarek's burnt red and charcoal. */
+function tarekMap(tex: THREE.Texture): THREE.Texture {
+  return tintedTextureMap(tex, tarekTintCache, 0.54, 10, 0.48, 10, 0.46, 11);
+}
+
+/** Street clothes into one field uniform: the cloth keeps its folds and loses its colour. */
+function elenaClothMap(tex: THREE.Texture): THREE.Texture {
+  return tintedTextureMap(tex, elenaClothCache, 0.3, 30, 0.35, 37, 0.42, 46);
+}
+
+/** Yellow trousers, cyan patches and red trim become a sage uniform; skin is left alone. */
+function saraMap(tex: THREE.Texture): THREE.Texture {
+  return repaintedMap(tex, saraTintCache, (r, g, b, _u, _v, out) => {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (max < 92) return;
+    const skin = r > g && g >= b && r - g < 75 && r - b < 110 && r < 190 && max - min > 24;
+    if (skin) return;
+    const l = luminance(r, g, b);
+    out[0] = l * 0.17 + 38;
+    out[1] = l * 0.18 + 41;
+    out[2] = l * 0.14 + 32;
+  });
+}
+
+/** Re-tints only Nour's shirt and trouser UV quadrants so face and hair keep natural RPM realism. */
 function nourShirtMap(tex: THREE.Texture): THREE.Texture {
-  return tintedTextureMap(
-    tex,
-    nourShirtCache,
-    0.66,
-    24,
-    0.24,
-    8,
-    0.16,
-    8,
-    (x, y, w, h) => x < w * 0.48 && y >= h * 0.52
-  );
+  return repaintedMap(tex, nourShirtCache, (r, g, b, u, v, out) => {
+    const l = Math.min(120, luminance(r, g, b));
+    if (u < 0.5 && v >= 0.5) {
+      out[0] = l * 0.8 + 34;
+      out[1] = l * 0.72 + 30;
+      out[2] = l * 0.54 + 24;
+    } else if (u >= 0.5 && v < 0.5) {
+      out[0] = l * 1.7 + 44;
+      out[1] = l * 1.6 + 40;
+      out[2] = l * 1.3 + 31;
+    }
+  });
 }
 
 const ZOMBIE_TEXTURE_PALETTES: Partial<
@@ -409,112 +496,46 @@ export function createHeroRig(
           // glowing amber silhouette with no shading in it.
           const meshName = (mesh.name || '').toLowerCase();
 
-          if (hero.id === 'marcus') {
+          if (meshName.startsWith('hero_gear')) {
+            // The kit is already in the hero's own colours.
+            mat.envMapIntensity = 1.0;
+          } else if (hero.id === 'marcus' || hero.id === 'tarek') {
+            const heavy = hero.id === 'tarek';
             if (meshName.includes('visor')) {
               mat.emissive = visorColor.clone();
-              mat.emissiveIntensity = isSquadmate ? 1.0 : 2.1;
-              mat.roughness = 0.12;
-              mat.metalness = 0.92;
+              mat.emissiveIntensity = isSquadmate ? 0.3 : 0.45;
+              mat.roughness = 0.1;
+              mat.metalness = 0.9;
               mat.envMapIntensity = 1.6;
             } else {
-              // The survivor is lit by a 2.2-intensity warm sun at 1.24 exposure, so anything
-              // near-white clips to the light's own hue and loses its form. Keep the body pale
-              // but mid-light, and make sure it carries no emissive of its own.
+              // Keep the body mid-light so the sun does not clip it, with no emissive of its own.
               if (mat.emissive) mat.emissive.setHex(0x000000);
               mat.emissiveIntensity = 1;
-              if (mat.map) mat.map = coolTintedMap(mat.map);
-              mat.color.multiply(new THREE.Color(isSquadmate ? 0xd8e2e2 : 0xf0f5f7));
-              mat.roughness = Math.min(0.9, (mat.roughness ?? 0.55) * 1.1);
+              if (mat.map) mat.map = heavy ? tarekMap(mat.map) : coolTintedMap(mat.map);
+              mat.color.setHex(isSquadmate ? 0xd8e2e2 : 0xffffff);
+              mat.roughness = heavy ? 0.62 : 0.74;
+              mat.metalness = heavy ? 0.18 : 0.04;
               mat.envMapIntensity = 1.0;
             }
-          } else if (hero.id === 'tarek') {
-            // Heavy Cyber-Exo Trooper: dark titanium chassis + glowing crimson armor plates
-            if (meshName.includes('joint') || meshName.includes('001')) {
-              mat.color = new THREE.Color(0x1e2430);
-              mat.emissive = new THREE.Color(0x991b1b);
-              mat.emissiveIntensity = 0.75;
-              mat.roughness = 0.28;
-              mat.metalness = 0.85;
-              mat.envMapIntensity = 1.5;
-            } else {
-              mat.color = new THREE.Color(0x3a2328);
-              mat.roughness = 0.34;
-              mat.metalness = 0.78;
-              mat.envMapIntensity = 1.45;
-            }
           } else if (hero.id === 'elena') {
-            // Ghost Sniper Elena: sleek midnight-cobalt highlight over her operative outfit
-            mat.roughness = Math.min(0.72, (mat.roughness ?? 0.55) * 0.92);
-            mat.envMapIntensity = 1.15;
+            if (/outfit_(top|bottom|footwear)/.test(meshName) && mat.map) mat.map = elenaClothMap(mat.map);
+            mat.roughness = Math.max(mat.roughness ?? 0.8, 0.8);
+            mat.envMapIntensity = 1.0;
           } else if (hero.id === 'sara') {
-            // Tech-Medic Sara: crisp natural textures with subtle emerald sheen
-            mat.roughness = Math.min(0.78, (mat.roughness ?? 0.62) * 0.94);
-            mat.envMapIntensity = 1.05;
+            if (mat.map) mat.map = saraMap(mat.map);
+            mat.roughness = 0.86;
+            mat.metalness = 0.04;
+            mat.envMapIntensity = 0.9;
           } else if (hero.id === 'nour') {
-            // Demolitions Specialist Nour (ReadyPlayerMe feminine GLB): crimson tactical top + natural skin
             if (mat.map) mat.map = nourShirtMap(mat.map);
-            mat.roughness = 0.64;
-            mat.metalness = 0.12;
-            mat.envMapIntensity = 1.15;
+            mat.roughness = 0.8;
+            mat.metalness = 0.02;
+            mat.envMapIntensity = 1.0;
           }
           mesh.material = mat;
         }
       }
     });
-
-    // Signature tactical back/shoulder silhouette accents for Elena, Tarek, Sara & Nour
-    if (hero.id === 'tarek') {
-      const core = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.11, 0),
-        new THREE.MeshBasicMaterial({ color: 0xff3b4e })
-      );
-      core.position.set(0, 1.38, -0.18);
-      modelPivot.add(core);
-    } else if (hero.id === 'sara') {
-      const medPack = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.38, 0.16),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.65 })
-      );
-      medPack.position.set(0, 1.24, 0.18);
-      const medStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.06, 0.04),
-        new THREE.MeshBasicMaterial({ color: 0x10b981 })
-      );
-      medStrip.position.set(0, 1.26, 0.27);
-      const medStripV = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.18, 0.04),
-        new THREE.MeshBasicMaterial({ color: 0x10b981 })
-      );
-      medStripV.position.set(0, 1.26, 0.27);
-      modelPivot.add(medPack, medStrip, medStripV);
-    } else if (hero.id === 'nour') {
-      // Compact twin-canister thermobaric demolitions pack behind shoulders
-      const packChassis = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.38, 0.14),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.72 })
-      );
-      packChassis.position.set(0, 1.22, 0.19);
-
-      const tankMat = new THREE.MeshStandardMaterial({
-        color: 0xea580c,
-        emissive: 0x9a3412,
-        emissiveIntensity: 0.65,
-        roughness: 0.28,
-        metalness: 0.62,
-      });
-      [-0.09, 0.09].forEach((tx) => {
-        const canister = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.38, 10), tankMat);
-        canister.position.set(tx, 1.24, 0.25);
-        modelPivot.add(canister);
-      });
-
-      const thermoCore = new THREE.Mesh(
-        new THREE.BoxGeometry(0.07, 0.2, 0.045),
-        new THREE.MeshBasicMaterial({ color: 0xfde047 })
-      );
-      thermoCore.position.set(0, 1.24, 0.27);
-      modelPivot.add(packChassis, thermoCore);
-    }
 
     // Skeletal AnimationMixer (prefer combat gun clips when present, e.g. Quaternius Lis)
     const mixer = new THREE.AnimationMixer(animTarget);

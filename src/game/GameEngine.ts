@@ -1252,8 +1252,15 @@ export class GameEngine {
     // Reuse only a rig built for this same hero, so a squadmate keeps its silhouette
     // across deaths instead of turning into whoever was pooled first.
     let rig = this.squadPool.find((r) => !r.root.visible && this.squadRigHero.get(r) === hero.id);
+    // A run started before this hero's model arrived pooled a block figure for them. Once the model is
+    // here, that stand-in is dropped instead of being worn for the rest of the run.
+    if (rig && !rig.isGlb && modelStore.heroes[hero.id]) {
+      this.squadPool.splice(this.squadPool.indexOf(rig), 1);
+      this.combatGroup.remove(rig.root);
+      rig = undefined;
+    }
     if (!rig) {
-      rig = createHeroRig(hero, this.currentWeapon, true, false);
+      rig = createHeroRig(hero, this.currentWeapon, true, false, this.attachmentLevels);
       this.squadRigHero.set(rig, hero.id);
       this.combatGroup.add(rig.root);
       this.hoistMuzzleLight(rig);
