@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٤ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٨٣ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -108,6 +108,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "138",
+          "title": "QA board: one run at a time, and never cancel one that is writing",
+          "state": "review"
+        },
         {
           "id": "134",
           "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
