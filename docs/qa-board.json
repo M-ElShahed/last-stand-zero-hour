@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T20:14:58Z",
+  "generatedAt": "2026-12-31T23:44:08Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "162",
+          "title": "Agent rules: write the least code, never the least game",
+          "state": "merged"
+        },
         {
           "id": "160",
           "title": "Fifteen cities, fifteen streets: each with its own light, ground and roadside",
@@ -178,11 +183,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "162",
-          "title": "Agent rules: write the least code, never the least game",
-          "state": "review"
-        },
         {
           "id": "161",
           "title": "Five heroes in real kit, each with a silhouette of their own",
