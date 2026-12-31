@@ -841,6 +841,14 @@ service cloud.firestore {
     // `hasOnly` above is what keeps that promise: a document with any other field is refused, so this
     // collection cannot quietly become a second profile store. Nobody can edit or delete a write once
     // it is in, so what the owner sees on the board is what he sent.
+    //
+    // There is no rate limit here and the rules cannot express one - forty consecutive creates from one
+    // client go straight through. That is acceptable for exactly one reason: the only account that can
+    // write is the owner's own UID, so a burst of writes is the owner tapping. The moment write access
+    // widens past him - a second admin, a service account, anything that shares this collection - the
+    // missing limit stops being acceptable, and it has to be handled somewhere the rules cannot reach:
+    // a callable function, App Check, or a proxy in front. Widening `isAdmin()` without reading this
+    // paragraph is how the collection quietly becomes a public write endpoint.
     match /qaFeedback/{feedbackId} {
       allow get, list: if true;
       allow create: if isAdmin()
