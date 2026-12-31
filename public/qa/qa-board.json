@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T01:46:04Z",
+  "generatedAt": "2026-12-31T02:05:15Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر، ومفيش فيها زراير. ملاحظاتك بتيجي عن طريق جروب pachat لحد ما مسار الكتابة يتفتح.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "138",
+          "title": "QA board: one run at a time, and never cancel one that is writing",
+          "state": "merged"
+        },
+        {
           "id": "135",
           "title": "QA board: tell 'already published' apart from 'the generator went blind'",
           "state": "merged"
@@ -108,11 +113,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "138",
-          "title": "QA board: one run at a time, and never cancel one that is writing",
-          "state": "review"
-        },
         {
           "id": "134",
           "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
