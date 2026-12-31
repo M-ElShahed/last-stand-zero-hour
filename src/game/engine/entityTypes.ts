@@ -44,6 +44,8 @@ export interface ZombieEntity {
   bossPhase?: 1 | 2 | 3;
   /** Which Endless boss this is. Campaign bosses leave it undefined. */
   bossEndlessKind?: 'mini' | 'main';
+  /** The boss's ordinal within its kind, so a main boss can read "Mk II" on screen. */
+  bossEndlessMark?: number;
   bossPhaseElapsed?: number;
   bossPhaseShielded?: boolean;
   bossPhaseAnnouncementShown?: boolean;

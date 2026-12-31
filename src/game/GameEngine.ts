@@ -6,6 +6,7 @@ import { ULTIMATE_VFX, ultimateBurstPlan, type GraphicsTier, type UltimateBurstP
 import { damageElementFor, damageNumberStyle } from './damageNumbers';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
+import { bossArrival, bossDeath, bossRigScaleMult } from './bossPresentation';
 import {
   advanceEscortStation,
   bossClosingSpeed,
@@ -313,6 +314,8 @@ export class GameEngine {
   private bossSpawned = false;
   private bossEntity: ZombieEntity | null = null;
   private bossBannerText: string | null = null;
+  /** Seconds the boss's name on the health bar keeps its arrival highlight. Adds no height. */
+  private bossArrivalSec = 0;
   private bossBannerSec = 0;
   private runEnded = false;
 
@@ -751,6 +754,7 @@ export class GameEngine {
     this.bossSpawned = false;
     this.bossEntity = null;
     this.bossBannerText = null;
+    this.bossArrivalSec = 0;
     this.bossBannerSec = 0;
     this.fireRateMult = 1.0;
     this.damageMult = 1.0;
@@ -1249,6 +1253,26 @@ export class GameEngine {
       return z.bossEndlessKind === 'main' ? 'main' : 'mini';
     }
     return this.currentStage?.isChapterBoss ? 'liberation' : 'sector';
+  }
+
+  /**
+   * Makes a boss that has just walked on read as what it is, at the moment it arrives.
+   *
+   * Not world-positioned text, and not a banner either. World text at the horizon cannot be read on
+   * a phone and runs off both edges of the screen - the archetype spotlight already had to move to a
+   * chip for that reason. A banner is worse in a different way: it is a panel that grows upward into
+   * the road, and at the arrival frame it covers the boss it is announcing. Measured on a 390-wide
+   * screen, a banner put 88 of the mini-boss's 93 pixels behind the panel.
+   *
+   * So the announcement is the health bar's own name, which already has to be on screen, plus a
+   * highlight on it for a couple of seconds. No height, no road covered.
+   */
+  private presentBossArrival(boss: ZombieEntity, kind: BossKind, mark: number): void {
+    const mult = bossRigScaleMult(kind);
+    if (mult !== 1) boss.rig.root.scale.multiplyScalar(mult);
+    const arrival = bossArrival(kind, mark);
+    if (!arrival.flashSec) return;
+    this.bossArrivalSec = arrival.flashSec;
   }
 
   private acquireZombieRig(type: ZombieArchetype): ZombieRig {
@@ -2219,13 +2243,18 @@ export class GameEngine {
         this.spawnExplosion(z.rig.root.position, 4.4, finalDmg * 2.4, 0x84cc16);
       }
       if (z.type === 'boss') {
+        // A mini-boss dies as a mini-boss: smaller blast, shorter slow-motion. The main boss and
+        // every campaign boss keep the numbers they have always had.
+        const death = bossDeath(this.bossKindFor(z));
         this.bossKilledThisRun = true;
         this.bossBannerText = null;
         this.bossBannerSec = 0;
-        this.slowMoTimer = 0.75;
-        sound.haptic([50, 30, 80]);
-        this.spawnExplosion(z.rig.root.position, 6.0, 200, 0xff2a55);
-        this.bossEntity = null;
+        this.slowMoTimer = death.slowMoSec;
+        sound.haptic(death.haptic);
+        this.spawnExplosion(z.rig.root.position, death.radius, death.damage, death.color);
+        // Only drop the bar if the boss that died is the one the bar is showing: a mini-boss killed
+        // while a main boss is still up must not take the main boss's health bar off the screen.
+        if (this.bossEntity === z) this.bossEntity = null;
         if (this.runMode === 'campaign') {
           setTimeout(() => {
             if (!this.destroyed && !this.runEnded && this.mode === 'combat') {
@@ -2613,6 +2642,7 @@ export class GameEngine {
         currentChapter: this.currentChapter,
         bossEntity: this.bossEntity,
         bossBanner: this.bossBannerSec > 0 ? this.bossBannerText : null,
+        bossArrivalSec: this.bossArrivalSec,
         spotlightHintEn: this.spotlightHint?.en ?? null,
         spotlightHintAr: this.spotlightHint?.ar ?? null,
         playerX: this.playerX,
@@ -2962,6 +2992,8 @@ export class GameEngine {
           // The clock says which boss this is; the phase table needs it to know what escort it
           // brings, and Endless used to throw that away here.
           boss.bossEndlessKind = event.kind;
+          boss.bossEndlessMark = event.mark;
+          this.presentBossArrival(boss, event.kind, event.mark);
           sound.setMusicMode('boss');
           sound.haptic(event.kind === 'main' ? [60, 40, 80] : [40, 30, 60]);
         }
@@ -3542,6 +3574,7 @@ export class GameEngine {
       this.bossBannerSec = Math.max(0, this.bossBannerSec - dt);
       if (this.bossBannerSec <= 0) this.bossBannerText = null;
     }
+    if (this.bossArrivalSec > 0) this.bossArrivalSec = Math.max(0, this.bossArrivalSec - dt);
 
     // Update Zombies
     for (let i = this.zombies.length - 1; i >= 0; i--) {

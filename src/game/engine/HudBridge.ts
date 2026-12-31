@@ -7,6 +7,7 @@ import type { AmmoConfig, AmmoState } from '../weaponAmmo';
 import { MUTATORS, type MutatorDef, type MutatorId } from '../mutators';
 import type { HumanoidRig } from '../characterMesh';
 import type { ZombieEntity } from './entityTypes';
+import { bossArrival } from '../bossPresentation';
 
 /**
  * The combat HUD snapshot and the one function that builds it.
@@ -34,6 +35,8 @@ export interface CombatHudSnapshot {
   bossPhaseShielded: boolean;
   bossAgeEnrage: boolean;
   bossBanner: string | null;
+  /** Seconds the boss's name keeps its arrival highlight. Adds no height to the bar. */
+  bossArrivalSec: number;
   /** One-line counter hint for an archetype's first appearance, or null. */
   spotlightHintEn: string | null;
   spotlightHintAr: string | null;
@@ -101,6 +104,7 @@ export interface HudSource {
   currentChapter: ChapterTheme;
   bossEntity: ZombieEntity | null;
   bossBanner: string | null;
+  bossArrivalSec: number;
   spotlightHintEn: string | null;
   spotlightHintAr: string | null;
   playerX: number;
@@ -158,7 +162,14 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     ultimateCharge: Math.floor(src.ultimateCharge),
     ultimateActiveSec: Number(src.ultimateActiveSec.toFixed(1)),
     grenades: src.grenades,
-    bossName: src.bossEntity ? src.currentChapter.bossNameEn : null,
+    // An Endless boss is a mini-boss or a main boss, not the chapter boss of whatever campaign the
+    // player happens to be carrying: the bar said the campaign name for every Endless boss, so the
+    // one piece of text that could have told the player which boss this is told them something else.
+    bossName: src.bossEntity
+      ? src.bossEntity.bossEndlessKind
+        ? bossArrival(src.bossEntity.bossEndlessKind, src.bossEntity.bossEndlessMark ?? 1).barName
+        : src.currentChapter.bossNameEn
+      : null,
     bossHp: src.bossEntity ? Math.max(0, Math.ceil(src.bossEntity.hp)) : 0,
     bossMaxHp: src.bossEntity ? src.bossEntity.maxHp : 0,
     bossPhase: src.bossEntity?.bossPhase ?? bossPhaseSpec.phase,
@@ -166,6 +177,7 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     bossPhaseShielded: Boolean(src.bossEntity?.bossPhaseShielded),
     bossAgeEnrage: bossPhaseSpec.ageEnrage,
     bossBanner: src.bossBanner,
+    bossArrivalSec: src.bossArrivalSec,
     spotlightHintEn: src.spotlightHintEn,
     spotlightHintAr: src.spotlightHintAr,
     bossEnraged: Boolean(src.bossEntity?.bossEnraged),

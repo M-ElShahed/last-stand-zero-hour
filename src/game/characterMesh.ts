@@ -75,6 +75,14 @@ export interface ZombieRig {
   mixer?: THREE.AnimationMixer;
   modelPivot?: THREE.Group;
   contactShadow?: THREE.Mesh;
+  /**
+   * The scale the archetype was built at.
+   *
+   * A boss can be drawn smaller or larger than its archetype per spawn (a mini-boss is not the main
+   * boss), and rigs are pooled by archetype, so the multiplier has to be undone on release or it
+   * leaks onto whatever walks out of the pool next.
+   */
+  baseScale?: THREE.Vector3;
   /** The model's own baked Death clip, when it ships one. */
   deathAction?: THREE.AnimationAction;
 }
@@ -1207,6 +1215,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       rightLeg: dummy,
       hitMeshes,
       originalEmissives,
+      baseScale: root.scale.clone(),
       hpBarFill,
       hpBar,
       riotShield,
@@ -1246,6 +1255,7 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     rightLeg: dummy,
     hitMeshes,
     originalEmissives,
+    baseScale: root.scale.clone(),
     contactShadow,
     isGlb: false,
   };
@@ -1255,6 +1265,9 @@ export function resetZombieRig(rig: ZombieRig): void {
   rig.root.visible = false;
   rig.root.position.set(0, 0, -60);
   rig.root.rotation.set(0, 0, 0);
+  // Undo any per-spawn size, so a mini-boss's scale cannot follow its rig back into the pool and
+  // come out on the next main boss.
+  if (rig.baseScale) rig.root.scale.copy(rig.baseScale);
   if (rig.contactShadow) {
     rig.contactShadow.visible = true;
   }
