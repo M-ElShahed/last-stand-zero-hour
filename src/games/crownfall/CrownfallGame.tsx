@@ -64,28 +64,17 @@ import {
   getCfWeaponById,
   type CfMissionDef,
 } from './data';
-import { towerHitsAir, type CfRangedTowerKind } from './CrownfallTactics';
 import {
   CrownfallEngine,
   type CrownfallFloatEvent,
   type CrownfallHudSnapshot,
   type CrownfallJoystickState,
   type CrownfallRunResult,
-  type CfBuildKind,
 } from './CrownfallEngine';
 import './crownfall.css';
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 const CF_GUEST_KEY = 'adgames_crownfall_guest_v1';
-
-const CF_TOWER_INFO: Record<CfBuildKind, { icon: string; en: string; ar: string }> = {
-  tower: { icon: '🏹', en: 'Archer', ar: 'رامي' },
-  ballista: { icon: '🎯', en: 'Ballista', ar: 'منجنيق' },
-  mage: { icon: '🔮', en: 'Mage', ar: 'ساحر' },
-  cannon: { icon: '💣', en: 'Cannon', ar: 'مدفع' },
-  frost: { icon: '❄️', en: 'Frost', ar: 'جليد' },
-  watch: { icon: '⚡', en: 'Watch', ar: 'برق' },
-};
 
 export function createInitialCrownfallProfile(uid = '', displayName = 'King'): CrownfallProfileDoc {
   return {
@@ -152,8 +141,6 @@ export default function CrownfallGame({
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
-  // The stage being played decides the tower roster shown in the HUD strip.
-  const combatStage = CF_STAGES[Math.max(0, Math.min(CF_STAGES.length - 1, runMetaRef.current.stage - 1))];
 
   useEffect(() => {
     const ping = () => {
@@ -1208,55 +1195,11 @@ export default function CrownfallGame({
                 </div>
               </div>
             )}
-
-            {/* This level's towers. The stage decides the roster; the player only chooses where and when to build. */}
-            <div className="cf-tower-strip cf-arsenal interactive" onPointerDown={(e) => e.stopPropagation()}>
-              {combatStage.towerRoster.map((kind) => {
-                const item = CF_TOWER_INFO[kind];
-                const isAirCounter = towerHitsAir(kind as CfRangedTowerKind);
-                const isArmorCounter = kind === 'cannon' || kind === 'ballista';
-                return (
-                  <div key={kind} className="cf-tower-pill locked">
-                    <span>{item.icon}</span>
-                    <span>{isAr ? item.ar : item.en}</span>
-                    <span className="cf-role-badges">
-                      {isAirCounter && <span className="cf-role-badge air">🦇 {isAr ? 'جوي' : 'AIR'}</span>}
-                      {isArmorCounter && <span className="cf-role-badge armor">🛡️ {isAr ? 'دروع' : 'ARMOR'}</span>}
-                    </span>
-                  </div>
-                );
-              })}
-              {(() => {
-                const hasAirThreat = Boolean(combatStage.airWaves);
-                const hasArmorThreat =
-                  combatStage.towerRoster.includes('cannon') || combatStage.towerRoster.includes('ballista');
-                if (!hasAirThreat && !hasArmorThreat) return null;
-                return (
-                  <div className="cf-threat-strip" aria-label={isAr ? 'تهديدات الموجة' : 'Wave threats'}>
-                    <span className="cf-threat-label">{isAr ? 'التهديد القادم' : 'NEXT WAVE'}</span>
-                    {hasAirThreat && <span className="cf-threat-badge air">🦇 {isAr ? 'جوي' : 'AIR'}</span>}
-                    {hasArmorThreat && <span className="cf-threat-badge armor">🛡️ {isAr ? 'مدرّع' : 'ARMOR'}</span>}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Live Stand-on-Pad Auto-Build Progress Bar */}
-            {hud.standingPadLabel && hud.standingPadProgress > 0.02 && (
-              <div className="cf-stand-progress">
-                <div style={{ fontSize: 11, fontWeight: 900, color: '#fef08a' }}>
-                  🔨 {hud.standingPadLabel} · {Math.round(hud.standingPadProgress * 100)}%
-                </div>
-                <div className="cf-stand-track">
-                  <div className="cf-stand-fill" style={{ width: `${Math.round(hud.standingPadProgress * 100)}%` }} />
-                </div>
-              </div>
-            )}
           </div>
 
           {/* The boon chip sits on its own row above the controls, as in Last Stand, and opens the
               picker only when the player taps it, so a fight is never paused by surprise. */}
-          <div className="perk-drop-row">
+          <div className="perk-drop-row cf-boon-row">
             <PerkDrop
               ready={hud.perkReady}
               isAr={isAr}
@@ -1269,62 +1212,35 @@ export default function CrownfallGame({
             />
           </div>
 
-          <div className="combat-bottom" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div className="drag-hint" style={{ fontSize: 10, flex: 1 }}>
-              {isAr
-                ? '🕹️ تحرك وقف فوق مربع العملات للبناء تلقائياً • احمِ المقر 🏰'
-                : '🕹️ Move & stand on coin pads to build • Defend HQ 🏰'}
-            </div>
+          {/* Only the keep, the gold and the wave stay on top. The two skills and the ultimate are
+              small and on the side, so the thumb that steers never lands on one by accident. */}
+          <div className="cf-skill-rail interactive" onPointerDown={(e) => e.stopPropagation()}>
             <button
               type="button"
-              className="interactive"
+              className="cf-skill-dot rally"
               disabled={hud.rallyCooldown > 0}
-              onPointerDown={(e) => e.stopPropagation()}
+              aria-label={isAr ? 'نداء: الأبراج تضرب أسرع' : 'Rally: towers fire faster'}
               onClick={() => engineRef.current?.triggerRally()}
-              style={{
-                minWidth: 56,
-                padding: '8px 7px',
-                borderRadius: 10,
-                border: '1px solid rgba(251,191,36,0.65)',
-                background: hud.rallyCooldown > 0 ? 'rgba(30,41,59,0.82)' : 'rgba(146,64,14,0.92)',
-                color: '#fff',
-                fontSize: 9.5,
-                fontWeight: 900,
-                opacity: hud.rallyCooldown > 0 ? 0.65 : 1,
-                cursor: hud.rallyCooldown > 0 ? 'not-allowed' : 'pointer',
-              }}
             >
-              ⚔️ {hud.rallyCooldown > 0 ? `${Math.ceil(hud.rallyCooldown)}s` : isAr ? 'نداء' : 'RALLY'}
+              {hud.rallyCooldown > 0 ? `${Math.ceil(hud.rallyCooldown)}` : '⚔️'}
             </button>
             <button
               type="button"
-              className="interactive"
+              className="cf-skill-dot repair"
               disabled={hud.repairCooldown > 0}
-              onPointerDown={(e) => e.stopPropagation()}
+              aria-label={isAr ? 'إصلاح القلعة' : 'Repair the keep'}
               onClick={() => engineRef.current?.triggerRepair()}
-              style={{
-                minWidth: 56,
-                padding: '8px 7px',
-                borderRadius: 10,
-                border: '1px solid rgba(52,211,153,0.65)',
-                background: hud.repairCooldown > 0 ? 'rgba(30,41,59,0.82)' : 'rgba(6,95,70,0.92)',
-                color: '#fff',
-                fontSize: 9.5,
-                fontWeight: 900,
-                opacity: hud.repairCooldown > 0 ? 0.65 : 1,
-                cursor: hud.repairCooldown > 0 ? 'not-allowed' : 'pointer',
-              }}
             >
-              🛠️ {hud.repairCooldown > 0 ? `${Math.ceil(hud.repairCooldown)}s` : isAr ? 'إصلاح' : 'REPAIR'}
+              {hud.repairCooldown > 0 ? `${Math.ceil(hud.repairCooldown)}` : '🛠️'}
             </button>
             <button
               type="button"
-              className={`skill-btn interactive ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
+              className={`skill-btn ${hud.ultimateCharge >= 100 ? 'ready' : ''}`}
               disabled={hud.ultimateCharge < 100}
-              onPointerDown={(e) => e.stopPropagation()}
+              aria-label={isAr ? 'الضربة الكبرى' : 'Ultimate'}
               onClick={() => engineRef.current?.triggerUltimate()}
             >
-              <Zap size={20} />
+              <Zap size={18} />
               <span>{hud.ultimateCharge}%</span>
             </button>
           </div>

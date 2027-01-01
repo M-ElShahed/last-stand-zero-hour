@@ -40,6 +40,21 @@ import {
 import { getCfMapLayout, type CfMapLayout } from './mapLayouts';
 import { offerHand, perkOfferDue, perksExhausted } from '../../game/perkOffer';
 import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, type CfTowerStats } from './cfBalance';
+import { CF_PAD_STAND_RADIUS, stepPadStand, type CfPadStand } from './build';
+import { CF_CAMERA_FOV, cfCameraPose } from './camera';
+import { HordeRenderer, buildGoblinGeometry } from './horde';
+
+/** How near the hero must walk for dropped gold to fly to them. */
+const CF_COIN_MAGNET_RADIUS = 3.2;
+
+/** Goblin look per foot-soldier kind: colours are baked, scale makes the armoured one read heavier. */
+const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; palette: { skin?: number; cloth?: number; dark?: number }; scale: number }> = [
+  { kind: 'raider', palette: {}, scale: 1.15 },
+  { kind: 'runner', palette: { cloth: 0xf59e0b, dark: 0x7c2d12 }, scale: 1.0 },
+  { kind: 'shield', palette: { skin: 0x5f9e35, cloth: 0x64748b, dark: 0x334155 }, scale: 1.38 },
+];
+// shortcut: 400 per kind covers every campaign wave alive at once; an endless wave past that hides the overflow, raise it if endless ever gets there.
+const CF_HORDE_CAPACITY = 400;
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -72,8 +87,6 @@ export interface CrownfallHudSnapshot {
   rallyCooldown: number;
   repairCooldown: number;
   hqUnderAttack: boolean;
-  standingPadLabel: string | null;
-  standingPadProgress: number;
   /** A perk drop is owed; the HUD shows the chip that opens it. */
   perkReady: boolean;
 }
@@ -129,8 +142,11 @@ interface BuildPad {
   structureGroup: THREE.Group;
   glowRing: THREE.Mesh;
   progressRing: THREE.Mesh;
-  standProgress: number;
-  standCooldown: number;
+  stand: CfPadStand;
+  /** The label is drawn lit (affordable) or dimmed; cached so the material only changes on a flip. */
+  lit: boolean;
+  /** 0..1 rise animation of the building after a build; 1 when settled. */
+  riseT: number;
   fireCd: number;
   millCd: number;
   wallHp: number;
@@ -368,9 +384,10 @@ function makePadLabelTexture(icon: string, title: string, costText: string, bord
   };
 
   drawPlate(pad, pad, size - pad * 2, size - pad * 2, r);
+  // A light stone slab, as in the reference: the pad reads as part of the ground, not a UI panel.
   const bgGrad = ctx.createRadialGradient(256, 200, 40, 256, 256, 250);
-  bgGrad.addColorStop(0, 'rgba(30, 58, 95, 0.94)');
-  bgGrad.addColorStop(1, 'rgba(11, 22, 42, 0.95)');
+  bgGrad.addColorStop(0, 'rgba(226, 220, 206, 0.97)');
+  bgGrad.addColorStop(1, 'rgba(168, 160, 146, 0.97)');
   ctx.fillStyle = bgGrad;
   ctx.fill();
 
@@ -384,18 +401,22 @@ function makePadLabelTexture(icon: string, title: string, costText: string, bord
   ctx.lineWidth = 5;
   ctx.stroke();
 
+  // The price is the biggest thing on the pad, readable from the high camera at a glance.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 148px sans-serif';
-  ctx.fillText(icon, 256, 174);
+  ctx.font = 'bold 104px sans-serif';
+  ctx.fillText(icon, 256, 132);
 
-  ctx.fillStyle = '#f0f9ff';
-  ctx.font = '800 58px sans-serif';
-  ctx.fillText(title, 256, 304);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(40, 28, 12, 0.85)';
+  ctx.lineWidth = 16;
+  ctx.font = '900 132px sans-serif';
+  ctx.strokeText(costText, 256, 290);
+  ctx.fillText(costText, 256, 290);
 
-  ctx.fillStyle = '#fde047';
-  ctx.font = '900 84px sans-serif';
-  ctx.fillText(costText, 256, 404);
+  ctx.fillStyle = '#3f3422';
+  ctx.font = '800 50px sans-serif';
+  ctx.fillText(title, 256, 416);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -502,8 +523,6 @@ export class CrownfallEngine {
   private hqUnderAttackSec = 0;
   private mapLayout: CfMapLayout = getCfMapLayout(1);
   private routes: CfRoutes = this.mapLayout.routes;
-  private standingPadLabel: string | null = null;
-  private standingPadProgress = 0;
   private unsubModels: (() => void) | null = null;
 
   private battleCoins = 30;
@@ -531,6 +550,8 @@ export class CrownfallEngine {
 
   private pads: BuildPad[] = [];
   private enemies: CfEnemy[] = [];
+  /** Foot-soldier kinds drawn as one instanced goblin column each, not one skinned model per enemy. */
+  private hordes = new Map<EnemyKind, HordeRenderer>();
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
@@ -638,7 +659,8 @@ export class CrownfallEngine {
         leftToSpawn: this.waveEnemiesLeftToSpawn,
         runEnded: this.runEnded,
         towers: this.pads.filter((p) => p.kind !== 'wall' && p.level > 0).length,
-        pads: this.pads.map((p) => ({ id: p.id, kind: p.kind, level: p.level, cost: p.level < p.maxLevel ? p.costs[p.level] : null })),
+        pads: this.pads.map((p) => ({ id: p.id, kind: p.kind, level: p.level, cost: p.level < p.maxLevel ? p.costs[p.level] : null, x: p.x, z: p.z })),
+        hero: { x: this.kingX, z: this.kingZ },
       });
       w.__cfStartStage = (stageNumber: number) => {
         if (!this.lastRunParams) return false;
@@ -910,39 +932,28 @@ export class CrownfallEngine {
     this.emitHud();
   }
 
+  /** Where the battle camera wants to be for the hero's current spot. */
+  private combatCameraPose() {
+    return cfCameraPose({
+      aspect: this.camera.aspect,
+      heroX: this.kingX,
+      heroZ: this.kingZ,
+      keepX: this.mapLayout.keep.x,
+      keepZ: this.mapLayout.keep.z,
+      fieldHalfWidth: this.fieldHalfWidth(),
+    });
+  }
+
+  private fieldHalfWidth(): number {
+    return 7.8 + (this.mapLayout.laneCount - 3) * 0.9;
+  }
+
+  /** Snaps the camera onto its pose, for the first frame of a run and after a resize. */
   private frameCombatCamera(): void {
-    const viewW = Math.max(this.container.clientWidth || window.innerWidth, 1);
-    const viewH = Math.max(this.container.clientHeight || window.innerHeight, 1);
-    const isPortraitPhone = viewW <= 600 && viewH > viewW;
-    if (!isPortraitPhone) {
-      this.camera.fov = 46;
-      this.camera.position.set(this.mapLayout.keep.x * 0.6, 13.6, 17.6);
-      this.camera.lookAt(this.mapLayout.keep.x * 0.5, 0.85, -3.6);
-      this.camera.updateProjectionMatrix();
-      return;
-    }
-
-    // Fit the complete build-pad field (plus Keep) on narrow portrait screens using
-    // container dimensions and a moderate FOV so the kingdom stays crisp and readable.
-    const xs = [...this.mapLayout.pads.map((pad) => pad.x), this.mapLayout.keep.x];
-    const zs = [...this.mapLayout.pads.map((pad) => pad.z), this.mapLayout.keep.z];
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minZ = Math.min(...zs);
-    const maxZ = Math.max(...zs);
-    const centerX = (minX + maxX) * 0.5;
-    const centerZ = (minZ + maxZ) * 0.5;
-    const fov = 52;
-    const halfRad = (fov * 0.5 * Math.PI) / 180;
-    const horizontalSpan = maxX - minX + 2.2;
-    const distForWidth = horizontalSpan / (2 * Math.tan(halfRad) * Math.max(this.camera.aspect, 0.35));
-    const distance = Math.max(20.5, Math.min(30, distForWidth));
-    const cameraHeight = Math.max(13.2, distance * 0.62);
-    const cameraDepth = Math.sqrt(Math.max(1, distance * distance - cameraHeight * cameraHeight));
-
-    this.camera.fov = fov;
-    this.camera.position.set(centerX, cameraHeight, centerZ + cameraDepth);
-    this.camera.lookAt(centerX, 0.65, centerZ);
+    const pose = this.combatCameraPose();
+    this.camera.fov = CF_CAMERA_FOV;
+    this.camera.position.set(pose.x, pose.y, pose.z);
+    this.camera.lookAt(pose.lookX, 0, pose.lookZ);
     this.camera.updateProjectionMatrix();
   }
 
@@ -1003,6 +1014,9 @@ export class CrownfallEngine {
     }
     this.pads = [];
     this.enemies = [];
+    // The tree walk above freed geometry and material; the instance buffers need the mesh's own dispose.
+    for (const horde of this.hordes.values()) horde.mesh.dispose();
+    this.hordes.clear();
     this.arrows = [];
     this.coins = [];
     this.particles = [];
@@ -1015,8 +1029,6 @@ export class CrownfallEngine {
     this.hqHpBarGroup = null;
     this.hqShakeTimer = 0;
     this.hqUnderAttackSec = 0;
-    this.standingPadLabel = null;
-    this.standingPadProgress = 0;
     this.onJoystickUpdate?.(null);
   }
 
@@ -1042,10 +1054,10 @@ export class CrownfallEngine {
     const roadTex = makeCobbleTexture(kingdom.roadHex, maxAniso);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
-      // The cobble texture is a light warm beige, close in value to the grass and to pale
-      // enemies. Darkening and cooling it turns the lanes into the dark band enemies read against.
-      color: new THREE.Color(0x8b8f96),
-      roughness: 0.82,
+      // A warm packed-dirt road, as in the owner's reference: the green and red goblins read
+      // against it, and it parts clearly from the grass.
+      color: new THREE.Color(0xd4a26a),
+      roughness: 0.95,
       metalness: 0.04,
     });
 
@@ -1200,7 +1212,8 @@ export class CrownfallEngine {
     // Grand stone bastion plinth + glowing defense perimeter ring around HQ
     const hqPlinth = new THREE.Mesh(
       new THREE.CylinderGeometry(3.55, 3.9, 0.36, 12),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, metalness: 0.18 })
+      // Light sunlit stone: the old slate grey read as a dark hole under the keep from the high camera.
+      new THREE.MeshStandardMaterial({ color: 0xc9bfa8, roughness: 0.85, metalness: 0.05 })
     );
     hqPlinth.position.y = 0.18;
     hqPlinth.receiveShadow = true;
@@ -1267,6 +1280,12 @@ export class CrownfallEngine {
     this.hqHpBarFill = hqBarFill;
     this.populateHqModel();
     this.updateHqHpVisual();
+
+    for (const spec of CF_HORDE_KINDS) {
+      const horde = new HordeRenderer(buildGoblinGeometry(spec.palette), CF_HORDE_CAPACITY);
+      this.hordes.set(spec.kind, horde);
+      this.combatGroup.add(horde.mesh);
+    }
 
     // Build pads come from the stage layout: two per lane plus the keep-side utility pads.
     // The stage's roster decides which tower each ranged pad builds; the player never picks.
@@ -1344,9 +1363,9 @@ export class CrownfallEngine {
 
     const displayKind = cfg.kind;
     const vis = this.getPadVisuals(displayKind);
-    const labelTex = makePadLabelTexture(vis.icon, vis.title, `🪙 ${cfg.costs[0]}`, vis.color);
+    const labelTex = makePadLabelTexture(vis.icon, vis.title, `🪙${cfg.costs[0]}`, vis.color);
     const labelMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.75, 1.75),
+      new THREE.PlaneGeometry(2.2, 2.2),
       new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
     );
     labelMesh.rotation.x = -Math.PI / 2;
@@ -1394,8 +1413,9 @@ export class CrownfallEngine {
       structureGroup,
       glowRing,
       progressRing,
-      standProgress: 0,
-      standCooldown: 0,
+      stand: { progress: 0, cooldown: 0, armed: false },
+      lit: true,
+      riseT: 1,
       fireCd: 0.2,
       millCd: 4.5,
       wallHp: 0,
@@ -1416,7 +1436,7 @@ export class CrownfallEngine {
   private refreshPadVisuals(pad: BuildPad): void {
     const displayKind = pad.kind;
     const vis = this.getPadVisuals(displayKind);
-    const nextCost = pad.level < pad.maxLevel ? `🪙 ${pad.costs[pad.level]}` : 'MAX ★';
+    const nextCost = pad.level < pad.maxLevel ? `🪙${pad.costs[pad.level]}` : 'MAX';
     const nextTitle = pad.level === 0 ? vis.title : `${vis.title} Lv.${pad.level}`;
     const mat = pad.labelMesh.material as THREE.MeshBasicMaterial;
     mat.map?.dispose();
@@ -1582,7 +1602,8 @@ export class CrownfallEngine {
     const tuning = getWaveTuning(stage.stage, this.wave, this.hardcore);
     const scale = tuning.hpMultiplier;
 
-    const rig = createMedievalEnemyRig(kind);
+    // A horde kind needs only a transform: the goblin itself is drawn by its HordeRenderer.
+    const rig: MedievalEnemyRig = this.hordes.has(kind) ? { root: new THREE.Group(), hitMeshes: [] } : createMedievalEnemyRig(kind);
     const air = isAirEnemy(kind);
     const hoverY = air ? 2.15 : 0;
     rig.root.position.set(x, hoverY, z);
@@ -1756,6 +1777,7 @@ export class CrownfallEngine {
       pad.wallHp = pad.wallMaxHp;
     }
     this.refreshPadVisuals(pad);
+    pad.riseT = 0;
     this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
     this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
     sound.playGateBuff(true);
@@ -2060,8 +2082,6 @@ export class CrownfallEngine {
       perkReady: this.perkOfferPending && !this.runEnded,
       repairCooldown: Number(this.repairCooldown.toFixed(1)),
       hqUnderAttack: this.hqUnderAttackSec > 0,
-      standingPadLabel: this.standingPadLabel,
-      standingPadProgress: Number(this.standingPadProgress.toFixed(2)),
     });
   }
 
@@ -2099,7 +2119,7 @@ export class CrownfallEngine {
       const nx = mx / Math.max(1, mag);
       const nz = mz / Math.max(1, mag);
       const spd = this.currentHero.moveSpeed;
-      const fieldHalfWidth = 7.8 + (this.mapLayout.laneCount - 3) * 0.9;
+      const fieldHalfWidth = this.fieldHalfWidth();
       this.kingX = THREE.MathUtils.clamp(this.kingX + nx * spd * dt, -fieldHalfWidth, fieldHalfWidth);
       this.kingZ = THREE.MathUtils.clamp(this.kingZ + nz * spd * dt, -11.5, this.mapLayout.keep.z - 1.2);
       this.kingFacing = Math.atan2(nx, nz);
@@ -2158,49 +2178,38 @@ export class CrownfallEngine {
       }
     }
 
-    // 3. Stand-on-pad Auto-Building + Tower Firing + Barracks Spawning + Gold Mill
-    let activeStandingLabel: string | null = null;
-    let activeStandingProgress = 0;
-
+    // 3. Stand-on-pad building + tower firing + gold mill
+    const kingMoving = mag > 0.06;
     for (const pad of this.pads) {
-      if (pad.standCooldown > 0) pad.standCooldown = Math.max(0, pad.standCooldown - dt);
       const canAfford = pad.level < pad.maxLevel && this.battleCoins >= pad.costs[pad.level];
-      const distToKing = Math.hypot(this.kingX - pad.x, this.kingZ - pad.z);
-      const standingOnPad = distToKing <= 1.95;
+      const onPad = Math.hypot(this.kingX - pad.x, this.kingZ - pad.z) <= CF_PAD_STAND_RADIUS;
+      const built = stepPadStand(pad.stand, onPad, kingMoving, canAfford, dt);
+      pad.progressRing.visible = pad.stand.progress > 0.02;
+      pad.progressRing.scale.setScalar(Math.max(0.08, pad.stand.progress));
+      if (built) this.buildAtPad(pad.id);
 
+      // A pad the player can pay for is lit and pulses; one they cannot is dimmed, so the board
+      // itself says where the gold should go.
+      if (canAfford !== pad.lit) {
+        pad.lit = canAfford;
+        const labelMat = pad.labelMesh.material as THREE.MeshBasicMaterial;
+        labelMat.color.setHex(canAfford || pad.level >= pad.maxLevel ? 0xffffff : 0x8a8f98);
+        labelMat.opacity = canAfford || pad.level >= pad.maxLevel ? 1 : 0.8;
+      }
       const glowMat = pad.glowRing.material as THREE.MeshBasicMaterial;
       if (canAfford) {
-        const pulse = 0.45 + Math.sin(nowSec * 6.5) * 0.35;
-        glowMat.opacity = standingOnPad ? 0.95 : pulse;
-        glowMat.color.setHex(standingOnPad ? 0xfde047 : 0x34d399);
+        glowMat.opacity = onPad ? 0.95 : 0.45 + Math.sin(nowSec * 6.5) * 0.35;
+        glowMat.color.setHex(onPad ? 0xfde047 : 0x34d399);
         pad.glowRing.scale.setScalar(1 + Math.sin(nowSec * 5) * 0.05);
       } else {
         glowMat.opacity = 0;
       }
 
-      if (standingOnPad && canAfford && pad.standCooldown <= 0) {
-        pad.standProgress = Math.min(1, pad.standProgress + dt / 0.55);
-        pad.progressRing.visible = true;
-        pad.progressRing.scale.setScalar(Math.max(0.08, pad.standProgress));
-        const displayKind = pad.kind;
-        const vis = this.getPadVisuals(displayKind);
-        activeStandingLabel = `${vis.icon} ${vis.title} (${pad.costs[pad.level]}🪙)`;
-        activeStandingProgress = pad.standProgress;
-
-        if (pad.standProgress >= 1) {
-          pad.standProgress = 0;
-          pad.standCooldown = 0.65;
-          pad.progressRing.visible = false;
-          this.buildAtPad(pad.id);
-        }
-      } else {
-        if (pad.standProgress > 0) {
-          pad.standProgress = Math.max(0, pad.standProgress - dt * 3.5);
-          pad.progressRing.visible = pad.standProgress > 0.02;
-          pad.progressRing.scale.setScalar(Math.max(0.08, pad.standProgress));
-        } else {
-          pad.progressRing.visible = false;
-        }
+      // A new or upgraded building rises out of the pad with a small overshoot.
+      if (pad.riseT < 1) {
+        pad.riseT = Math.min(1, pad.riseT + dt / 0.42);
+        const u = pad.riseT - 1; // easeOutBack
+        pad.structureGroup.scale.set(1, Math.max(0.02, 1 + 2.70158 * u ** 3 + 1.70158 * u ** 2), 1);
       }
 
       if (pad.level === 0) continue;
@@ -2273,8 +2282,6 @@ export class CrownfallEngine {
         }
       }
     }
-    this.standingPadLabel = activeStandingLabel;
-    this.standingPadProgress = activeStandingProgress;
 
     // 4. Spawn Wave Raiders
     if (this.waveEnemiesLeftToSpawn > 0) {
@@ -2556,7 +2563,24 @@ export class CrownfallEngine {
       }
     }
 
-    // 8. Spinning Magnetic 3D Gold Coins (auto-magnetize so no tower kill gold is ever lost!)
+    // Write every foot soldier into its kind's goblin column: one draw per kind however many march.
+    for (const horde of this.hordes.values()) horde.count = 0;
+    for (const e of this.enemies) {
+      const horde = this.hordes.get(e.kind);
+      if (!horde || horde.count >= horde.capacity) continue;
+      const i = horde.count;
+      horde.count = i + 1;
+      const root = e.rig.root;
+      const kindScale = CF_HORDE_KINDS.find((k) => k.kind === e.kind)!.scale;
+      horde.setInstance(i, root.position.x, root.position.z, root.rotation.y, root.scale.x * kindScale, e.phase, root.position.y);
+    }
+    for (const horde of this.hordes.values()) {
+      horde.update(nowSec);
+      horde.flush();
+    }
+
+    // 8. Gold on the ground: it waits for the hero to walk near, then flies in. Gold left
+    // lying a while flies in by itself, so no kill's gold is ever lost, only slower.
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
       c.life -= dt;
@@ -2564,8 +2588,7 @@ export class CrownfallEngine {
       const dx = this.kingX - c.mesh.position.x;
       const dz = this.kingZ - c.mesh.position.z;
       const dist = Math.hypot(dx, dz);
-      // Magnetize immediately when close, out of playable forward range, or shortly after landing
-      if (dist < 8.0 || c.mesh.position.z < -10.5 || c.life < 9.9) c.magnet = true;
+      if (dist < CF_COIN_MAGNET_RADIUS || c.mesh.position.z < -10.5 || c.life < 3.5) c.magnet = true;
       if (c.magnet) {
         const pull = 24 * dt;
         const nx = dx / Math.max(0.05, dist);
@@ -2626,15 +2649,15 @@ export class CrownfallEngine {
       }
     }
 
-    // Dynamic camera tracking centered on the King, lanes, and Royal HQ building
-    const keepX = this.mapLayout.keep.x;
-    const keepZ = this.mapLayout.keep.z;
-    const targetCamX = this.kingX * 0.82 + keepX * 0.3;
-    const targetCamZ = 17.6 + (keepZ - 10.2) + this.kingZ * 0.28;
-    this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetCamX, Math.min(1, dt * 7));
-    this.camera.position.y = 13.6;
-    this.camera.position.z = THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, Math.min(1, dt * 6));
-    this.camera.lookAt(this.camera.position.x * 0.92, 0.85, this.kingZ * 0.36 - 3.6);
+    // The camera eases after the hero at a fixed height and angle: it follows, it never shakes.
+    const pose = this.combatCameraPose();
+    const ease = Math.min(1, dt * 3.2);
+    this.camera.position.set(
+      THREE.MathUtils.lerp(this.camera.position.x, pose.x, ease),
+      pose.y,
+      THREE.MathUtils.lerp(this.camera.position.z, pose.z, ease)
+    );
+    this.camera.lookAt(this.camera.position.x, 0, this.camera.position.z - (pose.z - pose.lookZ));
 
     this.hudTimer += dt;
     if (this.hudTimer >= 0.12) {

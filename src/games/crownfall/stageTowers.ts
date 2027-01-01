@@ -17,7 +17,7 @@ export interface CfStageLoadout {
 }
 
 export const CF_STAGE_TOWERS: CfStageLoadout[] = [
-  { roster: ['tower'], airWaves: false }, // 1 - archers only: learn the pads
+  { roster: ['tower', 'cannon', 'frost'], airWaves: false }, // 1 - the Wave 1 slice: archer, cannon, frost
   { roster: ['tower', 'cannon'], airWaves: false }, // 2 - armoured tanks arrive, cannon answers
   { roster: ['tower', 'cannon', 'frost'], airWaves: true }, // 3 - first flyers
   { roster: ['watch', 'cannon'], airWaves: true }, // 4 - anti-air watch towers + anti-tank cannon
