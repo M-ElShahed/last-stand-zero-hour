@@ -838,6 +838,10 @@ export function buildDetailedHighwaySegments(
   const roadProfile = wet ? ROAD_PROFILE_WET : ROAD_PROFILE;
   const roadMat = new THREE.MeshStandardMaterial({
     map: colorMap,
+    // The road is the largest surface in the frame and the hero stands on it, so its value is what he
+    // has to separate from. Darkened here rather than by pulling the whole city's ambient down, which
+    // would darken the hero with it.
+    color: 0xa8a8a8,
     roughnessMap,
     roughness: roadProfile.roughness,
     metalness: roadProfile.metalness,
