@@ -244,3 +244,13 @@ test('a spitter aims its acid at the lane the player is actually in', async () =
     'and the projectile must actually use that lane'
   );
 });
+
+test('every frame is drawn from one place', async () => {
+  const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+  const direct = (engine.match(/this\.renderer\.render\(this\.scene, this\.camera\)/g) || []).length;
+  // One inside renderScene(), and one deliberate one-pixel scissor draw that compiles shaders up front.
+  assert.equal(direct, 2, `a direct render outside renderScene() is a frame an effect never sees (found ${direct})`);
+  assert.match(engine, /private renderScene\(\): void \{/, 'the single entry point exists');
+  assert.match(engine, /if \(this\.paused\) \{\s*this\.renderScene\(\);/, 'a paused frame is drawn through it');
+  assert.match(engine, /this\.renderScene\(\);\s*return;\s*\}\s*\n\s*if \(this\.mode === 'combat'/, 'and so is the lobby');
+});

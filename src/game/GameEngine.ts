@@ -2884,6 +2884,18 @@ export class GameEngine {
     );
   }
 
+  /**
+   * The one place a frame is drawn.
+   *
+   * Two paths used to call the renderer directly and return: the lobby, and the paused frame. That went
+   * unnoticed until a post-processing chain was added and measured as doing nothing - the lobby never drew
+   * through it, and a harness that freezes a frame by pausing was measuring the one path guaranteed to
+   * bypass it. Any effect added later has to hook one call, not four.
+   */
+  private renderScene(): void {
+    this.renderer.render(this.scene, this.camera);
+  }
+
   private tick = (now: number): void => {
     if (this.destroyed) return;
     this.rafId = requestAnimationFrame(this.tick);
@@ -2912,7 +2924,7 @@ export class GameEngine {
     }
 
     if (this.paused) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderScene();
       return;
     }
 
@@ -2947,7 +2959,7 @@ export class GameEngine {
         this.lobbyHeroRig.root.rotation.y =
           Math.PI + this.lobbySpinOffset + Math.sin(this.elapsed * 0.45) * 0.22;
       }
-      this.renderer.render(this.scene, this.camera);
+      this.renderScene();
       return;
     }
 
@@ -2969,7 +2981,7 @@ export class GameEngine {
       this.elapsed += simDt * (lateSec / rawDt);
       this.updateCombat(simDt * (lateSec / rawDt));
     }
-    this.renderer.render(this.scene, this.camera);
+    this.renderScene();
   };
 
   private updateCombat(dt: number): void {
