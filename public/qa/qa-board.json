@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T14:00:07Z",
+  "generatedAt": "2027-01-01T14:09:39Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "189",
+          "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
+          "state": "merged"
+        },
+        {
           "id": "195",
           "title": "revert: the lighting goes back to what players have now",
           "state": "merged"
@@ -116,11 +121,6 @@
         {
           "id": "196",
           "title": "feat(crownfall): Wave 0 — horde renderer, balance file + wave sim, hero alone",
-          "state": "review"
-        },
-        {
-          "id": "189",
-          "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
           "state": "review"
         },
         {
