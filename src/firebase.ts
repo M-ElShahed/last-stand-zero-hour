@@ -16,13 +16,13 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
   getDocs,
   getFirestore,
   limit,
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -452,10 +452,11 @@ function subscribeToOwnDoc<T>(
   onData: (data: T | null) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
-  return onSnapshot(
+  const { next, stop } = accountDocListener<T>(path, onData, onError);
+  const unsubscribe = onSnapshot(
     doc(db, path),
     { includeMetadataChanges: true },
-    accountDocListener<T>(path, onData, onError),
+    next,
     (err) => {
       try {
         handleFirestoreError(err, OperationType.GET, path);
@@ -464,6 +465,10 @@ function subscribeToOwnDoc<T>(
       }
     }
   );
+  return () => {
+    unsubscribe();
+    stop();
+  };
 }
 
 export function subscribeToPlayerProfile(
@@ -699,36 +704,40 @@ export async function grantLastStandGold(amount: number): Promise<number> {
   if (granted === 0) return 0;
   const path = `playerProfiles/${user.uid}`;
   try {
-    const snapshot = await getDoc(doc(db, 'playerProfiles', user.uid));
-    // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
-    // gold away silently while the modal still says it was credited, so seed the same profile the
-    // game creates on first launch, inside the create ceilings firestore.rules enforces.
-    const current: PlayerProfileDoc = snapshot.exists()
-      ? (snapshot.data() as PlayerProfileDoc)
-      : {
-          ownerId: user.uid,
-          displayName: (user.displayName || 'Commander').slice(0, 40),
-          gold: 0,
-          highestStage: 1,
-          totalStars: 0,
-          totalKills: 0,
-          endlessBestWave: 0,
-          selectedHeroId: 'marcus',
-          selectedWeaponId: 'ar_m4',
-          unlockedHeroes: ['marcus'],
-          unlockedWeapons: ['ar_m4'],
-          heroLevels: { marcus: 1, elena: 1, tarek: 1, sara: 1 },
-          weaponLevels: { ar_m4: 1, smg_mp5: 1, sg_m870: 1, sr_m24: 1 },
-          stageStars: {},
-          battlePassXp: 0,
-          battlePassClaimedTier: 0,
-          claimedMissions: [],
-          bestSquadReached: 1,
-          updatedAt: new Date().toISOString(),
-        };
-    const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
-    await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(next, user));
-    return next.gold;
+    // A transaction reads the balance from the server, so a stale copy can neither be credited nor written back.
+    const ref = doc(db, 'playerProfiles', user.uid);
+    return await runTransaction(db, async (tx) => {
+      const snapshot = await tx.get(ref);
+      // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
+      // gold away silently while the modal still says it was credited, so seed the same profile the
+      // game creates on first launch, inside the create ceilings firestore.rules enforces.
+      const current: PlayerProfileDoc = snapshot.exists()
+        ? (snapshot.data() as PlayerProfileDoc)
+        : {
+            ownerId: user.uid,
+            displayName: (user.displayName || 'Commander').slice(0, 40),
+            gold: 0,
+            highestStage: 1,
+            totalStars: 0,
+            totalKills: 0,
+            endlessBestWave: 0,
+            selectedHeroId: 'marcus',
+            selectedWeaponId: 'ar_m4',
+            unlockedHeroes: ['marcus'],
+            unlockedWeapons: ['ar_m4'],
+            heroLevels: { marcus: 1, elena: 1, tarek: 1, sara: 1 },
+            weaponLevels: { ar_m4: 1, smg_mp5: 1, sg_m870: 1, sr_m24: 1 },
+            stageStars: {},
+            battlePassXp: 0,
+            battlePassClaimedTier: 0,
+            claimedMissions: [],
+            bestSquadReached: 1,
+            updatedAt: new Date().toISOString(),
+          };
+      const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
+      tx.set(ref, sanitizePlayerProfile(next, user));
+      return next.gold;
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
     throw err;
@@ -762,6 +771,7 @@ export async function adminResetPlayerProfile(
   }
   const path = `playerProfiles/${user.uid}`;
   try {
+    // Replaces the account on purpose, so it does not wait for the account to be read.
     await deleteDoc(doc(db, 'playerProfiles', user.uid));
     await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(freshProfile, user));
   } catch (err) {

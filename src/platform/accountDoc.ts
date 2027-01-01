@@ -11,10 +11,12 @@ export const ACCOUNT_UNREAD = 'account-unread';
 interface DocSnapshot {
   exists(): boolean;
   data(): unknown;
-  metadata: { fromCache: boolean; hasPendingWrites: boolean };
+  metadata: { fromCache: boolean };
 }
 
 const readPaths = new Set<string>();
+/** How many listeners hold each document: the hub and a game can both watch the same one. */
+const watchers = new Map<string, number>();
 
 /**
  * The listener for one account document. It has to be given metadata changes: when the server confirms
@@ -24,13 +26,11 @@ export function accountDocListener<T>(
   path: string,
   onData: (data: T | null) => void,
   onError: (err: Error) => void
-): (snap: DocSnapshot) => void {
-  // A new listener starts over: another device may have played since this one last looked.
-  readPaths.delete(path);
+): { next: (snap: DocSnapshot) => void; stop: () => void } {
+  watchers.set(path, (watchers.get(path) ?? 0) + 1);
   let last: string | undefined;
-  return (snap) => {
-    const { fromCache, hasPendingWrites } = snap.metadata;
-    if (!fromCache || (snap.exists() && !hasPendingWrites)) readPaths.add(path);
+  const next = (snap: DocSnapshot) => {
+    if (!snap.metadata.fromCache) readPaths.add(path);
     const unread = !readPaths.has(path);
     const data = snap.exists() && !unread ? (snap.data() as T) : null;
     const now = unread ? ACCOUNT_UNREAD : JSON.stringify(data);
@@ -39,6 +39,14 @@ export function accountDocListener<T>(
     if (unread) onError(new Error(ACCOUNT_UNREAD));
     else onData(data);
   };
+  // Signing out drops every listener, and with the last one goes the right to write: another device
+  // may play on this account before it is opened here again.
+  const stop = () => {
+    const left = (watchers.get(path) ?? 1) - 1;
+    watchers.set(path, left);
+    if (left <= 0) readPaths.delete(path);
+  };
+  return { next, stop };
 }
 
 export function assertAccountRead(path: string): void {
