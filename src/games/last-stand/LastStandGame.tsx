@@ -241,6 +241,10 @@ export default function LastStandGame(props: GameShellProps) {
 
   const profileRef = useRef<PlayerProfileDoc>(profile);
   profileRef.current = profile;
+  /** False until the signed-in account has answered; what is on screen until then is this device's copy. */
+  const accountReadRef = useRef(false);
+  /** Runs finished before that, to be added to the account's own progress once it answers. */
+  const unsettledRunsRef = useRef<Array<(cur: PlayerProfileDoc) => PlayerProfileDoc>>([]);
 
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
@@ -316,6 +320,8 @@ export default function LastStandGame(props: GameShellProps) {
 
   // Scoped Firestore listeners keyed by App-owned user prop
   useEffect(() => {
+    accountReadRef.current = false;
+    unsettledRunsRef.current = [];
     if (!user) {
       profileTouchedRef.current = false;
       setRuns([]);
@@ -326,11 +332,15 @@ export default function LastStandGame(props: GameShellProps) {
       user.uid,
       (remote) => {
         setRemoteProfileSeen(true);
+        const unsettled = unsettledRunsRef.current;
+        unsettledRunsRef.current = [];
+        if (!accountReadRef.current) setSyncNotice(null);
+        accountReadRef.current = true;
         if (remote) {
           // Shortened upgrade curve: clamp legacy levels above the cap and refund
           // the gold they cost, once, on the load that changes them.
           const migrated = migrateEquipmentLevels(remote.heroLevels, remote.weaponLevels);
-          const nextProfile = migrated.changed
+          const loaded: PlayerProfileDoc = migrated.changed
             ? {
                 ...remote,
                 heroLevels: migrated.heroLevels,
@@ -338,11 +348,12 @@ export default function LastStandGame(props: GameShellProps) {
                 gold: Math.min(9999999, (remote.gold || 0) + migrated.refundGold),
               }
             : remote;
+          const nextProfile = unsettled.reduce((cur, settle) => settle(cur), loaded);
           setProfile(nextProfile);
           saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, nextProfile);
-          setSelectedStage(Math.min(15, remote.highestStage || 1));
+          setSelectedStage(Math.min(15, nextProfile.highestStage || 1));
           try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
-          if (!profileTouchedRef.current) {
+          if (!profileTouchedRef.current || unsettled.length > 0) {
             profileTouchedRef.current = true;
             const steps = planGoldMigrationSteps(remote.gold || 0, nextProfile.gold);
             void (async () => {
@@ -376,7 +387,7 @@ export default function LastStandGame(props: GameShellProps) {
         // A profile read that failed must not leave the lobby empty and the stage unplayable: fall
         // back to the cached or guest profile, which is the best answer available.
         setRemoteProfileSeen(true);
-        setSyncNotice(err.message);
+        setSyncNotice(formatSyncError(err, isArRef.current));
       }
     );
 
@@ -509,27 +520,7 @@ export default function LastStandGame(props: GameShellProps) {
           const same = lossStreakRef.current.stage === result.stageNumber ? lossStreakRef.current.losses : 0;
           lossStreakRef.current = { stage: result.stageNumber, losses: passed ? 0 : same + 1 };
         }
-        const cur = profileRef.current;
-        const stageKey = `s${result.stageNumber}`;
-        const nextStarsMap = { ...cur.stageStars };
-        if (result.mode === 'campaign' && result.victory) {
-          nextStarsMap[stageKey] = Math.max(nextStarsMap[stageKey] || 0, result.starsEarned);
-        }
-        const totalStars = Object.values(nextStarsMap).reduce((a, b) => a + b, 0);
-        const nextHighest =
-          result.mode === 'campaign' && result.victory && result.starsEarned >= REQUIRED_UNLOCK_STARS
-            ? Math.min(15, Math.max(cur.highestStage, result.stageNumber + 1))
-            : cur.highestStage;
-
-        // Intel: a kind pays its +25g once, the first time it is ever faced. Folding it in here
-        // keeps a run to a single profile write instead of one per new silhouette.
-        let discoveredZombies = cur.discoveredZombies ?? [];
-        let intelGold = 0;
-        for (const kind of discoveriesRef.current) {
-          const found = recordDiscovery(discoveredZombies, kind);
-          discoveredZombies = found.discovered;
-          intelGold += found.gold;
-        }
+        const kinds = discoveriesRef.current;
         discoveriesRef.current = [];
 
         // A challenge belongs to the day it was started on, so a run over midnight still counts.
@@ -543,29 +534,54 @@ export default function LastStandGame(props: GameShellProps) {
           setDailyPaidNow(run.gold);
         }
 
-        const updated: PlayerProfileDoc = {
-          ...cur,
-          discoveredZombies,
-          gold: cur.gold + result.goldEarned + intelGold + dailyGold,
-          highestStage: nextHighest,
-          totalStars,
-          totalKills: cur.totalKills + result.kills,
-          endlessBestWave:
-            result.mode === 'endless'
-              ? Math.max(cur.endlessBestWave, result.waveReached)
-              : cur.endlessBestWave,
-          stageStars: nextStarsMap,
-          battlePassXp: cur.battlePassXp + result.bpXpEarned,
-          bestSquadReached: Math.max(cur.bestSquadReached || 1, result.bestSquad || 1),
-          dailyDate: getTodayDateKey(),
-          dailyRuns: (cur.dailyDate === getTodayDateKey() ? cur.dailyRuns || 0 : 0) + 1,
-          dailyKills: (cur.dailyDate === getTodayDateKey() ? cur.dailyKills || 0 : 0) + result.kills,
-          dailyBossKills:
-            (cur.dailyDate === getTodayDateKey() ? cur.dailyBossKills || 0 : 0) +
-            (result.bossKilled ? 1 : 0),
-          dailyClaimedIds: cur.dailyDate === getTodayDateKey() ? cur.dailyClaimedIds || [] : [],
-          updatedAt: new Date().toISOString(),
+        // What this run adds to a profile, whichever one turns out to be the player's.
+        const settle = (cur: PlayerProfileDoc): PlayerProfileDoc => {
+          const stageKey = `s${result.stageNumber}`;
+          const nextStarsMap = { ...cur.stageStars };
+          if (result.mode === 'campaign' && result.victory) {
+            nextStarsMap[stageKey] = Math.max(nextStarsMap[stageKey] || 0, result.starsEarned);
+          }
+          const totalStars = Object.values(nextStarsMap).reduce((a, b) => a + b, 0);
+          const nextHighest =
+            result.mode === 'campaign' && result.victory && result.starsEarned >= REQUIRED_UNLOCK_STARS
+              ? Math.min(15, Math.max(cur.highestStage, result.stageNumber + 1))
+              : cur.highestStage;
+
+          // Intel: a kind pays its +25g once, the first time it is ever faced. Folding it in here
+          // keeps a run to a single profile write instead of one per new silhouette.
+          let discoveredZombies = cur.discoveredZombies ?? [];
+          let intelGold = 0;
+          for (const kind of kinds) {
+            const found = recordDiscovery(discoveredZombies, kind);
+            discoveredZombies = found.discovered;
+            intelGold += found.gold;
+          }
+
+          const sameDay = cur.dailyDate === getTodayDateKey();
+          return {
+            ...cur,
+            discoveredZombies,
+            gold: cur.gold + result.goldEarned + intelGold + dailyGold,
+            highestStage: nextHighest,
+            totalStars,
+            totalKills: cur.totalKills + result.kills,
+            endlessBestWave:
+              result.mode === 'endless'
+                ? Math.max(cur.endlessBestWave, result.waveReached)
+                : cur.endlessBestWave,
+            stageStars: nextStarsMap,
+            battlePassXp: cur.battlePassXp + result.bpXpEarned,
+            bestSquadReached: Math.max(cur.bestSquadReached || 1, result.bestSquad || 1),
+            dailyDate: getTodayDateKey(),
+            dailyRuns: (sameDay ? cur.dailyRuns || 0 : 0) + 1,
+            dailyKills: (sameDay ? cur.dailyKills || 0 : 0) + result.kills,
+            dailyBossKills: (sameDay ? cur.dailyBossKills || 0 : 0) + (result.bossKilled ? 1 : 0),
+            dailyClaimedIds: sameDay ? cur.dailyClaimedIds || [] : [],
+            updatedAt: new Date().toISOString(),
+          };
         };
+        const cur = profileRef.current;
+        const updated = settle(cur);
         setProfile(updated);
         const runStage = runMetaRef.current.stage ?? result.stageNumber;
         const resolvedCity = result.mode === 'campaign' ? findCityForCampaignStage(runStage) : null;
@@ -645,7 +661,9 @@ export default function LastStandGame(props: GameShellProps) {
         }
 
         // Auto-save to cloud immediately if already signed in
-        if (auth.currentUser) {
+        if (auth.currentUser && !accountReadRef.current) {
+          unsettledRunsRef.current.push(settle);
+        } else if (auth.currentUser) {
           const uid = auth.currentUser.uid;
           const runLog: Omit<RunHistoryDoc, 'id' | 'ownerId' | 'createdAt'> = {
             gameId: 'last-stand',

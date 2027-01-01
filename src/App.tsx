@@ -244,6 +244,8 @@ export default function App() {
     setSavingPlatform(true);
     try {
       await savePlatformProfile({ ...next, ownerId: auth.currentUser.uid });
+    } catch (err) {
+      console.warn('Platform profile save skipped:', err);
     } finally {
       setSavingPlatform(false);
     }
