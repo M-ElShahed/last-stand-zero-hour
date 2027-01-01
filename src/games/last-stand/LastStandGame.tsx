@@ -477,6 +477,9 @@ export default function LastStandGame(props: GameShellProps) {
     []
   );
 
+  /** Losses in a row on one stage, so a stage that keeps winning eases off a little. */
+  const lossStreakRef = useRef({ stage: 0, losses: 0 });
+
   // Mount Three.js GameEngine once
   useEffect(() => {
     if (!canvasHostRef.current) return;
@@ -493,6 +496,11 @@ export default function LastStandGame(props: GameShellProps) {
       },
       onRunEnd: (result) => {
         setLastResult(result);
+        if (result.mode === 'campaign') {
+          const passed = result.victory && result.starsEarned >= REQUIRED_UNLOCK_STARS;
+          const same = lossStreakRef.current.stage === result.stageNumber ? lossStreakRef.current.losses : 0;
+          lossStreakRef.current = { stage: result.stageNumber, losses: passed ? 0 : same + 1 };
+        }
         const cur = profileRef.current;
         const stageKey = `s${result.stageNumber}`;
         const nextStarsMap = { ...cur.stageStars };
@@ -782,6 +790,7 @@ export default function LastStandGame(props: GameShellProps) {
       weaponLevel: profile.weaponLevels[currentWeapon.id] || 1,
       attachmentLevels: profile.attachmentLevels,
       alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
+      lossesInARow: lossStreakRef.current.stage === stageDef.stage ? lossStreakRef.current.losses : 0,
       squadHeroes,
       lang,
     });
@@ -2285,8 +2294,29 @@ export default function LastStandGame(props: GameShellProps) {
               />
             </div>
 
+            {/* A road event takes the objective's strip while it runs, so the road keeps its room. */}
+            {hud.event && (
+              <div className={`event-strip is-${hud.event.state}`} role="status">
+                <div className="event-row">
+                  <span className="event-title">{isAr ? hud.event.titleAr : hud.event.titleEn}</span>
+                  <span className="event-count">
+                    {hud.event.state === 'active'
+                      ? `${hud.event.value}/${hud.event.target}`
+                      : hud.event.state === 'won'
+                        ? isAr
+                          ? `✓ ${hud.event.rewardAr} · +${hud.event.gold} ذهب`
+                          : `✓ ${hud.event.rewardEn} · +${hud.event.gold}g`
+                        : isAr ? 'فاتتك' : 'Missed'}
+                  </span>
+                </div>
+                {hud.event.state === 'active' && (
+                  <div className="event-time"><div style={{ transform: `scaleX(${hud.event.timeLeft})` }} /></div>
+                )}
+              </div>
+            )}
+
             {/* Campaign-only optional objective (compact single-strip so the road stays clear) */}
-            {hud.objectiveEnabled && (
+            {hud.objectiveEnabled && !hud.event && (
             <div
               className="boss-bar"
               style={{

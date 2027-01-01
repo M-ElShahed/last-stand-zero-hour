@@ -115,6 +115,8 @@ import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
 import { explosionHits } from './combatMath';
+import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
+import { RunEventSystem } from './engine/RunEventSystem';
 import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
@@ -149,7 +151,7 @@ import {
 } from './dodge';
 import { SPOTLIGHT_HINT_SEC, spotlightFor } from './spotlight';
 import { computeRunGold } from './economy';
-import { GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
+import { retryDamageMult, stageEase, GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 import { ammoConfigFor, canFire, consumeRound, createAmmoState, startReload, tickAmmo, type AmmoConfig, type AmmoState } from './weaponAmmo';
@@ -327,7 +329,14 @@ export class GameEngine {
   private nextEventTimer = 1.6;
   private nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
   private firstGateSpawned = false;
-  private surgeTriggered = false;
+  /** Share of each hit the player actually takes on this stage. */
+  private damageEase = 1;
+  private runEvents = this.createRunEvents();
+  private eventPlan: PlannedEvent[] = [];
+  private lastEventId: RunEventId | undefined;
+  /** The event the last run opened with, so the next one opens with another. */
+  private lastOpener: RunEventId | undefined;
+  private nextEndlessEventAt = ENDLESS_EVENT_EVERY_SEC;
   private bossSpawned = false;
   private bossEntity: ZombieEntity | null = null;
   private bossBannerText: string | null = null;
@@ -730,6 +739,8 @@ export class GameEngine {
     weaponLevel: number;
     attachmentLevels?: AttachmentLevels;
     alreadyCleared?: boolean;
+    /** How many times in a row this stage has been lost. */
+    lossesInARow?: number;
     /** Unlocked heroes, excluding the one the player is controlling. */
     squadHeroes?: HeroDef[];
     /** The language the canvas-drawn panels should use. */
@@ -749,6 +760,9 @@ export class GameEngine {
     this.runMode = params.mode;
     this.hardcore = params.hardcore;
     this.alreadyCleared = Boolean(params.alreadyCleared);
+    this.damageEase = params.mode === 'campaign' && !params.hardcore
+      ? stageEase(params.stage.stage).damage * retryDamageMult(params.lossesInARow ?? 0)
+      : 1;
     this.activePerks.clear();
     this.perkOffersTaken = 0;
     this.perkOfferPending = false;
@@ -821,7 +835,12 @@ export class GameEngine {
     this.lastInputAt = 0;
     this.wave = 1;
     this.firstGateSpawned = false;
-    this.surgeTriggered = false;
+    this.eventPlan = params.mode === 'campaign'
+      ? planRunEvents(params.stage.stage, params.stage.durationSec, Math.random, this.lastOpener)
+      : [];
+    this.lastOpener = this.eventPlan[0]?.id ?? this.lastOpener;
+    this.lastEventId = undefined;
+    this.nextEndlessEventAt = ENDLESS_EVENT_EVERY_SEC;
     this.bossSpawned = false;
     this.bossEntity = null;
     this.bossBannerText = null;
@@ -1185,6 +1204,7 @@ export class GameEngine {
   }
 
   private clearCombatWorld(): void {
+    this.runEvents.clear();
     const protectedGeometries = new Set([this.bulletGeo, this.particleGeo, this.shockwaveGeo]);
     const protectedMaterials = new Set<THREE.Material>([
       this.bulletMatNormal, this.bulletMatCrit, this.bulletMatExplosive,
@@ -1451,6 +1471,91 @@ export class GameEngine {
       this.bossEntity = entity;
     }
     return entity;
+  }
+
+  /** Starts the event that is due, in either mode. One that cannot run now gives way to a horde. */
+  private startDueEvent(durationSec: number): void {
+    if (this.runEvents.active) return;
+    let id: RunEventId | undefined;
+    if (this.runMode === 'campaign') {
+      if (this.eventPlan.length === 0 || this.runTime < this.eventPlan[0].at || this.runTime > durationSec) return;
+      id = this.eventPlan.shift()!.id;
+    } else {
+      if (this.runTime < this.nextEndlessEventAt) return;
+      this.nextEndlessEventAt = this.runTime + ENDLESS_EVENT_EVERY_SEC;
+      if (this.bossEntity) return;
+      id = pickEndlessEvent(this.wave, Math.random(), this.lastEventId);
+    }
+    this.lastEventId = this.runEvents.start(id) ? id : 'rush';
+    if (this.lastEventId !== id) this.runEvents.start('rush');
+  }
+
+  private createRunEvents(): RunEventSystem {
+    return new RunEventSystem({
+      group: this.combatGroup,
+      playerZ: PLAYER_Z,
+      roadSpeed: ROAD_SPEED,
+      playerX: () => this.playerX,
+      dps: () => this.playerDps(),
+      kills: () => this.kills,
+      spawnZombie: (type, x, z) => this.spawnZombie(type, THREE.MathUtils.clamp(x, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), z),
+      spawnSurge: () => {
+        const stage = { stage: this.runMode === 'endless' ? Math.min(15, this.wave) : this.currentStage?.stage ?? 1 };
+        this.createBarrel((Math.random() - 0.5) * 2.2, -32);
+        // The surge is on the same ladder as the formations and the ambush: walkers only in
+        // stage 1, runners from 2, shielders from 3, the charger from 4.
+        const surge = planSurge(stage.stage);
+        for (let i = 0; i < surge.count; i++) {
+          this.spawnZombie(
+            surge.kinds[i],
+            (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
+            -32 - Math.random() * 8
+          );
+        }
+        return surge.count;
+      },
+      laneWarning: (x, halfWidth, seconds) => this.spawnLaneHazard(x, halfWidth, 0, seconds),
+      explode: (x, z, radius, hurtsZombies) =>
+        this.spawnExplosion(new THREE.Vector3(x, 0.4, z), radius, hurtsZombies ? this.playerDps() * 1.5 : 0, 0xff7a2e),
+      hurtPlayer: (share, label) => this.damagePlayer(Math.round(this.normalMaxHp * share), { bypassGrace: true, directHp: true, label }),
+      sparks: (x, y, z, color) => this.spawnHitParticles(new THREE.Vector3(x, y, z), color, 3),
+      say: (x, y, z, en, ar, color) =>
+        this.emitFloating(new THREE.Vector3(x, y, z), this.language === 'ar' ? ar : en, color, true),
+      borrowSurvivor: () => {
+        if (this.squadRigs.length >= 4) return null;
+        const rig = this.squadPool.find((r) => !r.root.visible);
+        const heroId = rig && this.squadRigHero.get(rig);
+        if (!rig || !heroId) return null;
+        return {
+          rig,
+          join: () => {
+            rig.root.visible = false;
+            rig.root.rotation.set(0, 0, 0);
+            this.addSquadmate(heroId);
+          },
+        };
+      },
+      reward: (def) => this.rewardEvent(def),
+      cue: (good) => {
+        sound.playGateBuff(good);
+        sound.haptic(good ? 12 : 26);
+      },
+    });
+  }
+
+  private rewardEvent(def: RunEventDef): void {
+    this.killGoldEarned += def.gold;
+    if (def.id === 'rush') this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.12));
+    else if (def.id === 'airdrop') this.grenades = Math.min(3, this.grenades + 1);
+    else if (def.id === 'artillery') this.ultimateCharge = Math.min(100, this.ultimateCharge + 35);
+    else if (def.id === 'truck') this.overdriveSec = Math.max(this.overdriveSec, 7.5);
+    sound.playClaimReward();
+  }
+
+  /** What a second of the player's own fire is worth right now, before the squad. */
+  private playerDps(): number {
+    return getWeaponDamageWithAttachments(this.currentWeapon, this.currentWeaponLevel, this.attachmentLevels) *
+      this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult;
   }
 
   private spawnTacticalEvent(): void {
@@ -2590,7 +2695,7 @@ export class GameEngine {
 
     const isShielded = this.currentHero.id === 'tarek' && this.ultimateActiveSec > 0;
     const breachMult = options?.directHp ? 1 : this.squadPerks.breachDamageMult;
-    const actual = isShielded ? Math.round(amount * 0.25) : Math.round(amount * breachMult);
+    const actual = Math.round(amount * this.damageEase * (isShielded ? 0.25 : breachMult));
 
     if (options?.drainUlt) {
       this.ultimateCharge = Math.max(0, this.ultimateCharge - 12);
@@ -2637,11 +2742,13 @@ export class GameEngine {
     if (victory) {
       sound.playVictory();
     }
+    // Zombies still walking up the road when the clock runs out were never met, so they are not misses.
+    const enemiesFaced = Math.max(this.kills, this.enemiesSpawned - this.zombies.filter((z) => !z.dying).length);
     const starsEarned = calculateStageStars({
       victory,
       hpRatio: this.hp / Math.max(1, this.maxHp),
       kills: this.kills,
-      enemiesSpawned: this.enemiesSpawned,
+      enemiesSpawned: enemiesFaced,
     });
 
     const hcMult = this.hardcore ? HARDCORE_GOLD_MULTIPLIER : 1;
@@ -2686,14 +2793,14 @@ export class GameEngine {
         ? Math.min(100, Math.round((this.runTime / Math.max(1, stage.durationSec)) * 100))
         : Math.min(100, this.wave * 10);
     const remainingHpPct = Math.max(0, Math.round((this.hp / Math.max(1, this.maxHp)) * 100));
-    const killRatePct = computeKillRatePct(this.kills, this.enemiesSpawned);
+    const killRatePct = computeKillRatePct(this.kills, enemiesFaced);
     this.onRunEnd({
       victory,
       stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
       mode: this.runMode,
       hardcore: this.hardcore,
       kills: this.kills,
-      enemiesSpawned: this.enemiesSpawned,
+      enemiesSpawned: enemiesFaced,
       killRatePct,
       maxCombo: this.maxCombo,
       bestSquad: this.bestSquad,
@@ -2749,6 +2856,7 @@ export class GameEngine {
         dodgeReadiness: dodgeReadiness(this.dodge),
         mutator: this.mutator,
         perkReady: this.perkOfferPending,
+        event: this.runEvents.hud(),
       })
     );
   }
@@ -3009,24 +3117,11 @@ export class GameEngine {
     if (!this.runEnded) {
       const stage = this.currentStage;
 
-      if (this.runMode === 'campaign' && !this.surgeTriggered && this.runTime >= stage.durationSec * 0.5) {
-        this.surgeTriggered = true;
-        this.emitFloating(new THREE.Vector3(0, 3.0, -14), '⚠ HORDE SURGE!', '#f59e0b', true);
-        this.createBarrel((Math.random() - 0.5) * 2.2, -32);
-        // The surge is on the same ladder as the formations and the ambush: walkers only in
-        // stage 1, runners from 2, shielders from 3, the charger from 4.
-        const surge = planSurge(stage.stage);
-        for (let i = 0; i < surge.count; i++) {
-          const zType: ZombieArchetype = surge.kinds[i];
-          this.spawnZombie(
-            zType,
-            (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
-            -38 - Math.random() * 8
-          );
-        }
-      }
+      this.startDueEvent(stage.durationSec);
+      this.runEvents.update(dt, enemyTimeScale);
 
-      this.nextEventTimer -= dt;
+      // Gates, barrels and crates wait for an event to finish: one thing to read at a time.
+      if (!this.runEvents.active) this.nextEventTimer -= dt;
       if (this.nextEventTimer <= 0 && (this.runMode === 'endless' || this.runTime < stage.durationSec - 6)) {
         const encounterStage = this.runMode === 'endless' ? Math.min(15, this.wave) : stage.stage;
         const encounterProfile = getStageEncounterProfile(encounterStage);
@@ -3120,12 +3215,15 @@ export class GameEngine {
           durationSec: stage.durationSec,
           hpRatio: this.hp / Math.max(1, this.maxHp),
           squadCount: 1 + this.squadRigs.length,
-          weaponDps: getWeaponDamageWithAttachments(this.currentWeapon, this.currentWeaponLevel, this.attachmentLevels) *
-            this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult,
+          weaponDps: this.playerDps(),
           killsPerMinute: this.runTime > 0 ? (this.kills / this.runTime) * 60 : 0,
           activeEnemies: this.zombies.filter((z) => !z.dying).length,
           hardcore: this.hardcore,
         });
+        // An event brings its own trouble, so the ordinary stream thins while one is running.
+        const spawnInterval = tactical.spawnInterval *
+          (this.runMode === 'campaign' && !this.hardcore ? stageEase(stage.stage).pace : 1) *
+          (this.runEvents.active ? 1.4 : 1);
         if (shouldSpawnMore && this.zombies.length < tactical.maxAlive) {
           // Spawn a designed group instead of one rolled enemy at a time: the shield wall in
           // front of casters, the two-lane charge, the armoured line. Formation beats cluster
@@ -3150,10 +3248,10 @@ export class GameEngine {
           }
           // Charge the cadence per zombie, not per formation: a group of 5 every 0.92s fed the lane
           // ~5.4 enemies a second while the best weapons kill under 1, which is unwinnable by play.
-          this.nextSpawnTimer = tactical.spawnInterval * Math.max(1, plan.units.length);
+          this.nextSpawnTimer = spawnInterval * Math.max(1, plan.units.length);
         } else if (shouldSpawnMore) {
           // Do not bank a negative timer while the alive-enemy ceiling is reached.
-          this.nextSpawnTimer = tactical.spawnInterval;
+          this.nextSpawnTimer = spawnInterval;
         }
       }
 
@@ -3326,6 +3424,12 @@ export class GameEngine {
             break;
           }
         }
+      }
+
+      const goal = this.runEvents.target;
+      if (!remove && goal && Math.abs(b.mesh.position.z - goal.z) < 0.8 && Math.abs(b.mesh.position.x - goal.x) < goal.radius) {
+        this.runEvents.hit(b.damage);
+        remove = true;
       }
 
       if (!remove) {
@@ -4254,6 +4358,10 @@ export class GameEngine {
     const nearestZombie = this.findNearestTarget(true);
     if (nearestZombie && PLAYER_Z - nearestZombie.rig.root.position.z < 16) {
       return nearestZombie.rig.root.position;
+    }
+    const goal = this.runEvents.target;
+    if (goal && Math.abs(goal.x - this.playerX) < 1.8 && goal.z < PLAYER_Z && PLAYER_Z - goal.z < 30) {
+      return new THREE.Vector3(goal.x, 0.9, goal.z);
     }
     for (const br of this.barrels) {
       if (!br.exploded && Math.abs(br.x - this.playerX) < 1.8 && br.z < PLAYER_Z && PLAYER_Z - br.z < 28) {

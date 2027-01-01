@@ -7,6 +7,7 @@ import type { AmmoConfig, AmmoState } from '../weaponAmmo';
 import { MUTATORS, type MutatorDef, type MutatorId } from '../mutators';
 import type { HumanoidRig } from '../characterMesh';
 import type { ZombieEntity } from './entityTypes';
+import type { RunEventHud } from './RunEventSystem';
 import { bossArrival } from '../bossPresentation';
 
 /**
@@ -53,6 +54,8 @@ export interface CombatHudSnapshot {
   objectiveTarget: number;
   objectiveComplete: boolean;
   objectiveEnabled: boolean;
+  /** The event running on the road, or its result for a moment after. */
+  event: RunEventHud | null;
   /** Rounds left in the magazine, and its size, for the ammo readout. */
   ammoInMagazine: number;
   ammoMagazineSize: number;
@@ -116,6 +119,7 @@ export interface HudSource {
   mutator?: MutatorDef;
   /** A perk drop is owed: the HUD shows the chip that opens the picker. */
   perkReady?: boolean;
+  event?: RunEventHud | null;
 }
 
 
@@ -208,5 +212,6 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     mutatorLabelAr: (src.mutator ?? MUTATORS.none).labelAr,
     mutatorColorHex: (src.mutator ?? MUTATORS.none).colorHex,
     perkReady: Boolean(src.perkReady),
+    event: src.event ?? null,
   };
 }

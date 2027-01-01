@@ -1153,6 +1153,29 @@ body,
   text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
+/* A road event: same footprint as the objective strip it stands in for. */
+.event-strip {
+  margin: 4px 0;
+  padding: 4px 9px 5px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  background: rgba(56, 30, 4, 0.78);
+  color: #fef3c7;
+  font-size: 13px;
+  font-weight: 800;
+  animation: event-in 0.28s ease-out;
+}
+.event-strip.is-won { border-color: rgba(52, 211, 153, 0.8); background: rgba(5, 62, 45, 0.82); color: #d1fae5; }
+.event-strip.is-lost { border-color: rgba(148, 163, 184, 0.5); background: rgba(15, 23, 42, 0.78); color: #cbd5e1; }
+.event-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.event-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.event-time { height: 3px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.event-time > div { height: 100%; background: #fbbf24; transform-origin: left; }
+[dir='rtl'] .event-time > div { transform-origin: right; }
+@keyframes event-in { from { transform: scale(1.06); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .event-strip { animation: none; } }
+
 .boss-bar {
   background: rgba(88, 14, 18, 0.9);
   border: 1.5px solid rgba(252, 165, 165, 0.72);
