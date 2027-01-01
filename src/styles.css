@@ -660,6 +660,9 @@ body,
 }
 
 .map-screen-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 15px;
   font-weight: 900;
   color: #f8fafc;
@@ -671,6 +674,7 @@ body,
 
 .map-screen-head > div {
   min-width: 0;
+  text-align: start;
 }
 
 .map-screen-sub {

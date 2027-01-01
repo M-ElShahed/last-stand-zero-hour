@@ -168,7 +168,6 @@ export default function LastStandGame(props: GameShellProps) {
   // Chapters 2 and 3 are not in this build: the tab is a locked signpost, so the only state it
   // needs is which one the player tapped.
   const [lockedChapterNote, setLockedChapterNote] = useState<number | null>(null);
-  const [selectedStage, setSelectedStage] = useState<number>(1);
   const [hardcoreMode, setHardcoreMode] = useState<boolean>(false);
   const [showWorldMap, setShowWorldMap] = useState<boolean>(false);
   const [showFieldGuide, setShowFieldGuide] = useState<boolean>(false);
@@ -194,6 +193,7 @@ export default function LastStandGame(props: GameShellProps) {
         }
       : loaded;
   });
+  const [selectedStage, setSelectedStage] = useState(() => Math.min(15, profile.highestStage || 1));
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -3153,7 +3153,6 @@ export default function LastStandGame(props: GameShellProps) {
               </div>
 
               <WorldMap
-                initialFocus="africa"
                 cityStatuses={campaignProgress.cityStatuses}
                 cityStars={campaignProgress.cityStars}
                 highestStage={profile.highestStage}
@@ -3162,17 +3161,15 @@ export default function LastStandGame(props: GameShellProps) {
                 onSelectCity={(city) => {
                   sound.playUiClick();
                   setMapPreviewCityId(city.id);
-                  if (city.stageNumber && canLaunchStage(city.stageNumber, profile.highestStage)) {
+                  if (canLaunchStage(city.stageNumber, profile.highestStage)) {
                     setSelectedStage(city.stageNumber);
                   }
                 }}
                 onLaunchCity={(city) => {
                   sound.playUiClick();
-                  if (city.stageNumber) {
-                    setSelectedStage(city.stageNumber);
-                    setShowWorldMap(false);
-                    startMission('campaign', city.stageNumber);
-                  }
+                  setSelectedStage(city.stageNumber);
+                  setShowWorldMap(false);
+                  startMission('campaign', city.stageNumber);
                 }}
               />
 

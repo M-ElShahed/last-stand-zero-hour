@@ -215,8 +215,8 @@ test('deriveCampaignMapProgress syncs city status, stars, and boss selection fro
   assert.equal(mid.liberatedCount, 2);
 
   const bossStage = worldProg.deriveCampaignMapProgress(5, { s1: 3, s2: 3, s3: 2, s4: 2 }, 5);
-  assert.equal(bossStage.cityStatuses.johannesburg, 'active');
-  assert.equal(bossStage.selectedCityId, 'johannesburg');
+  assert.equal(bossStage.cityStatuses.nairobi, 'active');
+  assert.equal(bossStage.selectedCityId, 'nairobi');
 
   // Chapter 1 is the full fifteen, so the map has to carry all fifteen and keep the last
   // stage reachable rather than stopping at the old five-city region.
