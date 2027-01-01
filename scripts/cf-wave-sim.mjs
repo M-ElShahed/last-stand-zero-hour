@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { readSource } from './lib-repo-source.mjs';
 
-async function loadCrownfall(files) {
+export async function loadCrownfall(files) {
   const dir = await mkdtemp(join(tmpdir(), 'cf-sim-'));
   for (const file of files) {
     const source = await readSource(`src/games/crownfall/${file}.ts`);
@@ -65,15 +65,15 @@ export async function simulateCampaign() {
       const count = balance.cfWaveEnemyCount(stage.stage, wave);
       const kinds = Array.from({ length: count }, (_, i) =>
         tactics.getEnemyKindForWave(stage.stage, wave, (i + 0.5) / count, false, { air: Boolean(stage.airWaves) })
-      );
+      ).flatMap((kind) => Array(balance.cfRankSize(kind)).fill(kind));
       if (wave === stage.waves && stage.hasBoss) kinds.push('boss');
 
-      const hpOf = (k) => Math.round(balance.CF_ENEMY_STATS[k].hp * tuning.hpMultiplier);
+      const hpOf = (k) => Math.round(balance.CF_ENEMY_STATS[k].hp * tuning.hpMultiplier * balance.cfStageHpTrim(stage.stage));
       const waveHp = kinds.reduce((s, k) => s + hpOf(k), 0);
       const airHp = kinds.filter((k) => tactics.isAirEnemy(k)).reduce((s, k) => s + hpOf(k), 0);
       const avgSpeed =
         (kinds.reduce((s, k) => s + balance.CF_ENEMY_STATS[k].speed, 0) / kinds.length) * tuning.speedMultiplier * stage.enemySpeedScale;
-      const spawnTime = (count - 1) * tuning.spawnInterval;
+      const spawnTime = ((count - 1) * tuning.spawnInterval) / balance.cfRoadDensity(stage.stage, wave);
 
       // Damage a tower of this kind and level lands on this wave, with armour and air taken into account.
       const towerCapacity = (kind, level) => {

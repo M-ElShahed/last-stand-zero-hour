@@ -24,6 +24,8 @@ export interface CfPadSpec {
   x: number;
   z: number;
   costs: number[];
+  /** Wall only: how wide it stands, enough to close every road. */
+  span?: number;
 }
 
 export interface CfLaneSpec {
@@ -241,7 +243,36 @@ function clearOfLanes(x: number, z: number, lanes: CfLaneSpec[], margin = 0.55):
   return true;
 }
 
-function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
+/** Half a tower's stone base plus a gap to walk through. */
+const WALL_TOWER_GAP = 1.75;
+
+/** The wall stands just outside the courtyard, where the roads come together, and closes all of them. */
+function buildWall(plan: StagePlan, lanes: CfLaneSpec[], plazaRadius: number): CfPadSpec & { span: number } {
+  const z = plan.keepZ - plazaRadius - 1.2;
+  let left = Infinity;
+  let right = -Infinity;
+  for (const { route, width } of lanes) {
+    const i = Math.max(1, route.findIndex((p) => p[1] >= z));
+    const [ax, az] = route[i - 1];
+    const [bx, bz] = route[i];
+    const x = ax + ((bx - ax) * (z - az)) / (bz - az);
+    left = Math.min(left, x - width / 2);
+    right = Math.max(right, x + width / 2);
+  }
+  return {
+    id: 'wall_c',
+    slotEn: 'CENTER WALL',
+    slotAr: 'سور الوسط',
+    kind: 'wall',
+    x: Number(((left + right) / 2).toFixed(2)),
+    z: Number(z.toFixed(2)),
+    span: Number((right - left + 0.5).toFixed(2)),
+    costs: [24, 46, 80],
+  };
+}
+
+function buildPads(plan: StagePlan, lanes: CfLaneSpec[], plazaRadius: number): CfPadSpec[] {
+  const wall = buildWall(plan, lanes, plazaRadius);
   const pads: CfPadSpec[] = [];
   const labels = LANE_LABELS[plan.lanes] || LANE_LABELS[3];
 
@@ -249,6 +280,7 @@ function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
     // The single road fills the narrow portrait view, so its pads stay inside what a 360-wide phone sees.
     if (Math.abs(pad.x) > (plan.lanes === 1 ? 6.2 : 7.4)) return false;
     if (requireClear && !clearOfLanes(pad.x, pad.z, lanes)) return false;
+    if (pad !== wall && Math.abs(pad.x - wall.x) < wall.span / 2 + WALL_TOWER_GAP && Math.abs(pad.z - wall.z) < WALL_TOWER_GAP + 0.3) return false;
     for (const existing of pads) {
       if (Math.hypot(existing.x - pad.x, existing.z - pad.z) < PAD_CLEARANCE) return false;
     }
@@ -303,22 +335,7 @@ function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
     });
   });
 
-  // Central barricade wall straddling the middle lane, right in front of the Keep.
-  const midLaneIdx = Math.floor(lanes.length / 2);
-  const midRoute = lanes[midLaneIdx].route;
-  const wallPoint = lanePointAt(midRoute, 0.86);
-  push(
-    {
-      id: 'wall_c',
-      slotEn: 'CENTER WALL',
-      slotAr: 'سور الوسط',
-      kind: 'wall',
-      x: Number(wallPoint.x.toFixed(2)),
-      z: Number(wallPoint.z.toFixed(2)),
-      costs: [24, 46, 80],
-    },
-    false
-  );
+  push(wall, false);
 
   pushSlidingOutward({
     id: 'mill_c',
@@ -399,7 +416,7 @@ function buildLayout(stage: number): CfMapLayout {
   const groundWidth = 68 + plan.lanes * 4;
   const keep = { x: plan.keepX, z: plan.keepZ };
   const plazaRadius = plan.lanes === 1 ? 4.2 : plan.lanes >= 4 ? 6.2 : 5.6;
-  const pads = buildPads(plan, lanes);
+  const pads = buildPads(plan, lanes, plazaRadius);
 
   return {
     stage,

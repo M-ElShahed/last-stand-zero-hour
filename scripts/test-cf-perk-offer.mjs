@@ -21,7 +21,7 @@ test('a kill raises the flag once a drop is owed and there is a card to deal', (
   const kill = engine.indexOf('this.kills += 1;');
   assert.ok(kill > 0, 'the kill path must exist');
   const after = engine.slice(kill, kill + 500);
-  assert.match(after, /perkOfferDue\(this\.kills, this\.perkOffersTaken\) && !perksExhausted\(CF_PERKS, this\.activePerks\)/);
+  assert.match(after, /perkOfferDue\(this\.rankKills, this\.perkOffersTaken\) && !perksExhausted\(CF_PERKS, this\.activePerks\)/);
   assert.match(after, /this\.perkOfferPending = true;/);
 });
 

@@ -69,7 +69,7 @@ test('the engine builds through stepPadStand, with the hero standing still', () 
 test('the camera looks down at its fixed pitch from a steady height and keeps the keep on screen', () => {
   const base = { heroX: 0, heroZ: 0, keepX: 0, keepZ: 8.6, fieldHalfWidth: 7.8 };
   for (const aspect of [390 / 844, 360 / 800, 16 / 9]) {
-    for (const heroZ of [-11.5, -4, 0, 7]) {
+    for (const heroZ of [-17, -11.5, -4, 0, 7]) {
       for (const heroX of [-7.8, 0, 7.8]) {
         const pose = camera.cfCameraPose({ ...base, aspect, heroX, heroZ });
         const pitch = (Math.atan2(pose.y, pose.z - pose.lookZ) * 180) / Math.PI;
