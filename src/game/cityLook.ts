@@ -290,48 +290,18 @@ function writeLight(target: LightTarget, spec: LightSpec): void {
  * engine is built and by nothing after it, so without the reset the last city fought would still be on
  * the hero in the lobby.
  */
-/**
- * The look pass: contrast, not brightness.
- *
- * Measured on the 390 lobby capture, the hero's mean luminance was 66.4 and the road beside him 67.2 -
- * one level out of 255 - so the hero was the same value as the ground he stands on. A rim light cannot
- * fix that by itself: a rim is only visible where it meets something darker. So the fill that lifts the
- * road comes down, the key goes up so the sun still shapes bodies, and the exposure comes down slightly
- * so the raised key does not clip the sky.
- *
- * It is applied here, to every city from one place, because a look that only holds in the city that
- * happened to be captured is not a look. The per-city numbers in CITY_LOOKS stay the character of each
- * city; this is the grade over all of them.
- */
-export const LOOK_GRADE = { ambient: 0.8, hemi: 0.8, key: 1.15, exposure: 0.96, rim: 1.0 } as const;
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
-
-export function gradeCityLook(look: CityLook): CityLook {
-  const g = LOOK_GRADE;
-  return {
-    ...look,
-    ambient: { ...look.ambient, intensity: round3(look.ambient.intensity * g.ambient) },
-    hemi: { ...look.hemi, intensity: round3(look.hemi.intensity * g.hemi) },
-    key: { ...look.key, intensity: round3(look.key.intensity * g.key) },
-    rim: { ...look.rim, intensity: round3(look.rim.intensity * g.rim) },
-    exposure: round3(look.exposure * g.exposure),
-  };
-}
-
 export function applyCityLook(rig: LightRig, look: CityLook | null, daySun: LightSpec): void {
-  const graded = look ? gradeCityLook(look) : null;
-  writeLight(rig.fill, graded ? graded.fill : FILL_LIGHT);
-  rig.fill.visible = !graded?.torch;
-  rig.sun.position.set(...(graded ? graded.key.position : daySun.position));
-  rig.scene.environmentIntensity = graded ? graded.environmentIntensity : 1;
-  rig.renderer.toneMappingExposure = graded ? graded.exposure : TONE.exposure;
-  if (!graded) return;
-  rig.ambient.color.setHex(graded.ambient.color);
-  rig.ambient.intensity = graded.ambient.intensity;
-  rig.hemi.color.setHex(graded.hemi.sky);
-  rig.hemi.groundColor.setHex(graded.hemi.ground);
-  rig.hemi.intensity = graded.hemi.intensity;
-  writeLight(rig.sun, graded.key);
-  writeLight(rig.rim, graded.rim);
+  writeLight(rig.fill, look ? look.fill : FILL_LIGHT);
+  rig.fill.visible = !look?.torch;
+  rig.sun.position.set(...(look ? look.key.position : daySun.position));
+  rig.scene.environmentIntensity = look ? look.environmentIntensity : 1;
+  rig.renderer.toneMappingExposure = look ? look.exposure : TONE.exposure;
+  if (!look) return;
+  rig.ambient.color.setHex(look.ambient.color);
+  rig.ambient.intensity = look.ambient.intensity;
+  rig.hemi.color.setHex(look.hemi.sky);
+  rig.hemi.groundColor.setHex(look.hemi.ground);
+  rig.hemi.intensity = look.hemi.intensity;
+  writeLight(rig.sun, look.key);
+  writeLight(rig.rim, look.rim);
 }
