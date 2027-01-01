@@ -2684,6 +2684,13 @@ export default function LastStandGame(props: GameShellProps) {
                       />
                     ))}
                   </div>
+                  {lastResult.starsCapped && (
+                    <div className="stat-badge" style={{ marginBottom: 10 }}>
+                      {isAr
+                        ? 'لعبتها بمساعدة كاملة، فالنجوم وقفت عند 3. العبها تاني عشان تاخد الباقي'
+                        : 'Cleared with full help, so stars stop at 3. Play it again for the rest'}
+                    </div>
+                  )}
                   {lastResult.starsEarned < REQUIRED_UNLOCK_STARS &&
                     lastResult.stageNumber < 15 &&
                     lastResult.stageNumber >= profile.highestStage && (

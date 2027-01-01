@@ -134,7 +134,7 @@ import { DEATH_FALL_SEC, deathFallPose, deathGroundY } from './deathFall';
 import { gateText } from './gateCopy';
 import { squadAimOffsets } from './squadFire';
 import { openingCalmSec } from './opening';
-import { calculateStageStars, computeKillRatePct } from './starRating';
+import { calculateStageStars, computeKillRatePct, REQUIRED_UNLOCK_STARS } from './starRating';
 import { applyLockDamage, heroGateOffer } from './heroGates';
 import { leakLabel, resolveEscape } from './leaks';
 import {
@@ -158,7 +158,7 @@ import {
 } from './dodge';
 import { SPOTLIGHT_HINT_SEC, spotlightFor } from './spotlight';
 import { computeRunGold } from './economy';
-import { retryDamageMult, stageEase, GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
+import { FULL_RETRY_HELP_LOSSES, retryDamageMult, stageEase, GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 import { ammoConfigFor, canFire, consumeRound, createAmmoState, startReload, tickAmmo, type AmmoConfig, type AmmoState } from './weaponAmmo';
@@ -188,6 +188,8 @@ export interface RunResult {
   maxCombo: number;
   bestSquad: number;
   starsEarned: number;
+  /** The run earned more stars than the help it was played with allows. */
+  starsCapped: boolean;
   goldEarned: number;
   bpXpEarned: number;
   waveReached: number;
@@ -341,6 +343,8 @@ export class GameEngine {
   /** The teammate who has just joined, and until when their card is shown. */
   private recruit: { heroId: string; until: number } | null = null;
   /** Share of each hit the player actually takes on this stage. */
+  /** The stage was lost so often in a row that damage is down as far as it goes. */
+  private fullRetryHelp = false;
   private damageEase = 1;
   private runEvents = this.createRunEvents();
   private eventPlan: PlannedEvent[] = [];
@@ -778,6 +782,7 @@ export class GameEngine {
     this.damageEase = params.mode === 'campaign' && !params.hardcore
       ? stageEase(params.stage.stage).damage * retryDamageMult(params.lossesInARow ?? 0)
       : 1;
+    this.fullRetryHelp = params.mode === 'campaign' && !params.hardcore && (params.lossesInARow ?? 0) >= FULL_RETRY_HELP_LOSSES;
     this.activePerks.clear();
     this.perkOffersTaken = 0;
     this.perkOfferPending = false;
@@ -1250,6 +1255,9 @@ export class GameEngine {
     for (const gate of this.gates) {
       if (!disposedTextures.has(gate.texture)) gate.texture.dispose();
     }
+    // Every body still standing in the road drew with a bone texture of its own. Their geometry and
+    // materials are shared with the loaded models, so the skeletons are all there is to free.
+    this.combatGroup.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());
     while (this.combatGroup.children.length > 0) {
       this.combatGroup.remove(this.combatGroup.children[0]);
     }
@@ -1290,7 +1298,9 @@ export class GameEngine {
    */
   private addSquadmate(preferredHeroId?: string): void {
     if (this.squadRigs.length >= 4) return;
-    const hero = this.squadHeroDefs.find((h) => h.id === preferredHeroId) ?? this.nextSquadmate();
+    const asked = this.squadHeroDefs.find((h) => h.id === preferredHeroId);
+    const standing = asked && this.squadRigs.some((r) => this.squadRigHero.get(r) === asked.id);
+    const hero = asked && !standing ? asked : this.nextSquadmate();
     this.squadHeroCursor += 1;
     // Reuse only a rig built for this same hero, so a squadmate keeps its silhouette
     // across deaths instead of turning into whoever was pooled first.
@@ -1705,7 +1715,7 @@ export class GameEngine {
       chargeStart: initVal,
       heroId: heroOffer ? heroOffer.heroId : undefined,
       cardHeroId,
-      card: cardHeroId ? buildGateCard(group, cardHeroId) : undefined,
+      card: cardHeroId ? buildGateCard(group) : undefined,
       lockHp: heroOffer ? heroOffer.lockHp : undefined,
       lockMaxHp: heroOffer ? heroOffer.lockHp : undefined,
       step,
@@ -1776,7 +1786,7 @@ export class GameEngine {
     }
 
     if (card && gate.cardHeroId) {
-      card.set(heroShortName(gate.cardHeroId as HeroDef['id'], isAr), (gate.lockHp ?? 0) > 0);
+      card.set(gate.cardHeroId, heroShortName(gate.cardHeroId as HeroDef['id'], isAr), (gate.lockHp ?? 0) > 0);
     }
 
     // The sign is a fixed width but the labels are not: "TRAP -5" / "JAM + -35HP" run past the
@@ -2690,12 +2700,15 @@ export class GameEngine {
     // Zombies still walking up the road when the clock runs out were never met, so they are not misses.
     // One that already got past the player was.
     const enemiesFaced = Math.max(this.kills, this.enemiesSpawned - this.zombies.filter((z) => !z.dying && !z.breached).length);
-    const starsEarned = calculateStageStars({
+    const earned = calculateStageStars({
       victory,
       hpRatio: this.hp / Math.max(1, this.maxHp),
       kills: this.kills,
       enemiesSpawned: enemiesFaced,
     });
+    // With the full help on, a clear opens the next stage but the last two stars wait for a normal run.
+    const starsCapped = this.fullRetryHelp && earned > REQUIRED_UNLOCK_STARS;
+    const starsEarned = starsCapped ? REQUIRED_UNLOCK_STARS : earned;
 
     const hcMult = this.hardcore ? HARDCORE_GOLD_MULTIPLIER : 1;
 
@@ -2751,6 +2764,7 @@ export class GameEngine {
       maxCombo: this.maxCombo,
       bestSquad: this.bestSquad,
       starsEarned,
+      starsCapped,
       goldEarned: finalGold,
       bpXpEarned,
       waveReached: this.wave,
@@ -3549,6 +3563,13 @@ export class GameEngine {
           const before = this.squadRigs.length;
           this.addSquadmate(g.cardHeroId);
           if (!g.heroId) for (let s = 1; s < appliedValue; s++) this.addSquadmate();
+          // Another gate on the road may still show whoever has just joined.
+          for (const other of this.gates) {
+            if (other.triggered || !this.squadRigs.some((r) => this.squadRigHero.get(r) === other.cardHeroId)) continue;
+            other.cardHeroId = this.nextSquadmate().id;
+            if (other.heroId) other.heroId = other.cardHeroId;
+            this.redrawGateCanvas(other);
+          }
           const added = this.squadRigs.length - before;
           if (added > 0) {
             this.emitFloating(
