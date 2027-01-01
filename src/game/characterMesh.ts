@@ -454,7 +454,7 @@ export function createHeroRig(
     contactShadow.position.y = shape.positionY;
     contactShadow.scale.set(shape.scaleX, shape.scaleZ, 1);
     contactShadow.userData.baseOpacity = (contactShadow.material as THREE.MeshBasicMaterial).opacity;
-    contactShadow.userData.baseScale = { x: shape.scaleX, y: shape.scaleZ };
+    contactShadow.userData.baseScale = { x: contactShadow.scale.x, y: contactShadow.scale.y };
   }
   root.add(contactShadow);
 
