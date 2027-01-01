@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T20:24:58Z",
+  "generatedAt": "2027-01-01T20:33:38Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "212",
+          "title": "feat(last-stand): music, one shot per gun file, and the missing sounds",
+          "state": "merged"
+        },
         {
           "id": "211",
           "title": "look+audio(crownfall): reference board, real KayKit soldiers and towers, medieval sounds",
@@ -168,11 +173,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "212",
-          "title": "feat(last-stand): music, one shot per gun file, and the missing sounds",
-          "state": "review"
-        },
         {
           "id": "205",
           "title": "look: a kill flinches the frame, and never as hard as an ultimate (lever B, part 1)",
