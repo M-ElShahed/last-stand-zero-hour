@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T08:21:21Z",
+  "generatedAt": "2027-01-01T08:22:27Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "173",
+          "title": "Input: a finger that never went down on the road cannot take the steering role",
+          "state": "merged"
+        },
         {
           "id": "174",
           "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
@@ -251,11 +256,6 @@
         {
           "id": "176",
           "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
-          "state": "review"
-        },
-        {
-          "id": "173",
-          "title": "Input: a finger that never went down on the road cannot take the steering role",
           "state": "review"
         },
         {
