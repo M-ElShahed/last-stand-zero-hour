@@ -194,13 +194,13 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "173",
-          "title": "Input: a finger that never went down on the road cannot take the steering role",
+          "id": "171",
+          "title": "Endless idle: one drag per pointer, not one flag for all of them",
           "state": "review"
         },
         {
-          "id": "171",
-          "title": "Endless idle: one drag per pointer, not one flag for all of them",
+          "id": "173",
+          "title": "Input: a finger that never went down on the road cannot take the steering role",
           "state": "review"
         },
         {
