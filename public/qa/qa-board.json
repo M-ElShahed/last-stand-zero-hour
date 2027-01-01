@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٩ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٦٨ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -168,6 +168,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "212",
+          "title": "feat(last-stand): music, one shot per gun file, and the missing sounds",
+          "state": "review"
+        },
         {
           "id": "205",
           "title": "look: a kill flinches the frame, and never as hard as an ultimate (lever B, part 1)",
