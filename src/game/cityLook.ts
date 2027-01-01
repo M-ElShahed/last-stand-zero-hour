@@ -290,6 +290,36 @@ function writeLight(target: LightTarget, spec: LightSpec): void {
  * engine is built and by nothing after it, so without the reset the last city fought would still be on
  * the hero in the lobby.
  */
+/**
+ * The daylight key, moved off the camera axis.
+ *
+ * A key light on the camera side is front lighting. The figure is lit head-on, which is why a pale hero
+ * reads as flat plastic, and the shadow it casts falls away from the camera where nobody sees it. The
+ * fix is the azimuth, not the strength: rotating the sun round to a three-quarter side position keeps
+ * every watt where it was, so the frame's brightness is unchanged, while giving the hero a lit side, a
+ * dark side, and a shadow beside him instead of behind him.
+ *
+ * The horizontal distance is preserved exactly - only its direction changes - so this cannot quietly
+ * become a brighter or dimmer sun. The elevation is untouched.
+ */
+export const DAYLIGHT_KEY_DIRECTION = { x: 0.94, z: -0.34 } as const;
+
+export function sideKeyFor(key: LightSpec): LightSpec {
+  const [x, y, z] = key.position;
+  const horizontal = Math.hypot(x, z) || 1;
+  const side = x >= 0 ? 1 : -1;
+  // Normalised, so the horizontal distance comes out exactly as it went in.
+  const length = Math.hypot(DAYLIGHT_KEY_DIRECTION.x, DAYLIGHT_KEY_DIRECTION.z);
+  return {
+    ...key,
+    position: [
+      side * horizontal * (DAYLIGHT_KEY_DIRECTION.x / length),
+      y,
+      horizontal * (DAYLIGHT_KEY_DIRECTION.z / length),
+    ],
+  };
+}
+
 export function applyCityLook(rig: LightRig, look: CityLook | null, daySun: LightSpec): void {
   writeLight(rig.fill, look ? look.fill : FILL_LIGHT);
   rig.fill.visible = !look?.torch;
@@ -302,6 +332,8 @@ export function applyCityLook(rig: LightRig, look: CityLook | null, daySun: Ligh
   rig.hemi.color.setHex(look.hemi.sky);
   rig.hemi.groundColor.setHex(look.hemi.ground);
   rig.hemi.intensity = look.hemi.intensity;
-  writeLight(rig.sun, look.key);
+  // Night keeps its key where it is: the lamps and the torch do the work there. Daylight gets the sun
+  // off the camera axis, at the same strength.
+  writeLight(rig.sun, look.dark ? look.key : sideKeyFor(look.key));
   writeLight(rig.rim, look.rim);
 }
