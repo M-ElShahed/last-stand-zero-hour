@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٢ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٨١ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -118,6 +118,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "197",
+          "title": "look: a pool under the hero, and nothing else",
+          "state": "review"
+        },
         {
           "id": "196",
           "title": "feat(crownfall): Wave 0 — horde renderer, balance file + wave sim, hero alone",
