@@ -78,6 +78,10 @@ const makeCtx = () => {
         stop: () => {},
       };
     }
+    suspend() {
+      this.state = 'suspended';
+      return Promise.resolve();
+    }
     resume() {
       created.resumed += 1;
       this.state = 'running';
@@ -88,9 +92,9 @@ const makeCtx = () => {
 };
 
 const loadSound = async (initialMuted, initialMaster) => {
-  const calls = { unlock: 0, setMuted: [] };
+  const calls = { unlock: 0, setMuted: [], ambience: false, suspended: false };
   const { FakeCtx, created } = makeCtx();
-  globalThis.window = { AudioContext: FakeCtx, setTimeout: () => 0, clearTimeout: () => {} };
+  globalThis.window = { AudioContext: FakeCtx, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {} };
 
   const hubStub = `
 export const LAST_STAND_AUDIO_PACK_ID = 'test-pack';
@@ -101,10 +105,11 @@ export const hubAudio = {
   registerPack: () => {},
   unlock: () => { globalThis.__calls.unlock += 1; },
   preloadPack: async () => 0,
-  playAmbience: () => false,
-  stopAmbience: () => {},
+  playAmbience: (id) => { globalThis.__calls.bed = id; return (globalThis.__calls.ambience = true); },
+  stopAmbience: () => { globalThis.__calls.ambience = false; },
+  setSuspended: (v) => { globalThis.__calls.suspended = v; },
   playSfx: () => false,
-  hasBuffer: () => false,
+  hasBuffer: () => globalThis.__calls.loaded === true,
 };
 `;
   const prefsStub = `
@@ -119,7 +124,7 @@ export const onAudioPrefsChange = () => () => {};
   const out = ts.transpileModule(src, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
-  const mod = await import(url(out));
+  const mod = await import(url(`${out}\n// ${Math.random()}`)); // a data: URL is cached, and each test needs its own engine
   return { sound: mod.sound, calls, created };
 };
 
@@ -153,4 +158,52 @@ test('a stored master=false is the same case as starting muted', async () => {
   sound.applyAudioPrefs({ master: true, music: true, sfx: true });
   assert.equal(calls.unlock, 1);
   assert.equal(created.contexts, 1, 're-enabling the master from storage has to open the context');
+});
+
+test('the music switch reaches a fight that is already running, both ways', async () => {
+  const { sound, calls } = await loadSound(false, true);
+  sound.unlock();
+  sound.setMusicMode('combat');
+  assert.equal(calls.ambience, true);
+  sound.applyAudioPrefs({ master: true, music: false, sfx: true });
+  assert.equal(calls.ambience, false, 'music off has to silence the street too');
+  sound.applyAudioPrefs({ master: true, music: true, sfx: true });
+  assert.equal(calls.ambience, true, 'and music on has to bring it back');
+});
+
+test('leaving the page stops the sound, and coming back does not un-mute a muted player', async () => {
+  const { sound, calls, created } = await loadSound(false, true);
+  sound.unlock();
+  sound.setPageHidden(true);
+  assert.equal(calls.suspended, true);
+  sound.setPageHidden(false);
+  assert.equal(calls.suspended, false);
+  assert.equal(created.resumed, 1);
+  sound.setMuted(true);
+  sound.setPageHidden(true);
+  sound.setPageHidden(false);
+  assert.equal(created.resumed, 1);
+});
+
+test('a shot the mixer held back is not replaced by a beep', async () => {
+  const { sound, calls, created } = await loadSound(false, true);
+  sound.unlock();
+  calls.loaded = true;
+  for (const weapon of ['ar', 'smg', 'shotgun', 'sniper']) sound.playShot(weapon);
+  sound.playHit(true);
+  sound.playExplosion();
+  sound.playGateBuff(true);
+  assert.equal(created.oscillators, 0);
+});
+
+test('a game that names no music still gets the street in a fight, and none in the lobby', async () => {
+  const { sound, calls } = await loadSound(false, true);
+  sound.unlock();
+  for (const mode of ['combat', 'boss']) {
+    calls.bed = null;
+    sound.setMusicMode(mode);
+    assert.equal(calls.bed, 'ls_ambience_street', mode);
+  }
+  sound.setMusicMode('lobby');
+  assert.equal(calls.ambience, false);
 });
