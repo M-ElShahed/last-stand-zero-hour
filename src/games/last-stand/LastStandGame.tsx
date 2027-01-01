@@ -351,7 +351,9 @@ export default function LastStandGame(props: GameShellProps) {
     // A guest's progress becomes the account's in steps the rules accept. It is kept on the device until
     // the last one lands, so a connection lost half way is picked up where it stopped.
     const firstSaveKey = `${GUEST_KEY}:first-save:${user.uid}`;
-    const saveFirst = (from: PlayerProfileDoc | null, seed: PlayerProfileDoc) => {
+    const saveFirst = (from: PlayerProfileDoc | null, progressToSave: PlayerProfileDoc) => {
+      // The rules never let createdAt change, so every later save has to carry the one the first save wrote.
+      const seed = { ...progressToSave, createdAt: from?.createdAt ?? progressToSave.createdAt ?? new Date().toISOString() };
       setProfile(seed);
       profileTouchedRef.current = true;
       seeding = true;
