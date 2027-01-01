@@ -12,6 +12,8 @@ export interface RunSessionHandle {
   mode: string;
   stage: number;
   startedAt: number;
+  /** The server's own date (UTC, YYYY-MM-DD). Absent when it sent no time, never filled from this device. */
+  serverDay?: string;
   expiresAt: number;
 }
 
@@ -65,6 +67,7 @@ export async function startAntiCheatSession(params: {
       mode: data.mode || params.mode,
       stage: data.stage || params.stage,
       startedAt: data.startedAt || Date.now(),
+      serverDay: data.startedAt ? new Date(data.startedAt).toISOString().slice(0, 10) : undefined,
       expiresAt: data.expiresAt || Date.now() + 30 * 60 * 1000,
     };
   } catch {

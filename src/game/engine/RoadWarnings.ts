@@ -79,7 +79,7 @@ const ACID = /* glsl */ `
     vec2 d = (vUv - 0.5) * 2.0;
     float r = length(d);
     float a = atan(d.y, d.x);
-    float shore = 0.9 + 0.07 * sin(a * 5.0 + uSeed) + 0.035 * sin(a * 11.0 - uSeed + uTime * 1.5);
+    float shore = 0.944 + 0.028 * sin(a * 5.0 + uSeed) + 0.014 * sin(a * 11.0 - uSeed + uTime * 1.5);
     float depth = shore - r;
     if (depth < 0.0) discard;
     float swirl = noise(d * 3.2 + vec2(uTime * 0.35, uSeed)) * 0.6 + noise(d * 7.0 - uTime * 0.5) * 0.4;
@@ -128,7 +128,7 @@ export function createCircleWarning(radius: number, color: number): WarningMesh 
 }
 
 export function createAcidPuddle(radius: number): WarningMesh {
-  // The shore wobbles around nine tenths of the quad, so the quad is that much bigger than the burn.
+  // The quad is bigger than the burn so that the shore, at its narrowest, still covers all of it.
   return flat(new THREE.PlaneGeometry(radius * 2.22, radius * 2.22), ACID, {
     uTime: { value: 0 },
     uSeed: { value: Math.random() * 20 },

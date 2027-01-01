@@ -1151,6 +1151,7 @@ body,
 
 .recruit-card {
   position: absolute;
+  isolation: isolate;
   top: calc(92px + env(safe-area-inset-top));
   inset-inline-end: 10px;
   width: 84px;

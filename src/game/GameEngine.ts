@@ -2688,7 +2688,8 @@ export class GameEngine {
       sound.playVictory();
     }
     // Zombies still walking up the road when the clock runs out were never met, so they are not misses.
-    const enemiesFaced = Math.max(this.kills, this.enemiesSpawned - this.zombies.filter((z) => !z.dying).length);
+    // One that already got past the player was.
+    const enemiesFaced = Math.max(this.kills, this.enemiesSpawned - this.zombies.filter((z) => !z.dying && !z.breached).length);
     const starsEarned = calculateStageStars({
       victory,
       hpRatio: this.hp / Math.max(1, this.maxHp),
@@ -2814,7 +2815,8 @@ export class GameEngine {
     const frameSec = (now - this.lastTs) / 1000;
     const rawDt = Math.min(0.05, frameSec);
     this.lastTs = now;
-    const frameMs = rawDt * 1000;
+    // The real frame, not the capped step: a slow phone must read as slow or it never sheds resolution.
+    const frameMs = Math.min(0.25, frameSec) * 1000;
     this.averageFrameMs += (frameMs - this.averageFrameMs) * 0.08;
     this.qualitySampleTimer += rawDt;
     if (this.qualitySampleTimer >= 2.5) {

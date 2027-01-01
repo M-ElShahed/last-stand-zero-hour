@@ -43,10 +43,13 @@ export interface DailyRecord {
   paid: boolean;
 }
 
-/** The record after a run, and the gold that run has just earned. A new day starts a new record. */
-export function recordDailyRun(prev: DailyRecord | null, date: string, wave: number): { record: DailyRecord; gold: number } {
+/**
+ * The record after a run, and the gold that run has just earned. A new day starts a new record.
+ * Gold needs the server to agree on the day, or moving the phone's clock forward would pay again.
+ */
+export function recordDailyRun(prev: DailyRecord | null, date: string, wave: number, serverDay?: string): { record: DailyRecord; gold: number } {
   const today = prev?.date === date ? prev : { date, best: 0, paid: false };
-  const reached = wave >= dailyChallenge(date).targetWave;
+  const reached = serverDay === date && wave >= dailyChallenge(date).targetWave;
   return {
     record: { date, best: Math.max(today.best, wave), paid: today.paid || reached },
     gold: reached && !today.paid ? DAILY_REWARD_GOLD : 0,

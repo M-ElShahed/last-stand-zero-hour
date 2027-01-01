@@ -534,7 +534,7 @@ export default function LastStandGame(props: GameShellProps) {
         let dailyGold = 0;
         if (runMetaRef.current.daily) {
           const day = runMetaRef.current.daily;
-          const run = recordDailyRun(loadDailyRecord(day), day, result.waveReached);
+          const run = recordDailyRun(loadDailyRecord(day), day, result.waveReached, antiCheatSessionRef.current?.serverDay);
           dailyGold = run.gold;
           saveDailyRecord(run.record);
           setDailyRecord(run.record);

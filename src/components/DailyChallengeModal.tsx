@@ -63,8 +63,8 @@ export const DailyChallengeModal: React.FC<Props> = ({ challenge, record, isAr, 
       </div>
       <p style={{ fontSize: 13, lineHeight: 1.6, margin: '0 0 12px' }}>
         {isAr
-          ? `كل اللاعبين بيلعبوا نفس المدينة ونفس الشرط. اوصل للموجة ${challenge.targetWave} وخد ${DAILY_REWARD_GOLD} ذهب.`
-          : `Everyone plays the same city and the same twist. Reach wave ${challenge.targetWave} for ${DAILY_REWARD_GOLD} gold.`}
+          ? `كل اللاعبين بيلعبوا نفس المدينة ونفس الشرط. اوصل للموجة ${challenge.targetWave} وخد ${DAILY_REWARD_GOLD} ذهب (المكافأة محتاجة نت).`
+          : `Everyone plays the same city and the same twist. Reach wave ${challenge.targetWave} for ${DAILY_REWARD_GOLD} gold (the reward needs a connection).`}
       </p>
       {record.best > 0 && (
         <div className="stat-row" style={{ justifyContent: 'center', marginBottom: 12 }}>

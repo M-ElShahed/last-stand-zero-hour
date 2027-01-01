@@ -103,3 +103,15 @@ test('every squad gate carries the card of whoever joins, and taking it brings t
   assert.match(engine, /card: cardHeroId \? buildGateCard\(group, cardHeroId, topGlowMat\) : undefined/);
   assert.match(engine, /this\.addSquadmate\(g\.cardHeroId\)/);
 });
+
+test('the acid on the road never looks smaller than the acid that burns', async () => {
+  const warnings = await readSource('src/game/engine/RoadWarnings.ts');
+  const [mid, a, b] = warnings.match(/float shore = ([\d.]+) \+ ([\d.]+) \* sin\([^)]*\) \+ ([\d.]+) \* sin/).slice(1).map(Number);
+  const quad = Number(warnings.match(/PlaneGeometry\(radius \* ([\d.]+), radius \* \1\), ACID/)[1]) / 2;
+  assert.ok((mid - a - b) * quad >= 1, 'the narrowest shore reaches the edge of the burn');
+  assert.ok(mid + a + b <= 1, 'and the widest stays on the quad');
+});
+
+test('the joined card keeps its picture in front of the page behind it', async () => {
+  assert.match(await readSource('src/styles.css'), /\.recruit-card \{[^}]*isolation: isolate;/);
+});
