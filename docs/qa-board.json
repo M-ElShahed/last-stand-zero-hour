@@ -1,72 +1,72 @@
 {
-  "generatedAt": "2027-01-01T11:58:40Z",
-  "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
+  "generatedAt": "2027-01-01T12:26:52Z",
+  "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
   "tabs": [
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٤٨ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٩١ مدموج · النشر 01/01 11:59",
       "items": [
         {
-          "id": "125",
-          "title": "Supply drops: the chip stops coming back once there is nothing left to deal",
+          "id": "185",
+          "title": "fix: signed-in players always reach the Hall of Fame",
           "state": "live"
         },
         {
-          "id": "124",
-          "title": "Zombie deaths: a body falls once and lies still, instead of spinning through the road",
+          "id": "184",
+          "title": "fix: a squad gate shows the number it applies",
           "state": "live"
         },
         {
-          "id": "121",
-          "title": "QA board: four Arabic tabs the owner can open on his phone, read-only until the write path exists",
+          "id": "182",
+          "title": "fix: an unreachable server no longer looks like a new player",
           "state": "live"
         },
         {
-          "id": "123",
-          "title": "Streetlamps: the halo cones are gone, and the bulb stays (109 -> 105 draw calls)",
+          "id": "183",
+          "title": "feat: realistic weapon models",
           "state": "live"
         },
         {
-          "id": "122",
-          "title": "Ground shadows: an ellipse along the body with a soft edge, instead of the same coin on every unit",
+          "id": "180",
+          "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
           "state": "live"
         },
         {
-          "id": "120",
-          "title": "feat(squad): Marcus brings the squad's damage, so every hero has a perk",
+          "id": "179",
+          "title": "feat: publish button for the owner, and the first press on Deploy counts",
           "state": "live"
         },
         {
-          "id": "114",
-          "title": "Render: bake each road segment to one mesh per material, and ratchet the budget",
+          "id": "178",
+          "title": "feat: the boss walks on and lives long enough to be seen",
           "state": "live"
         },
         {
-          "id": "112",
-          "title": "Render: a ceiling on the road assembly (149 draw calls), which does not cover what the engine adds after it",
+          "id": "177",
+          "title": "feat: the game can run on Cloudflare's free plan",
           "state": "live"
         },
         {
-          "id": "111",
-          "title": "test(mounts): in every src/games/*Game.tsx, a named import is rendered, and nothing sits behind a literal false",
+          "id": "176",
+          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
           "state": "live"
         },
         {
-          "id": "115",
-          "title": "Test harness: one way to read source, and a lint that keeps it that way",
+          "id": "173",
+          "title": "Input: a finger that never went down on the road cannot take the steering role",
           "state": "live"
         },
         {
-          "id": "117",
-          "title": "fix(deps): the app's runtime libraries are runtime dependencies",
+          "id": "174",
+          "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
           "state": "live"
         },
         {
-          "id": "118",
-          "title": "feat(gates): the whole gate panel speaks the player's language",
+          "id": "170",
+          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
           "state": "live"
         }
       ]
@@ -77,218 +77,8 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
-          "id": "185",
-          "title": "fix: signed-in players always reach the Hall of Fame",
-          "state": "merged"
-        },
-        {
-          "id": "184",
-          "title": "fix: a squad gate shows the number it applies",
-          "state": "merged"
-        },
-        {
-          "id": "182",
-          "title": "fix: an unreachable server no longer looks like a new player",
-          "state": "merged"
-        },
-        {
-          "id": "183",
-          "title": "feat: realistic weapon models",
-          "state": "merged"
-        },
-        {
-          "id": "180",
-          "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
-          "state": "merged"
-        },
-        {
-          "id": "179",
-          "title": "feat: publish button for the owner, and the first press on Deploy counts",
-          "state": "merged"
-        },
-        {
-          "id": "178",
-          "title": "feat: the boss walks on and lives long enough to be seen",
-          "state": "merged"
-        },
-        {
-          "id": "177",
-          "title": "feat: the game can run on Cloudflare's free plan",
-          "state": "merged"
-        },
-        {
-          "id": "176",
-          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
-          "state": "merged"
-        },
-        {
-          "id": "173",
-          "title": "Input: a finger that never went down on the road cannot take the steering role",
-          "state": "merged"
-        },
-        {
-          "id": "174",
-          "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
-          "state": "merged"
-        },
-        {
-          "id": "170",
-          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
-          "state": "merged"
-        },
-        {
-          "id": "169",
-          "title": "fix: boss bar, Safari's hidden button row and slow-phone runs",
-          "state": "merged"
-        },
-        {
-          "id": "168",
-          "title": "feat: the lobby stands on the street you are about to fight for",
-          "state": "merged"
-        },
-        {
-          "id": "167",
-          "title": "feat: a card for every hero, on the gate that offers them",
-          "state": "merged"
-        },
-        {
-          "id": "166",
-          "title": "feat: a clear view in a run",
-          "state": "merged"
-        },
-        {
-          "id": "165",
-          "title": "feat: real explosions, readable road warnings and new gates",
-          "state": "merged"
-        },
-        {
-          "id": "164",
-          "title": "feat: events inside the run, and a fair difficulty curve",
-          "state": "merged"
-        },
-        {
-          "id": "175",
-          "title": "fix: what the review found in the stack",
-          "state": "merged"
-        },
-        {
-          "id": "172",
-          "title": "Lobby and run boundary: release the rig instead of dropping it",
-          "state": "merged"
-        },
-        {
-          "id": "171",
-          "title": "Endless idle: one drag per pointer, not one flag for all of them",
-          "state": "merged"
-        },
-        {
-          "id": "163",
-          "title": "Zombies: a body and a walk for every kind",
-          "state": "merged"
-        },
-        {
-          "id": "161",
-          "title": "Five heroes in real kit, each with a silhouette of their own",
-          "state": "merged"
-        },
-        {
-          "id": "162",
-          "title": "Agent rules: write the least code, never the least game",
-          "state": "merged"
-        },
-        {
-          "id": "160",
-          "title": "Fifteen cities, fifteen streets: each with its own light, ground and roadside",
-          "state": "merged"
-        },
-        {
-          "id": "159",
-          "title": "Cairo at night: a dark, wet street under sodium lamps",
-          "state": "merged"
-        },
-        {
-          "id": "158",
-          "title": "CI: give the suites a token, and stop running commit messages as shell",
-          "state": "merged"
-        },
-        {
-          "id": "157",
-          "title": "Endless idle: stop the whole run, not just the clock",
-          "state": "merged"
-        },
-        {
-          "id": "155",
-          "title": "QA board: a write path, and a reader that acts on it",
-          "state": "merged"
-        },
-        {
-          "id": "152",
-          "title": "Mini-boss HP: the owner's curve, in three segments",
-          "state": "merged"
-        },
-        {
-          "id": "150",
-          "title": "Supply drop chip: its own row, so it stops sitting on the grenade button (#149)",
-          "state": "merged"
-        },
-        {
-          "id": "147",
-          "title": "Perk picker: three cards side by side, sized for a 360-wide phone",
-          "state": "merged"
-        },
-        {
-          "id": "145",
-          "title": "QA board: fix ReferenceError in write summary log after #141",
-          "state": "merged"
-        },
-        {
-          "id": "144",
-          "title": "Boss phase warning: on the bar, not on a panel over the boss",
-          "state": "merged"
-        },
-        {
-          "id": "141",
-          "title": "QA board: prove the generator writes the same board twice",
-          "state": "merged"
-        },
-        {
-          "id": "139",
-          "title": "QA board: add mini-boss HP curve decision (4.2x vs 59x)",
-          "state": "merged"
-        },
-        {
-          "id": "134",
-          "title": "Mini-boss: announce it, size it, and let it die like a mini-boss (#128)",
-          "state": "merged"
-        },
-        {
-          "id": "138",
-          "title": "QA board: one run at a time, and never cancel one that is writing",
-          "state": "merged"
-        },
-        {
-          "id": "135",
-          "title": "QA board: tell 'already published' apart from 'the generator went blind'",
-          "state": "merged"
-        },
-        {
-          "id": "132",
-          "title": "QA board: add hero-pricing and cloud-run-deploy-path to decisions",
-          "state": "merged"
-        },
-        {
-          "id": "131",
-          "title": "QA board: list open queued issues in the coming tab",
-          "state": "merged"
-        },
-        {
-          "id": "126",
-          "title": "Gate charge bar: the fill is the charge, not a count of pulls",
-          "state": "merged"
-        },
-        {
-          "id": "127",
-          "title": "Deploy record: the 23:00 build, which is what is actually serving",
+          "id": "186",
+          "title": "qa: the deploy record follows the game to Workers, and three cards leave the owner's queue",
           "state": "merged"
         }
       ]
@@ -298,11 +88,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "186",
-          "title": "qa: the deploy record follows the game to Workers, and three cards leave the owner's queue",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
@@ -340,26 +125,6 @@
       "title": "قرارات",
       "hint": "مستنية كلمة منك",
       "items": [
-        {
-          "id": "heroes-screen",
-          "title": "شاشة الأبطال: أعرض بيرك كل بطل إزاي؟ (اقترحنا شاشة كاملة)",
-          "state": "waiting"
-        },
-        {
-          "id": "realism",
-          "title": "الواقعية: إضاءة وخامات على الموديلات الحالية، ولا موديلات أعلى بوليجون؟",
-          "state": "waiting"
-        },
-        {
-          "id": "hero-pricing",
-          "title": "تسعير الأبطال: نضاعف مكافآت الذهب، ولا نخفض أسعار الأبطال؟",
-          "state": "waiting"
-        },
-        {
-          "id": "cloud-run-deploy-path",
-          "title": "مسار نشر Cloud Run: نكمل بـ Cloud Shell ولا Service Account للنشر التلقائي؟",
-          "state": "waiting"
-        },
         {
           "id": "miniboss-hp-curve",
           "title": "منحنى الميني بوس (15–20ث ببناء عادي): ينمو خطياً ×4.2 حتى الدقيقة 14 بدل ×59 الحالي، ولا نترك ×59؟",
