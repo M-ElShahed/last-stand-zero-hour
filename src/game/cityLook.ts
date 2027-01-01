@@ -290,6 +290,40 @@ function writeLight(target: LightTarget, spec: LightSpec): void {
  * engine is built and by nothing after it, so without the reset the last city fought would still be on
  * the hero in the lobby.
  */
+/**
+ * The daylight backdrop, pushed cooler and slightly brighter - not darker.
+ *
+ * The hero has to separate from what is behind him, and there are two ways to do that: take the
+ * background down, or move it the other way. The owner has said the daylight cities must not get
+ * darker, so this is the other way: a cool bright sky and a cool haze, so his warm tan and near-black
+ * plates sit against something that is neither the same value nor the same temperature.
+ *
+ * It is a mix, not a replacement: the city keeps its own sky, nudged. A mix of 0 is the city exactly as
+ * it was, so this is one number to tune and one number to revert.
+ */
+export const DAYLIGHT_BACKDROP = {
+  /** Red comes down a little: cooler means less of it. */
+  redScale: 0.92,
+  redLift: 8,
+  greenScale: 0.98,
+  greenLift: 8,
+  /** Blue goes up the most, so the result is both brighter and cooler at once. */
+  blueLift: 18,
+} as const;
+
+export function daylightBackdropHex(hex: number, dark: boolean, strength = 1): number {
+  if (dark || strength === 0) return hex;
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  const mix = (from: number, to: number) => from + (to - from) * strength;
+  const r0 = (hex >> 16) & 0xff;
+  const g0 = (hex >> 8) & 0xff;
+  const b0 = hex & 0xff;
+  const r = clamp(mix(r0, r0 * DAYLIGHT_BACKDROP.redScale + DAYLIGHT_BACKDROP.redLift));
+  const g = clamp(mix(g0, g0 * DAYLIGHT_BACKDROP.greenScale + DAYLIGHT_BACKDROP.greenLift));
+  const b = clamp(mix(b0, b0 + DAYLIGHT_BACKDROP.blueLift));
+  return (r << 16) | (g << 8) | b;
+}
+
 export function applyCityLook(rig: LightRig, look: CityLook | null, daySun: LightSpec): void {
   writeLight(rig.fill, look ? look.fill : FILL_LIGHT);
   rig.fill.visible = !look?.torch;

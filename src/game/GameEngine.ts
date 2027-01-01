@@ -46,7 +46,7 @@ import {
 import { COMBAT_CAMERA, frameCombatCamera, placeCombatCamera } from './engine/CameraRig';
 import { LOBBY_CAMERA } from './lobbyFrame';
 import { daylightSkyHex } from './daylight';
-import { applyCityLook, cityLookFor, type TorchSpec, type CityLook } from './cityLook';
+import { applyCityLook, cityLookFor, type TorchSpec, type CityLook , daylightBackdropHex} from './cityLook';
 import { createCityEnvMap } from './cityStreet';
 import { createCityWeather, type CityWeather } from './cityWeather';
 import { buildHudSnapshot } from './engine/HudBridge';
@@ -604,8 +604,12 @@ export class GameEngine {
       this.cityEnv = env;
     }
     this.scene.environment = env.target.texture;
-    this.scene.background = new THREE.Color(look.skyHex);
-    this.scene.fog = new THREE.FogExp2(look.fogHex, look.fogDensity * this.graphics.fogScale);
+    // Daylight backdrop: cooler and slightly brighter, never darker. See daylightBackdropHex.
+    this.scene.background = new THREE.Color(daylightBackdropHex(look.skyHex, look.dark));
+    this.scene.fog = new THREE.FogExp2(
+      daylightBackdropHex(look.fogHex, look.dark),
+      look.fogDensity * this.graphics.fogScale
+    );
   }
 
   /**
