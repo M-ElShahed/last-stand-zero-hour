@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadTsGraph } from './lib-load-ts.mjs';
+import { readSource } from './lib-repo-source.mjs';
+
+const { mod } = await loadTsGraph('../src/game/postFx.ts');
+const { postFxFor, vignetteFactor, POST_FX_ENABLED, VIGNETTE_FRAGMENT } = mod;
+
+test('the low tier renders exactly what it rendered before this existed', () => {
+  const low = postFxFor('low');
+  assert.equal(low.enabled, false, 'a phone that cannot afford the pass gets no pass, not a cheaper one');
+  assert.equal(low.bloomStrength, 0);
+  assert.equal(low.vignette, 0);
+});
+
+test('one flag turns the whole thing off without touching code', async () => {
+  assert.equal(POST_FX_ENABLED, true, 'on by default');
+  const source = await readSource('src/game/postFx.ts');
+  assert.match(source, /if \(!POST_FX_ENABLED \|\| tier === 'low'\) return OFF;/, 'the flag is checked in the one place');
+});
+
+test('the higher the tier, the more light it spills - and never the other way round', () => {
+  const medium = postFxFor('medium');
+  const high = postFxFor('high');
+  assert.equal(medium.enabled, true);
+  assert.equal(high.enabled, true);
+  assert.ok(high.bloomStrength > medium.bloomStrength, 'high spills more');
+  assert.ok(high.bloomRadius >= medium.bloomRadius);
+  assert.ok(high.bloomThreshold <= medium.bloomThreshold, 'high blooms from a lower threshold');
+});
+
+test('the middle of the frame is never darkened: the vignette is exactly zero inside the inner radius', () => {
+  for (const tier of ['medium', 'high']) {
+    const { vignette, vignetteInner } = postFxFor(tier);
+    assert.ok(vignette > 0, `${tier} has a vignette at all`);
+    for (const radius of [0, 0.2, 0.4, vignetteInner]) {
+      assert.equal(vignetteFactor(radius, vignette, vignetteInner), 0, `${tier}: radius ${radius} must be untouched`);
+    }
+    // It has to actually do something at the corner, or it is a no-op dressed as a look.
+    assert.ok(vignetteFactor(1, vignette, vignetteInner) > 0.2, `${tier}: the corner fades`);
+    // And it must rise monotonically, so there is no ring or band anywhere in the falloff.
+    let previous = -1;
+    for (let r = 0; r <= 1; r += 0.02) {
+      const value = vignetteFactor(r, vignette, vignetteInner);
+      assert.ok(value >= previous - 1e-9, `${tier}: the falloff must not go backwards at ${r.toFixed(2)}`);
+      previous = value;
+    }
+  }
+});
+
+test('the shader does the same arithmetic as the function', () => {
+  assert.match(VIGNETTE_FRAGMENT, /clamp\(\(radius - inner\) \/ max\(1e-6, 1\.0 - inner\), 0\.0, 1\.0\)/);
+  assert.match(VIGNETTE_FRAGMENT, /strength \* t \* t \* \(3\.0 - 2\.0 \* t\)/, 'smoothstep, same as the function');
+  assert.match(VIGNETTE_FRAGMENT, /colour\.rgb \* \(1\.0 - fade\)/, 'it removes light, it never adds any');
+});
+
+test('the engine renders through the chain only when there is one', async () => {
+  const engine = await readSource('src/game/GameEngine.ts');
+  assert.match(engine, /if \(this\.postFx\) this\.postFx\.composer\.render\(\);/, 'the composer draws the frame when it exists');
+  assert.match(engine, /else this\.renderer\.render\(this\.scene, this\.camera\);/, 'and the plain renderer when it does not');
+  assert.match(engine, /this\.postFx\?\.composer\.dispose\(\);\s*this\.postFx = null;/, 'dropping the tier drops the chain');
+  assert.match(engine, /new OutputPass\(\)/, 'tone mapping and colour space come from the OutputPass, or the comparison is against a different curve');
+  assert.match(engine, /this\.syncPostFx\(\);/, 'and it is rebuilt on resize and on a tier change');
+});

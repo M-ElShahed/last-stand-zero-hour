@@ -114,6 +114,12 @@ import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { postFxFor, VIGNETTE_FRAGMENT } from './postFx';
 import { explosionHits } from './combatMath';
 import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
 import { heroCardImage, heroShortName } from './heroCards';
@@ -425,6 +431,17 @@ export class GameEngine {
   private thermobaricTimer = 0;
   private muzzleFlashTimer = 0;
   private shakeIntensity = 0;
+  /**
+   * The post-processing chain, or null when the tier cannot afford it (and on the low tier it is null
+   * by design - see postFxFor). Rebuilt on a tier change and on resize.
+   */
+  private postFx: {
+    composer: EffectComposer;
+    bloom: UnrealBloomPass;
+    vignette: ShaderPass;
+    width: number;
+    height: number;
+  } | null = null;
   private slowMoTimer = 0;
   private vfxHitStop = new HitStopController();
   private vfxShake = new CameraShakeController({ decayPerSec: 3.0, maxOffset: 0.34, maxRoll: 0.028 });
@@ -510,6 +527,7 @@ export class GameEngine {
     this.pixelRatioCeiling = this.graphics.dprCap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.setSize(w, h);
+    this.syncPostFx();
     this.renderer.shadowMap.enabled = this.graphics.shadows;
     this.renderer.shadowMap.type =
       shadowFilterFor(this.graphics.shadows) === 'soft' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -666,6 +684,57 @@ export class GameEngine {
       this.scene.fog.density = (this.cityLook ?? this.currentChapter).fogDensity * this.graphics.fogScale;
     }
     this.renderer.compile(this.scene, this.camera);
+    this.syncPostFx();
+  }
+
+  /**
+   * Build, resize or drop the post chain to match the current tier and the current canvas size.
+   *
+   * A tier that cannot afford the pass gets no composer at all, so it renders exactly the frame it
+   * rendered before this existed - not a cheaper grade of the new one.
+   */
+  private syncPostFx(): void {
+    const settings = postFxFor(this.graphics.tier);
+    const width = this.renderer.domElement.width;
+    const height = this.renderer.domElement.height;
+    if (!settings.enabled) {
+      this.postFx?.composer.dispose();
+      this.postFx = null;
+      return;
+    }
+    if (this.postFx && this.postFx.width === width && this.postFx.height === height) {
+      this.postFx.bloom.strength = settings.bloomStrength;
+      this.postFx.bloom.radius = settings.bloomRadius;
+      this.postFx.bloom.threshold = settings.bloomThreshold;
+      (this.postFx.vignette.uniforms.strength as { value: number }).value = settings.vignette;
+      (this.postFx.vignette.uniforms.inner as { value: number }).value = settings.vignetteInner;
+      return;
+    }
+    this.postFx?.composer.dispose();
+    const composer = new EffectComposer(this.renderer);
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    const bloom = new UnrealBloomPass(
+      new THREE.Vector2(width, height),
+      settings.bloomStrength,
+      settings.bloomRadius,
+      settings.bloomThreshold
+    );
+    composer.addPass(bloom);
+    const vignette = new ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null },
+        strength: { value: settings.vignette },
+        inner: { value: settings.vignetteInner },
+      },
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: VIGNETTE_FRAGMENT,
+    });
+    composer.addPass(vignette);
+    // Tone mapping and colour space are applied by this pass when a composer is in the chain; without
+    // it the frame comes out flat and the whole comparison would be against a different tone curve.
+    composer.addPass(new OutputPass());
+    composer.setSize(width, height);
+    this.postFx = { composer, bloom, vignette, width, height };
   }
 
   /**
@@ -2908,6 +2977,7 @@ export class GameEngine {
       if (Math.abs(nextRatio - currentRatio) >= 0.04) {
         this.renderer.setPixelRatio(nextRatio);
         this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
+        this.syncPostFx();
       }
     }
 
@@ -2969,7 +3039,8 @@ export class GameEngine {
       this.elapsed += simDt * (lateSec / rawDt);
       this.updateCombat(simDt * (lateSec / rawDt));
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.postFx) this.postFx.composer.render();
+    else this.renderer.render(this.scene, this.camera);
   };
 
   private updateCombat(dt: number): void {
@@ -4538,6 +4609,7 @@ export class GameEngine {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
+      this.syncPostFx();
     };
 
     // A pointer that never reports its own release would leave a finger "down" for ever: a window that
