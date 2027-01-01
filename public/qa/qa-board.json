@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٨ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٧٧ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -123,6 +123,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "201",
+          "title": "light: the daylight backdrop goes cooler and brighter, not darker (lever 2)",
+          "state": "review"
+        },
         {
           "id": "200",
           "title": "light: the daylight sun comes off the camera axis, at the same strength (lever 4)",
