@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T14:58:57Z",
+  "generatedAt": "2027-01-01T15:14:46Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "203",
+          "title": "fix: a claim right after signing in is saved",
+          "state": "merged"
+        },
+        {
           "id": "200",
           "title": "light: the daylight sun comes off the camera axis, at the same strength (lever 4)",
           "state": "merged"
@@ -136,11 +141,6 @@
         {
           "id": "202",
           "title": "lobby: stand on the player's street from the first frame, not 220ms later",
-          "state": "review"
-        },
-        {
-          "id": "203",
-          "title": "fix: a claim right after signing in is saved",
           "state": "review"
         },
         {
