@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T13:44:44Z",
+  "generatedAt": "2027-01-01T14:00:07Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "195",
+          "title": "revert: the lighting goes back to what players have now",
+          "state": "merged"
+        },
+        {
           "id": "191",
           "title": "feat: the campaign map is Africa, with each city next door to the last",
           "state": "merged"
@@ -108,16 +113,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "195",
-          "title": "revert: the lighting goes back to what players have now",
-          "state": "review"
-        },
-        {
-          "id": "194",
-          "title": "look: round two - the road takes the drop, the rim draws harder, the pool around the hero grows",
-          "state": "review"
-        },
         {
           "id": "189",
           "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
