@@ -36,8 +36,6 @@ export interface CfLaneSpec {
   endX: number;
 }
 
-export type CfHillSpec = readonly [x: number, z: number, sx: number, sy: number, sz: number];
-
 /** Scenery inside the playing field: a round tree, a bush or a rock, placed clear of roads and pads. */
 export type CfPropSpec = readonly [kind: 'tree' | 'bush' | 'rock', x: number, z: number, scale: number];
 
@@ -50,8 +48,6 @@ export interface CfMapLayout {
   plazaRadius: number;
   groundWidth: number;
   groundDepth: number;
-  hills: CfHillSpec[];
-  treeCount: number;
   pads: CfPadSpec[];
   props: CfPropSpec[];
 }
@@ -376,24 +372,6 @@ function buildProps(stage: number, lanes: CfLaneSpec[], pads: CfPadSpec[], keep:
   return props;
 }
 
-function buildHills(plan: StagePlan, groundWidth: number): CfHillSpec[] {
-  const edge = groundWidth / 2 - 5.5;
-  const hills: CfHillSpec[] = [];
-  for (let i = 0; i < 7; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const row = Math.floor(i / 2);
-    hills.push([
-      Number((side * (edge - row * 1.4)).toFixed(1)),
-      Number((-24 + row * 9 + (i % 3) * 1.5).toFixed(1)),
-      Number((8.4 + (i % 3) * 0.9).toFixed(1)),
-      Number((3.0 + (i % 4) * 0.45).toFixed(1)),
-      Number((7.4 + (i % 2) * 1.2).toFixed(1)),
-    ]);
-  }
-  hills.push([Number((plan.keepX * 0.4).toFixed(1)), -37.5, 15.0, 3.6, 6.2]);
-  return hills;
-}
-
 function buildLayout(stage: number): CfMapLayout {
   const plan = STAGE_PLANS[Math.min(STAGE_PLANS.length - 1, Math.max(0, stage - 1))];
   const entries = LANE_ENTRIES[plan.lanes];
@@ -427,8 +405,6 @@ function buildLayout(stage: number): CfMapLayout {
     plazaRadius,
     groundWidth,
     groundDepth: 86,
-    hills: buildHills(plan, groundWidth),
-    treeCount: 12 + (stage % 4) * 3,
     pads,
     props: buildProps(stage, lanes, pads, keep, plazaRadius),
   };

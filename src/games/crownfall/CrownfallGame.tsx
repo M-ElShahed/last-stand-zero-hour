@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PerkDrop } from '../last-stand/PerkDrop';
+import { CfText } from './CfText';
 import {
   Activity,
   ArrowLeft,
@@ -22,7 +23,6 @@ import {
   Trophy,
   Volume2,
   VolumeX,
-  Zap,
 } from 'lucide-react';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import {
@@ -699,7 +699,7 @@ export default function CrownfallGame({
               className={`float-dmg ${f.big ? 'big' : ''}`}
               style={{ left: `${f.xPct}%`, top: `${f.yPct}%`, color: f.color }}
             >
-              {f.text}
+              <CfText>{f.text}</CfText>
             </div>
           ))}
         </div>
@@ -836,7 +836,7 @@ export default function CrownfallGame({
                           onClick={() => setSelectedStage(st.stage)}
                         >
                           <div className="stage-num">
-                            {st.hasBoss ? '👑' : ''} {st.stage}
+                            {st.hasBoss && <CfText>👑</CfText>} {st.stage}
                           </div>
                           <div className="stage-stars">
                             {[1, 2, 3].map((n) => (
@@ -907,7 +907,7 @@ export default function CrownfallGame({
                           >
                             <span className="roster-swatch" style={{ background: item.accentColor }} />
                             <span className="roster-name">{isAr ? item.nameAr.split(' ').pop() : item.nameEn.split(' ').pop()}</span>
-                            <span className="roster-state">{isEq ? '★' : isUnl ? `Lv.${profile.heroLevels[item.id] || 1}` : '🔒'}</span>
+                            <span className="roster-state"><CfText>{isEq ? '★' : isUnl ? `Lv.${profile.heroLevels[item.id] || 1}` : '🔒'}</CfText></span>
                           </button>
                         );
                       })}
@@ -939,7 +939,7 @@ export default function CrownfallGame({
                             </button>
                           </>
                         ) : profile.highestStage < h.unlockStage ? (
-                          <button className="mini-btn" disabled>{isAr ? `🔒 مرحلة ${h.unlockStage}` : `🔒 Stage ${h.unlockStage}`}</button>
+                          <button className="mini-btn" disabled><CfText>{isAr ? `🔒 مرحلة ${h.unlockStage}` : `🔒 Stage ${h.unlockStage}`}</CfText></button>
                         ) : (
                           <button
                             className="mini-btn gold"
@@ -978,7 +978,7 @@ export default function CrownfallGame({
                           >
                             <span className="roster-swatch" style={{ background: item.accentHex }} />
                             <span className="roster-name">{item.nameEn.split(' ')[0]}</span>
-                            <span className="roster-state">{isEq ? '★' : isUnl ? `Lv.${profile.weaponLevels[item.id] || 1}` : '🔒'}</span>
+                            <span className="roster-state"><CfText>{isEq ? '★' : isUnl ? `Lv.${profile.weaponLevels[item.id] || 1}` : '🔒'}</CfText></span>
                           </button>
                         );
                       })}
@@ -1155,12 +1155,12 @@ export default function CrownfallGame({
                   }}
                 />
                 <div className="bar-label">
-                  <Castle size={11} style={{ marginInlineEnd: 4 }} />
+                  <CfText>🏰</CfText>
                   {isAr ? 'المقر' : 'HQ'} {hud.keepHp}/{hud.keepMaxHp}
                 </div>
               </div>
               <div className="pill pill-gold" style={{ padding: '4px 9px', fontSize: 12 }}>
-                🪙 {hud.battleCoins}
+                <CfText>🪙</CfText> {hud.battleCoins}
               </div>
               <div className="pill" style={{ padding: '4px 8px', fontSize: 11.5 }}>
                 W{hud.wave}/{hud.totalWaves >= 99 ? '∞' : hud.totalWaves}
@@ -1182,7 +1182,7 @@ export default function CrownfallGame({
             {hud.bossName && (
               <div className="boss-bar">
                 <div style={{ fontSize: 11, fontWeight: 900, color: '#fecaca', marginBottom: 4 }}>
-                  👑 {hud.bossName} ({hud.bossHp})
+                  <CfText>👑</CfText> {hud.bossName} ({hud.bossHp})
                 </div>
                 <div className="bar-wrap" style={{ height: 10 }}>
                   <div
@@ -1208,7 +1208,7 @@ export default function CrownfallGame({
               onOpen={() => addBreadcrumb('crownfall:perk:open')}
               onChoose={(id) => addBreadcrumb(`crownfall:perk:${id}`)}
               label={{ en: 'ROYAL BOON — PICK ONE', ar: 'هدية ملكية — اختر قدرة' }}
-              pickerCopy={{ badgeEn: 'ROYAL BOON', badgeAr: 'هدية ملكية', titleEn: 'Choose a Royal Boon', titleAr: 'اختر قدرة للمعركة' }}
+              pickerCopy={{ badgeEn: 'ROYAL BOON', badgeAr: 'هدية ملكية', titleEn: 'Choose a Royal Boon', titleAr: 'اختر قدرة للمعركة', renderIcon: (icon) => <CfText>{icon}</CfText> }}
             />
           </div>
 
@@ -1222,7 +1222,7 @@ export default function CrownfallGame({
               aria-label={isAr ? 'نداء: الأبراج تضرب أسرع' : 'Rally: towers fire faster'}
               onClick={() => engineRef.current?.triggerRally()}
             >
-              {hud.rallyCooldown > 0 ? `${Math.ceil(hud.rallyCooldown)}` : '⚔️'}
+              {hud.rallyCooldown > 0 ? `${Math.ceil(hud.rallyCooldown)}` : <CfText>⚔️</CfText>}
             </button>
             <button
               type="button"
@@ -1231,7 +1231,7 @@ export default function CrownfallGame({
               aria-label={isAr ? 'إصلاح القلعة' : 'Repair the keep'}
               onClick={() => engineRef.current?.triggerRepair()}
             >
-              {hud.repairCooldown > 0 ? `${Math.ceil(hud.repairCooldown)}` : '🛠️'}
+              {hud.repairCooldown > 0 ? `${Math.ceil(hud.repairCooldown)}` : <CfText>🛠️</CfText>}
             </button>
             <button
               type="button"
@@ -1240,7 +1240,7 @@ export default function CrownfallGame({
               aria-label={isAr ? 'الضربة الكبرى' : 'Ultimate'}
               onClick={() => engineRef.current?.triggerUltimate()}
             >
-              <Zap size={18} />
+              <CfText>⚡</CfText>
               <span>{hud.ultimateCharge}%</span>
             </button>
           </div>
@@ -1268,7 +1268,7 @@ export default function CrownfallGame({
       {lastResult && (
         <div className="modal-backdrop interactive" style={{ zIndex: 36 }}>
           <div className="modal-box">
-            <div style={{ fontSize: 36, marginBottom: 4 }}>{lastResult.victory ? '👑' : '🛡️'}</div>
+            <div style={{ fontSize: 36, marginBottom: 4 }}><CfText>{lastResult.victory ? '👑' : '🛡️'}</CfText></div>
             <h2 style={{ margin: '0 0 6px', color: lastResult.victory ? '#fde047' : '#fca5a5' }}>
               {lastResult.victory ? (isAr ? 'انتصار ملكي!' : 'KINGDOM DEFENDED!') : isAr ? 'سقطت القلعة!' : 'KEEP BREACHED'}
             </h2>
@@ -1280,8 +1280,8 @@ export default function CrownfallGame({
               </div>
             )}
             <div className="stat-row" style={{ justifyContent: 'center', marginBottom: 14 }}>
-              <span className="stat-badge">💀 {lastResult.soldiersKilled}</span>
-              <span className="stat-badge">🏰 {lastResult.towersBuilt} {isAr ? 'مباني' : 'Built'}</span>
+              <span className="stat-badge"><CfText>💀</CfText> {lastResult.soldiersKilled}</span>
+              <span className="stat-badge"><CfText>🏰</CfText> {lastResult.towersBuilt} {isAr ? 'مباني' : 'Built'}</span>
               <span className="stat-badge" style={{ color: '#fde047' }}>+{lastResult.goldEarned}G</span>
               <span className="stat-badge" style={{ color: '#7dd3fc' }}>+{lastResult.bpXpEarned} XP</span>
             </div>
@@ -1299,10 +1299,10 @@ export default function CrownfallGame({
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 800, color: '#fde047' }}>
-                    {isAr ? '💡 تطويرات مقترحة لتفوز:' : '💡 Recommended Upgrades:'}
+                    <CfText>{isAr ? '💡 تطويرات مقترحة لتفوز:' : '💡 Recommended Upgrades:'}</CfText>
                   </span>
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#fcd34d' }}>
-                    🪙 {profile.gold}G
+                    <CfText>🪙</CfText> {profile.gold}G
                   </span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -1322,7 +1322,7 @@ export default function CrownfallGame({
                     >
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, color: '#f8fafc' }}>
-                          {rec.icon} {rec.title}
+                          <CfText>{rec.icon}</CfText> {rec.title}
                         </div>
                         <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 1 }}>{rec.desc}</div>
                       </div>
