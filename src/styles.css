@@ -2651,3 +2651,140 @@ body,
 .attachment-buy:disabled {
   opacity: 0.5;
 }
+
+/* A hero's own page. The perk and the numbers live here, not in a tooltip: the strip in the dock has
+   room for a badge, and a player who wants to know what a hero actually does needs more than that. */
+.hero-page {
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.hero-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hero-page-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.hero-page-role {
+  font-size: 11.5px;
+  color: #a8b3bd;
+  margin-top: 1px;
+}
+
+.hero-page-card {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 34vh;
+  object-fit: contain;
+  border-radius: 10px;
+  background: radial-gradient(60% 60% at 50% 40%, rgba(251, 191, 36, 0.14), rgba(0, 0, 0, 0));
+  margin-bottom: 8px;
+}
+
+.hero-page-perk {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(165, 243, 252, 0.28);
+  background: rgba(8, 47, 73, 0.5);
+  margin-bottom: 8px;
+}
+
+.hero-page-perk-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #a5f3fc;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.hero-page-perk-text {
+  font-size: 12px;
+  color: #e2f6fb;
+  line-height: 1.35;
+}
+
+.hero-page-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.hero-page-stat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(38, 44, 50, 0.66);
+  border: 1px solid rgba(210, 214, 205, 0.18);
+  min-width: 0;
+}
+
+.hero-page-stat-label {
+  font-size: 10.5px;
+  color: #a8b3bd;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-page-stat-value {
+  font-size: 12px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.hero-page-ult {
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(251, 191, 36, 0.26);
+  background: rgba(69, 42, 6, 0.42);
+  margin-bottom: 8px;
+}
+
+.hero-page-ult-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fbbf24;
+  margin-bottom: 2px;
+}
+
+.hero-page-ult-text {
+  font-size: 11.5px;
+  color: #f5e6c8;
+  line-height: 1.35;
+}
+
+.hero-page-weapon {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  margin-bottom: 9px;
+}
+
+.hero-page-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 7px;
+}
+
+.stat-badge-page {
+  cursor: pointer;
+  font-family: inherit;
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+}
