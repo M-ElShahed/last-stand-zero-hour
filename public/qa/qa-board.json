@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T15:14:46Z",
+  "generatedAt": "2027-01-01T15:19:13Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "202",
+          "title": "lobby: stand on the player's street from the first frame, not 220ms later",
+          "state": "merged"
+        },
+        {
           "id": "203",
           "title": "fix: a claim right after signing in is saved",
           "state": "merged"
@@ -141,11 +146,6 @@
         {
           "id": "204",
           "title": "look: a post-processing pass - bloom and a vignette that stays out of the middle (lever A)",
-          "state": "review"
-        },
-        {
-          "id": "202",
-          "title": "lobby: stand on the player's street from the first frame, not 220ms later",
           "state": "review"
         },
         {
