@@ -124,8 +124,8 @@ import {
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 
-/** The longest a pressed start waits for the server. */
-const SESSION_WAIT_MS = 5000;
+/** The longest a pressed start waits for the server, or for any one squadmate's model. */
+const START_WAIT_MS = 5000;
 
 function createInitialProfile(uid = '', displayName = 'Commander'): PlayerProfileDoc {
   return {
@@ -815,16 +815,21 @@ export default function LastStandGame(props: GameShellProps) {
         idToken: auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null,
       });
     const wait = (ms: number) => new Promise<null>((resolve) => window.setTimeout(() => resolve(null), ms));
-    const [session] = await Promise.all([
-      // A server that never answers must not hold the run: it starts without a session, as it does offline.
-      Promise.race([openSession(), wait(SESSION_WAIT_MS)]),
-      ...squadHeroes.map((h) => modelStore.ensureHeroLoaded(h.id)),
-      // Long enough for the card to be painted before the street is built, which blocks the page.
-      wait(50),
-    ]);
-    antiCheatSessionRef.current = session;
-    launchingRef.current = false;
-    setLaunching(null);
+    // Nothing that never answers may hold the run. Each has its own limit, so a lost model does not
+    // cost the session that did arrive: without a session the run starts as it does offline, and a
+    // squadmate without a model wears the stand-in until it lands.
+    const atMost = <T,>(work: Promise<T>) => Promise.race([work, wait(START_WAIT_MS)]);
+    try {
+      [antiCheatSessionRef.current] = await Promise.all([
+        atMost(openSession()),
+        // Long enough for the card to be painted before the street is built, which blocks the page.
+        wait(50),
+        ...squadHeroes.map((h) => atMost(modelStore.ensureHeroLoaded(h.id))),
+      ]);
+    } finally {
+      launchingRef.current = false;
+      setLaunching(null);
+    }
     setInCombat(true);
     engineRef.current?.startRun({
       stage: stageDef,
