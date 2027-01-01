@@ -111,7 +111,7 @@ test('the kill uses the kind for the blast, the slow-motion and the haptic', asy
 
 test('killing one boss does not take another boss health bar off the screen', async () => {
   const engine = await read('src/game/GameEngine.ts');
-  assert.ok(engine.includes('if (this.bossEntity === z) this.bossEntity = null;'));
+  assert.match(engine, /if \(this\.bossEntity === z\) \{\s*this\.bossEntity = this\.zombies\.find\(\(other\) => other !== z && other\.type === 'boss' && !other\.dying\) \?\? null;/, 'the bar goes to the boss still standing');
 });
 
 test('the boss health bar names the boss the player is fighting', async () => {

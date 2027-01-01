@@ -2318,15 +2318,22 @@ export default function LastStandGame(props: GameShellProps) {
                     gap: 8,
                   }}
                 >
+                  {/* One line whatever the boss is called: on a narrow phone the name gives way, the HP does not. */}
                   <span
-                    style={
-                      hud.bossArrivalSec > 0
+                    style={{
+                      flex: '1 1 0',
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      ...(hud.bossArrivalSec > 0
                         ? { color: '#fde68a', textShadow: '0 0 10px rgba(253, 224, 71, 0.95)' }
-                        : undefined
-                    }
+                        : null),
+                    }}
                   >
-                    ⚠ {hud.bossName} — {hud.bossHp}/{hud.bossMaxHp}
+                    {hud.bossName}
                   </span>
+                  <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{hud.bossHp}</span>
                   {/*
                     The phase warning lives on this line, not in a panel above it. As a panel it was
                     a block with padding and a bottom margin, so it grew the boss bar upward into the

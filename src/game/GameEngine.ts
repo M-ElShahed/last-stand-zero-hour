@@ -2374,9 +2374,10 @@ export class GameEngine {
         this.slowMoTimer = death.slowMoSec;
         sound.haptic(death.haptic);
         this.spawnExplosion(z.rig.root.position, death.radius, death.damage, death.color);
-        // Only drop the bar if the boss that died is the one the bar is showing: a mini-boss killed
-        // while a main boss is still up must not take the main boss's health bar off the screen.
-        if (this.bossEntity === z) this.bossEntity = null;
+        // The bar moves to whichever boss is still standing, and goes only with the last of them.
+        if (this.bossEntity === z) {
+          this.bossEntity = this.zombies.find((other) => other !== z && other.type === 'boss' && !other.dying) ?? null;
+        }
         if (this.runMode === 'campaign') {
           setTimeout(() => {
             if (!this.destroyed && !this.runEnded && this.mode === 'combat') {
@@ -2787,7 +2788,8 @@ export class GameEngine {
     if (this.destroyed) return;
     this.rafId = requestAnimationFrame(this.tick);
 
-    const rawDt = Math.min(0.05, (now - this.lastTs) / 1000);
+    const frameSec = (now - this.lastTs) / 1000;
+    const rawDt = Math.min(0.05, frameSec);
     this.lastTs = now;
     const frameMs = rawDt * 1000;
     this.averageFrameMs += (frameMs - this.averageFrameMs) * 0.08;
@@ -2858,6 +2860,14 @@ export class GameEngine {
     }
 
     this.updateCombat(simDt);
+    // One step covers 50ms. A phone drawing 10 to 20 frames a second takes a second step for the rest,
+    // or its run - clock, zombies and bosses together - plays in slow motion. Never a third: a phone
+    // that is slow because of the step itself would only fall further behind.
+    const lateSec = Math.min(0.05, frameSec - rawDt);
+    if (lateSec > 0.001 && this.mode === 'combat' && !this.paused && !this.runEnded) {
+      this.elapsed += simDt * (lateSec / rawDt);
+      this.updateCombat(simDt * (lateSec / rawDt));
+    }
     this.renderer.render(this.scene, this.camera);
   };
 
