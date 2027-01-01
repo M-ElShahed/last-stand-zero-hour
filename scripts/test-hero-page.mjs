@@ -37,7 +37,7 @@ test('the upgrade line says what the level buys', () => {
   for (const hero of HEROES) {
     const gain = heroLevelGain(hero, 2);
     assert.ok(gain.hp > 0, `${hero.id}: levelling has to buy something`);
-    assert.match(gain.damage, /^\+0\.\d\d$|^\+0\.\d$/, `${hero.id}: damage gain reads as a number: ${gain.damage}`);
+    assert.match(gain.damage, /^0\.\d\d$|^0\.\d$/, `${hero.id}: the delta is unsigned and the screen adds the sign: ${gain.damage}`);
   }
 });
 

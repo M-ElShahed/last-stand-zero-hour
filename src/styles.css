@@ -2738,9 +2738,11 @@ body,
   color: #a8b3bd;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Wrapping, not an ellipsis: at 360 "فرصة الضربة القاتلة" truncated at 84px in an 82px box, and a
+     cut-off stat name is what makes a screen look unfinished. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
 }
 
 .hero-page-stat-value {

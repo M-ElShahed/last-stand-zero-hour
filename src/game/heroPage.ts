@@ -34,5 +34,6 @@ export function heroLevelGain(hero: HeroDef, level: number): { hp: number; damag
   const hp = getEffectiveHeroHp(hero, level + 1) - getEffectiveHeroHp(hero, level);
   const now = getEffectiveHeroDamageMult(hero, level);
   const next = getEffectiveHeroDamageMult(hero, level + 1);
-  return { hp, damage: `+${(next - now).toFixed(2)}` };
+  // Unsigned on purpose: the screen writes the '+', and a sign in both places shipped as '++0.08'.
+  return { hp, damage: (next - now).toFixed(2) };
 }
