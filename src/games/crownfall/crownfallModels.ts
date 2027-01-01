@@ -259,7 +259,7 @@ class CrownfallModelStore {
     const enemiesToStage = (['minion', 'warrior', 'rogue', 'mage'] as CfEnemyModelKey[]).filter(
       (e) => e !== 'minion'
     );
-    const buildingsToStage = (['tower_a', 'tower_b', 'tower_catapult', 'windmill', 'wall'] as CfBuildingModelKey[]);
+    const buildingsToStage = (['windmill', 'wall'] as CfBuildingModelKey[]);
 
     this.loadingPromise = (async () => {
       await Promise.all([

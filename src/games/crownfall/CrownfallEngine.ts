@@ -49,9 +49,9 @@ const CF_COIN_MAGNET_RADIUS = 3.2;
 
 /** Goblin look per foot-soldier kind: colours are baked, scale makes the armoured one read heavier. */
 const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; palette: { skin?: number; cloth?: number; dark?: number }; scale: number }> = [
-  { kind: 'raider', palette: {}, scale: 1.15 },
-  { kind: 'runner', palette: { cloth: 0xf59e0b, dark: 0x7c2d12 }, scale: 1.0 },
-  { kind: 'shield', palette: { skin: 0x5f9e35, cloth: 0x64748b, dark: 0x334155 }, scale: 1.38 },
+  { kind: 'raider', palette: {}, scale: 1.4 },
+  { kind: 'runner', palette: { cloth: 0xf59e0b, dark: 0x7c2d12 }, scale: 1.25 },
+  { kind: 'shield', palette: { skin: 0x5f9e35, cloth: 0x64748b, dark: 0x334155 }, scale: 1.6 },
 ];
 // shortcut: 400 per kind covers every campaign wave alive at once; an endless wave past that hides the overflow, raise it if endless ever gets there.
 const CF_HORDE_CAPACITY = 400;
@@ -147,6 +147,8 @@ interface BuildPad {
   lit: boolean;
   /** 0..1 rise animation of the building after a build; 1 when settled. */
   riseT: number;
+  /** The part of a ranged tower that turns to face its target. */
+  turret: THREE.Object3D | null;
   fireCd: number;
   millCd: number;
   wallHp: number;
@@ -1437,6 +1439,7 @@ export class CrownfallEngine {
       stand: { progress: 0, cooldown: 0, armed: false },
       lit: true,
       riseT: 1,
+      turret: null,
       fireCd: 0.2,
       millCd: 4.5,
       wallHp: 0,
@@ -1446,12 +1449,9 @@ export class CrownfallEngine {
     });
   }
 
+  // Ranged towers are built in code (buildTurretTower); only the wall and the mill use models.
   private getBuildingModelKeyForPad(kind: PadKind): CfBuildingModelKey {
-    if (kind === 'mill') return 'windmill';
-    if (kind === 'wall') return 'wall';
-    if (kind === 'ballista' || kind === 'cannon') return 'tower_catapult';
-    if (kind === 'mage' || kind === 'frost') return 'tower_b';
-    return 'tower_a';
+    return kind === 'wall' ? 'wall' : 'windmill';
   }
 
   private refreshPadVisuals(pad: BuildPad): void {
@@ -1469,6 +1469,10 @@ export class CrownfallEngine {
       pad.structureGroup.remove(pad.structureGroup.children[0]);
     }
     if (pad.level === 0) return;
+    if (isRangedTowerKind(pad.kind)) {
+      this.buildTurretTower(pad);
+      return;
+    }
 
     // Use real 3D CC0 KayKit Medieval buildings when loaded!
     const modelKey = this.getBuildingModelKeyForPad(pad.kind);
@@ -1500,60 +1504,13 @@ export class CrownfallEngine {
         tierRing.position.y = 0.14;
         pad.structureGroup.add(tierRing);
       }
-      if (pad.kind === 'mage') {
-        const orb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.38, 12, 12),
-          new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 1.3 })
-        );
-        orb.position.y = targetH + 0.45;
-        pad.structureGroup.add(orb);
-      } else if (pad.kind === 'frost') {
-        const crystal = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.42, 0),
-          new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 1.1 })
-        );
-        crystal.position.y = targetH + 0.45;
-        pad.structureGroup.add(crystal);
-      } else if (pad.kind === 'watch') {
-        const beacon = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.36, 0),
-          new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 1.25 })
-        );
-        beacon.position.y = targetH + 0.45;
-        pad.structureGroup.add(beacon);
-      } else if (pad.kind === 'cannon') {
-        const barrel = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.24, 0.34, 1.35, 10),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.25 })
-        );
-        barrel.rotation.x = Math.PI / 2;
-        barrel.position.set(0, targetH + 0.1, -0.35);
-        pad.structureGroup.add(barrel);
-      }
       return;
     }
 
     // Procedural fallback if building GLTF hasn't finished streaming
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
-    const accentMat = new THREE.MeshStandardMaterial({
-      color: pad.level >= 3 ? 0xfbbf24 : pad.level === 2 ? 0x38bdf8 : 0x2563eb,
-      emissive: pad.level >= 3 ? 0xd97706 : 0x000000,
-      emissiveIntensity: 0.35,
-      roughness: 0.4,
-    });
 
-    if (isRangedTowerKind(pad.kind)) {
-      const h = 2.0 + pad.level * 0.65;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, h, 1.35), stoneMat);
-      body.position.y = h / 2;
-      body.castShadow = true;
-      pad.structureGroup.add(body);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.1, 4), accentMat);
-      roof.position.y = h + 0.65;
-      roof.rotation.y = Math.PI / 4;
-      pad.structureGroup.add(roof);
-    } else if (pad.kind === 'wall') {
+    if (pad.kind === 'wall') {
       const wMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.15 + pad.level * 0.32, 0.75), stoneMat);
       wMesh.position.y = (1.15 + pad.level * 0.32) / 2;
       pad.structureGroup.add(wMesh);
@@ -1561,6 +1518,75 @@ export class CrownfallEngine {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 1.8 + pad.level * 0.25, 8), stoneMat);
       base.position.y = (1.8 + pad.level * 0.25) / 2;
       pad.structureGroup.add(base);
+    }
+  }
+
+  /**
+   * A ranged tower as the reference draws it: a short, chunky stone pedestal with the weapon on top,
+   * turning to face what it shoots. Each level adds a course of stone and, at the top level, gold trim.
+   */
+  private buildTurretTower(pad: BuildPad): void {
+    const stone = new THREE.MeshStandardMaterial({ color: 0xd9d4cc, roughness: 0.9, flatShading: true });
+    const stoneDark = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9, flatShading: true });
+    const trim = new THREE.MeshStandardMaterial({
+      color: pad.level >= 3 ? 0xfbbf24 : pad.level === 2 ? 0x60a5fa : 0x8b5a2b,
+      roughness: 0.6,
+      metalness: pad.level >= 3 ? 0.4 : 0,
+    });
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.y = y;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      pad.structureGroup.add(m);
+      return m;
+    };
+    const pillarH = 0.9 + pad.level * 0.25;
+    add(new THREE.BoxGeometry(1.5, 0.32, 1.5), stoneDark, 0.16);
+    add(new THREE.BoxGeometry(1.05, pillarH, 1.05), stone, 0.32 + pillarH / 2);
+    const capY = 0.32 + pillarH + 0.14;
+    add(new THREE.BoxGeometry(1.4, 0.28, 1.4), stone, capY);
+    add(new THREE.BoxGeometry(1.46, 0.1, 1.46), trim, capY - 0.16);
+
+    const turret = new THREE.Group();
+    turret.position.y = capY + 0.14;
+    pad.structureGroup.add(turret);
+    pad.turret = turret;
+    if (pad.kind === 'cannon' || pad.kind === 'ballista') {
+      const iron = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.45, metalness: 0.6 });
+      const wood = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8, flatShading: true });
+      const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.8), wood);
+      carriage.position.y = 0.15;
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 1.1, 10), iron);
+      barrel.rotation.x = Math.PI / 2 - 0.25;
+      barrel.position.set(0, 0.45, 0.2);
+      for (const m of [carriage, barrel]) {
+        m.castShadow = true;
+        turret.add(m);
+      }
+    } else if (pad.kind === 'frost' || pad.kind === 'mage' || pad.kind === 'watch') {
+      const glow = pad.kind === 'frost' ? [0x67e8f9, 0x0891b2] : pad.kind === 'mage' ? [0xc084fc, 0x9333ea] : [0xfde047, 0xca8a04];
+      const crystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshStandardMaterial({ color: glow[0], emissive: glow[1], emissiveIntensity: 0.9, flatShading: true })
+      );
+      crystal.scale.set(1, 1.5, 1);
+      crystal.position.y = 0.75;
+      crystal.castShadow = true;
+      turret.add(crystal);
+    } else {
+      const crossbow = crownfallModels.cloneWeapon('crossbow_2h', 2.2);
+      if (crossbow) {
+        turret.add(crossbow);
+      } else {
+        // The weapon models stream in after the first stage loads; a plain bow stands in until then.
+        const bow = new THREE.Mesh(
+          new THREE.BoxGeometry(1.2, 0.14, 0.2),
+          new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8 })
+        );
+        bow.position.y = 0.3;
+        turret.add(bow);
+      }
     }
   }
 
@@ -2267,6 +2293,9 @@ export class CrownfallEngine {
           }
           if (target) {
             pad.fireCd = stats.cooldown;
+            if (pad.turret) {
+              pad.turret.rotation.y = Math.atan2(target.rig.root.position.x - pad.x, target.rig.root.position.z - pad.z);
+            }
             this.fireArrow(
               pad.x,
               pad.z,

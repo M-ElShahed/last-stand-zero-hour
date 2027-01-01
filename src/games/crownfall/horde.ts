@@ -55,19 +55,24 @@ export function buildGoblinGeometry(palette: { skin?: number; cloth?: number; da
   // read as a Minecraft figure from the high camera.
   // Open-ended: the limb caps sit inside the body or face the ground, never seen from the camera.
   const limb = (top: number, bottom: number, h: number) => new THREE.CylinderGeometry(top, bottom, h, 6, 1, true);
+  // Chibi proportions as in the reference: a big head under a helmet in the kind's colour,
+  // so a column reads as a mass of coloured helmets from the high camera.
+  const helmet = new THREE.Color(cloth).multiplyScalar(0.82).getHex();
   const parts: PartSpec[] = [
-    { geo: new THREE.SphereGeometry(0.26, 7, 5), color: cloth, swing: 0, at: [0, 0.68, 0], scale: [1, 1.05, 0.82] },
-    { geo: new THREE.IcosahedronGeometry(0.28, 1), color: skin, swing: 0, at: [0, 1.1, 0.02] },
-    { geo: new THREE.ConeGeometry(0.08, 0.32, 5), color: skin, swing: 0, at: [-0.31, 1.17, 0], rot: [0, 0, Math.PI / 2.4] },
-    { geo: new THREE.ConeGeometry(0.08, 0.32, 5), color: skin, swing: 0, at: [0.31, 1.17, 0], rot: [0, 0, -Math.PI / 2.4] },
-    { geo: new THREE.BoxGeometry(0.07, 0.07, 0.05), color: 0x111111, swing: 0, at: [-0.1, 1.15, 0.25] },
-    { geo: new THREE.BoxGeometry(0.07, 0.07, 0.05), color: 0x111111, swing: 0, at: [0.1, 1.15, 0.25] },
-    { geo: limb(0.085, 0.07, 0.42), color: dark, swing: 1, at: [-0.12, 0.21, 0] },
-    { geo: limb(0.085, 0.07, 0.42), color: dark, swing: -1, at: [0.12, 0.21, 0] },
-    { geo: limb(0.07, 0.06, 0.4), color: skin, swing: 2, at: [-0.3, 0.74, 0] },
-    { geo: limb(0.07, 0.06, 0.4), color: skin, swing: -2, at: [0.3, 0.74, 0] },
-    { geo: new THREE.CylinderGeometry(0.03, 0.03, 0.6, 5, 1), color: 0x9ca3af, swing: -2, at: [0.3, 0.56, 0.22], rot: [Math.PI / 2, 0, 0] },
+    { geo: new THREE.SphereGeometry(0.25, 7, 5), color: cloth, swing: 0, at: [0, 0.6, 0], scale: [1, 1, 0.85] },
+    { geo: new THREE.IcosahedronGeometry(0.34, 1), color: skin, swing: 0, at: [0, 1.06, 0.02] },
+    { geo: new THREE.SphereGeometry(0.37, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), color: helmet, swing: 0, at: [0, 1.1, 0], scale: [1, 0.9, 1] },
+    { geo: new THREE.ConeGeometry(0.07, 0.28, 4), color: skin, swing: 0, at: [-0.38, 1.04, 0], rot: [0, 0, Math.PI / 2.2] },
+    { geo: new THREE.ConeGeometry(0.07, 0.28, 4), color: skin, swing: 0, at: [0.38, 1.04, 0], rot: [0, 0, -Math.PI / 2.2] },
+    { geo: new THREE.BoxGeometry(0.08, 0.09, 0.05), color: 0x111111, swing: 0, at: [-0.12, 1.0, 0.31] },
+    { geo: new THREE.BoxGeometry(0.08, 0.09, 0.05), color: 0x111111, swing: 0, at: [0.12, 1.0, 0.31] },
+    { geo: limb(0.085, 0.07, 0.36), color: dark, swing: 1, at: [-0.12, 0.18, 0] },
+    { geo: limb(0.085, 0.07, 0.36), color: dark, swing: -1, at: [0.12, 0.18, 0] },
+    { geo: limb(0.07, 0.06, 0.34), color: cloth, swing: 2, at: [-0.29, 0.72, 0] },
+    { geo: limb(0.07, 0.06, 0.34), color: cloth, swing: -2, at: [0.29, 0.72, 0] },
+    { geo: new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4, 1), color: 0x9ca3af, swing: -2, at: [0.29, 0.58, 0.22], rot: [Math.PI / 2, 0, 0] },
   ];
+
 
   const merged = mergeGeometries(parts.map(bakePart));
   if (!merged) throw new Error('horde: goblin parts did not merge');
