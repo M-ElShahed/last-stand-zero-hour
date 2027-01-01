@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T13:29:34Z",
+  "generatedAt": "2027-01-01T13:44:44Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "191",
+          "title": "feat: the campaign map is Africa, with each city next door to the last",
+          "state": "merged"
+        },
+        {
           "id": "190",
           "title": "look: the grade reaches the frame, the road comes down, and the mode row fits at 360",
           "state": "merged"
@@ -104,6 +109,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "189",
+          "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
+          "state": "review"
+        },
+        {
           "id": "193",
           "title": "ops: the old Cloud Run addresses stay closed",
           "state": "review"
@@ -111,16 +121,6 @@
         {
           "id": "192",
           "title": "docs: Crownfall master plan (v1)",
-          "state": "review"
-        },
-        {
-          "id": "191",
-          "title": "feat: the campaign map is Africa, with each city next door to the last",
-          "state": "review"
-        },
-        {
-          "id": "189",
-          "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
           "state": "review"
         },
         {
