@@ -1568,7 +1568,7 @@ export default function LastStandGame(props: GameShellProps) {
                       }}
                     >
                       <Target size={13} />
-                      <span>{isAr ? 'تحدي اليوم' : 'Daily'}</span>
+                      <span>{isAr ? 'تحدي' : 'Daily'}</span>
                     </button>
                   </div>
 
