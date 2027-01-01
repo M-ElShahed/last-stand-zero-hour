@@ -8,7 +8,7 @@ const { mod: gateModule } = await loadTsGraph('../src/platform/profileWriteGate.
 const { setProfileReadConfirmed } = gateModule;
 // The gate is closed until a server-confirmed read lands; these cases are about the save decision
 // once it is open. The closed cases come last and close it explicitly.
-setProfileReadConfirmed(true);
+setProfileReadConfirmed('user-1');
 const { mod: queueModule } = await loadTsGraph('../src/platform/saveQueue.ts');
 const { runProfileSave } = profileSave;
 const { createSerialQueue } = queueModule;
@@ -128,7 +128,7 @@ test('the screen saves through the tested decision and queues purchases on the g
 test('nothing is written before a server-confirmed read has landed', async () => {
   // The mutation this catches: dropping the gate check, so a cached snapshot or a failed read can
   // still write the device copy over the account.
-  setProfileReadConfirmed(false);
+  setProfileReadConfirmed(null);
   let cloud = 0;
   let guest = 0;
   let cached = 0;
@@ -145,7 +145,7 @@ test('nothing is written before a server-confirmed read has landed', async () =>
       cached++;
     },
   });
-  setProfileReadConfirmed(true);
+  setProfileReadConfirmed('user-1');
   assert.equal(outcome.ok, false);
   assert.equal(outcome.reason, 'unconfirmed');
   assert.equal(cloud, 0, 'the account write must not run before a confirmed read');
@@ -154,8 +154,29 @@ test('nothing is written before a server-confirmed read has landed', async () =>
 });
 
 test('a guest save does not need the gate: the device is the only store', async () => {
-  setProfileReadConfirmed(false);
+  setProfileReadConfirmed(null);
   const outcome = await runProfileSave({ ownerId: null, writeGuest: ok, writeCloud: async () => {} });
-  setProfileReadConfirmed(true);
+  setProfileReadConfirmed('user-1');
   assert.equal(outcome.ok, true);
+});
+
+
+test('one account\'s confirmed read does not license another account\'s write', () => {
+  // The mutation this catches: a single module-level boolean, so after account A confirms a read,
+  // account B's writes pass before B's own read has landed.
+  setProfileReadConfirmed('user-A');
+  assert.equal(gateModule.isProfileReadConfirmed('user-A'), true);
+  assert.equal(gateModule.isProfileReadConfirmed('user-B'), false, 'B has not been read from the server');
+  setProfileReadConfirmed(null);
+});
+
+test('signing out closes the gate again', async () => {
+  setProfileReadConfirmed('user-A');
+  setProfileReadConfirmed(null);
+  let cloud = 0;
+  const outcome = await runProfileSave({ ownerId: 'user-A', writeGuest: ok, writeCloud: async () => { cloud++; } });
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.reason, 'unconfirmed');
+  assert.equal(cloud, 0);
+  setProfileReadConfirmed('user-1');
 });

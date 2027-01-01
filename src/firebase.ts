@@ -33,7 +33,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 import { BESTIARY } from './game/bestiary';
 import { createReadCache } from './shared/readCache';
-import { mergeProfileMonotonic } from './platform/profileMerge';
+import { applyGoldGrant, mergeProfileMonotonic } from './platform/profileMerge';
 import { isProfileReadConfirmed, UnconfirmedProfileWriteError } from './platform/profileWriteGate';
 import { readLeaderboardSnapshot, writeLeaderboardSnapshot, type LeaderboardSnapshot } from './shared/leaderboardSnapshot';
 
@@ -665,7 +665,7 @@ export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void
   const path = `playerProfiles/${user.uid}`;
   // No account write until a server-confirmed read has landed: a cached or failed read can leave
   // the device holding a seeded copy, and writing that over the account is how progress disappears.
-  if (!isProfileReadConfirmed()) throw new UnconfirmedProfileWriteError();
+  if (!isProfileReadConfirmed(user.uid)) throw new UnconfirmedProfileWriteError();
   const payload = sanitizePlayerProfile(profile, user);
   try {
     // Read and write in one transaction, and never write a lower counter than the one stored.
@@ -702,7 +702,7 @@ export async function grantLastStandGold(amount: number): Promise<number> {
   if (granted === 0) return 0;
   const path = `playerProfiles/${user.uid}`;
   try {
-    if (!isProfileReadConfirmed()) throw new UnconfirmedProfileWriteError();
+    if (!isProfileReadConfirmed(user.uid)) throw new UnconfirmedProfileWriteError();
     const snapshot = await getDoc(doc(db, 'playerProfiles', user.uid));
     // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
     // gold away silently while the modal still says it was credited, so seed the same profile the
@@ -730,15 +730,19 @@ export async function grantLastStandGold(amount: number): Promise<number> {
           bestSquadReached: 1,
           updatedAt: new Date().toISOString(),
         };
-    const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
-    // A grant only ever adds: the stored document is the floor, even if this read was stale.
+    // The balance is added inside the transaction, to whatever is stored at that moment. Computing it
+    // from the getDoc above and then writing it through the merge would let the merge keep the stored
+    // value and lose the grant entirely.
+    let balance = Math.min(9999999, (current.gold || 0) + granted);
     await runTransaction(db, async (tx) => {
       const ref = doc(db, 'playerProfiles', user.uid);
       const fresh = await tx.get(ref);
       const stored = fresh.exists() ? (fresh.data() as PlayerProfileDoc) : null;
-      tx.set(ref, sanitizePlayerProfile(mergeProfileMonotonic(stored, next), user));
+      const grantedProfile = applyGoldGrant(mergeProfileMonotonic(stored, current), granted);
+      balance = grantedProfile.gold;
+      tx.set(ref, sanitizePlayerProfile(grantedProfile, user));
     });
-    return next.gold;
+    return balance;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
     throw err;
@@ -771,6 +775,9 @@ export async function adminResetPlayerProfile(
     throw new Error('Verified admin account required for QA profile reset.');
   }
   const path = `playerProfiles/${user.uid}`;
+  // The one deliberate exception in spirit - it writes a fresh profile on purpose - but it still
+  // waits for a server-confirmed read, so "every write path passes the gate" stays true.
+  if (!isProfileReadConfirmed(user.uid)) throw new UnconfirmedProfileWriteError();
   try {
     await deleteDoc(doc(db, 'playerProfiles', user.uid));
     await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(freshProfile, user));

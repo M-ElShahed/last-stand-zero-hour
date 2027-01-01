@@ -37,7 +37,7 @@ export async function runProfileSave(plan: ProfileSavePlan): Promise<ProfileSave
   }
   // A cached snapshot or a failed read is not the account. Until a server-confirmed read has
   // landed, an account write would hand the server whatever the device happens to hold.
-  if (!isProfileReadConfirmed()) return { ok: false, reason: 'unconfirmed' };
+  if (!isProfileReadConfirmed(plan.ownerId)) return { ok: false, reason: 'unconfirmed' };
   try {
     await plan.writeCloud();
     // After the write, never before: a cache that says "saved" while the account never got it

@@ -323,6 +323,8 @@ export default function LastStandGame(props: GameShellProps) {
   useEffect(() => {
     if (!user) {
       profileTouchedRef.current = false;
+      // Signed out: no account is confirmed any more, so nothing may write until the next one is.
+      setProfileReadConfirmed(null);
       setRuns([]);
       return;
     }
@@ -334,7 +336,7 @@ export default function LastStandGame(props: GameShellProps) {
         // seed the account or be written back: a cached miss answers "does not exist" for an account
         // that has a profile, and seeding from it would replace real gold and stages.
         const fromCache = meta ? meta.fromCache : false;
-        if (!fromCache) setProfileReadConfirmed(true);
+        if (!fromCache) setProfileReadConfirmed(user.uid);
         setRemoteProfileSeen(true);
         if (fromCache) {
           if (remote) {
@@ -393,7 +395,9 @@ export default function LastStandGame(props: GameShellProps) {
         // A profile read that failed must not leave the lobby empty and the stage unplayable: fall
         // back to the cached or guest profile, which is the best answer available. Playing is fine;
         // writing is not, until a server-confirmed read lands.
-        setProfileReadConfirmed(false);
+        // A failed read does not revoke a confirmation that already landed for this account: the
+        // profile in memory is then the server's copy, and a second listener failing must not make
+        // the game tell the player there is no connection while the connection is fine.
         setRemoteProfileSeen(true);
         setSyncNotice(err.message);
       }
@@ -466,7 +470,7 @@ export default function LastStandGame(props: GameShellProps) {
           writeGuest: () => saveGuestProfile(GUEST_KEY, next),
           writeCloud: owned ? () => savePlayerProfile(owned) : () => Promise.resolve(),
           cacheAccount:
-            owned && isProfileReadConfirmed()
+            owned && isProfileReadConfirmed(uid)
               ? () => saveCachedAccountProfile('last-stand', uid as string, GUEST_KEY, owned)
               : undefined,
           recordRun: runToRecord ? () => recordRunHistory(runToRecord) : undefined,
@@ -687,7 +691,7 @@ export default function LastStandGame(props: GameShellProps) {
           };
           // The device cache is only a copy of a confirmed account profile; writing one built from a
           // cached or failed read would make the next launch believe it is the account.
-          if (isProfileReadConfirmed()) {
+          if (isProfileReadConfirmed(uid)) {
             saveCachedAccountProfile('last-stand', uid, GUEST_KEY, { ...updated, ownerId: uid });
           }
           savePlayerProfile({ ...updated, ownerId: uid })
