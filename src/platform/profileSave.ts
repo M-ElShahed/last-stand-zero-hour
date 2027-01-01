@@ -7,8 +7,9 @@
  * and says whether the profile reached the device or the account.
  */
 import type { GuestSaveResult } from './guestStorage';
+import { isProfileReadConfirmed } from './profileWriteGate';
 
-export type ProfileSaveFailure = 'quota' | 'unavailable' | 'cloud';
+export type ProfileSaveFailure = 'quota' | 'unavailable' | 'cloud' | 'unconfirmed';
 
 export interface ProfileSaveOutcome {
   ok: boolean;
@@ -34,6 +35,9 @@ export async function runProfileSave(plan: ProfileSavePlan): Promise<ProfileSave
     const guest = plan.writeGuest();
     return guest.ok ? { ok: true } : { ok: false, reason: guest.reason };
   }
+  // A cached snapshot or a failed read is not the account. Until a server-confirmed read has
+  // landed, an account write would hand the server whatever the device happens to hold.
+  if (!isProfileReadConfirmed()) return { ok: false, reason: 'unconfirmed' };
   try {
     await plan.writeCloud();
     // After the write, never before: a cache that says "saved" while the account never got it

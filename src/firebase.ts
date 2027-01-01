@@ -23,6 +23,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -32,6 +33,8 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 import { BESTIARY } from './game/bestiary';
 import { createReadCache } from './shared/readCache';
+import { mergeProfileMonotonic } from './platform/profileMerge';
+import { isProfileReadConfirmed, UnconfirmedProfileWriteError } from './platform/profileWriteGate';
 import { readLeaderboardSnapshot, writeLeaderboardSnapshot, type LeaderboardSnapshot } from './shared/leaderboardSnapshot';
 
 const app = initializeApp(firebaseConfig);
@@ -442,22 +445,29 @@ export interface AdminDashboardData {
 
 export function subscribeToPlayerProfile(
   uid: string,
-  onData: (profile: PlayerProfileDoc | null) => void,
+  onData: (profile: PlayerProfileDoc | null, meta?: { fromCache: boolean }) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
   const path = `playerProfiles/${uid}`;
   return onSnapshot(
     doc(db, 'playerProfiles', uid),
     (snap) => {
+      // `fromCache` is the difference between "the account has no profile" and "this device has not
+      // heard from the server yet". A dropped connection re-emits a cached snapshot, and a cached
+      // miss answers exists() === false, so the caller must be told which one it got.
+      const meta = { fromCache: snap.metadata.fromCache };
       if (snap.exists()) {
         const data = snap.data() as PlayerProfileDoc;
-        onData({
-          ...data,
-          claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions : [],
-          bestSquadReached: typeof data.bestSquadReached === 'number' ? data.bestSquadReached : 1,
-        });
+        onData(
+          {
+            ...data,
+            claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions : [],
+            bestSquadReached: typeof data.bestSquadReached === 'number' ? data.bestSquadReached : 1,
+          },
+          meta
+        );
       } else {
-        onData(null);
+        onData(null, meta);
       }
     },
     (err) => {
@@ -653,9 +663,18 @@ export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void
     throw new Error('Authentication required before saving profile.');
   }
   const path = `playerProfiles/${user.uid}`;
+  // No account write until a server-confirmed read has landed: a cached or failed read can leave
+  // the device holding a seeded copy, and writing that over the account is how progress disappears.
+  if (!isProfileReadConfirmed()) throw new UnconfirmedProfileWriteError();
   const payload = sanitizePlayerProfile(profile, user);
   try {
-    await setDoc(doc(db, 'playerProfiles', user.uid), payload);
+    // Read and write in one transaction, and never write a lower counter than the one stored.
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'playerProfiles', user.uid);
+      const snapshot = await tx.get(ref);
+      const stored = snapshot.exists() ? (snapshot.data() as PlayerProfileDoc) : null;
+      tx.set(ref, sanitizePlayerProfile(mergeProfileMonotonic(stored, payload), user));
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -683,6 +702,7 @@ export async function grantLastStandGold(amount: number): Promise<number> {
   if (granted === 0) return 0;
   const path = `playerProfiles/${user.uid}`;
   try {
+    if (!isProfileReadConfirmed()) throw new UnconfirmedProfileWriteError();
     const snapshot = await getDoc(doc(db, 'playerProfiles', user.uid));
     // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
     // gold away silently while the modal still says it was credited, so seed the same profile the
@@ -711,7 +731,13 @@ export async function grantLastStandGold(amount: number): Promise<number> {
           updatedAt: new Date().toISOString(),
         };
     const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
-    await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(next, user));
+    // A grant only ever adds: the stored document is the floor, even if this read was stale.
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'playerProfiles', user.uid);
+      const fresh = await tx.get(ref);
+      const stored = fresh.exists() ? (fresh.data() as PlayerProfileDoc) : null;
+      tx.set(ref, sanitizePlayerProfile(mergeProfileMonotonic(stored, next), user));
+    });
     return next.gold;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);

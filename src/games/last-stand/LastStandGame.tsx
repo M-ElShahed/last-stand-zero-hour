@@ -102,6 +102,11 @@ import { HARDCORE_GOLD_MULTIPLIER, MAX_EQUIPMENT_LEVEL } from '../../shared/data
 import { heroCardUrl, heroShortName } from '../../game/heroCards';
 import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { runProfileSave } from '../../platform/profileSave';
+import {
+  isProfileReadConfirmed,
+  setProfileReadConfirmed,
+  UnconfirmedProfileWriteError,
+} from '../../platform/profileWriteGate';
 import { createSerialQueue } from '../../platform/saveQueue';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
@@ -324,8 +329,20 @@ export default function LastStandGame(props: GameShellProps) {
 
     const unsubProfile = subscribeToPlayerProfile(
       user.uid,
-      (remote) => {
+      (remote, meta) => {
+        // A cached snapshot is this device's copy, not the account. It may be shown, but it must not
+        // seed the account or be written back: a cached miss answers "does not exist" for an account
+        // that has a profile, and seeding from it would replace real gold and stages.
+        const fromCache = meta ? meta.fromCache : false;
+        if (!fromCache) setProfileReadConfirmed(true);
         setRemoteProfileSeen(true);
+        if (fromCache) {
+          if (remote) {
+            setProfile(remote);
+            setSelectedStage(Math.min(15, remote.highestStage || 1));
+          }
+          return;
+        }
         if (remote) {
           // Shortened upgrade curve: clamp legacy levels above the cap and refund
           // the gold they cost, once, on the load that changes them.
@@ -374,7 +391,9 @@ export default function LastStandGame(props: GameShellProps) {
       },
       (err) => {
         // A profile read that failed must not leave the lobby empty and the stage unplayable: fall
-        // back to the cached or guest profile, which is the best answer available.
+        // back to the cached or guest profile, which is the best answer available. Playing is fine;
+        // writing is not, until a server-confirmed read lands.
+        setProfileReadConfirmed(false);
         setRemoteProfileSeen(true);
         setSyncNotice(err.message);
       }
@@ -446,9 +465,10 @@ export default function LastStandGame(props: GameShellProps) {
           ownerId: uid,
           writeGuest: () => saveGuestProfile(GUEST_KEY, next),
           writeCloud: owned ? () => savePlayerProfile(owned) : () => Promise.resolve(),
-          cacheAccount: owned
-            ? () => saveCachedAccountProfile('last-stand', uid as string, GUEST_KEY, owned)
-            : undefined,
+          cacheAccount:
+            owned && isProfileReadConfirmed()
+              ? () => saveCachedAccountProfile('last-stand', uid as string, GUEST_KEY, owned)
+              : undefined,
           recordRun: runToRecord ? () => recordRunHistory(runToRecord) : undefined,
         });
         if (outcome.runRecordFailed) {
@@ -471,6 +491,13 @@ export default function LastStandGame(props: GameShellProps) {
             context: 'last-stand:persistProfile',
             stage: prev.highestStage,
           });
+        } else if (outcome.reason === 'unconfirmed') {
+          // Waiting for the server's copy of the account, not a device problem.
+          setSyncNotice(
+            isArRef.current
+              ? 'التقدم محفوظ على الجهاز. هيتزامن مع الحساب أول ما الاتصال يرجع.'
+              : 'Progress saved on this device. It will sync to the account once the connection is back.'
+          );
         } else {
           setSyncNotice(guestSaveMessage(outcome.reason, isArRef.current));
         }
@@ -658,10 +685,24 @@ export default function LastStandGame(props: GameShellProps) {
             goldEarned: result.goldEarned,
             victory: result.victory,
           };
-          saveCachedAccountProfile('last-stand', uid, GUEST_KEY, { ...updated, ownerId: uid });
+          // The device cache is only a copy of a confirmed account profile; writing one built from a
+          // cached or failed read would make the next launch believe it is the account.
+          if (isProfileReadConfirmed()) {
+            saveCachedAccountProfile('last-stand', uid, GUEST_KEY, { ...updated, ownerId: uid });
+          }
           savePlayerProfile({ ...updated, ownerId: uid })
             .then(() => Promise.all([recordRunHistory(runLog), syncLeaderboardEntry({ ...updated, ownerId: uid })]))
             .catch((e) => {
+              if (e instanceof UnconfirmedProfileWriteError) {
+                // The account has not been read from the server yet, so this save waits. Say it
+                // plainly instead of reporting a crash or pretending it landed.
+                setSyncNotice(
+                  isArRef.current
+                    ? 'التقدم محفوظ على الجهاز. هيتزامن مع الحساب أول ما الاتصال يرجع.'
+                    : 'Progress saved on this device. It will sync to the account once the connection is back.'
+                );
+                return;
+              }
               setSyncNotice(formatSyncError(e, isArRef.current));
               void reportCrash({
                 message: e instanceof Error ? e.message : String(e),

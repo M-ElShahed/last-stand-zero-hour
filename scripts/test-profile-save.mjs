@@ -4,6 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { loadTsGraph } from './lib-load-ts.mjs';
 
 const { mod: profileSave } = await loadTsGraph('../src/platform/profileSave.ts');
+const { mod: gateModule } = await loadTsGraph('../src/platform/profileWriteGate.ts');
+const { setProfileReadConfirmed } = gateModule;
+// The gate is closed until a server-confirmed read lands; these cases are about the save decision
+// once it is open. The closed cases come last and close it explicitly.
+setProfileReadConfirmed(true);
 const { mod: queueModule } = await loadTsGraph('../src/platform/saveQueue.ts');
 const { runProfileSave } = profileSave;
 const { createSerialQueue } = queueModule;
@@ -117,4 +122,40 @@ test('the screen saves through the tested decision and queues purchases on the g
     !/purchaseQueueRef\.current = purchaseQueueRef\.current\.then/.test(screen),
     'a bare promise chain would close for the session on one throw'
   );
+});
+
+
+test('nothing is written before a server-confirmed read has landed', async () => {
+  // The mutation this catches: dropping the gate check, so a cached snapshot or a failed read can
+  // still write the device copy over the account.
+  setProfileReadConfirmed(false);
+  let cloud = 0;
+  let guest = 0;
+  let cached = 0;
+  const outcome = await runProfileSave({
+    ownerId: 'user-1',
+    writeGuest: () => {
+      guest++;
+      return ok();
+    },
+    writeCloud: async () => {
+      cloud++;
+    },
+    cacheAccount: () => {
+      cached++;
+    },
+  });
+  setProfileReadConfirmed(true);
+  assert.equal(outcome.ok, false);
+  assert.equal(outcome.reason, 'unconfirmed');
+  assert.equal(cloud, 0, 'the account write must not run before a confirmed read');
+  assert.equal(cached, 0, 'and the device must not be told it landed');
+  assert.equal(guest, 0, 'the account path never writes the guest store');
+});
+
+test('a guest save does not need the gate: the device is the only store', async () => {
+  setProfileReadConfirmed(false);
+  const outcome = await runProfileSave({ ownerId: null, writeGuest: ok, writeCloud: async () => {} });
+  setProfileReadConfirmed(true);
+  assert.equal(outcome.ok, true);
 });
