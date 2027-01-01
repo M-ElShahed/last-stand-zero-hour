@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T14:27:43Z",
+  "generatedAt": "2027-01-01T14:58:57Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "200",
+          "title": "light: the daylight sun comes off the camera axis, at the same strength (lever 4)",
+          "state": "merged"
+        },
+        {
           "id": "198",
           "title": "look: a pool under the hero, and nothing else (fresh PR - #197 stopped computing mergeability)",
           "state": "merged"
@@ -123,11 +128,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "200",
-          "title": "light: the daylight sun comes off the camera axis, at the same strength (lever 4)",
-          "state": "review"
-        },
         {
           "id": "201",
           "title": "light: the daylight backdrop goes cooler and brighter, not darker (lever 2)",
