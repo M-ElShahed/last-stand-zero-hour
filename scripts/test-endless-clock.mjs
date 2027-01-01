@@ -263,5 +263,6 @@ test('a finger on a HUD control cannot inherit the steering role, and a finger o
   // set, or the handover picks it as the next steering finger. Measured before the fix: a real touch on
   // the grenade button entered the set on its first move and took the steering role when the road
   // finger lifted (dragPointerId 4 -> 5, pointersDown [5]).
-  assert.match(move, /\} else if \(this\.pointersDown\.has\(e\.pointerId\)\) \{/, 'a moving finger enters the set without having gone down on the road');
+  assert.match(move, /this\.pointersDown\.has\(e\.pointerId\) \|\|/, 'a moving finger enters the set without having gone down on the road');
+  assert.match(move, /\(e\.buttons !== 0 && this\.droppedPointers\.has\(e\.pointerId\)\)/, 'a dropped pointer cannot come back while another finger is down');
 });

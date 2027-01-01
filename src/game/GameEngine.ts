@@ -4332,7 +4332,13 @@ export class GameEngine {
           this.dragPointerId = e.pointerId;
           this.lastPointerX = e.clientX;
         }
-      } else if (this.pointersDown.has(e.pointerId)) {
+      } else if (
+        this.pointersDown.has(e.pointerId) ||
+        (e.buttons !== 0 && this.droppedPointers.has(e.pointerId))
+      ) {
+        // A pointer this engine itself dropped may come back while another one is already down: after a
+        // blur both fingers are dropped, and whichever moves first must not lock the other one out.
+        this.droppedPointers.delete(e.pointerId);
         // Only a finger that went down on the road may be in the set. Movement arrives on `window`, so
         // a thumb resting on a skill button also moves - and adding it here would let the handover pick
         // it as the next steering finger when the road finger lifts.
