@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٥٠ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٤٩ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -274,6 +274,16 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "185",
+          "title": "fix: signed-in players always reach the Hall of Fame",
+          "state": "review"
+        },
+        {
+          "id": "183",
+          "title": "feat: realistic weapon models",
+          "state": "review"
+        },
+        {
           "id": "181",
           "title": "fix: no account write before a confirmed read, and none that lowers progress",
           "state": "review"
@@ -281,11 +291,6 @@
         {
           "id": "184",
           "title": "fix: a squad gate shows the number it applies",
-          "state": "review"
-        },
-        {
-          "id": "183",
-          "title": "feat: realistic weapon models",
           "state": "review"
         },
         {
