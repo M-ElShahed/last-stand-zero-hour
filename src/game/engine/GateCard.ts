@@ -65,16 +65,16 @@ function cardTexture(heroId: string, name: string): THREE.CanvasTexture {
 }
 
 export interface GateCard {
-  set(name: string, locked: boolean): void;
+  set(heroId: string, name: string, locked: boolean): void;
 }
 
-export function buildGateCard(group: THREE.Group, heroId: string): GateCard {
+export function buildGateCard(group: THREE.Group): GateCard {
   const material = new THREE.MeshBasicMaterial({ toneMapped: false });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(GATE_CARD.width, GATE_CARD.height), material);
   face.position.set(GATE_CARD.x, GATE_SIGN.y, 0.1);
   group.add(face);
   return {
-    set(name, locked) {
+    set(heroId, name, locked) {
       const map = cardTexture(heroId, name);
       if (material.map !== map) {
         material.map = map;

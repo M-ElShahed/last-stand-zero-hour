@@ -103,6 +103,9 @@ export function stageEase(stage: number): { damage: number; pace: number } {
   return STAGE_EASE[Math.max(0, Math.min(STAGE_EASE.length - 1, Math.floor(stage) - 1))];
 }
 
+/** Losing one stage this many times in a row brings the full help, and holds its stars at the unlock mark. */
+export const FULL_RETRY_HELP_LOSSES = 4;
+
 /**
  * Damage taken after losing the same stage again and again: the second loss in a row takes a tenth off,
  * up to three tenths, so nobody is walled in. It resets with the first clear that unlocks the next stage.

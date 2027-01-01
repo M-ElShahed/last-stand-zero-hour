@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readSource } from './lib-repo-source.mjs';
 
 const { RUN_EVENTS, eventsFor, planRunEvents, pickEndlessEvent } = await import('../src/game/runEvents.ts');
-const { STAGE_EASE, stageEase, retryDamageMult } = await import('../src/shared/data/balanceConfig.ts');
+const { STAGE_EASE, stageEase, retryDamageMult, FULL_RETRY_HELP_LOSSES } = await import('../src/shared/data/balanceConfig.ts');
 const { CITIES } = await import('../src/game/cities.ts');
 
 /** A repeatable 0..1 stream. */
@@ -76,7 +76,8 @@ test('losing once changes nothing; losing again and again eases off, with a floo
   assert.equal(retryDamageMult(0), 1);
   assert.equal(retryDamageMult(1), 1);
   assert.ok(retryDamageMult(2) < 1);
-  assert.equal(retryDamageMult(50), retryDamageMult(4));
+  assert.equal(retryDamageMult(50), retryDamageMult(FULL_RETRY_HELP_LOSSES));
+  assert.ok(retryDamageMult(FULL_RETRY_HELP_LOSSES - 1) > retryDamageMult(FULL_RETRY_HELP_LOSSES), 'stars are held only at the full help');
   assert.ok(retryDamageMult(50) >= 0.7);
 });
 
@@ -100,7 +101,7 @@ test('every hero has a card picture, small enough to arrive before the first gat
 test('every squad gate carries the card of whoever joins, and taking it brings that hero', async () => {
   const engine = await readSource('src/game/GameEngine.ts');
   assert.match(engine, /cardHeroId = heroOffer\?\.heroId \?\? \(kind === 'squad' && this\.squadRigs\.length < 4 \? this\.nextSquadmate\(\)\.id : undefined\)/);
-  assert.match(engine, /card: cardHeroId \? buildGateCard\(group, cardHeroId\) : undefined/);
+  assert.match(engine, /card: cardHeroId \? buildGateCard\(group\) : undefined/);
   assert.match(engine, /this\.addSquadmate\(g\.cardHeroId\)/);
 });
 

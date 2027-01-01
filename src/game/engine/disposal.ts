@@ -19,6 +19,7 @@ export function disposeTransientTree(
   root.traverse((object) => {
     const drawable = object as THREE.Mesh;
     if (!drawable.isMesh) return;
+    (object as THREE.SkinnedMesh).skeleton?.dispose();
     if (drawable.geometry && !protectedGeometries.has(drawable.geometry) && !disposedGeometries.has(drawable.geometry)) {
       drawable.geometry.dispose();
       disposedGeometries.add(drawable.geometry);
