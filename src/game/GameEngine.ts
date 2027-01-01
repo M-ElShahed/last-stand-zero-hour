@@ -238,6 +238,9 @@ export class GameEngine {
   private graphics: GraphicsProfile = getGraphicsProfile();
   private qualitySampleTimer = 0;
   private averageFrameMs = 16.7;
+  /** Runtime overrides for a sweep, kept across a resize so a rebuild does not silently undo one. */
+  private bloomRadiusOverride: number | null = null;
+  private bloomStrengthOverride: number | null = null;
 
   private lobbyGroup = new THREE.Group();
   private lobbyHeroRig: HumanoidRig | null = null;
@@ -705,6 +708,36 @@ export class GameEngine {
    * the pass on and then off. The guard drops through this flag, and a player who turns it back on sets
    * it true again - a setting that silently re-drops is a setting nobody can trust.
    */
+  /**
+   * The one place a frame is drawn.
+   *
+   * Two paths used to call the renderer directly - the lobby and the paused frame - and both bypassed
+   * the composer entirely. The verifier freezes a frame by pausing the engine, so the instrument that
+   * was meant to measure the pass was the one path guaranteed not to use it.
+   */
+  private renderScene(): void {
+    if (this.postFx && this.postFx.enabled) this.postFx.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * The bloom's two shape controls, adjustable inside a running session.
+   *
+   * Radius decides how far a glow reaches, and it is the one control this pass never changed: threshold
+   * selects what may glow, strength how hard, radius how far. A frame where 44.5% of the pixels move is
+   * a radius problem, and five arms on one frozen frame answer it faster than another evening of
+   * threshold.
+   */
+  setBloomRadius(radius: number): void {
+    this.bloomRadiusOverride = radius;
+    if (this.postFx) this.postFx.bloom.radius = radius;
+  }
+
+  setBloomStrength(strength: number): void {
+    this.bloomStrengthOverride = strength;
+    if (this.postFx) this.postFx.bloom.strength = strength;
+  }
+
   setPostFxEnabled(on: boolean): void {
     if (this.postFx) this.postFx.enabled = on;
   }
@@ -737,8 +770,8 @@ export class GameEngine {
       return;
     }
     if (this.postFx && this.postFx.width === width && this.postFx.height === height) {
-      this.postFx.bloom.strength = settings.bloomStrength;
-      this.postFx.bloom.radius = settings.bloomRadius;
+      this.postFx.bloom.strength = this.bloomStrengthOverride ?? settings.bloomStrength;
+      this.postFx.bloom.radius = this.bloomRadiusOverride ?? settings.bloomRadius;
       this.postFx.bloom.threshold = settings.bloomThreshold;
       (this.postFx.vignette.uniforms.strength as { value: number }).value = settings.vignette;
       (this.postFx.vignette.uniforms.inner as { value: number }).value = settings.vignetteInner;
@@ -749,8 +782,8 @@ export class GameEngine {
     composer.addPass(new RenderPass(this.scene, this.camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      settings.bloomStrength,
-      settings.bloomRadius,
+      this.bloomStrengthOverride ?? settings.bloomStrength,
+      this.bloomRadiusOverride ?? settings.bloomRadius,
       settings.bloomThreshold
     );
     composer.addPass(bloom);
@@ -3016,7 +3049,7 @@ export class GameEngine {
     }
 
     if (this.paused) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderScene();
       return;
     }
 
@@ -3051,7 +3084,7 @@ export class GameEngine {
         this.lobbyHeroRig.root.rotation.y =
           Math.PI + this.lobbySpinOffset + Math.sin(this.elapsed * 0.45) * 0.22;
       }
-      this.renderer.render(this.scene, this.camera);
+      this.renderScene();
       return;
     }
 
@@ -3073,8 +3106,7 @@ export class GameEngine {
       this.elapsed += simDt * (lateSec / rawDt);
       this.updateCombat(simDt * (lateSec / rawDt));
     }
-    if (this.postFx && this.postFx.enabled) this.postFx.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    this.renderScene();
   };
 
   private updateCombat(dt: number): void {

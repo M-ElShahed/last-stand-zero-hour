@@ -64,7 +64,7 @@ test('the shader does the same arithmetic as the function', () => {
 
 test('the engine renders through the chain only when there is one', async () => {
   const engine = await readSource('src/game/GameEngine.ts');
-  assert.match(engine, /if \(this\.postFx && this\.postFx\.enabled\) this\.postFx\.composer\.render\(\);/, 'the composer draws the frame when it exists and is switched on');
+  assert.match(engine, /if \(this\.postFx && this\.postFx\.enabled\) this\.postFx\.composer\.render\(\);\s*else this\.renderer\.render\(this\.scene, this\.camera\);\s*\}/, 'the composer draws the frame when it exists and is switched on');
   assert.match(engine, /else this\.renderer\.render\(this\.scene, this\.camera\);/, 'and the plain renderer when it does not');
   assert.match(engine, /this\.postFx\?\.composer\.dispose\(\);\s*this\.postFx = null;/, 'dropping the tier drops the chain');
   assert.match(engine, /new OutputPass\(\)/, 'tone mapping and colour space come from the OutputPass, or the comparison is against a different curve');
@@ -94,4 +94,13 @@ test('the lights are lights in linear space, and nothing else was raised', async
   const street = await readSource('src/game/cityStreet.ts');
   assert.match(street, /emissiveIntensity: 3 \}/, 'the lamp heads clear the threshold');
   assert.doesNotMatch(street, /emissiveIntensity: 1\.25/, 'and the facades were not raised with them');
+});
+
+test('every frame goes through one render call, and the bloom shape can be swept in a run', async () => {
+  const engine = await readSource('src/game/GameEngine.ts');
+  const direct = (engine.match(/this\.renderer\.render\(this\.scene, this\.camera\)/g) || []).length;
+  assert.equal(direct, 2, `a direct render outside the composer is a frame the pass never sees (found ${direct})`);
+  assert.match(engine, /if \(this\.paused\) \{\s*this\.renderScene\(\);/, 'a paused frame is drawn through the same path - the verifier freezes frames by pausing');
+  assert.match(engine, /setBloomRadius\(radius: number\): void \{\s*this\.bloomRadiusOverride = radius;/, 'radius is adjustable at runtime');
+  assert.match(engine, /this\.postFx\.bloom\.radius = this\.bloomRadiusOverride \?\? settings\.bloomRadius;/, 'a resize keeps the swept value');
 });
