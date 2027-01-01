@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PerkDrop } from '../last-stand/PerkDrop';
 import {
   Activity,
   ArrowLeft,
@@ -1251,6 +1252,21 @@ export default function CrownfallGame({
                 </div>
               </div>
             )}
+          </div>
+
+          {/* The boon chip sits on its own row above the controls, as in Last Stand, and opens the
+              picker only when the player taps it, so a fight is never paused by surprise. */}
+          <div className="perk-drop-row">
+            <PerkDrop
+              ready={hud.perkReady}
+              isAr={isAr}
+              runEnded={Boolean(lastResult)}
+              engine={engineRef.current}
+              onOpen={() => addBreadcrumb('crownfall:perk:open')}
+              onChoose={(id) => addBreadcrumb(`crownfall:perk:${id}`)}
+              label={{ en: 'ROYAL BOON — PICK ONE', ar: 'هدية ملكية — اختر قدرة' }}
+              pickerCopy={{ badgeEn: 'ROYAL BOON', badgeAr: 'هدية ملكية', titleEn: 'Choose a Royal Boon', titleAr: 'اختر قدرة للمعركة' }}
+            />
           </div>
 
           <div className="combat-bottom" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
