@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٣ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٦٢ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -193,6 +193,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "170",
+          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
+          "state": "review"
+        },
         {
           "id": "164",
           "title": "feat: events inside the run, and a fair difficulty curve",
