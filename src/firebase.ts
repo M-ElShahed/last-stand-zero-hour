@@ -16,13 +16,13 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
   getDocs,
   getFirestore,
   limit,
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -32,6 +32,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 import { BESTIARY } from './game/bestiary';
 import { createReadCache } from './shared/readCache';
+import { ACCOUNT_UNREAD, accountDocListener, assertAccountRead } from './platform/accountDoc';
 import { readLeaderboardSnapshot, writeLeaderboardSnapshot, type LeaderboardSnapshot } from './shared/leaderboardSnapshot';
 
 const app = initializeApp(firebaseConfig);
@@ -88,6 +89,11 @@ export function handleFirestoreError(
 
 export function formatSyncError(err: unknown, isAr = false): string {
   const raw = err instanceof Error ? err.message : String(err);
+  if (raw === ACCOUNT_UNREAD) {
+    return isAr
+      ? 'مفيش اتصال بحسابك دلوقتي. العب عادي، وتقدّمك محفوظ على حسابك وهيرجع لما النت يرجع.'
+      : 'Your account cannot be reached right now. Keep playing: your saved progress is safe and comes back with the connection.';
+  }
   try {
     const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
     if (parsed && typeof parsed.error === 'string') {
@@ -440,26 +446,17 @@ export interface AdminDashboardData {
   fetchedAt: string;
 }
 
-export function subscribeToPlayerProfile(
-  uid: string,
-  onData: (profile: PlayerProfileDoc | null) => void,
+/** Listens to the player's own document. "Offline" arrives as an error, never as a missing document. */
+function subscribeToOwnDoc<T>(
+  path: string,
+  onData: (data: T | null) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
-  const path = `playerProfiles/${uid}`;
-  return onSnapshot(
-    doc(db, 'playerProfiles', uid),
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as PlayerProfileDoc;
-        onData({
-          ...data,
-          claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions : [],
-          bestSquadReached: typeof data.bestSquadReached === 'number' ? data.bestSquadReached : 1,
-        });
-      } else {
-        onData(null);
-      }
-    },
+  const { next, stop } = accountDocListener<T>(path, onData, onError);
+  const unsubscribe = onSnapshot(
+    doc(db, path),
+    { includeMetadataChanges: true },
+    next,
     (err) => {
       try {
         handleFirestoreError(err, OperationType.GET, path);
@@ -467,6 +464,29 @@ export function subscribeToPlayerProfile(
         onError(wrapped as Error);
       }
     }
+  );
+  return () => {
+    unsubscribe();
+    stop();
+  };
+}
+
+export function subscribeToPlayerProfile(
+  uid: string,
+  onData: (profile: PlayerProfileDoc | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return subscribeToOwnDoc<PlayerProfileDoc>(
+    `playerProfiles/${uid}`,
+    (data) =>
+      onData(
+        data && {
+          ...data,
+          claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions : [],
+          bestSquadReached: typeof data.bestSquadReached === 'number' ? data.bestSquadReached : 1,
+        }
+      ),
+    onError
   );
 }
 
@@ -653,6 +673,7 @@ export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void
     throw new Error('Authentication required before saving profile.');
   }
   const path = `playerProfiles/${user.uid}`;
+  assertAccountRead(path);
   const payload = sanitizePlayerProfile(profile, user);
   try {
     await setDoc(doc(db, 'playerProfiles', user.uid), payload);
@@ -683,36 +704,40 @@ export async function grantLastStandGold(amount: number): Promise<number> {
   if (granted === 0) return 0;
   const path = `playerProfiles/${user.uid}`;
   try {
-    const snapshot = await getDoc(doc(db, 'playerProfiles', user.uid));
-    // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
-    // gold away silently while the modal still says it was credited, so seed the same profile the
-    // game creates on first launch, inside the create ceilings firestore.rules enforces.
-    const current: PlayerProfileDoc = snapshot.exists()
-      ? (snapshot.data() as PlayerProfileDoc)
-      : {
-          ownerId: user.uid,
-          displayName: (user.displayName || 'Commander').slice(0, 40),
-          gold: 0,
-          highestStage: 1,
-          totalStars: 0,
-          totalKills: 0,
-          endlessBestWave: 0,
-          selectedHeroId: 'marcus',
-          selectedWeaponId: 'ar_m4',
-          unlockedHeroes: ['marcus'],
-          unlockedWeapons: ['ar_m4'],
-          heroLevels: { marcus: 1, elena: 1, tarek: 1, sara: 1 },
-          weaponLevels: { ar_m4: 1, smg_mp5: 1, sg_m870: 1, sr_m24: 1 },
-          stageStars: {},
-          battlePassXp: 0,
-          battlePassClaimedTier: 0,
-          claimedMissions: [],
-          bestSquadReached: 1,
-          updatedAt: new Date().toISOString(),
-        };
-    const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
-    await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(next, user));
-    return next.gold;
+    // A transaction reads the balance from the server, so a stale copy can neither be credited nor written back.
+    const ref = doc(db, 'playerProfiles', user.uid);
+    return await runTransaction(db, async (tx) => {
+      const snapshot = await tx.get(ref);
+      // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
+      // gold away silently while the modal still says it was credited, so seed the same profile the
+      // game creates on first launch, inside the create ceilings firestore.rules enforces.
+      const current: PlayerProfileDoc = snapshot.exists()
+        ? (snapshot.data() as PlayerProfileDoc)
+        : {
+            ownerId: user.uid,
+            displayName: (user.displayName || 'Commander').slice(0, 40),
+            gold: 0,
+            highestStage: 1,
+            totalStars: 0,
+            totalKills: 0,
+            endlessBestWave: 0,
+            selectedHeroId: 'marcus',
+            selectedWeaponId: 'ar_m4',
+            unlockedHeroes: ['marcus'],
+            unlockedWeapons: ['ar_m4'],
+            heroLevels: { marcus: 1, elena: 1, tarek: 1, sara: 1 },
+            weaponLevels: { ar_m4: 1, smg_mp5: 1, sg_m870: 1, sr_m24: 1 },
+            stageStars: {},
+            battlePassXp: 0,
+            battlePassClaimedTier: 0,
+            claimedMissions: [],
+            bestSquadReached: 1,
+            updatedAt: new Date().toISOString(),
+          };
+      const next: PlayerProfileDoc = { ...current, gold: Math.min(9999999, (current.gold || 0) + granted) };
+      tx.set(ref, sanitizePlayerProfile(next, user));
+      return next.gold;
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
     throw err;
@@ -746,6 +771,7 @@ export async function adminResetPlayerProfile(
   }
   const path = `playerProfiles/${user.uid}`;
   try {
+    // Replaces the account on purpose, so it does not wait for the account to be read.
     await deleteDoc(doc(db, 'playerProfiles', user.uid));
     await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(freshProfile, user));
   } catch (err) {
@@ -1162,17 +1188,7 @@ export function subscribeToPlatformProfile(
   onData: (profile: PlatformProfileDoc | null) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
-  return onSnapshot(
-    doc(db, 'platformProfiles', uid),
-    (snap) => onData(snap.exists() ? (snap.data() as PlatformProfileDoc) : null),
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, `platformProfiles/${uid}`);
-      } catch (wrapped) {
-        onError(wrapped as Error);
-      }
-    }
-  );
+  return subscribeToOwnDoc<PlatformProfileDoc>(`platformProfiles/${uid}`, onData, onError);
 }
 
 export async function savePlatformProfile(profile: PlatformProfileDoc): Promise<void> {
@@ -1198,6 +1214,7 @@ export async function savePlatformProfile(profile: PlatformProfileDoc): Promise<
     lastActiveAt: nowIso,
     updatedAt: nowIso,
   };
+  assertAccountRead(`platformProfiles/${user.uid}`);
   await setDoc(doc(db, 'platformProfiles', user.uid), payload).catch((e) => {
     console.warn('Platform profile save skipped:', e);
   });
@@ -1208,17 +1225,7 @@ export function subscribeToHeroTowerProfile(
   onData: (profile: HeroTowerProfileDoc | null) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
-  return onSnapshot(
-    doc(db, 'heroTowerProfiles', uid),
-    (snap) => onData(snap.exists() ? (snap.data() as HeroTowerProfileDoc) : null),
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, `heroTowerProfiles/${uid}`);
-      } catch (wrapped) {
-        onError(wrapped as Error);
-      }
-    }
-  );
+  return subscribeToOwnDoc<HeroTowerProfileDoc>(`heroTowerProfiles/${uid}`, onData, onError);
 }
 
 export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promise<void> {
@@ -1257,6 +1264,7 @@ export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promis
     createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
     updatedAt: nowIso,
   };
+  assertAccountRead(`heroTowerProfiles/${user.uid}`);
   try {
     await setDoc(doc(db, 'heroTowerProfiles', user.uid), payload);
   } catch (err) {
@@ -1297,27 +1305,17 @@ export function subscribeToCrownfallProfile(
   onData: (profile: CrownfallProfileDoc | null) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
-  return onSnapshot(
-    doc(db, 'crownfallProfiles', uid),
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as CrownfallProfileDoc;
-        onData({
+  return subscribeToOwnDoc<CrownfallProfileDoc>(
+    `crownfallProfiles/${uid}`,
+    (data) =>
+      onData(
+        data && {
           ...data,
           claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions : [],
           bestTowersBuilt: typeof data.bestTowersBuilt === 'number' ? data.bestTowersBuilt : 0,
-        });
-      } else {
-        onData(null);
-      }
-    },
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, `crownfallProfiles/${uid}`);
-      } catch (wrapped) {
-        onError(wrapped as Error);
-      }
-    }
+        }
+      ),
+    onError
   );
 }
 
@@ -1387,6 +1385,7 @@ function sanitizeCrownfallProfile(profile: CrownfallProfileDoc, user: User): Cro
 export async function saveCrownfallProfile(profile: CrownfallProfileDoc): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
+  assertAccountRead(`crownfallProfiles/${user.uid}`);
   const payload = sanitizeCrownfallProfile(profile, user);
   try {
     await setDoc(doc(db, 'crownfallProfiles', user.uid), payload);
@@ -1460,17 +1459,7 @@ export function subscribeToCasualProfile<T extends CasualGameProfileDoc>(
   onData: (profile: T | null) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  return onSnapshot(
-    doc(db, collectionName, uid),
-    (snap) => onData(snap.exists() ? (snap.data() as T) : null),
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, `${collectionName}/${uid}`);
-      } catch (wrapped) {
-        onError?.(wrapped as Error);
-      }
-    }
-  );
+  return subscribeToOwnDoc<T>(`${collectionName}/${uid}`, onData, (err) => onError?.(err));
 }
 
 async function saveCasualProfileBase(
@@ -1501,6 +1490,7 @@ async function saveCasualProfileBase(
     createdAt: isIsoString(profile.createdAt) ? profile.createdAt : nowIso,
     updatedAt: nowIso,
   };
+  assertAccountRead(`${collectionName}/${user.uid}`);
   await setDoc(doc(db, collectionName, user.uid), payload).catch((err) => {
     console.warn(`${collectionName} save skipped:`, err);
   });
