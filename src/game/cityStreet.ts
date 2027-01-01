@@ -801,11 +801,11 @@ export function buildCitySegments(segLen: number, cityId: CityId): THREE.Group[]
         if (dark && lit) {
           const hex = spec.lamps!;
           kit.add(tint(new THREE.BoxGeometry(0.5, 0.06, 0.24), hex, 1.6), mat.bulb, [side * 4.2, 6.05, lampZ]);
-          kit.halo(2.6, hex, 0.75, [side * 4.2, 6.0, lampZ + 0.1], this.mat.lampGlow);
-          kit.pool(9, 12, hex, 0.56, side * 2.9, lampZ, 0.03, this.mat.lampGlow);
+          kit.halo(2.6, hex, 0.75, [side * 4.2, 6.0, lampZ + 0.1], mat.lampGlow);
+          kit.pool(9, 12, hex, 0.56, side * 2.9, lampZ, 0.03, mat.lampGlow);
           // The long smear a lamp leaves on a wet road, on the side facing the camera.
-          if (spec.road.pools > 3) kit.pool(1.3, 10, hex, 0.5, side * 3.6, lampZ + 4, 0.04, this.mat.lampGlow);
-          kit.pool(5, 8, hex, 0.7, side * 6.6, lampZ, 0.37, this.mat.lampGlow);
+          if (spec.road.pools > 3) kit.pool(1.3, 10, hex, 0.5, side * 3.6, lampZ + 4, 0.04, mat.lampGlow);
+          kit.pool(5, 8, hex, 0.7, side * 6.6, lampZ, 0.37, mat.lampGlow);
         }
       }
 
