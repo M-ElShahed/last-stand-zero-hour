@@ -35,18 +35,18 @@ export function cfRankSize(kind: CfEnemyKind): number {
 /** The next rank waits while this many enemies are alive, so a long endless wave cannot choke a phone. */
 export const CF_MAX_ALIVE = 180;
 
-/** Stage 1 has one road with every tower on it, so its column marches thicker than a split army. */
-export function cfRoadDensity(stage: number): number {
-  return stage === 1 ? 2.5 : 1;
+/** Stage 1 has one road with every tower on it, so its column marches thicker than a split army, building up over the first waves. */
+export function cfRoadDensity(stage: number, wave: number): number {
+  return stage === 1 ? Math.min(4.6, 0.9 + wave * 0.75) : 1;
 }
 
 /** Spawns a wave sends, not counting its boss. A foot-soldier spawn is a whole rank. */
 export function cfWaveEnemyCount(stage: number, wave: number): number {
-  return Math.round((2 + stage * 0.3 + wave * 5) * cfRoadDensity(stage));
+  return Math.round((2 + stage * 0.3 + wave * 5) * cfRoadDensity(stage, wave));
 }
 
 /** Enemy health correction per stage, from automatic runs: its roads and towers make a stage easier or harder than the curve. */
-const CF_STAGE_HP_TRIM: Record<number, number> = { 1: 1.05, 2: 1.2, 3: 0.95, 5: 0.85, 6: 0.88, 7: 1.1, 8: 0.92, 9: 1.15, 10: 0.74, 13: 0.68 };
+const CF_STAGE_HP_TRIM: Record<number, number> = { 1: 1.05, 2: 1.35, 4: 1.2, 5: 0.8, 6: 0.88, 7: 1.2, 8: 0.87, 9: 1.1, 10: 0.78, 11: 1.05, 12: 1.12, 13: 0.62, 14: 1.07, 15: 1.05 };
 export const cfStageHpTrim = (stage: number): number => CF_STAGE_HP_TRIM[stage] ?? 1;
 
 /** Ranks come in companies: this many close together down one road, then a breather. */

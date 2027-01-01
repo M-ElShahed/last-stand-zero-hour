@@ -73,7 +73,7 @@ export async function simulateCampaign() {
       const airHp = kinds.filter((k) => tactics.isAirEnemy(k)).reduce((s, k) => s + hpOf(k), 0);
       const avgSpeed =
         (kinds.reduce((s, k) => s + balance.CF_ENEMY_STATS[k].speed, 0) / kinds.length) * tuning.speedMultiplier * stage.enemySpeedScale;
-      const spawnTime = ((count - 1) * tuning.spawnInterval) / balance.cfRoadDensity(stage.stage);
+      const spawnTime = ((count - 1) * tuning.spawnInterval) / balance.cfRoadDensity(stage.stage, wave);
 
       // Damage a tower of this kind and level lands on this wave, with armour and air taken into account.
       const towerCapacity = (kind, level) => {

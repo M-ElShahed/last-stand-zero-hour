@@ -46,10 +46,10 @@ test('every stage gets harder: its last wave is the tightest, and no stage is a 
 test('the hero can walk onto every build pad of every stage', async () => {
   const { maps, data } = await loadCrownfall(['cfBalance', 'CrownfallTactics', 'mapLayouts', 'stageTowers', 'data']);
   assert.match(engine, /this\.kingMinZ = Math\.min\(-11\.5, \.\.\.this\.mapLayout\.pads\.map\(\(p\) => p\.z\)\);/);
-  assert.match(engine, /clamp\(this\.kingZ \+ nz \* spd \* dt, this\.kingMinZ, this\.mapLayout\.keep\.z - 1\.2\)/);
+  assert.match(engine, /clamp\(this\.kingZ \+ nz \* spd \* dt, this\.kingMinZ, this\.mapLayout\.keep\.z - 2\.4\)/);
   for (const { stage } of data.CF_STAGES) {
     const { pads, keep } = maps.getCfMapLayout(stage);
-    for (const p of pads) assert.ok(Math.abs(p.x) <= 7.8 && p.z <= keep.z - 1.2 + 1.5, `stage ${stage} ${p.id} at ${p.x},${p.z}`);
+    for (const p of pads) assert.ok(Math.abs(p.x) <= 7.8 && p.z <= keep.z - 2.4 + 1.5, `stage ${stage} ${p.id} at ${p.x},${p.z}`);
   }
 });
 
@@ -58,4 +58,25 @@ test('a company averages the interval it was given, ranks close together and the
   const gaps = Array.from({ length: balance.CF_COMPANY_RANKS }, (_, i) => balance.cfSpawnDelay(1, i));
   assert.ok(Math.abs(gaps.reduce((a, b) => a + b, 0) / gaps.length - 1) < 1e-9);
   assert.ok(Math.max(...gaps) > Math.min(...gaps) * 3);
+});
+
+test('the wall closes every road, stands clear of the courtyard and leaves a gap to every tower', async () => {
+  const { maps, data } = await loadCrownfall(['cfBalance', 'CrownfallTactics', 'mapLayouts', 'stageTowers', 'data']);
+  for (const { stage } of data.CF_STAGES) {
+    const { pads, lanes, keep, plazaRadius } = maps.getCfMapLayout(stage);
+    const wall = pads.find((p) => p.kind === 'wall');
+    assert.ok(wall, `stage ${stage} has a wall`);
+    assert.ok(wall.z < keep.z - plazaRadius, `stage ${stage} wall is outside the courtyard`);
+    for (const { route, width } of lanes) {
+      const i = route.findIndex((p) => p[1] >= wall.z);
+      const [[ax, az], [bx, bz]] = [route[i - 1], route[i]];
+      const x = ax + ((bx - ax) * (wall.z - az)) / (bz - az);
+      assert.ok(Math.abs(x - wall.x) + width / 2 <= wall.span / 2 + 0.01, `stage ${stage} road at ${x} gets past the wall`);
+    }
+    for (const p of pads) {
+      if (p === wall) continue;
+      const clear = Math.abs(p.x - wall.x) - wall.span / 2 >= 1.7 || Math.abs(p.z - wall.z) >= 2;
+      assert.ok(clear, `stage ${stage} ${p.id} touches the wall`);
+    }
+  }
 });

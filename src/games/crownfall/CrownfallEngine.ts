@@ -180,6 +180,7 @@ interface BuildPad {
   shotT: number;
   fireCd: number;
   millCd: number;
+  wallSpan: number;
   wallHp: number;
   wallMaxHp: number;
   targetMode: CfTowerTargetMode;
@@ -1300,13 +1301,14 @@ export class CrownfallEngine {
     hqGroup.add(hqTrimRing);
 
     const hqModelSlot = new THREE.Group();
-    hqModelSlot.position.y = 0.34;
+    // Set back a little, so the bigger keep does not swallow the soldiers at its gate.
+    hqModelSlot.position.set(0, 0.34, 0.7);
     hqGroup.add(hqModelSlot);
 
     // 3D World-Space HQ Health Bar floating above the HQ building
     const hqHpBarGroup = new THREE.Group();
-    hqHpBarGroup.position.set(0, 5.45, 0);
-    hqHpBarGroup.scale.setScalar(0.62);
+    hqHpBarGroup.position.set(0, 8.4, 0.7);
+    hqHpBarGroup.scale.setScalar(0.95);
 
     const hqBadgeCanvas = document.createElement('canvas');
     hqBadgeCanvas.width = 256;
@@ -1377,7 +1379,7 @@ export class CrownfallEngine {
       this.hqModelSlot.remove(this.hqModelSlot.children[0]);
     }
 
-    const castle = crownfallModels.cloneBuilding('castle', 4.9);
+    const castle = crownfallModels.cloneBuilding('castle', 7.8);
     if (castle) {
       castle.rotation.y = Math.PI;
       this.hqModelSlot.add(castle);
@@ -1425,9 +1427,10 @@ export class CrownfallEngine {
     return { icon: '💰', title: 'GOLD MILL', color: '#34d399' };
   }
 
-  private createBuildPad(cfg: { id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[] }): void {
+  private createBuildPad(cfg: { id: string; slotEn: string; slotAr: string; kind: PadKind; x: number; z: number; costs: number[]; span?: number }): void {
     const group = new THREE.Group();
-    group.position.set(cfg.x, 0.04, cfg.z);
+    // Above the courtyard's disc, which used to hide half of the mill's price square.
+    group.position.set(cfg.x, 0.06, cfg.z);
 
     const displayKind = cfg.kind;
     const vis = this.getPadVisuals(displayKind);
@@ -1437,9 +1440,6 @@ export class CrownfallEngine {
       new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
     );
     labelMesh.rotation.x = -Math.PI / 2;
-    // Nudge the label toward the middle of the field. The outer pads sit where the perspective
-    // spreads fastest, so their labels used to run off the screen edge mid-word.
-    labelMesh.position.x = cfg.x < -4.4 ? 0.95 : cfg.x < -3 ? 0.6 : cfg.x > 4.4 ? -0.95 : cfg.x > 3 ? -0.6 : 0;
     group.add(labelMesh);
 
     // Affordability pulse ring around the coin square
@@ -1489,6 +1489,7 @@ export class CrownfallEngine {
       shotT: 1,
       fireCd: 0.2,
       millCd: 4.5,
+      wallSpan: cfg.span ?? 0,
       wallHp: 0,
       wallMaxHp: 0,
       targetMode: 'first',
@@ -1545,9 +1546,19 @@ export class CrownfallEngine {
     const glbBuilding = crownfallModels.cloneBuilding(modelKey, targetH);
     if (glbBuilding) {
       if (pad.kind === 'wall') {
-        glbBuilding.scale.x *= 1.65;
+        // Whole sections side by side, so a wide wall is longer and not stretched.
+        const size = new THREE.Box3().setFromObject(glbBuilding).getSize(new THREE.Vector3());
+        const sections = Math.max(1, Math.round(pad.wallSpan / size.x));
+        const step = pad.wallSpan / sections;
+        glbBuilding.scale.x *= step / size.x;
+        for (let i = 0; i < sections; i++) {
+          const section = i === 0 ? glbBuilding : glbBuilding.clone(true);
+          section.position.x = (i - (sections - 1) / 2) * step;
+          pad.structureGroup.add(section);
+        }
+      } else {
+        pad.structureGroup.add(glbBuilding);
       }
-      pad.structureGroup.add(glbBuilding);
 
       if (pad.level >= 2) this.addTierRing(pad);
       return;
@@ -1557,7 +1568,7 @@ export class CrownfallEngine {
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65 });
 
     if (pad.kind === 'wall') {
-      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.15 + pad.level * 0.32, 0.75), stoneMat);
+      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(pad.wallSpan, 1.15 + pad.level * 0.32, 0.75), stoneMat);
       wMesh.position.y = (1.15 + pad.level * 0.32) / 2;
       pad.structureGroup.add(wMesh);
     } else if (pad.kind === 'mill') {
@@ -2173,12 +2184,12 @@ export class CrownfallEngine {
       if (this.hqShakeTimer > 0) {
         this.hqShakeTimer = Math.max(0, this.hqShakeTimer - dt);
         const shake = Math.sin(nowSec * 55) * 0.16 * (this.hqShakeTimer / 0.25);
-        this.hqGroup.position.x = shake;
+        this.hqGroup.position.x = this.mapLayout.keep.x + shake;
       } else {
-        this.hqGroup.position.x = 0;
+        this.hqGroup.position.x = this.mapLayout.keep.x;
       }
       if (this.hqHpBarGroup) {
-        this.hqHpBarGroup.lookAt(this.camera.position);
+        this.hqHpBarGroup.quaternion.copy(this.camera.quaternion);
       }
     }
 
@@ -2196,7 +2207,7 @@ export class CrownfallEngine {
       const spd = this.currentHero.moveSpeed;
       const fieldHalfWidth = this.fieldHalfWidth();
       this.kingX = THREE.MathUtils.clamp(this.kingX + nx * spd * dt, -fieldHalfWidth, fieldHalfWidth);
-      this.kingZ = THREE.MathUtils.clamp(this.kingZ + nz * spd * dt, this.kingMinZ, this.mapLayout.keep.z - 1.2);
+      this.kingZ = THREE.MathUtils.clamp(this.kingZ + nz * spd * dt, this.kingMinZ, this.mapLayout.keep.z - 2.4);
       this.kingFacing = Math.atan2(nx, nz);
     }
     this.kingRig.root.position.set(this.kingX, 0, this.kingZ);
@@ -2373,7 +2384,7 @@ export class CrownfallEngine {
         this.waveEnemiesLeftToSpawn -= 1;
         const stageNum = this.currentStage?.stage || 1;
         this.spawnTimer = cfSpawnDelay(
-          getWaveTuning(stageNum, this.wave, this.hardcore).spawnInterval / cfRoadDensity(stageNum),
+          getWaveTuning(stageNum, this.wave, this.hardcore).spawnInterval / cfRoadDensity(stageNum, this.wave),
           this.waveEnemiesLeftToSpawn
         );
         const lane = lanes[this.companyLane] || lanes[0];
@@ -2563,8 +2574,8 @@ export class CrownfallEngine {
         }
       }
 
-      // Check central Barricade Wall (collision span matches the 3.6-wide wall mesh). Flyers go over it.
-      if (!e.air && wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex - wallPad.x) < 1.85 && ez > wallPad.z - 1.2 && ez < wallPad.z + 0.4) {
+      // Check central Barricade Wall (it closes every road). Flyers go over it.
+      if (!e.air && wallPad && wallPad.level > 0 && wallPad.wallHp > 0 && Math.abs(ex - wallPad.x) < wallPad.wallSpan / 2 + 0.1 && ez > wallPad.z - 1.2 && ez < wallPad.z + 0.4) {
         animateMedievalEnemy(e.rig, dt, 'attack', nowSec, e.phase);
         if (e.attackCd <= 0) {
           e.attackCd = 0.85;
@@ -2574,7 +2585,7 @@ export class CrownfallEngine {
             wallPad.level = Math.max(0, wallPad.level - 1);
             wallPad.wallHp = wallPad.level > 0 ? 160 * wallPad.level : 0;
             this.refreshPadVisuals(wallPad);
-            this.emitFloating(new THREE.Vector3(0, 2.2, wallPad.z), '🧱 WALL BREACHED!', '#f87171', true);
+            this.emitFloating(new THREE.Vector3(wallPad.x, 2.2, wallPad.z), '🧱 WALL BREACHED!', '#f87171', true);
             this.emitHud();
           }
         }
