@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 
-export type CfCrowdKey = 'raider' | 'shield' | 'runner' | 'archer' | 'wizard';
+export type CfCrowdKey = 'raider' | 'shield' | 'runner' | 'archer' | 'wizard' | 'bat';
 
 export interface CfCrowdModel {
   /** Frame 0 pose, with baked vertex colours. */

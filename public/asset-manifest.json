@@ -1,9 +1,9 @@
 {
-  "version": "a4ed2a8a3a98",
-  "generatedAt": "2027-01-01T21:05:46.592Z",
-  "totalBytes": 25229899,
+  "version": "bef0daa2f5ea",
+  "generatedAt": "2027-01-01T22:02:22.969Z",
+  "totalBytes": 25393553,
   "eagerBytes": 3891816,
-  "lazyBytes": 21338083,
+  "lazyBytes": 21501737,
   "coreBytes": 702952,
   "assets": [
     {
@@ -459,6 +459,14 @@
       "url": "/models/crownfall/crowd/archer.bin?v=b535cbfe13085e4a",
       "hash": "b535cbfe13085e4a",
       "bytes": 302044,
+      "core": false,
+      "lazy": true
+    },
+    {
+      "path": "/models/crownfall/crowd/bat.bin",
+      "url": "/models/crownfall/crowd/bat.bin?v=11c6d56fcddd95d8",
+      "hash": "11c6d56fcddd95d8",
+      "bytes": 163654,
       "core": false,
       "lazy": true
     },

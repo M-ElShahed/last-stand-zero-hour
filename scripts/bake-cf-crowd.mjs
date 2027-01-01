@@ -1,5 +1,6 @@
 /**
- * Bakes KayKit characters (CC0, public/models/crownfall) into the small files Crownfall's
+ * Bakes KayKit characters (CC0, public/models/crownfall) and GreyFrogGames' Flying Bat (CC BY 4.0,
+ * credited in public/models/crownfall/FLYING-BAT-LICENSE.txt) into the small files Crownfall's
  * instanced crowds are drawn from: public/models/crownfall/crowd/<name>.bin.
  *
  * Each file is one merged, simplified mesh, recoloured per vertex (no texture), with its real
@@ -35,7 +36,33 @@ const SPECS = [
   { name: 'runner', file: 'Rogue_Hooded.glb', parts: [...rogue, 'Knife'], clip: 'Running_B', triangles: 1300, recolor: [[isGreen, shade(0xf97316, 2.2)]] },
   { name: 'archer', file: 'Rogue_Hooded.glb', parts: [...rogue, '2H_Crossbow'], clip: '2H_Ranged_Shoot', triangles: 2400, recolor: [[isGreen, shade(0x2563eb, 2.4)]] },
   { name: 'wizard', file: 'Mage.glb', parts: [...mage, '2H_Staff'], clip: 'Spellcast_Shoot', triangles: 2400, recolor: [[isPurple, shade(0x38bdf8, 2.0)]] },
+  // Each part has its own triangle budget and flat colour: the source is black and 40,000 triangles.
+  {
+    name: 'bat', file: '../../../scripts/assets/FlyingBat.glb', clip: 'Fly', scale: 32,
+    paint: {
+      Body002: [260, 0x7a3fc4, 0.0012], Cube007: [140, 0x7a3fc4], Cube007_1: [70, 0xe0559a], Head002: [420, 0x7a3fc4],
+      Sphere002: [90, 0xffffff], Sphere002_1: [160, 0xffd43b], Sphere002_2: [70, 0x1d0f2e], Nose002: [30, 0x1d0f2e],
+      Feet002: [50, 0x3b1d63], WingFrame002: [420, 0x4b2484], Wings002: [384, 0xd63d86],
+    },
+  },
 ];
+
+/**
+ * One index per position, so parts split along texture seams still simplify as one surface. A bigger
+ * `cell` also merges neighbours: the bat's fur is loose tufts the simplifier cannot join by itself.
+ */
+function weld(index, flat, cell = 1e-5) {
+  const first = new Map();
+  const merged = index.map((v) => {
+    const key = [0, 1, 2].map((a) => Math.round(flat[v * 3 + a] / cell)).join();
+    if (!first.has(key)) first.set(key, v);
+    return first.get(key);
+  });
+  return merged.filter((_, i) => {
+    const [a, b, c] = merged.subarray(i - (i % 3), i - (i % 3) + 3);
+    return a !== b && b !== c && a !== c;
+  });
+}
 
 /** The atlases are plain 8-bit, non-interlaced PNGs. */
 function decodePng(buf) {
@@ -100,7 +127,7 @@ async function loadCharacter(file) {
 }
 
 function bake({ gltf, sample }, spec) {
-  const meshes = spec.parts.map((name) => {
+  const meshes = (spec.parts ?? Object.keys(spec.paint)).map((name) => {
     const mesh = gltf.scene.getObjectByName(name);
     if (!mesh?.isMesh) throw new Error(`${spec.file} has no mesh ${name}`);
     return mesh;
@@ -120,17 +147,19 @@ function bake({ gltf, sample }, spec) {
     const { position, uv } = mesh.geometry.attributes;
     const flat = new Float32Array(position.count * 3);
     for (let i = 0; i < position.count; i++) flat.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3);
-    const src = Uint32Array.from(mesh.geometry.index.array);
-    const want = smooth.includes(mesh) ? src.length : Math.floor((src.length * ratio) / 3) * 3;
-    const [kept] = want < src.length ? MeshoptSimplifier.simplify(src, flat, 3, want, 0.08) : [src];
+    const [budget, flatColor, cell] = spec.paint?.[mesh.name] ?? [];
+    let src = Uint32Array.from(mesh.geometry.index.array);
+    if (budget) src = weld(src, flat, cell);
+    const want = budget ? Math.min(budget * 3, src.length) : smooth.includes(mesh) ? src.length : Math.floor((src.length * ratio) / 3) * 3;
+    const [kept] = want < src.length ? MeshoptSimplifier.simplify(src, flat, 3, want, budget ? 1 : 0.08, budget ? ['Prune'] : []) : [src];
     const slot = new Map();
     for (const v of kept) {
       if (!slot.has(v)) {
         slot.set(v, picks.length);
         picks.push([mesh, v]);
-        let c = sample(uv.getX(v), uv.getY(v));
+        let c = flatColor === undefined ? sample(uv.getX(v), uv.getY(v)) : new THREE.Color(flatColor);
         const hsl = c.getHSL({}, THREE.SRGBColorSpace);
-        for (const [match, paint, except] of spec.recolor) if (match(hsl) && !except?.test(mesh.name)) c = paint(hsl.l);
+        for (const [match, paint, except] of spec.recolor ?? []) if (match(hsl) && !except?.test(mesh.name)) c = paint(hsl.l);
         colors.push(...[c.r, c.g, c.b].map((k) => Math.round(Math.min(1, Math.sqrt(k)) * 255)));
       }
       indices.push(slot.get(v));
@@ -160,14 +189,15 @@ function bake({ gltf, sample }, spec) {
   mixer.stopAllAction();
   mixer.uncacheRoot(gltf.scene);
 
-  // Feet on the ground, HEIGHT tall, centred on frame 0.
+  // Feet on the ground, HEIGHT tall, centred on frame 0. A flyer keeps its body at the origin instead.
   let minY = Infinity;
   let maxY = -Infinity;
   for (let i = 1; i < picks.length * 3; i += 3) {
     minY = Math.min(minY, positions[i]);
     maxY = Math.max(maxY, positions[i]);
   }
-  const k = HEIGHT / (maxY - minY);
+  if (spec.scale) minY = 0;
+  const k = spec.scale ?? HEIGHT / (maxY - minY);
   for (let i = 0; i < positions.length; i++) positions[i] = (positions[i] - (i % 3 === 1 ? minY : 0)) * k;
   const range = positions.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 

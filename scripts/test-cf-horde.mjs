@@ -31,6 +31,7 @@ async function loadModel(name) {
 }
 const SOLDIERS = ['raider', 'runner', 'shield'];
 const CREWS = ['archer', 'wizard'];
+const FLYERS = ['bat'];
 
 test('every baked character is light enough for its job', async () => {
   for (const name of [...SOLDIERS, ...CREWS]) {
@@ -41,6 +42,24 @@ test('every baked character is light enough for its job', async () => {
     assert.ok(triangles <= budget, `${name} has ${triangles} triangles`);
     assert.ok(bytes <= 330 * 1024, `${name} is ${bytes} bytes`);
   }
+});
+
+test('the bat is light, flaps its wings and is credited to its author', async () => {
+  for (const name of FLYERS) {
+    const { model, bytes } = await loadModel(name);
+    assert.ok(model.geometry.index.count / 3 <= 2400);
+    assert.ok(bytes <= 200 * 1024);
+    const n = model.geometry.attributes.position.count;
+    const d = model.poses.image.data;
+    assert.ok(d.every(Number.isFinite));
+    let flap = 0;
+    for (let f = 1; f < model.frames; f++) for (let i = 0; i < n; i++) flap = Math.max(flap, Math.abs(d[(f * n + i) * 4 + 1] - d[i * 4 + 1]));
+    assert.ok(flap > 1, `wing tips travel ${flap}`);
+  }
+  // CC BY 4.0: the credit has to ship with the model.
+  const credit = await readSource('public/models/crownfall/FLYING-BAT-LICENSE.txt');
+  assert.match(credit, /GreyFrogGames/);
+  assert.match(credit, /creativecommons\.org\/licenses\/by\/4\.0/);
 });
 
 test('the poses are whole, stand on the ground and really move', async () => {
