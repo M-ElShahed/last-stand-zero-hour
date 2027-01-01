@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٥ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٨٤ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -109,18 +109,23 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "194",
+          "title": "look: round two - the road takes the drop, the rim draws harder, the pool around the hero grows",
+          "state": "review"
+        },
+        {
           "id": "189",
           "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
           "state": "review"
         },
         {
-          "id": "193",
-          "title": "ops: the old Cloud Run addresses stay closed",
+          "id": "192",
+          "title": "docs: Crownfall master plan (v1)",
           "state": "review"
         },
         {
-          "id": "192",
-          "title": "docs: Crownfall master plan (v1)",
+          "id": "193",
+          "title": "ops: the old Cloud Run addresses stay closed",
           "state": "review"
         },
         {
