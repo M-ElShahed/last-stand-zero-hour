@@ -139,11 +139,12 @@ test('leaving a city puts back everything only a city changes', () => {
   }
 });
 
-test('the engine enters the city on a run and leaves it for the lobby', async () => {
+test('a run enters its city, and the lobby stands in the city picked next', async () => {
   const engine = await readFile(path.join(root, 'src/game/GameEngine.ts'), 'utf8');
   assert.match(engine, /this\.applyCity\(activeCity\?\.id \?\? null\)/);
   const lobby = engine.slice(engine.indexOf('public enterLobby()'), engine.indexOf('public setAttachments('));
-  assert.match(lobby, /this\.applyCity\(null\)/);
+  assert.match(lobby, /this\.applyCity\(this\.lobbyCity\)/);
+  assert.match(lobby, /this\.lobbyStreet\.show\(this\.lobbyCity\)/);
 });
 
 const measure = (cityId) => {

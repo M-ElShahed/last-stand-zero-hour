@@ -105,7 +105,6 @@ import {
 } from './data';
 import {
   buildDetailedHighwaySegments,
-  createLobbyStageBackdrop,
   createProceduralEnvMap,
   createSkyBackdrop,
 } from './environment';
@@ -117,6 +116,7 @@ import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilter
 import { explosionHits } from './combatMath';
 import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
 import { heroCardImage } from './heroCards';
+import { LobbyStreet } from './engine/LobbyStreet';
 import { RunEventSystem } from './engine/RunEventSystem';
 import { BlastEffects } from './engine/BlastEffects';
 import { createLaneWarning, updateRoadMark } from './engine/RoadWarnings';
@@ -230,8 +230,10 @@ export class GameEngine {
   private lobbyHeroRig: HumanoidRig | null = null;
   private lobbyHeroDef: HeroDef | null = null;
   private lobbyWeaponDef: WeaponDef | null = null;
-  private lobbyTechRing: THREE.Mesh | null = null;
-  private lobbyAccentStrips: THREE.MeshBasicMaterial[] = [];
+  private lobbyStreet = new LobbyStreet(this.lobbyGroup);
+  private lobbyCity: CityId = 'cairo';
+  /** The lobby's portrait light. It hangs in the lobby's group, so a run never pays for it. */
+  private lobbyKey = new THREE.SpotLight(0xffe2bd, 22, 9, 0.24, 0.9, 1.4);
   private lobbySpinOffset = 0;
 
   private combatGroup = new THREE.Group();
@@ -592,10 +594,18 @@ export class GameEngine {
   }
 
   private setupLobbyEnvironment(): void {
-    const stage = createLobbyStageBackdrop();
-    this.lobbyGroup.add(stage.group);
-    this.lobbyTechRing = stage.ringMesh;
-    this.lobbyAccentStrips = stage.accentStrips;
+    // Low and narrow, so it lands on the hero and passes over the road in front of them.
+    this.lobbyKey.position.set(-2.2, 2.3, 4.6);
+    this.lobbyKey.target.position.set(0, 1.25, 0);
+    this.lobbyGroup.add(this.lobbyKey, this.lobbyKey.target);
+  }
+
+  /** The stage picked in the lobby: its city becomes the lobby's street. */
+  public setLobbyStage(stage: number): void {
+    const city = findCityForCampaignStage(stage)?.id;
+    if (!city || city === this.lobbyCity) return;
+    this.lobbyCity = city;
+    if (this.mode === 'lobby') this.enterLobby();
   }
 
   /** Re-draws the pedestal hero. Called when the selected hero's model finishes loading. */
@@ -653,16 +663,9 @@ export class GameEngine {
     this.combatGroup.visible = false;
     this.clearCombatWorld();
 
-    this.scene.background = new THREE.Color(0x0ea5e9);
-    this.scene.fog = new THREE.FogExp2(0x7dd3fc, 0.012);
-    this.ambientLight.color.setHex(0xffffff);
-    this.ambientLight.intensity = 1.12;
-    this.hemiLight.color.setHex(0xe0f2fe);
-    this.hemiLight.groundColor.setHex(0x64748b);
-    this.hemiLight.intensity = 1.15;
-    this.sunLight.color.setHex(0xfff1d6);
-    this.sunLight.intensity = 2.45;
-    this.applyCity(null);
+    this.applyCity(this.lobbyCity);
+    this.lobbyStreet.show(this.lobbyCity);
+    this.lobbyKey.intensity = this.cityLook?.dark ? 22 : 8;
 
     // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
     this.camera.position.set(0, LOBBY_CAMERA.height, LOBBY_CAMERA.distance);
@@ -698,12 +701,6 @@ export class GameEngine {
     }
 
     this.enterLobby();
-
-    // Tint lobby accent strips & pedestal ring to match active hero's signature color
-    const accentHex = new THREE.Color(hero.accentColor);
-    for (const stripMat of this.lobbyAccentStrips) {
-      stripMat.color.copy(accentHex);
-    }
 
     if (sameShowcase) {
       return;
@@ -761,6 +758,7 @@ export class GameEngine {
     this.paused = false;
     this.runEnded = false;
     this.lobbyGroup.visible = false;
+    this.lobbyStreet.clear();
     this.combatGroup.visible = true;
 
     this.currentStage = params.stage;
@@ -2839,13 +2837,12 @@ export class GameEngine {
     this.elapsed += simDt;
 
     if (this.mode === 'lobby') {
+      // The kerb's props are downloads, and arrive some time after the lobby opens.
+      this.lobbyStreet.show(this.lobbyCity);
       if (this.lobbyHeroRig) {
         animateHeroRig(this.lobbyHeroRig, this.elapsed, 0, 0, false, dt);
         this.lobbyHeroRig.root.rotation.y =
           Math.PI + this.lobbySpinOffset + Math.sin(this.elapsed * 0.45) * 0.22;
-      }
-      if (this.lobbyTechRing) {
-        this.lobbyTechRing.rotation.z = this.elapsed * 0.55;
       }
       this.renderer.render(this.scene, this.camera);
       return;
@@ -4403,6 +4400,7 @@ export class GameEngine {
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
     this.clearCombatWorld();
+    this.lobbyStreet.clear();
     const lobbyGeometries = new Set<THREE.BufferGeometry>();
     const lobbyMaterials = new Set<THREE.Material>();
     const lobbyTextures = new Set<THREE.Texture>();

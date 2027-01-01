@@ -152,10 +152,10 @@ test('the button text is readable on the gold button it sits on', () => {
   };
   const goldRule = styles.slice(styles.indexOf('.mini-btn.gold {'));
   const goldBody = goldRule.slice(0, goldRule.indexOf('}'));
-  // Only the gradient stops sit behind the text; the border colours are beside it, not under it.
+  // Only the fill sits behind the text, flat or gradient; the border colours are beside it, not under it.
   const gradient = (goldBody.match(/background:[^;]+;/) ?? [''])[0];
   const stops = gradient.match(/#[0-9a-fA-F]{6}/g) ?? [];
-  assert.ok(stops.length >= 2, 'the gold button background has to be readable from the stylesheet');
+  assert.ok(stops.length >= 1, 'the gold button background has to be readable from the stylesheet');
 
   const block = styles.slice(styles.indexOf('.attachment-buy {'));
   const rule = block.slice(0, block.indexOf('.attachment-buy:disabled'));

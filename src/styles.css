@@ -66,7 +66,7 @@ body,
   pointer-events: auto;
 }
 
-/* Top Tactical Bar — airy daylight sky glass */
+/* Top Tactical Bar — dark kit, hairline edges */
 .top-bar {
   /* Both groups may shrink, so a long Arabic label cannot push the row off the right edge. */
   padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
@@ -74,8 +74,8 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: #0f2a4e;
-  border-bottom: 1px solid rgba(186, 230, 253, 0.22);
+  background: #12161a;
+  border-bottom: 1px solid rgba(210, 214, 205, 0.22);
 }
 
 .top-bar > div {
@@ -88,12 +88,12 @@ body,
   gap: 6px;
   padding: 6px 12px;
   border-radius: 8px;
-  background: #14304f;
-  border: 1px solid rgba(224, 242, 254, 0.34);
+  background: #1a1f24;
+  border: 1px solid rgba(210, 214, 205, 0.34);
   font-size: 14px;
   font-weight: 800;
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(7, 25, 52, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .pill-gold {
@@ -113,14 +113,14 @@ body,
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  border: 1px solid rgba(224, 242, 254, 0.34);
-  background: #14304f;
+  border: 1px solid rgba(210, 214, 205, 0.34);
+  background: #1a1f24;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 3px 8px rgba(7, 25, 52, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .icon-btn:active {
@@ -136,8 +136,8 @@ body,
   white-space: nowrap;
   padding: 6px 12px;
   border-radius: 8px;
-  border: 1px solid rgba(186, 230, 253, 0.62);
-  background: #0369a1;
+  border: 1px solid rgba(210, 214, 205, 0.62);
+  background: #3b444c;
   color: #ffffff;
   font-family: inherit;
   font-size: 12px;
@@ -146,7 +146,7 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  
 }
 
 .auth-btn.signed {
@@ -177,11 +177,11 @@ body,
 .game-logo {
   margin: 0;
   font-family: 'Rajdhani', 'Cairo', sans-serif;
-  font-size: 21px;
-  font-weight: 900;
-  letter-spacing: 2.8px;
-  color: #ffffff;
-  text-shadow: 0 2px 0 rgba(12, 42, 82, 0.85), 0 4px 16px rgba(2, 80, 145, 0.55);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: #f4f5f1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
   line-height: 1.1;
 }
 
@@ -189,22 +189,15 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  border: 1.5px solid #a7f3d0;
-  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
-  color: #ffffff;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(134, 239, 172, 0.5);
+  background: #16241b;
+  color: #bbf7d0;
   font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 900;
+  font-size: 12px;
+  font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  animation: gentleBounce 1.8s ease-in-out infinite;
-}
-
-@keyframes gentleBounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
 }
 
 /*
@@ -268,9 +261,9 @@ body,
   gap: 7px;
   padding: 4px 12px;
   border-radius: 8px;
-  background: #14304f;
-  border: 1px solid rgba(224, 242, 254, 0.34);
-  box-shadow: 0 4px 12px rgba(7, 25, 52, 0.32);
+  background: #1a1f24;
+  border: 1px solid rgba(210, 214, 205, 0.34);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
 }
 
 .hero-dot {
@@ -303,23 +296,23 @@ body,
   font-size: 11px;
   color: #ffffff;
   font-weight: 700;
-  text-shadow: 0 1px 6px rgba(7, 25, 52, 0.9);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 .spin-hint {
   font-size: 10.5px;
-  color: #e0f2fe;
+  color: #e8eae4;
   font-weight: 700;
   opacity: 0.92;
 }
 
-/* Flattened Maritime-Blue Dock: one opaque surface, 8px radius, hairline border, no blur. */
+/* The dock: one opaque surface, 8px radius, hairline border, no blur. */
 .lobby-dock {
-  background: #14304f;
-  border: 1px solid rgba(186, 230, 253, 0.28);
+  background: #1a1f24;
+  border: 1px solid rgba(210, 214, 205, 0.28);
   border-radius: 8px;
   padding: 11px;
-  box-shadow: 0 10px 26px rgba(7, 25, 52, 0.42);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
 }
 
 .lobby-dock.tall {
@@ -359,10 +352,10 @@ body,
 .chip {
   flex: 1;
   padding: 6px 6px;
-  border-radius: 10px;
-  border: 1px solid rgba(186, 230, 253, 0.24);
-  background: #1e4476;
-  color: #e0f2fe;
+  border-radius: 8px;
+  border: 1px solid rgba(210, 214, 205, 0.24);
+  background: #2a3138;
+  color: #e8eae4;
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 800;
@@ -373,10 +366,10 @@ body,
 .chip.active {
   /* White at 11.5px/800 measured 4.04:1 on the old gradient (#38bdf8 to #0284c7), under the 4.5
      AA floor, because the label sits on the chip fill and not on the dock fill behind it. */
-  background: #0369a1;
-  border-color: #bae6fd;
+  background: #565f2e;
+  border-color: #c9cdc2;
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.38);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .hc-toggle {
@@ -384,10 +377,10 @@ body,
   align-items: center;
   gap: 4px;
   padding: 6px 9px;
-  border-radius: 10px;
-  border: 1px solid rgba(186, 230, 253, 0.28);
-  background: rgba(30, 68, 118, 0.68);
-  color: #e0f2fe;
+  border-radius: 8px;
+  border: 1px solid rgba(210, 214, 205, 0.28);
+  background: rgba(38, 44, 50, 0.68);
+  color: #e8eae4;
   font-family: inherit;
   font-size: 11px;
   font-weight: 800;
@@ -411,9 +404,9 @@ body,
 
 .stage-btn {
   padding: 7px 3px;
-  border-radius: 11px;
-  border: 1px solid rgba(186, 230, 253, 0.24);
-  background: rgba(29, 66, 114, 0.72);
+  border-radius: 8px;
+  border: 1px solid rgba(210, 214, 205, 0.24);
+  background: rgba(38, 44, 50, 0.72);
   color: #ffffff;
   font-family: inherit;
   display: flex;
@@ -483,7 +476,7 @@ body,
   gap: 6px;
   margin: 0 0 8px;
   padding: 6px 9px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px dashed rgba(148, 163, 184, 0.42);
   background: rgba(15, 23, 42, 0.7);
   color: #cbd5e1;
@@ -527,11 +520,11 @@ body,
   flex: 0 0 auto;
   width: 58px;
   padding: 6px 3px 5px;
-  border-radius: 12px;
-  border: 1px solid rgba(186, 230, 253, 0.22);
+  border-radius: 8px;
+  border: 1px solid rgba(210, 214, 205, 0.22);
   /* Opaque on purpose: the route line runs behind the tiles at the name row, and a translucent
      tile turned that line into a strike-through on every city name. */
-  background: #0f213a;
+  background: #15191d;
   color: #ffffff;
   font-family: inherit;
   display: flex;
@@ -546,7 +539,7 @@ body,
 .city-node-stage {
   font-size: 9px;
   font-weight: 900;
-  color: #93c5fd;
+  color: #b4baaa;
   letter-spacing: 0.4px;
 }
 
@@ -582,7 +575,7 @@ body,
   height: 15px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.45);
-  background: #0b1729;
+  background: #0d1012;
   color: #cbd5e1;
 }
 
@@ -590,7 +583,7 @@ body,
   border-color: #fde047;
   /* An opaque base under the amber wash: a translucent selected tile let the route line show
      through the city name. */
-  background-color: #1c3554;
+  background-color: #2b2a20;
   background-image: linear-gradient(180deg, rgba(251, 191, 36, 0.34), rgba(217, 119, 6, 0.42));
   box-shadow: 0 0 12px rgba(251, 191, 36, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
@@ -660,7 +653,7 @@ body,
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid rgba(148, 163, 184, 0.3);
   background: rgba(15, 23, 42, 0.82);
   color: #e2e8f0;
@@ -684,17 +677,16 @@ body,
   gap: 8px;
 }
 
-/* 3D Beveled Tactile Arcade CTA Buttons */
+/* The two ways into a run. Flat, and only one of them is bright. */
 .btn-primary {
   flex: 1;
-  padding: 11px 14px;
-  border-radius: 13px;
-  border: 1px solid #fef08a;
-  border-bottom: 4px solid #b45309;
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #d97706 100%);
-  color: #1c1404;
+  padding: 14px;
+  border-radius: 8px;
+  border: 0;
+  background: #e5a11c;
+  color: #17130a;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.4px;
   cursor: pointer;
@@ -702,37 +694,32 @@ body,
   align-items: center;
   justify-content: center;
   gap: 7px;
-  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.65);
   transition: transform 0.08s ease;
 }
 
 .btn-primary:active {
   transform: translateY(2px);
-  border-bottom-width: 2px;
 }
 
 .btn-secondary {
-  padding: 10px 14px;
-  border-radius: 13px;
-  border: 1px solid #bae6fd;
-  border-bottom: 4px solid #0369a1;
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  color: #ffffff;
+  padding: 13px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(210, 214, 205, 0.34);
+  background: #2a3138;
+  color: #f4f5f1;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  box-shadow: 0 5px 14px rgba(2, 132, 199, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   transition: transform 0.08s ease;
 }
 
 .btn-secondary:active {
   transform: translateY(2px);
-  border-bottom-width: 2px;
 }
 
 /* Horizontal Live-Preview Roster Strip (Heroes & Armory) */
@@ -770,10 +757,10 @@ body,
 
 .roster-tile {
   padding: 8px 4px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(186, 230, 253, 0.24);
-  background: rgba(29, 66, 114, 0.78);
-  color: #f0f9ff;
+  border-radius: 8px;
+  border: 1.5px solid rgba(210, 214, 205, 0.24);
+  background: rgba(38, 44, 50, 0.78);
+  color: #f4f5f1;
   font-family: inherit;
   display: flex;
   flex-direction: column;
@@ -813,7 +800,7 @@ body,
 
 .roster-state {
   font-size: 10px;
-  color: #bae6fd;
+  color: #c9cdc2;
   font-weight: 800;
 }
 
@@ -827,9 +814,9 @@ body,
   justify-content: space-between;
   gap: 10px;
   padding: 9px 11px;
-  border-radius: 13px;
-  background: rgba(12, 34, 66, 0.72);
-  border: 1px solid rgba(186, 230, 253, 0.24);
+  border-radius: 8px;
+  background: rgba(13, 16, 19, 0.72);
+  border: 1px solid rgba(210, 214, 205, 0.24);
 }
 
 .detail-info {
@@ -839,7 +826,7 @@ body,
 
 .detail-ult {
   font-size: 11.5px;
-  color: #f0f9ff;
+  color: #f4f5f1;
   font-weight: 700;
   line-height: 1.3;
   display: -webkit-box;
@@ -868,15 +855,15 @@ body,
   justify-content: space-between;
   gap: 10px;
   padding: 9px 11px;
-  border-radius: 13px;
-  border: 1px solid rgba(186, 230, 253, 0.24);
-  background: rgba(25, 58, 102, 0.84);
+  border-radius: 8px;
+  border: 1px solid rgba(210, 214, 205, 0.24);
+  background: rgba(30, 35, 40, 0.84);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .tactical-card.active {
   border-color: rgba(110, 231, 183, 0.78);
-  background: linear-gradient(180deg, rgba(16, 185, 129, 0.24) 0%, rgba(15, 52, 86, 0.9) 100%);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.24) 0%, rgba(26, 31, 35, 0.9) 100%);
   box-shadow: 0 0 14px rgba(16, 185, 129, 0.24);
 }
 
@@ -896,7 +883,7 @@ body,
 
 .card-sub {
   font-size: 11px;
-  color: #bae6fd;
+  color: #c9cdc2;
   margin-top: 2px;
 }
 
@@ -912,8 +899,8 @@ body,
   flex: 1;
   height: 8px;
   border-radius: 999px;
-  background: rgba(7, 22, 44, 0.72);
-  border: 1px solid rgba(186, 230, 253, 0.24);
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(210, 214, 205, 0.24);
   overflow: hidden;
 }
 
@@ -926,7 +913,7 @@ body,
 .mission-progress-label {
   font-size: 10.5px;
   font-weight: 900;
-  color: #e0f2fe;
+  color: #e8eae4;
   min-width: 34px;
   text-align: end;
 }
@@ -943,9 +930,9 @@ body,
   font-weight: 800;
   padding: 2px 7px;
   border-radius: 7px;
-  background: rgba(12, 34, 66, 0.68);
-  border: 1px solid rgba(186, 230, 253, 0.2);
-  color: #f0f9ff;
+  background: rgba(13, 16, 19, 0.68);
+  border: 1px solid rgba(210, 214, 205, 0.2);
+  color: #f4f5f1;
 }
 
 .card-actions {
@@ -957,10 +944,10 @@ body,
 
 .mini-btn {
   padding: 6px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(186, 230, 253, 0.32);
-  border-bottom: 3px solid rgba(7, 25, 52, 0.72);
-  background: linear-gradient(180deg, rgba(37, 79, 134, 0.95) 0%, rgba(23, 55, 98, 0.98) 100%);
+  border-radius: 8px;
+  border: 1px solid rgba(210, 214, 205, 0.32);
+  border-bottom: 3px solid rgba(0, 0, 0, 0.72);
+  background: #333b43;
   color: #ffffff;
   font-family: inherit;
   font-size: 11px;
@@ -974,9 +961,9 @@ body,
 }
 
 .mini-btn.gold {
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 60%, #d97706 100%);
-  border-color: #fef08a;
-  border-bottom: 3px solid #b45309;
+  background: #e5a11c;
+  border-color: #e5a11c;
+  border-bottom: 3px solid #96660b;
   color: #1c1404;
 }
 
@@ -1013,21 +1000,21 @@ body,
   grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
-  background: #0f2a4e;
-  border-top: 1px solid rgba(186, 230, 253, 0.28);
-  box-shadow: 0 -4px 16px rgba(7, 25, 52, 0.35);
+  background: #12161a;
+  border-top: 1px solid rgba(210, 214, 205, 0.28);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
 }
 
 .nav-item {
   position: relative;
   border: none;
   background: transparent;
-  color: #bae6fd;
+  color: #c9cdc2;
   font-family: inherit;
   font-size: 10.5px;
   font-weight: 800;
   padding: 6px 2px;
-  border-radius: 11px;
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;

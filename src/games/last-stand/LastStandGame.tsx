@@ -733,6 +733,13 @@ export default function LastStandGame(props: GameShellProps) {
     });
   }, [selectedStage, tab]);
 
+  // The lobby stands on the picked stage's street. Waiting a beat keeps a fast swipe along the rail from
+  // building every city it passes.
+  useEffect(() => {
+    const timer = window.setTimeout(() => engineRef.current?.setLobbyStage(selectedStage), 220);
+    return () => window.clearTimeout(timer);
+  }, [selectedStage]);
+
   const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number) => {
     if (!modelsReady || !profileReady) return;
     sound.unlock();

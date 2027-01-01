@@ -145,8 +145,8 @@ const combat = measure(combatScene);
 // that did nothing, since the lamp's own light was already there. Nothing may raise this number. Each one is a separate submission with its own matrix and material, and
 // 20 materials means 20 shader states before a single zombie is drawn. Nothing may raise it.
 //
-// This number used to be 163 because the measurement added `buildOutpostProps()`, which is lobby
-// geometry: it is called from `createLobbyStageBackdrop()` and from no combat path. It was 15 draw
+// This number used to be 163 because the measurement added the old lobby's props, which no combat
+// path ever drew. It was 15 draw
 // calls, 412 triangles and 6 materials of headroom nobody earned, in a budget about the frame the
 // player's device draws. The lobby keeps its own test; this one measures a fight.
 //
