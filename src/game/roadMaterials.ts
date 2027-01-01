@@ -18,12 +18,6 @@ export const SIDEWALK_PROFILE: SurfaceProfile = { roughness: 0.84, metalness: 0 
 export const BARRIER_PROFILE: SurfaceProfile = { roughness: 0.58, metalness: 0.35 };
 /** Painted steel lamp posts and sign poles. */
 export const POLE_PROFILE: SurfaceProfile = { roughness: 0.3, metalness: 0.82 };
-/**
- * Asphalt, wet or dry, which the road builder already keys off the act and the city theme.
- *
- * Lowered from 0.82/0.55 on the first look pass. At 0.82 the road returned no specular at all under
- * the sun, so it read as painted card from the bottom of the frame to the horizon. 0.62 is still
- * asphalt - a mirror would be 0.1 - but it now takes a streak, and the wet variant is glossier still.
- */
-export const ROAD_PROFILE: SurfaceProfile = { roughness: 0.62, metalness: 0.18 };
-export const ROAD_PROFILE_WET: SurfaceProfile = { roughness: 0.44, metalness: 0.3 };
+/** Asphalt, wet or dry, which the road builder already keys off the act and the city theme. */
+export const ROAD_PROFILE: SurfaceProfile = { roughness: 0.82, metalness: 0.1 };
+export const ROAD_PROFILE_WET: SurfaceProfile = { roughness: 0.55, metalness: 0.22 };
