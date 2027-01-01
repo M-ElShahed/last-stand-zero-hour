@@ -96,7 +96,8 @@ import { requestAttachmentPurchase } from '../../game/armoryPurchaseFlow';
 import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
-import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { HARDCORE_GOLD_MULTIPLIER, MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { heroCardUrl } from '../../game/heroCards';
 import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { runProfileSave } from '../../platform/profileSave';
 import { createSerialQueue } from '../../platform/saveQueue';
@@ -1645,10 +1646,7 @@ export default function LastStandGame(props: GameShellProps) {
                             className={`roster-tile ${isSel ? 'selected' : ''} ${!isUnl ? 'locked' : ''}`}
                             onClick={() => setPreviewHeroId(item.id)}
                           >
-                            <span
-                              className="roster-swatch"
-                              style={{ background: item.accentColor }}
-                            />
+                            <img className="roster-card" src={heroCardUrl(item.id)} alt="" width={420} height={560} />
                             <span className="roster-name">
                               {isAr
                                 ? item.id === 'marcus'
@@ -2386,7 +2384,7 @@ export default function LastStandGame(props: GameShellProps) {
                 {hud.overdriveSec > 0 && (
                   <span className="is-hot">{isAr ? 'أوفردرايف' : 'OVERDRIVE'} {hud.overdriveSec}s</span>
                 )}
-                {hud.hardcore && <span className="is-bad">{isAr ? 'هاردكور' : 'HARDCORE'} 2×</span>}
+                {hud.hardcore && <span className="is-bad">{isAr ? 'هاردكور' : 'HARDCORE'} {HARDCORE_GOLD_MULTIPLIER}×</span>}
                 {hud.mutatorId !== 'none' && (
                   <span style={{ color: hud.mutatorColorHex }}>{isAr ? hud.mutatorLabelAr : hud.mutatorLabelEn}</span>
                 )}
@@ -2394,6 +2392,15 @@ export default function LastStandGame(props: GameShellProps) {
               </div>
             )}
           </div>
+
+          {/* A teammate joining lands as their card, over the verge and not the road. */}
+          {hud.recruitId && (
+            <div key={hud.recruitId} className="recruit-card" role="status">
+              <img src={heroCardUrl(hud.recruitId)} alt="" width={420} height={560} />
+              <b>{getHeroById(hud.recruitId as HeroId)[isAr ? 'nameAr' : 'nameEn']}</b>
+              <span>{isAr ? 'انضم للفرقة' : 'Joined'}</span>
+            </div>
+          )}
 
           {/*
             The bottom of the screen is one stack: the drop chip on its own row, then the controls.

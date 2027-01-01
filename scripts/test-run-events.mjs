@@ -85,3 +85,14 @@ test('zombies nobody had time to meet do not cost stars', async () => {
   assert.match(engine, /enemiesFaced = Math\.max\(this\.kills, this\.enemiesSpawned - this\.zombies\.filter\(\(z\) => !z\.dying\)\.length\)/);
   assert.equal(engine.match(/enemiesSpawned: enemiesFaced/g)?.length, 2, 'the stars and the result screen must agree');
 });
+
+test('every hero has a card picture, small enough to arrive before the first gate', async () => {
+  const { stat } = await import('node:fs/promises');
+  const data = await readSource('src/game/data.ts');
+  const ids = [...data.slice(data.indexOf('export const HEROES')).matchAll(/id: '(\w+)',\s*nameAr: [^\n]*\s*nameEn: [^\n]*\s*roleAr:/g)].map((m) => m[1]);
+  assert.equal(ids.length, 5);
+  for (const id of ids) {
+    const file = await stat(new URL(`../public/assets/heroes/${id}.webp`, import.meta.url));
+    assert.ok(file.size > 2000 && file.size < 40_000, `${id} is ${file.size} bytes`);
+  }
+});

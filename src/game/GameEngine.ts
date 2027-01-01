@@ -116,6 +116,7 @@ import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSe
 import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
 import { explosionHits } from './combatMath';
 import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
+import { heroCardImage } from './heroCards';
 import { RunEventSystem } from './engine/RunEventSystem';
 import { BlastEffects } from './engine/BlastEffects';
 import { createLaneWarning, updateRoadMark } from './engine/RoadWarnings';
@@ -332,6 +333,8 @@ export class GameEngine {
   private nextEventTimer = 1.6;
   private nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
   private firstGateSpawned = false;
+  /** The teammate who has just joined, and until when their card is shown. */
+  private recruit: { heroId: string; until: number } | null = null;
   /** Share of each hit the player actually takes on this stage. */
   private damageEase = 1;
   private runEvents = this.createRunEvents();
@@ -844,6 +847,9 @@ export class GameEngine {
       : [];
     this.lastOpener = this.eventPlan[0]?.id ?? this.lastOpener;
     this.lastEventId = undefined;
+    this.recruit = null;
+    // Their pictures are on the recruit gates, so they are fetched before the first gate is.
+    for (const hero of params.squadHeroes ?? []) heroCardImage(hero.id);
     this.nextEndlessEventAt = ENDLESS_EVENT_EVERY_SEC;
     this.bossSpawned = false;
     this.bossEntity = null;
@@ -1296,6 +1302,7 @@ export class GameEngine {
     rig.root.position.set(this.playerX, 0, PLAYER_Z + 1.3);
     rig.root.visible = true;
     this.squadRigs.push(rig);
+    this.recruit = { heroId: hero.id, until: this.runTime + 2 };
     this.refreshSquadPerks();
     this.bestSquad = Math.max(this.bestSquad, 1 + this.squadRigs.length);
   }
@@ -1715,6 +1722,16 @@ export class GameEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
 
+    // A recruit gate is the hero's card: their picture on the left, their name and perk beside it.
+    const portrait = gate.heroId
+      ? heroCardImage(gate.heroId, () => {
+          if (this.gates.includes(gate) && !gate.triggered) this.redrawGateCanvas(gate);
+        })
+      : null;
+    if (portrait) ctx.drawImage(portrait, 52, 44, 306, 316, 9, 9, 118, 122);
+    const textLeft = portrait ? 134 : 0;
+    const textX = (textLeft + canvas.width) / 2;
+
     const isAr = this.language === 'ar';
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
     const lockMax = gate.lockMaxHp ?? 0;
@@ -1752,7 +1769,7 @@ export class GameEngine {
     // The sign is a fixed width but the labels are not: "TRAP -5" / "JAM + -35HP" run past the
     // edge at a fixed size. Measure each line and step its own font size down until it fits, so a
     // short label keeps its full weight instead of everything shrinking to the longest one.
-    const maxTextWidth = canvas.width - 28;
+    const maxTextWidth = canvas.width - textLeft - (portrait ? 18 : 28);
     const fittedFont = (text: string, startSize: number, minSize: number): string => {
       let size = startSize;
       for (;;) {
@@ -1766,15 +1783,15 @@ export class GameEngine {
     // Lit lettering on a dark sign: the big line carries the colour the gate leans to.
     ctx.font = fittedFont(bigText, 78, 34);
     ctx.fillStyle = positive ? '#a7f3d0' : '#fecaca';
-    ctx.fillText(bigText, canvas.width / 2, stateText ? 66 : 76);
+    ctx.fillText(bigText, textX, stateText ? 66 : 76);
     if (stateText) {
       ctx.font = fittedFont(stateText, 26, 20);
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(stateText, canvas.width / 2, 94);
+      ctx.fillText(stateText, textX, 94);
     }
-    ctx.font = fittedFont(subText, 38, 23);
+    ctx.font = fittedFont(subText, 38, portrait ? 17 : 23);
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(subText, canvas.width / 2, 122);
+    ctx.fillText(subText, textX, 122);
 
     // A lock that only says "LOCKED" gives no sense of how much ammo it costs. The bar under the
     // label drains with every hit, so a player can decide to commit or walk away before the break.
@@ -2763,6 +2780,7 @@ export class GameEngine {
         mutator: this.mutator,
         perkReady: this.perkOfferPending,
         event: this.runEvents.hud(),
+        recruitId: this.recruit && this.runTime < this.recruit.until ? this.recruit.heroId : null,
       })
     );
   }

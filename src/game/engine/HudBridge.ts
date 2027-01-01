@@ -56,6 +56,8 @@ export interface CombatHudSnapshot {
   objectiveEnabled: boolean;
   /** The event running on the road, or its result for a moment after. */
   event: RunEventHud | null;
+  /** The hero who joined the squad a moment ago. */
+  recruitId: string | null;
   /** Rounds left in the magazine, and its size, for the ammo readout. */
   ammoInMagazine: number;
   ammoMagazineSize: number;
@@ -120,6 +122,7 @@ export interface HudSource {
   /** A perk drop is owed: the HUD shows the chip that opens the picker. */
   perkReady?: boolean;
   event?: RunEventHud | null;
+  recruitId?: string | null;
 }
 
 
@@ -213,5 +216,6 @@ export function buildHudSnapshot(src: HudSource): CombatHudSnapshot {
     mutatorColorHex: (src.mutator ?? MUTATORS.none).colorHex,
     perkReady: Boolean(src.perkReady),
     event: src.event ?? null,
+    recruitId: src.recruitId ?? null,
   };
 }
