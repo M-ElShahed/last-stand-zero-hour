@@ -3,6 +3,7 @@ import { findCityForCampaignStage, type CityId } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
 import { ULTIMATE_VFX, ultimateBurstPlan, type GraphicsTier, type UltimateBurstPlan } from './ultimateVfx';
+import { allowedKick, killFeedbackFor, weakestUltimateShake } from './hitFeedback';
 import { damageElementFor, damageNumberStyle } from './damageNumbers';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
@@ -2380,7 +2381,11 @@ export class GameEngine {
       }
       sound.playZombieDeath();
       // A kill gets a beat of stillness before the body moves: the hit lands, then the fall.
-      this.vfxHitStop.trigger(z.type === 'boss' ? 0.085 : 0.042, 0.08);
+      const feedback = killFeedbackFor(z.type === 'boss' ? 'boss' : z.type);
+      this.vfxHitStop.trigger(feedback.stall, 0.08);
+      // A kill flinches the frame; an ultimate is still the loudest thing in the game.
+      const kick = allowedKick(feedback.kick, weakestUltimateShake(ULTIMATE_VFX));
+      this.shakeIntensity = Math.max(this.shakeIntensity, kick);
       if (z.type !== 'bloater' && z.type !== 'spitter') {
         this.decalPool.spawnDecal(
           z.rig.root.position.x,
