@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٥٩ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٥٨ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -193,6 +193,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "174",
+          "title": "feat: the hero's card hangs on every squad gate, big enough to read on the road",
+          "state": "review"
+        },
         {
           "id": "171",
           "title": "Endless idle: one drag per pointer, not one flag for all of them",
