@@ -10,6 +10,7 @@ import {
   type WeaponShape,
 } from './weaponGeometry';
 import type { HeroDef, WeaponDef } from './data';
+import { heroBodyTint, heroSurfaceFor } from './heroSurface';
 import { modelStore } from './modelLoader';
 import { SHADOW_PLANE, shadowTransform } from './unitShadow';
 import { repaintedMap } from './repaint';
@@ -403,6 +404,27 @@ function nourShirtMap(tex: THREE.Texture): THREE.Texture {
   });
 }
 
+/** One shared radial dark disc for the ground under the hero; a texture per hero would be waste. */
+let groundShadeMat: THREE.MeshBasicMaterial | null = null;
+function groundShadeMaterial(): THREE.MeshBasicMaterial {
+  if (groundShadeMat) return groundShadeMat;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(0,0,0,0.78)');
+  gradient.addColorStop(0.5, 'rgba(0,0,0,0.42)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  groundShadeMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0.9 });
+  return groundShadeMat;
+}
+
 export function createHeroRig(
   hero: HeroDef,
   weapon: WeaponDef,
@@ -422,6 +444,18 @@ export function createHeroRig(
     contactShadow.scale.set(shape.scaleX, shape.scaleZ, 1);
   }
   root.add(contactShadow);
+
+  // A soft dark pool under the hero, for the main hero only. The sun lights the road to nearly the
+  // hero's own value, so his edge has nothing to be an edge against; a rim light alone cannot fix
+  // that, because a rim is only visible where it meets something darker. This is that darker thing,
+  // and it is local - the road stays as bright as the city theme wants it everywhere else.
+  if (!isSquadmate) {
+    const groundShade = new THREE.Mesh(new THREE.CircleGeometry(1.6, 28), groundShadeMaterial());
+    groundShade.rotation.x = -Math.PI / 2;
+    groundShade.position.y = 0.02;
+    groundShade.renderOrder = 1;
+    root.add(groundShade);
+  }
 
   // Prefer each Hero's UNIQUE rigged 3D GLB model when loaded, including for unlocked squadmates.
   // No cross-hero substitution: if this hero's GLB is not here yet, the procedural rig below is
@@ -466,10 +500,13 @@ export function createHeroRig(
               if (mat.emissive) mat.emissive.setHex(0x000000);
               mat.emissiveIntensity = 1;
               if (mat.map) mat.map = heavy ? tarekMap(mat.map) : coolTintedMap(mat.map);
-              mat.color.setHex(isSquadmate ? 0xd8e2e2 : 0xffffff);
-              mat.roughness = heavy ? 0.62 : 0.74;
-              mat.metalness = heavy ? 0.18 : 0.04;
-              mat.envMapIntensity = 1.0;
+              // One response over the whole body is what made the rig read as grey plastic: armour,
+              // cloth and boots all reflecting like cloth. The split comes from the mesh name.
+              const surface = heroSurfaceFor(meshName, heavy);
+              mat.color.setHex(heroBodyTint(surface.tint));
+              mat.roughness = surface.roughness;
+              mat.metalness = surface.metalness;
+              mat.envMapIntensity = surface.metalness > 0.3 ? 1.4 : 0.9;
             }
           } else if (hero.id === 'elena') {
             if (/outfit_(top|bottom|footwear)/.test(meshName) && mat.map) mat.map = elenaClothMap(mat.map);

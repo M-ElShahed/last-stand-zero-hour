@@ -10,6 +10,11 @@
  *
  * Every number that existed before is unchanged here, so the only visual delta from wiring this in
  * is the rim. Anything else (exposure, the warm/cool balance) is a capture decision, not a blind one.
+ *
+ * First look pass: the lobby rim went from 0.75 to 1.05 and up from y 9 to 11. In the 390 capture the
+ * hero was pale on a pale road with no line between them, and a rim only reads against a dark - the
+ * ground shade in characterMesh.ts is the other half of that change. It stays below the combat rim,
+ * which is the one that has to survive being far back in a fight.
  */
 
 export interface LightSpec {
@@ -30,7 +35,7 @@ export const FILL_LIGHT: LightSpec = { color: 0x7dd3fc, intensity: 0.95, positio
  * outline of a dark rig against a dark road without lighting the face of it. (A light on the camera
  * side would be a second fill and would flatten the frame.) Dimmer than the key on purpose.
  */
-export const RIM_LIGHT: LightSpec = { color: 0xbfe8ff, intensity: 0.75, position: [-4, 9, -18] };
+export const RIM_LIGHT: LightSpec = { color: 0xbfe8ff, intensity: 1.05, position: [-4, 11, -18] };
 
 /**
  * The same light, for combat.
