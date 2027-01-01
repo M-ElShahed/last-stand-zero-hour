@@ -64,7 +64,7 @@ test('the shader does the same arithmetic as the function', () => {
 
 test('the engine renders through the chain only when there is one', async () => {
   const engine = await readSource('src/game/GameEngine.ts');
-  assert.match(engine, /if \(this\.postFx && this\.postFx\.enabled\) this\.postFx\.composer\.render\(\);/, 'the composer draws the frame when it exists and is switched on');
+  assert.match(engine, /if \(this\.postFx && this\.postFx\.enabled\) this\.postFx\.composer\.render\(\);\s*else this\.renderer\.render\(this\.scene, this\.camera\);\s*\}/, 'the composer draws the frame when it exists and is switched on');
   assert.match(engine, /else this\.renderer\.render\(this\.scene, this\.camera\);/, 'and the plain renderer when it does not');
   assert.match(engine, /this\.postFx\?\.composer\.dispose\(\);\s*this\.postFx = null;/, 'dropping the tier drops the chain');
   assert.match(engine, /new OutputPass\(\)/, 'tone mapping and colour space come from the OutputPass, or the comparison is against a different curve');
@@ -148,4 +148,13 @@ test('a player can ask for the pass on a tier that does not build one, and the g
   const forced = postFxFor('low', true);
   assert.equal(forced.enabled, true, 'an explicit yes gives it one');
   assert.equal(forced.bloomThreshold, postFxFor('medium').bloomThreshold, 'and it is the medium settings, not a third thing to measure');
+});
+
+test('every frame goes through one render call, including the lobby and a paused frame', async () => {
+  const engine = await readSource('src/game/GameEngine.ts');
+  const direct = (engine.match(/this\.renderer\.render\(this\.scene, this\.camera\)/g) || []).length;
+  // One inside renderScene(), and one deliberate one-pixel scissor warm-up that compiles shaders.
+  assert.equal(direct, 2, `a direct render outside the composer is a frame the pass never sees (found ${direct})`);
+  assert.match(engine, /if \(this\.paused\) \{\s*this\.renderScene\(\);/, 'a paused frame is drawn through the same path - the verifier freezes frames by pausing');
+  assert.match(engine, /this\.renderScene\(\);\s*return;\s*\}\s*\n\s*if \(this\.mode === 'combat'/, 'and so is the lobby');
 });

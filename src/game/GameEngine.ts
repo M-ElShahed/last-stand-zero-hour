@@ -726,6 +726,19 @@ export class GameEngine {
     this.syncPostFxAfterChoice();
   }
 
+  /**
+   * The one place a frame is drawn.
+   *
+   * Two paths used to call the renderer directly - the lobby and the paused frame - and both bypassed
+   * the composer entirely. That is why the pass measured as nothing: the verifier pauses the engine to
+   * freeze a frame, and a paused frame went straight to the renderer, so no pass ever ran and every
+   * pass in the chain still reported renderToScreen: false.
+   */
+  private renderScene(): void {
+    if (this.postFx && this.postFx.enabled) this.postFx.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
   private applyPostFxState(): void {
     if (this.postFx) this.postFx.enabled = this.postFxWanted && !this.postFxGuard.dropped;
   }
@@ -3074,7 +3087,7 @@ export class GameEngine {
     }
 
     if (this.paused) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderScene();
       return;
     }
 
@@ -3109,7 +3122,7 @@ export class GameEngine {
         this.lobbyHeroRig.root.rotation.y =
           Math.PI + this.lobbySpinOffset + Math.sin(this.elapsed * 0.45) * 0.22;
       }
-      this.renderer.render(this.scene, this.camera);
+      this.renderScene();
       return;
     }
 
@@ -3131,8 +3144,7 @@ export class GameEngine {
       this.elapsed += simDt * (lateSec / rawDt);
       this.updateCombat(simDt * (lateSec / rawDt));
     }
-    if (this.postFx && this.postFx.enabled) this.postFx.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    this.renderScene();
   };
 
   private updateCombat(dt: number): void {
