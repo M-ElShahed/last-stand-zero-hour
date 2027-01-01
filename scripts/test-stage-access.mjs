@@ -61,21 +61,21 @@ test('the map button follows the same rule as the launch guard', async () => {
   const map = await readFile(new URL('../src/shared/map/WorldMap.tsx', import.meta.url), 'utf8');
   assert.ok(map.includes('highestStage'), 'the map must receive highestStage');
   assert.ok(
-    /canLaunchStage\(selectedStageNumber, highestStage\)/.test(map),
+    /launchBlocked = !canLaunchStage\(city\.stageNumber, highestStage\)/.test(map),
     'the map must ask the same guard the launcher asks'
   );
   assert.equal(
-    /selectedStageNumber\s*>\s*highestStage/.test(map),
+    /stageNumber\s*>\s*highestStage/.test(map),
     false,
     'the map must not re-write the comparison by hand'
   );
   assert.equal(
-    /disabled=\{selectedStatus === 'locked'\}/.test(map),
+    /disabled=\{status === 'locked'\}/.test(map),
     false,
     'the button must not be disabled by map status alone, or map and launcher disagree'
   );
   assert.ok(
-    /\{selectedStars > 0 && \(/.test(map),
+    /\{stars > 0 && \(/.test(map),
     'stars must show for any cleared city, not only a liberated one'
   );
 });

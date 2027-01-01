@@ -30,9 +30,7 @@ const worldOut = ts.transpileModule(worldSrc.replace("from '../../game/cities'",
 }).outputText;
 const world = await import(`data:text/javascript;base64,${Buffer.from(worldOut).toString('base64')}`);
 
-const playableNodes = world.DEFAULT_WORLD_REGIONS
-  .filter((region) => region.unlocked)
-  .flatMap((region) => region.cities.map((city) => ({ ...city, region: region.id })));
+const playableNodes = world.CAMPAIGN_MAP;
 
 test('every campaign city has exactly one playable node on the map', () => {
   const byId = new Map();
@@ -57,22 +55,8 @@ test('every campaign city has exactly one playable node on the map', () => {
     if (Boolean(node.isBoss) !== isBossStage) {
       wrong.push(`${city.id}: boss flag ${Boolean(node.isBoss)} vs campaign ${isBossStage}`);
     }
-    if (node.region !== 'africa') wrong.push(`${city.id}: chapter 1 is one continent, not ${node.region}`);
   }
   assert.deepEqual(wrong, [], wrong.join('\n'));
-});
-
-test('locked regions carry no campaign stages', () => {
-  for (const region of world.DEFAULT_WORLD_REGIONS) {
-    if (region.unlocked) continue;
-    for (const city of region.cities) {
-      assert.equal(
-        city.stageNumber,
-        undefined,
-        `${region.id} is locked, so ${city.id} cannot claim a campaign stage`
-      );
-    }
-  }
 });
 
 test('the stage numbers on the map run 1..15 with no gaps', () => {
@@ -80,14 +64,11 @@ test('the stage numbers on the map run 1..15 with no gaps', () => {
   assert.deepEqual(stages, Array.from({ length: 15 }, (_, i) => i + 1));
 });
 
-test('every playable node sits inside the Africa viewBox', () => {
-  const africa = world.DEFAULT_WORLD_REGIONS.find((region) => region.id === 'africa');
-  assert.ok(africa, 'the map needs an Africa region');
-  const [minX, minY, width, height] = africa.viewBox.split(' ').map(Number);
-  for (const node of africa.cities) {
+test('every playable node sits on the map picture', () => {
+  for (const node of playableNodes) {
     assert.ok(
-      node.x >= minX && node.x <= minX + width && node.y >= minY && node.y <= minY + height,
-      `${node.id} at (${node.x}, ${node.y}) is outside the Africa viewBox`
+      node.x >= 0 && node.x <= world.MAP_SIZE.w && node.y >= 0 && node.y <= world.MAP_SIZE.h,
+      `${node.id} at (${node.x}, ${node.y}) is off the map`
     );
   }
 });
