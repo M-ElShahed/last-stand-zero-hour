@@ -105,7 +105,6 @@ import {
 } from './data';
 import {
   buildDetailedHighwaySegments,
-  createLobbyStageBackdrop,
   createProceduralEnvMap,
   createSkyBackdrop,
 } from './environment';
@@ -115,6 +114,14 @@ import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
 import { explosionHits } from './combatMath';
+import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
+import { heroCardImage, heroShortName } from './heroCards';
+import { buildGateCard, GATE_CARD_TEXT_LEFT } from './engine/GateCard';
+import { LobbyStreet } from './engine/LobbyStreet';
+import { RunEventSystem } from './engine/RunEventSystem';
+import { BlastEffects } from './engine/BlastEffects';
+import { createLaneWarning, updateRoadMark } from './engine/RoadWarnings';
+import { buildGateModel, paintSignFace, paintSignGrid } from './engine/GateModel';
 import { ambushKindsFor, calculateTacticalProfile, planFormation, planSurge, separateCrowd } from './tacticalDirector';
 import { CRYO_ENEMY_SCALE, REPAIR_HEAL_SHARE, rollPickup } from './pickups';
 import { aggregateSquadPerks, isSpecialTarget, squadGuardCooldownSec, type SquadPerks } from './squadRoles';
@@ -133,6 +140,8 @@ import { leakLabel, resolveEscape } from './leaks';
 import {
   endlessWaveGold,
   mutatorForWave,
+  MUTATORS,
+  type MutatorId,
   type MutatorDef,
 } from './mutators';
 import {
@@ -149,7 +158,7 @@ import {
 } from './dodge';
 import { SPOTLIGHT_HINT_SEC, spotlightFor } from './spotlight';
 import { computeRunGold } from './economy';
-import { GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
+import { retryDamageMult, stageEase, GOLD_TOAST_INTERVAL_SEC, HARDCORE_GOLD_MULTIPLIER, KILL_GOLD, KILL_GOLD_MAX } from '../shared/data/balanceConfig';
 import { calculateObjectiveGoldBonus, calculateObjectiveProgress, getStageObjective } from './stageObjectives';
 import { chooseStageEncounter, getStageEncounterProfile } from './stageEncounterDirector';
 import { ammoConfigFor, canFire, consumeRound, createAmmoState, startReload, tickAmmo, type AmmoConfig, type AmmoState } from './weaponAmmo';
@@ -224,8 +233,10 @@ export class GameEngine {
   private lobbyHeroRig: HumanoidRig | null = null;
   private lobbyHeroDef: HeroDef | null = null;
   private lobbyWeaponDef: WeaponDef | null = null;
-  private lobbyTechRing: THREE.Mesh | null = null;
-  private lobbyAccentStrips: THREE.MeshBasicMaterial[] = [];
+  private lobbyStreet = new LobbyStreet(this.lobbyGroup);
+  private lobbyCity: CityId = 'cairo';
+  /** The lobby's portrait light. It hangs in the lobby's group, so a run never pays for it. */
+  private lobbyKey = new THREE.SpotLight(0xffe2bd, 22, 9, 0.24, 0.9, 1.4);
   private lobbySpinOffset = 0;
 
   private combatGroup = new THREE.Group();
@@ -327,7 +338,16 @@ export class GameEngine {
   private nextEventTimer = 1.6;
   private nextChargerAmbushTimer = CAIRO_CHARGER_INITIAL_DELAY_SEC;
   private firstGateSpawned = false;
-  private surgeTriggered = false;
+  /** The teammate who has just joined, and until when their card is shown. */
+  private recruit: { heroId: string; until: number } | null = null;
+  /** Share of each hit the player actually takes on this stage. */
+  private damageEase = 1;
+  private runEvents = this.createRunEvents();
+  private eventPlan: PlannedEvent[] = [];
+  private lastEventId: RunEventId | undefined;
+  /** The event the last run opened with, so the next one opens with another. */
+  private lastOpener: RunEventId | undefined;
+  private nextEndlessEventAt = ENDLESS_EVENT_EVERY_SEC;
   private bossSpawned = false;
   private bossEntity: ZombieEntity | null = null;
   private bossBannerText: string | null = null;
@@ -346,6 +366,9 @@ export class GameEngine {
   /** Gold earned by kills during the run, paid out with the summary. */
   /** The mutator in force for the current endless wave. */
   private mutator: MutatorDef = mutatorForWave(1);
+  private runTwist: MutatorDef | null = null;
+  /** The city whose street the run is fought on. */
+  private streetCity: CityId | undefined;
   /** Seconds until the squad can intercept another breach. */
   private squadGuardSec = 0;
   /** Sara's heal pulse timer. */
@@ -402,6 +425,7 @@ export class GameEngine {
   private vfxShake = new CameraShakeController({ decayPerSec: 3.0, maxOffset: 0.34, maxRoll: 0.028 });
   private particlePool = new ParticleBurstPool(96);
   private decalPool = new GroundDecalPool(24);
+  private blasts = new BlastEffects();
   private fpsSampler = new FpsSampler(180);
   private fpsReportTimer = 0;
   private lastDamageSource = 'BREACH';
@@ -599,10 +623,18 @@ export class GameEngine {
   }
 
   private setupLobbyEnvironment(): void {
-    const stage = createLobbyStageBackdrop();
-    this.lobbyGroup.add(stage.group);
-    this.lobbyTechRing = stage.ringMesh;
-    this.lobbyAccentStrips = stage.accentStrips;
+    // Low and narrow, so it lands on the hero and passes over the road in front of them.
+    this.lobbyKey.position.set(-2.2, 2.3, 4.6);
+    this.lobbyKey.target.position.set(0, 1.25, 0);
+    this.lobbyGroup.add(this.lobbyKey, this.lobbyKey.target);
+  }
+
+  /** The stage picked in the lobby: its city becomes the lobby's street. */
+  public setLobbyStage(stage: number): void {
+    const city = findCityForCampaignStage(stage)?.id;
+    if (!city || city === this.lobbyCity) return;
+    this.lobbyCity = city;
+    if (this.mode === 'lobby') this.enterLobby();
   }
 
   /** Re-draws the pedestal hero. Called when the selected hero's model finishes loading. */
@@ -660,16 +692,9 @@ export class GameEngine {
     this.combatGroup.visible = false;
     this.clearCombatWorld();
 
-    this.scene.background = new THREE.Color(0x0ea5e9);
-    this.scene.fog = new THREE.FogExp2(0x7dd3fc, 0.012);
-    this.ambientLight.color.setHex(0xffffff);
-    this.ambientLight.intensity = 1.12;
-    this.hemiLight.color.setHex(0xe0f2fe);
-    this.hemiLight.groundColor.setHex(0x64748b);
-    this.hemiLight.intensity = 1.15;
-    this.sunLight.color.setHex(0xfff1d6);
-    this.sunLight.intensity = 2.45;
-    this.applyCity(null);
+    this.applyCity(this.lobbyCity);
+    this.lobbyStreet.show(this.lobbyCity);
+    this.lobbyKey.intensity = this.cityLook?.dark ? 22 : 8;
 
     // Frame full body (boots on pedestal -> top of helmet) cleanly in the UPPER 55% with clear headroom below title
     this.camera.position.set(0, LOBBY_CAMERA.height, LOBBY_CAMERA.distance);
@@ -721,12 +746,6 @@ export class GameEngine {
 
     this.enterLobby();
 
-    // Tint lobby accent strips & pedestal ring to match active hero's signature color
-    const accentHex = new THREE.Color(hero.accentColor);
-    for (const stripMat of this.lobbyAccentStrips) {
-      stripMat.color.copy(accentHex);
-    }
-
     if (sameShowcase) {
       return;
     }
@@ -769,10 +788,16 @@ export class GameEngine {
     weaponLevel: number;
     attachmentLevels?: AttachmentLevels;
     alreadyCleared?: boolean;
+    /** How many times in a row this stage has been lost. */
+    lossesInARow?: number;
     /** Unlocked heroes, excluding the one the player is controlling. */
     squadHeroes?: HeroDef[];
     /** The language the canvas-drawn panels should use. */
     lang?: 'ar' | 'en';
+    /** Endless has no city of its own, so it borrows a street. Campaign ignores this. */
+    place?: CityId;
+    /** A twist that holds for the whole Endless run, in place of the one that changes with the waves. */
+    twist?: MutatorId;
   }): void {
     sound.unlock();
     this.clearCombatWorld();
@@ -783,12 +808,16 @@ export class GameEngine {
     this.runEnded = false;
     this.forgetPointers?.();
     this.lobbyGroup.visible = false;
+    this.lobbyStreet.clear();
     this.combatGroup.visible = true;
 
     this.currentStage = params.stage;
     this.runMode = params.mode;
     this.hardcore = params.hardcore;
     this.alreadyCleared = Boolean(params.alreadyCleared);
+    this.damageEase = params.mode === 'campaign' && !params.hardcore
+      ? stageEase(params.stage.stage).damage * retryDamageMult(params.lossesInARow ?? 0)
+      : 1;
     this.activePerks.clear();
     this.perkOffersTaken = 0;
     this.perkOfferPending = false;
@@ -805,7 +834,8 @@ export class GameEngine {
     this.attachmentLevels = params.attachmentLevels || {};
     this.squadHeroDefs = params.squadHeroes && params.squadHeroes.length > 0 ? params.squadHeroes : [params.hero];
     this.squadHeroCursor = 0;
-    this.mutator = mutatorForWave(1);
+    this.runTwist = params.mode === 'endless' && params.twist ? MUTATORS[params.twist] : null;
+    this.mutator = this.runTwist ?? mutatorForWave(1);
     this.squadGuardSec = 0;
     this.squadHealPulseSec = 0;
     this.squadPerks = aggregateSquadPerks([]);
@@ -838,7 +868,8 @@ export class GameEngine {
       this.hemiLight.groundColor.setHex(0x1f1922);
       this.hemiLight.intensity = 0.78;
     }
-    this.applyCity(activeCity?.id ?? null);
+    this.streetCity = activeCity?.id ?? params.place;
+    this.applyCity(this.streetCity ?? null);
 
     // Hardcore mode = 50% HP for extreme stakes & 2x rewards!
     this.normalMaxHp = getEffectiveHeroHp(params.hero, params.heroLevel);
@@ -861,7 +892,15 @@ export class GameEngine {
     this.lastInputAt = 0;
     this.wave = 1;
     this.firstGateSpawned = false;
-    this.surgeTriggered = false;
+    this.eventPlan = params.mode === 'campaign'
+      ? planRunEvents(params.stage.stage, params.stage.durationSec, Math.random, this.lastOpener)
+      : [];
+    this.lastOpener = this.eventPlan[0]?.id ?? this.lastOpener;
+    this.lastEventId = undefined;
+    this.recruit = null;
+    // Their pictures are on the recruit gates, so they are fetched before the first gate is.
+    for (const hero of params.squadHeroes ?? []) heroCardImage(hero.id);
+    this.nextEndlessEventAt = ENDLESS_EVENT_EVERY_SEC;
     this.bossSpawned = false;
     this.bossEntity = null;
     this.bossBannerText = null;
@@ -903,11 +942,13 @@ export class GameEngine {
     this.vfxShake.reset();
     this.particlePool.clear();
     this.decalPool.clear();
+    this.blasts.clear();
     this.fpsSampler.reset();
     this.fpsReportTimer = 0;
     this.lastDamageSource = 'BREACH';
     this.combatGroup.add(this.particlePool.group);
     this.combatGroup.add(this.decalPool.group);
+    this.combatGroup.add(this.blasts.mesh);
 
     this.buildRoadSegments();
     if (this.cityLook?.torch) this.addTorch(this.cityLook.torch);
@@ -1205,16 +1246,12 @@ export class GameEngine {
   }
 
   private buildRoadSegments(): void {
-    const activeCity =
-      this.runMode === 'campaign' && this.currentStage
-        ? findCityForCampaignStage(this.currentStage.stage)
-        : null;
     // The assembly lives in `combatEnvironment.ts` so the budget test measures the same call the engine
     // makes, on a group it can hold. What this method keeps is the engine's own bookkeeping: the sky
     // reference, the segment list, and hiding the overhead piece as a segment passes the player.
     const built = assembleRoadInto(this.combatGroup, {
       actId: this.currentChapter.id,
-      cityId: activeCity?.id,
+      cityId: this.streetCity,
     });
     this.skyBackdrop = built.skyBackdrop as THREE.Mesh;
     for (const seg of built.segments) {
@@ -1225,6 +1262,7 @@ export class GameEngine {
   }
 
   private clearCombatWorld(): void {
+    this.runEvents.clear();
     const protectedGeometries = new Set([this.bulletGeo, this.particleGeo, this.shockwaveGeo]);
     const protectedMaterials = new Set<THREE.Material>([
       this.bulletMatNormal, this.bulletMatCrit, this.bulletMatExplosive,
@@ -1257,6 +1295,7 @@ export class GameEngine {
     }
     this.particlePool.clear();
     this.decalPool.clear();
+    this.blasts.clear();
     this.roadSegments = [];
     this.skyBackdrop = null;
     this.torch?.dispose();
@@ -1282,15 +1321,19 @@ export class GameEngine {
     this.bossEntity = null;
   }
 
+  /** Who joins next when no hero was asked for by name. */
+  private nextSquadmate(): HeroDef {
+    const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [this.currentHero];
+    const active = new Set(this.squadRigs.map((r) => this.squadRigHero.get(r)));
+    return roster.find((h) => !active.has(h.id)) ?? roster[this.squadHeroCursor % roster.length];
+  }
+
   /**
    * Zero-stutter pooled squadmate activation (0ms frame cost — no cloning or shader compile!)
    */
   private addSquadmate(preferredHeroId?: string): void {
     if (this.squadRigs.length >= 4) return;
-    const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [this.currentHero];
-    const preferred = preferredHeroId ? roster.find((h) => h.id === preferredHeroId) : undefined;
-    const activeIds = new Set(this.squadRigs.map((r) => this.squadRigHero.get(r)));
-    const hero = preferred ?? roster.find((h) => !activeIds.has(h.id)) ?? roster[this.squadHeroCursor % roster.length];
+    const hero = this.squadHeroDefs.find((h) => h.id === preferredHeroId) ?? this.nextSquadmate();
     this.squadHeroCursor += 1;
     // Reuse only a rig built for this same hero, so a squadmate keeps its silhouette
     // across deaths instead of turning into whoever was pooled first.
@@ -1312,6 +1355,7 @@ export class GameEngine {
     rig.root.position.set(this.playerX, 0, PLAYER_Z + 1.3);
     rig.root.visible = true;
     this.squadRigs.push(rig);
+    this.recruit = { heroId: hero.id, until: this.runTime + 2 };
     this.refreshSquadPerks();
     this.bestSquad = Math.max(this.bestSquad, 1 + this.squadRigs.length);
   }
@@ -1496,6 +1540,91 @@ export class GameEngine {
     return entity;
   }
 
+  /** Starts the event that is due, in either mode. One that cannot run now gives way to a horde. */
+  private startDueEvent(durationSec: number): void {
+    if (this.runEvents.active) return;
+    let id: RunEventId | undefined;
+    if (this.runMode === 'campaign') {
+      if (this.eventPlan.length === 0 || this.runTime < this.eventPlan[0].at || this.runTime > durationSec) return;
+      id = this.eventPlan.shift()!.id;
+    } else {
+      if (this.runTime < this.nextEndlessEventAt) return;
+      this.nextEndlessEventAt = this.runTime + ENDLESS_EVENT_EVERY_SEC;
+      if (this.bossEntity) return;
+      id = pickEndlessEvent(this.wave, Math.random(), this.lastEventId);
+    }
+    this.lastEventId = this.runEvents.start(id) ? id : 'rush';
+    if (this.lastEventId !== id) this.runEvents.start('rush');
+  }
+
+  private createRunEvents(): RunEventSystem {
+    return new RunEventSystem({
+      group: this.combatGroup,
+      playerZ: PLAYER_Z,
+      roadSpeed: ROAD_SPEED,
+      playerX: () => this.playerX,
+      dps: () => this.playerDps(),
+      kills: () => this.kills,
+      spawnZombie: (type, x, z) => this.spawnZombie(type, THREE.MathUtils.clamp(x, -LANE_HALF_WIDTH + 0.4, LANE_HALF_WIDTH - 0.4), z),
+      spawnSurge: () => {
+        const stage = { stage: this.runMode === 'endless' ? Math.min(15, this.wave) : this.currentStage?.stage ?? 1 };
+        this.createBarrel((Math.random() - 0.5) * 2.2, -32);
+        // The surge is on the same ladder as the formations and the ambush: walkers only in
+        // stage 1, runners from 2, shielders from 3, the charger from 4.
+        const surge = planSurge(stage.stage);
+        for (let i = 0; i < surge.count; i++) {
+          this.spawnZombie(
+            surge.kinds[i],
+            (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
+            -32 - Math.random() * 8
+          );
+        }
+        return surge.count;
+      },
+      laneWarning: (x, halfWidth, seconds) => this.spawnLaneHazard(x, halfWidth, 0, seconds),
+      explode: (x, z, radius, hurtsZombies) =>
+        this.spawnExplosion(new THREE.Vector3(x, 0.4, z), radius, hurtsZombies ? this.playerDps() * 1.5 : 0, 0xff7a2e),
+      hurtPlayer: (share, label) => this.damagePlayer(Math.round(this.normalMaxHp * share), { bypassGrace: true, directHp: true, label }),
+      sparks: (x, y, z, color) => this.spawnHitParticles(new THREE.Vector3(x, y, z), color, 3),
+      say: (x, y, z, en, ar, color) =>
+        this.emitFloating(new THREE.Vector3(x, y, z), this.language === 'ar' ? ar : en, color, true),
+      borrowSurvivor: () => {
+        if (this.squadRigs.length >= 4) return null;
+        const rig = this.squadPool.find((r) => !r.root.visible);
+        const heroId = rig && this.squadRigHero.get(rig);
+        if (!rig || !heroId) return null;
+        return {
+          rig,
+          join: () => {
+            rig.root.visible = false;
+            rig.root.rotation.set(0, 0, 0);
+            this.addSquadmate(heroId);
+          },
+        };
+      },
+      reward: (def) => this.rewardEvent(def),
+      cue: (good) => {
+        sound.playGateBuff(good);
+        sound.haptic(good ? 12 : 26);
+      },
+    });
+  }
+
+  private rewardEvent(def: RunEventDef): void {
+    this.killGoldEarned += def.gold;
+    if (def.id === 'rush') this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.12));
+    else if (def.id === 'airdrop') this.grenades = Math.min(3, this.grenades + 1);
+    else if (def.id === 'artillery') this.ultimateCharge = Math.min(100, this.ultimateCharge + 35);
+    else if (def.id === 'truck') this.overdriveSec = Math.max(this.overdriveSec, 7.5);
+    sound.playClaimReward();
+  }
+
+  /** What a second of the player's own fire is worth right now, before the squad. */
+  private playerDps(): number {
+    return getWeaponDamageWithAttachments(this.currentWeapon, this.currentWeaponLevel, this.attachmentLevels) *
+      this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult;
+  }
+
   private spawnTacticalEvent(): void {
     // Safe vs. Greed Split Gates!
     if (!this.firstGateSpawned) {
@@ -1572,52 +1701,7 @@ export class GameEngine {
     group.position.set(x, 0, z);
 
     const width = 3.25;
-    const height = 2.55;
-
-    const postMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.28,
-      metalness: 0.7,
-      roughness: 0.3,
-    });
-    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), postMat);
-    leftPost.position.set(-width * 0.5, height * 0.5, 0);
-    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, height, 0.22), postMat);
-    rightPost.position.set(width * 0.5, height * 0.5, 0);
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 0.22, 0.2, 0.26), postMat);
-    topBar.position.set(0, height, 0);
-
-    // Sleek neon top status strip matching positive/negative gate polarity
-    const topGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, toneMapped: false });
-    const topGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.13, 0.3), topGlowMat);
-    topGlow.position.set(0, height + 0.11, 0);
-    const baseGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399, toneMapped: false });
-    const baseGlow = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.07, 0.2), baseGlowMat);
-    baseGlow.position.set(0, 0.1, 0);
-    group.add(leftPost, rightPost, topBar, topGlow, baseGlow);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 180;
-    const ctx = canvas.getContext('2d')!;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-
-    // Was 0.64: at 0.64 the road markings and the zombies behind the panel showed through and the
-    // label fought the background. 0.78 keeps the hologram feel but the panel now reads as a
-    // surface you are choosing between rather than a window.
-    const panelMat = new THREE.MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-    const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.16, height - 0.22), panelMat);
-    panelMesh.position.set(0, height * 0.5, 0);
-    group.add(panelMesh);
+    const { panelMesh, topGlowMat, texture, canvas, ctx } = buildGateModel(group, width);
 
     const initVal =
       initialOverride !== undefined
@@ -1648,6 +1732,8 @@ export class GameEngine {
           this.currentWeapon.pellets
       );
     }
+    // Whoever is on the card is who joins. A full squad gets damage instead, so there is nobody to show.
+    const cardHeroId = heroOffer?.heroId ?? (kind === 'squad' && this.squadRigs.length < 4 ? this.nextSquadmate().id : undefined);
     const gate: GateEntity = {
       id: this.nextEntityId++,
       pairId,
@@ -1661,6 +1747,8 @@ export class GameEngine {
       value: initVal,
       chargeStart: initVal,
       heroId: heroOffer ? heroOffer.heroId : undefined,
+      cardHeroId,
+      card: cardHeroId ? buildGateCard(group, cardHeroId) : undefined,
       lockHp: heroOffer ? heroOffer.lockHp : undefined,
       lockMaxHp: heroOffer ? heroOffer.lockHp : undefined,
       step,
@@ -1685,43 +1773,16 @@ export class GameEngine {
     // function resolves the gate when the player walks into it, so the label and the effect agree.
     const value = gateAppliedValue(gate.value);
     const positive = value >= 0;
-    gate.topGlowMat.color.setHex(positive ? 0x34d399 : 0xf87171);
-    const baseGlow = gate.group.children.find((child) => child instanceof THREE.Mesh && child.position.y < 0.2) as THREE.Mesh | undefined;
-    if (baseGlow?.material instanceof THREE.MeshBasicMaterial) {
-      baseGlow.material.color.setHex(positive ? 0x34d399 : 0xf87171);
-    }
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    if (positive) {
-      grad.addColorStop(0, 'rgba(16, 185, 129, 0.88)');
-      grad.addColorStop(0.5, 'rgba(6, 148, 162, 0.62)');
-      grad.addColorStop(1, 'rgba(6, 78, 59, 0.42)');
-    } else {
-      grad.addColorStop(0, 'rgba(239, 68, 68, 0.9)');
-      grad.addColorStop(0.5, 'rgba(185, 28, 28, 0.66)');
-      grad.addColorStop(1, 'rgba(127, 29, 29, 0.45)');
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Subtle holographic scanlines
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    for (let sy = 6; sy < canvas.height; sy += 10) {
-      ctx.fillRect(6, sy, canvas.width - 12, 2);
-    }
-
-    ctx.strokeStyle = positive ? '#6ee7b7' : '#fca5a5';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
-
-    ctx.fillStyle = '#ffffff';
+    const lit = positive ? '#34d399' : '#f87171';
+    gate.topGlowMat.color.set(lit);
+    paintSignFace(ctx, lit);
     ctx.textAlign = 'center';
-    // No shadow behind the big label: at 48px with an 8px blur it read as a second, fainter copy of
-    // the number sitting behind the first one. The dark outline below already carries the contrast.
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
+    ctx.textBaseline = 'alphabetic';
+
+    // A squad gate carries the card of who joins, and its lettering keeps to the right of it.
+    const card = gate.card;
+    const textLeft = card ? GATE_CARD_TEXT_LEFT : 0;
+    const textX = (textLeft + canvas.width - (card ? 12 : 0)) / 2;
 
     const isAr = this.language === 'ar';
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
@@ -1757,10 +1818,14 @@ export class GameEngine {
       subText = value >= 0 ? gateText('jackpot', isAr) : gateText('jam', isAr);
     }
 
-    // The canvas is 256px wide but the labels are not: "TRAP -5" / "JAM + -35HP" run past the panel
-    // edge at a fixed 48px. Measure each line and step its own font size down until it fits, so a
+    if (card && gate.cardHeroId) {
+      card.set(heroShortName(gate.cardHeroId as HeroDef['id'], isAr), (gate.lockHp ?? 0) > 0);
+    }
+
+    // The sign is a fixed width but the labels are not: "TRAP -5" / "JAM + -35HP" run past the
+    // edge at a fixed size. Measure each line and step its own font size down until it fits, so a
     // short label keeps its full weight instead of everything shrinking to the longest one.
-    const maxTextWidth = canvas.width - 28;
+    const maxTextWidth = canvas.width - textLeft - (card ? 22 : 28);
     const fittedFont = (text: string, startSize: number, minSize: number): string => {
       let size = startSize;
       for (;;) {
@@ -1771,45 +1836,41 @@ export class GameEngine {
       }
     };
 
-    // The panel is only 64% opaque and the road shows through it, so white-on-white-ish washed the
-    // labels out at phone size. A dark outline behind the fill keeps them readable without changing
-    // the panel's translucency.
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(2, 6, 23, 0.62)';
-    ctx.lineWidth = 7;
-
-    ctx.font = fittedFont(bigText, 48, 22);
-    ctx.strokeText(bigText, canvas.width / 2, 88);
-    ctx.fillText(bigText, canvas.width / 2, 88);
-    if (stateText) {
-      ctx.font = fittedFont(stateText, 20, 16);
-      ctx.fillStyle = '#fbbf24';
-      ctx.strokeText(stateText, canvas.width / 2, 116);
-      ctx.fillText(stateText, canvas.width / 2, 116);
-      ctx.fillStyle = '#ffffff';
-    }
-    // The minimum is 15, not 22: a trait line like "+30% damage vs specialists" ran to the panel's
-    // side border at 22px and touched it. The label shrinks to fit instead of running into the frame.
-    ctx.font = fittedFont(subText, 25, 15);
+    // Lit lettering on a dark sign: the big line carries the colour the gate leans to.
+    // A named hero's name is on the card, so the sign gives its big line to what to do about the lock.
+    const headline = stateText || bigText;
+    ctx.font = fittedFont(headline, card ? 46 : 78, card ? 20 : 34);
+    ctx.fillStyle = stateText ? '#fbbf24' : positive ? '#a7f3d0' : '#fecaca';
+    ctx.fillText(headline, textX, card ? 50 : 76);
     ctx.fillStyle = '#f8fafc';
-    ctx.strokeText(subText, canvas.width / 2, 138);
-    ctx.fillText(subText, canvas.width / 2, 138);
-    ctx.shadowBlur = 0;
+    if (card) {
+      // Two short lines beside the card stay readable where one long line would shrink to nothing.
+      const words = subText.split(' ');
+      const half = Math.ceil(words.length / 2);
+      const lines = words.length > 2 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [subText];
+      lines.forEach((line, i) => {
+        ctx.font = fittedFont(line, 30, 16);
+        ctx.fillText(line, textX, 88 + i * 30);
+      });
+    } else {
+      ctx.font = fittedFont(subText, 38, 23);
+      ctx.fillText(subText, textX, 122);
+    }
 
     // A lock that only says "LOCKED" gives no sense of how much ammo it costs. The bar under the
     // label drains with every hit, so a player can decide to commit or walk away before the break.
     if (lockMax > 0 && (gate.lockHp ?? 0) > 0) {
-      const barW = canvas.width - 80;
-      const barX = 40;
-      const barY = 168;
+      const barX = textLeft || 28;
+      const barW = canvas.width - barX - (card ? 18 : 28);
+      const barY = 157;
       const frac = Math.max(0, Math.min(1, (gate.lockHp ?? 0) / lockMax));
       ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-      ctx.fillRect(barX, barY, barW, 14);
+      ctx.fillRect(barX, barY, barW, 9);
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(barX, barY, barW * frac, 14);
+      ctx.fillRect(barX, barY, barW * frac, 9);
       ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(barX, barY, barW, 14);
+      ctx.strokeRect(barX, barY, barW, 9);
     }
 
     // How much charge is left before this gate flips, as one continuous bar.
@@ -1824,10 +1885,10 @@ export class GameEngine {
     const shown = Number.isFinite(gate.displayCharge) ? (gate.displayCharge as number) : target;
     const flipped = gateAtFlipPoint(gate.chargeStart, gate.value);
     const lockBarVisible = lockMax > 0 && (gate.lockHp ?? 0) > 0;
-    const barTop = lockBarVisible ? 140 : 150;
-    const barHeight = 16;
-    const barLeft = 28;
-    const barWidth = canvas.width - 56;
+    const barTop = lockBarVisible ? 131 : 139;
+    const barHeight = lockBarVisible ? 20 : 26;
+    const barLeft = textLeft || 28;
+    const barWidth = canvas.width - barLeft - (card ? 18 : 28);
 
     ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
     ctx.fillRect(barLeft, barTop, barWidth, barHeight);
@@ -1846,17 +1907,19 @@ export class GameEngine {
     // what he asked for, and it uses the weapon's own pull charge so it cannot drift from the fill.
     const pullsLeft = gatePullsRemaining(gate.value, gate.pullCharge ?? 0, gate.chargeStart < 0 ? 0 : ceiling);
     if (pullsLeft > 0) {
-      ctx.font = 'bold 26px sans-serif';
+      // Inside the bar's right end, where nothing else is written.
+      ctx.font = 'bold 20px sans-serif';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 5;
       ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
-      ctx.strokeText(String(pullsLeft), canvas.width - 28, barTop - 22);
+      ctx.strokeText(String(pullsLeft), barLeft + barWidth - 8, barTop + barHeight / 2 + 1);
       ctx.fillStyle = '#f8fafc';
-      ctx.fillText(String(pullsLeft), canvas.width - 28, barTop - 22);
+      ctx.fillText(String(pullsLeft), barLeft + barWidth - 8, barTop + barHeight / 2 + 1);
       ctx.textAlign = 'left';
     }
 
+    paintSignGrid(ctx);
     gate.texture.needsUpdate = true;
   }
 
@@ -1980,9 +2043,9 @@ export class GameEngine {
       combatGroup: this.combatGroup,
       particles: this.particles,
       particleGeo: this.particleGeo,
-      shockwaveGeo: this.shockwaveGeo,
       zombies: this.zombies,
       particleRoom: () => this.particleRoom(),
+      blast: (x, z, radius, color) => this.blasts.blast(x, z, radius, color, this.graphics.tier !== 'low'),
       addShake: (amount: number) => {
         this.vfxShake.addTrauma(amount);
         this.shakeIntensity = Math.max(this.shakeIntensity, amount);
@@ -2052,21 +2115,7 @@ export class GameEngine {
   }
 
   private createShockwave(x: number, z: number, radius: number, color: number): void {
-    const ring = new THREE.Mesh(
-      this.shockwaveGeo,
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(x, 0.14, z);
-    this.combatGroup.add(ring);
-    this.particles.push({
-      mesh: ring,
-      vel: new THREE.Vector3(),
-      life: 0.42,
-      maxLife: 0.42,
-      scaleRate: radius * 3.8,
-      gravity: 0,
-    });
+    this.blasts.stomp(x, z, radius, color);
   }
 
   private spawnHitParticles(pos: THREE.Vector3, color: number, count = 5): void {
@@ -2391,9 +2440,10 @@ export class GameEngine {
         this.slowMoTimer = death.slowMoSec;
         sound.haptic(death.haptic);
         this.spawnExplosion(z.rig.root.position, death.radius, death.damage, death.color);
-        // Only drop the bar if the boss that died is the one the bar is showing: a mini-boss killed
-        // while a main boss is still up must not take the main boss's health bar off the screen.
-        if (this.bossEntity === z) this.bossEntity = null;
+        // The bar moves to whichever boss is still standing, and goes only with the last of them.
+        if (this.bossEntity === z) {
+          this.bossEntity = this.zombies.find((other) => other !== z && other.type === 'boss' && !other.dying) ?? null;
+        }
         if (this.runMode === 'campaign') {
           setTimeout(() => {
             if (!this.destroyed && !this.runEnded && this.mode === 'combat') {
@@ -2633,7 +2683,7 @@ export class GameEngine {
 
     const isShielded = this.currentHero.id === 'tarek' && this.ultimateActiveSec > 0;
     const breachMult = options?.directHp ? 1 : this.squadPerks.breachDamageMult;
-    const actual = isShielded ? Math.round(amount * 0.25) : Math.round(amount * breachMult);
+    const actual = Math.round(amount * this.damageEase * (isShielded ? 0.25 : breachMult));
 
     if (options?.drainUlt) {
       this.ultimateCharge = Math.max(0, this.ultimateCharge - 12);
@@ -2681,11 +2731,14 @@ export class GameEngine {
     if (victory) {
       sound.playVictory();
     }
+    // Zombies still walking up the road when the clock runs out were never met, so they are not misses.
+    // One that already got past the player was.
+    const enemiesFaced = Math.max(this.kills, this.enemiesSpawned - this.zombies.filter((z) => !z.dying && !z.breached).length);
     const starsEarned = calculateStageStars({
       victory,
       hpRatio: this.hp / Math.max(1, this.maxHp),
       kills: this.kills,
-      enemiesSpawned: this.enemiesSpawned,
+      enemiesSpawned: enemiesFaced,
     });
 
     const hcMult = this.hardcore ? HARDCORE_GOLD_MULTIPLIER : 1;
@@ -2730,14 +2783,14 @@ export class GameEngine {
         ? Math.min(100, Math.round((this.runTime / Math.max(1, stage.durationSec)) * 100))
         : Math.min(100, this.wave * 10);
     const remainingHpPct = Math.max(0, Math.round((this.hp / Math.max(1, this.maxHp)) * 100));
-    const killRatePct = computeKillRatePct(this.kills, this.enemiesSpawned);
+    const killRatePct = computeKillRatePct(this.kills, enemiesFaced);
     this.onRunEnd({
       victory,
       stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
       mode: this.runMode,
       hardcore: this.hardcore,
       kills: this.kills,
-      enemiesSpawned: this.enemiesSpawned,
+      enemiesSpawned: enemiesFaced,
       killRatePct,
       maxCombo: this.maxCombo,
       bestSquad: this.bestSquad,
@@ -2793,6 +2846,8 @@ export class GameEngine {
         dodgeReadiness: dodgeReadiness(this.dodge),
         mutator: this.mutator,
         perkReady: this.perkOfferPending,
+        event: this.runEvents.hud(),
+        recruitId: this.recruit && this.runTime < this.recruit.until ? this.recruit.heroId : null,
       })
     );
   }
@@ -2801,9 +2856,11 @@ export class GameEngine {
     if (this.destroyed) return;
     this.rafId = requestAnimationFrame(this.tick);
 
-    const rawDt = Math.min(0.05, (now - this.lastTs) / 1000);
+    const frameSec = (now - this.lastTs) / 1000;
+    const rawDt = Math.min(0.05, frameSec);
     this.lastTs = now;
-    const frameMs = rawDt * 1000;
+    // The real frame, not the capped step: a slow phone must read as slow or it never sheds resolution.
+    const frameMs = Math.min(0.25, frameSec) * 1000;
     this.averageFrameMs += (frameMs - this.averageFrameMs) * 0.08;
     this.qualitySampleTimer += rawDt;
     if (this.qualitySampleTimer >= 2.5) {
@@ -2851,13 +2908,12 @@ export class GameEngine {
     this.elapsed += simDt;
 
     if (this.mode === 'lobby') {
+      // The kerb's props are downloads, and arrive some time after the lobby opens.
+      this.lobbyStreet.show(this.lobbyCity);
       if (this.lobbyHeroRig) {
         animateHeroRig(this.lobbyHeroRig, this.elapsed, 0, 0, false, dt);
         this.lobbyHeroRig.root.rotation.y =
           Math.PI + this.lobbySpinOffset + Math.sin(this.elapsed * 0.45) * 0.22;
-      }
-      if (this.lobbyTechRing) {
-        this.lobbyTechRing.rotation.z = this.elapsed * 0.55;
       }
       this.renderer.render(this.scene, this.camera);
       return;
@@ -2873,6 +2929,14 @@ export class GameEngine {
     }
 
     this.updateCombat(simDt);
+    // One step covers 50ms. A phone drawing 10 to 20 frames a second takes a second step for the rest,
+    // or its run - clock, zombies and bosses together - plays in slow motion. Never a third: a phone
+    // that is slow because of the step itself would only fall further behind.
+    const lateSec = Math.min(0.05, frameSec - rawDt);
+    if (lateSec > 0.001 && this.mode === 'combat' && !this.paused && !this.runEnded) {
+      this.elapsed += simDt * (lateSec / rawDt);
+      this.updateCombat(simDt * (lateSec / rawDt));
+    }
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -3053,24 +3117,11 @@ export class GameEngine {
     if (!this.runEnded) {
       const stage = this.currentStage;
 
-      if (this.runMode === 'campaign' && !this.surgeTriggered && this.runTime >= stage.durationSec * 0.5) {
-        this.surgeTriggered = true;
-        this.emitFloating(new THREE.Vector3(0, 3.0, -14), '⚠ HORDE SURGE!', '#f59e0b', true);
-        this.createBarrel((Math.random() - 0.5) * 2.2, -32);
-        // The surge is on the same ladder as the formations and the ambush: walkers only in
-        // stage 1, runners from 2, shielders from 3, the charger from 4.
-        const surge = planSurge(stage.stage);
-        for (let i = 0; i < surge.count; i++) {
-          const zType: ZombieArchetype = surge.kinds[i];
-          this.spawnZombie(
-            zType,
-            (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35),
-            -38 - Math.random() * 8
-          );
-        }
-      }
+      this.startDueEvent(stage.durationSec);
+      this.runEvents.update(dt, enemyTimeScale);
 
-      this.nextEventTimer -= dt;
+      // Gates, barrels and crates wait for an event to finish: one thing to read at a time.
+      if (!this.runEvents.active) this.nextEventTimer -= dt;
       if (this.nextEventTimer <= 0 && (this.runMode === 'endless' || this.runTime < stage.durationSec - 6)) {
         const encounterStage = this.runMode === 'endless' ? Math.min(15, this.wave) : stage.stage;
         const encounterProfile = getStageEncounterProfile(encounterStage);
@@ -3123,7 +3174,7 @@ export class GameEngine {
         // escape in the run costs nothing, which is a free pass to leak for the rest of the run.
         this.leakDamageThisStage = 0;
         this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z), `WAVE ${this.wave}!`, '#38bdf8', true);
-        const nextMutator = mutatorForWave(this.wave);
+        const nextMutator = this.runTwist ?? mutatorForWave(this.wave);
         if (nextMutator.id !== this.mutator.id) {
           this.mutator = nextMutator;
           if (nextMutator.noReload) {
@@ -3164,12 +3215,15 @@ export class GameEngine {
           durationSec: stage.durationSec,
           hpRatio: this.hp / Math.max(1, this.maxHp),
           squadCount: 1 + this.squadRigs.length,
-          weaponDps: getWeaponDamageWithAttachments(this.currentWeapon, this.currentWeaponLevel, this.attachmentLevels) *
-            this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult,
+          weaponDps: this.playerDps(),
           killsPerMinute: this.runTime > 0 ? (this.kills / this.runTime) * 60 : 0,
           activeEnemies: this.zombies.filter((z) => !z.dying).length,
           hardcore: this.hardcore,
         });
+        // An event brings its own trouble, so the ordinary stream thins while one is running.
+        const spawnInterval = tactical.spawnInterval *
+          (this.runMode === 'campaign' && !this.hardcore ? stageEase(stage.stage).pace : 1) *
+          (this.runEvents.active ? 1.4 : 1);
         if (shouldSpawnMore && this.zombies.length < tactical.maxAlive) {
           // Spawn a designed group instead of one rolled enemy at a time: the shield wall in
           // front of casters, the two-lane charge, the armoured line. Formation beats cluster
@@ -3194,10 +3248,10 @@ export class GameEngine {
           }
           // Charge the cadence per zombie, not per formation: a group of 5 every 0.92s fed the lane
           // ~5.4 enemies a second while the best weapons kill under 1, which is unwinnable by play.
-          this.nextSpawnTimer = tactical.spawnInterval * Math.max(1, plan.units.length);
+          this.nextSpawnTimer = spawnInterval * Math.max(1, plan.units.length);
         } else if (shouldSpawnMore) {
           // Do not bank a negative timer while the alive-enemy ceiling is reached.
-          this.nextSpawnTimer = tactical.spawnInterval;
+          this.nextSpawnTimer = spawnInterval;
         }
       }
 
@@ -3372,6 +3426,12 @@ export class GameEngine {
         }
       }
 
+      const goal = this.runEvents.target;
+      if (!remove && goal && Math.abs(b.mesh.position.z - goal.z) < 0.8 && Math.abs(b.mesh.position.x - goal.x) < goal.radius) {
+        this.runEvents.hit(b.damage);
+        remove = true;
+      }
+
       if (!remove) {
         for (const cr of this.crates) {
           if (cr.broken) continue;
@@ -3531,11 +3591,8 @@ export class GameEngine {
       } else if (g.kind === 'squad') {
         if (appliedValue > 0) {
           const before = this.squadRigs.length;
-          if (g.heroId) {
-            this.addSquadmate(g.heroId);
-          } else {
-            for (let s = 0; s < appliedValue; s++) this.addSquadmate();
-          }
+          this.addSquadmate(g.cardHeroId);
+          if (!g.heroId) for (let s = 1; s < appliedValue; s++) this.addSquadmate();
           const added = this.squadRigs.length - before;
           if (added > 0) {
             this.emitFloating(
@@ -3654,15 +3711,7 @@ export class GameEngine {
       const hz = this.hazards[i];
       hz.timer -= dt;
       const progress = 1 - Math.max(0, hz.timer / hz.maxTimer);
-      if (hz.shape === 'circle') {
-        hz.mesh.scale.setScalar(0.35 + progress * 0.65);
-      } else {
-        const nextOpacity = 0.3 + progress * 0.6;
-        hz.mesh.traverse((obj) => {
-          const m = (obj as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-          if (m && m.transparent) m.opacity = nextOpacity;
-        });
-      }
+      updateRoadMark(hz.mesh, this.elapsed, progress);
 
       if (hz.timer <= 0 && !hz.detonated) {
         hz.detonated = true;
@@ -3697,7 +3746,7 @@ export class GameEngine {
       const pool = this.acidPools[i];
       pool.life -= dt;
       pool.tickTimer -= dt;
-      pool.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 7 + pool.x) * 0.08);
+      updateRoadMark(pool.mesh, this.elapsed);
       if (Math.random() < dt * 7) {
         this.particlePool.spawnBurst({
           x: pool.x + (Math.random() - 0.5) * pool.radius,
@@ -3818,16 +3867,7 @@ export class GameEngine {
           if (z.rig.root.position.z >= -16) {
             z.chargeState = 'telegraph';
             z.chargeTimer = 1.0;
-            const beam = new THREE.Mesh(
-              new THREE.PlaneGeometry(1.5, 26),
-              new THREE.MeshBasicMaterial({
-                color: 0xff1e42,
-                transparent: true,
-                opacity: 0.45,
-                side: THREE.DoubleSide,
-              })
-            );
-            beam.rotation.x = -Math.PI / 2;
+            const beam = createLaneWarning(0.75, 26);
             beam.position.set(z.rig.root.position.x, 0.08, z.rig.root.position.z + 13);
             this.combatGroup.add(beam);
             z.chargeBeam = beam;
@@ -3841,8 +3881,7 @@ export class GameEngine {
         } else if (z.chargeState === 'telegraph') {
           z.chargeTimer = (z.chargeTimer || 0) - moveDt;
           if (z.chargeBeam) {
-            (z.chargeBeam.material as THREE.MeshBasicMaterial).opacity =
-              0.3 + Math.sin(this.elapsed * 30) * 0.25;
+            updateRoadMark(z.chargeBeam, this.elapsed, 1 - Math.max(0, z.chargeTimer ?? 0));
           }
           if ((z.chargeTimer || 0) <= 0) {
             z.chargeState = 'charging';
@@ -4225,6 +4264,7 @@ export class GameEngine {
 
     this.particlePool.update(dt);
     this.decalPool.update(dt);
+    this.blasts.update(dt, 0);
     this.shakeIntensity = THREE.MathUtils.lerp(this.shakeIntensity, 0, Math.min(1, dt * 12));
     const vfxShake = this.vfxShake.step(dt);
     const sx = (Math.random() - 0.5) * this.shakeIntensity + vfxShake.x;
@@ -4298,6 +4338,10 @@ export class GameEngine {
     const nearestZombie = this.findNearestTarget(true);
     if (nearestZombie && PLAYER_Z - nearestZombie.rig.root.position.z < 16) {
       return nearestZombie.rig.root.position;
+    }
+    const goal = this.runEvents.target;
+    if (goal && Math.abs(goal.x - this.playerX) < 1.8 && goal.z < PLAYER_Z && PLAYER_Z - goal.z < 30) {
+      return new THREE.Vector3(goal.x, 0.9, goal.z);
     }
     for (const br of this.barrels) {
       if (!br.exploded && Math.abs(br.x - this.playerX) < 1.8 && br.z < PLAYER_Z && PLAYER_Z - br.z < 28) {
@@ -4487,6 +4531,7 @@ export class GameEngine {
     cancelAnimationFrame(this.rafId);
     this.cleanupListeners();
     this.clearCombatWorld();
+    this.lobbyStreet.clear();
     const lobbyGeometries = new Set<THREE.BufferGeometry>();
     const lobbyMaterials = new Set<THREE.Material>();
     const lobbyTextures = new Set<THREE.Texture>();
@@ -4506,6 +4551,7 @@ export class GameEngine {
     this.cityEnv?.target.dispose();
     this.particlePool.dispose();
     this.decalPool.dispose();
+    this.blasts.dispose();
     this.renderer.dispose();
   }
 }

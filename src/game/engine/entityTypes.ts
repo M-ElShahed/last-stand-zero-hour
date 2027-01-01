@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GateCard } from './GateCard';
 import type { ZombieArchetype, ZombieRig } from '../characterMesh';
 import type { Plating } from '../armorPlating';
 
@@ -99,6 +100,9 @@ export interface GateEntity {
   pullCharge?: number;
   /** Hero recruit gates: who the gate offers once its lock is shot open. */
   heroId?: string;
+  /** Squad gates: whose card hangs on the gate, which is who joins. */
+  cardHeroId?: string;
+  card?: GateCard;
   /** Remaining lock hit points; the gate cannot be taken while this is above zero. */
   lockHp?: number;
   lockMaxHp?: number;

@@ -73,3 +73,40 @@ export const SQUAD_GUARD_COOLDOWN_SEC = 14;
 
 /** Endless waves scale enemy health by this much per wave. */
 export const ENDLESS_HP_GROWTH = 1.12;
+
+/**
+ * How hard each campaign stage leans on the player, one number per stage.
+ *
+ * `damage` scales every hit the player takes and `pace` stretches the gap between spawns (above 1 is
+ * calmer). Both were set by playing the real engine with an automatic player at two skill levels: the
+ * aim is a slope without cliffs, where a casual player usually wins a stage within two tries.
+ */
+export const STAGE_EASE: ReadonlyArray<{ damage: number; pace: number }> = [
+  { damage: 1, pace: 1 },
+  { damage: 1, pace: 1.1 },
+  { damage: 0.75, pace: 1.6 },
+  { damage: 0.5, pace: 1.45 },
+  { damage: 0.6, pace: 1.28 },
+  { damage: 0.62, pace: 1.18 },
+  { damage: 0.58, pace: 1.18 },
+  { damage: 0.6, pace: 1.15 },
+  { damage: 0.57, pace: 1.17 },
+  { damage: 0.68, pace: 1.1 },
+  { damage: 0.66, pace: 1.12 },
+  { damage: 0.56, pace: 1.17 },
+  { damage: 0.5, pace: 1.2 },
+  { damage: 0.44, pace: 1.26 },
+  { damage: 0.4, pace: 1.3 },
+];
+
+export function stageEase(stage: number): { damage: number; pace: number } {
+  return STAGE_EASE[Math.max(0, Math.min(STAGE_EASE.length - 1, Math.floor(stage) - 1))];
+}
+
+/**
+ * Damage taken after losing the same stage again and again: the second loss in a row takes a tenth off,
+ * up to three tenths, so nobody is walled in. It resets with the first clear that unlocks the next stage.
+ */
+export function retryDamageMult(lossesInARow: number): number {
+  return 1 - Math.min(0.3, Math.max(0, lossesInARow - 1) * 0.1);
+}

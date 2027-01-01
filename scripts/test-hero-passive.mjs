@@ -137,7 +137,8 @@ test('a long trait line shrinks to fit instead of running into the frame', () =>
   // Shihab's capture: "+30% damage vs specialists" reached the gate's side border at the old 22px
   // floor. The fitted-font helper steps the size down until the line fits; the floor is what decides
   // whether it can.
-  assert.match(engine, /ctx\.font = fittedFont\(subText, 25, 15\);/, 'the trait line may shrink to 15px');
+  // Beside the hero's card the trait takes two lines, each fitted on its own.
+  assert.match(engine, /ctx\.font = fittedFont\(line, 30, 16\);/, 'the trait line may shrink to fit');
   assert.doesNotMatch(engine, /fittedFont\(subText, 25, 22\)/, 'the old floor is gone, not shadowed');
 });
 
@@ -175,5 +176,5 @@ test('changing language repaints the boards already on the road', () => {
     /engineRef\.current\?\.setLanguage\(lang === 'ar' \? 'ar' : 'en'\);/,
     'the screen must tell the engine when the language changes'
   );
-  assert.match(lobby, /\n      lang,\n    \}\);/, 'and pass it when a run starts');
+  assert.match(lobby, /startRun\(\{[\s\S]{0,900}?\n      lang,\n/, 'and pass it when a run starts');
 });

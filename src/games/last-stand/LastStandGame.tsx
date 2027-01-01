@@ -24,9 +24,10 @@ import {
   Calendar,
   TrendingUp,
   Trophy,
-  Users,
-  Zap, Clock } from 'lucide-react';
+  Zap } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
+import { DailyChallengeModal, ShareDailyButton } from '../../components/DailyChallengeModal';
+import { dailyChallenge, loadDailyRecord, recordDailyRun, saveDailyRecord } from '../../game/dailyChallenge';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { PerkDrop } from './PerkDrop';
 import { WorldMap } from '../../shared/map/WorldMap';
@@ -97,7 +98,8 @@ import { requestAttachmentPurchase } from '../../game/armoryPurchaseFlow';
 import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
-import { MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { HARDCORE_GOLD_MULTIPLIER, MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
+import { heroCardUrl, heroShortName } from '../../game/heroCards';
 import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { runProfileSave } from '../../platform/profileSave';
 import { createSerialQueue } from '../../platform/saveQueue';
@@ -240,6 +242,10 @@ export default function LastStandGame(props: GameShellProps) {
 
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
+  const [showChallenge, setShowChallenge] = useState<boolean>(false);
+  const challenge = dailyChallenge(getTodayDateKey());
+  const [dailyRecord, setDailyRecord] = useState(() => loadDailyRecord(getTodayDateKey()));
+  const [dailyPaidNow, setDailyPaidNow] = useState(0);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [showAdminQa, setShowAdminQa] = useState<boolean>(false);
   const [adminQaBusy, setAdminQaBusy] = useState<boolean>(false);
@@ -265,7 +271,7 @@ export default function LastStandGame(props: GameShellProps) {
     return () => window.clearTimeout(t);
   }, [inCombat, showDodgeHint, dismissDodgeHint]);
   const adminResettingRef = useRef<boolean>(false);
-  const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
+  const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number; daily?: string }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
 
   // Live presence heartbeat for the admin dashboard (anonymous, no PII)
@@ -477,6 +483,9 @@ export default function LastStandGame(props: GameShellProps) {
     []
   );
 
+  /** Losses in a row on one stage, so a stage that keeps winning eases off a little. */
+  const lossStreakRef = useRef({ stage: 0, losses: 0 });
+
   // Mount Three.js GameEngine once
   useEffect(() => {
     if (!canvasHostRef.current) return;
@@ -493,6 +502,11 @@ export default function LastStandGame(props: GameShellProps) {
       },
       onRunEnd: (result) => {
         setLastResult(result);
+        if (result.mode === 'campaign') {
+          const passed = result.victory && result.starsEarned >= REQUIRED_UNLOCK_STARS;
+          const same = lossStreakRef.current.stage === result.stageNumber ? lossStreakRef.current.losses : 0;
+          lossStreakRef.current = { stage: result.stageNumber, losses: passed ? 0 : same + 1 };
+        }
         const cur = profileRef.current;
         const stageKey = `s${result.stageNumber}`;
         const nextStarsMap = { ...cur.stageStars };
@@ -516,10 +530,21 @@ export default function LastStandGame(props: GameShellProps) {
         }
         discoveriesRef.current = [];
 
+        // A challenge belongs to the day it was started on, so a run over midnight still counts.
+        let dailyGold = 0;
+        if (runMetaRef.current.daily) {
+          const day = runMetaRef.current.daily;
+          const run = recordDailyRun(loadDailyRecord(day), day, result.waveReached, antiCheatSessionRef.current?.serverDay);
+          dailyGold = run.gold;
+          saveDailyRecord(run.record);
+          setDailyRecord(run.record);
+          setDailyPaidNow(run.gold);
+        }
+
         const updated: PlayerProfileDoc = {
           ...cur,
           discoveredZombies,
-          gold: cur.gold + result.goldEarned + intelGold,
+          gold: cur.gold + result.goldEarned + intelGold + dailyGold,
           highestStage: nextHighest,
           totalStars,
           totalKills: cur.totalKills + result.kills,
@@ -725,7 +750,14 @@ export default function LastStandGame(props: GameShellProps) {
     });
   }, [selectedStage, tab]);
 
-  const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number) => {
+  // The lobby stands on the picked stage's street. Waiting a beat keeps a fast swipe along the rail from
+  // building every city it passes.
+  useEffect(() => {
+    const timer = window.setTimeout(() => engineRef.current?.setLobbyStage(selectedStage), 220);
+    return () => window.clearTimeout(timer);
+  }, [selectedStage]);
+
+  const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number, daily?: string) => {
     if (!modelsReady || !profileReady) return;
     sound.unlock();
     sound.playUiClick();
@@ -763,7 +795,8 @@ export default function LastStandGame(props: GameShellProps) {
     }
     setLastResult(null);
     setPaused(false);
-    runMetaRef.current = { mode, stage: launchStage };
+    runMetaRef.current = { mode, stage: launchStage, daily };
+    setDailyPaidNow(0);
     // Opened before the run starts, so the server has a start time to measure the run against.
     antiCheatSessionRef.current = await startAntiCheatSession({
       gameId: 'last-stand',
@@ -782,8 +815,11 @@ export default function LastStandGame(props: GameShellProps) {
       weaponLevel: profile.weaponLevels[currentWeapon.id] || 1,
       attachmentLevels: profile.attachmentLevels,
       alreadyCleared: mode === 'campaign' && (profile.stageStars[`s${stageDef.stage}`] || 0) > 0,
+      lossesInARow: lossStreakRef.current.stage === stageDef.stage ? lossStreakRef.current.losses : 0,
       squadHeroes,
       lang,
+      place: daily ? dailyChallenge(daily).city.id : findCityForCampaignStage(selectedStage)?.id,
+      twist: daily ? dailyChallenge(daily).twist.id : undefined,
     });
   };
 
@@ -1521,6 +1557,19 @@ export default function LastStandGame(props: GameShellProps) {
                       <Bug size={13} />
                       <span>{isAr ? 'الدليل' : 'Guide'}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      className={`hc-toggle daily ${dailyRecord.date === challenge.date && dailyRecord.paid ? '' : 'waiting'}`}
+                      onClick={() => {
+                        sound.playUiClick();
+                        setDailyRecord(loadDailyRecord(challenge.date));
+                        setShowChallenge(true);
+                      }}
+                    >
+                      <Target size={13} />
+                      <span>{isAr ? 'تحدي' : 'Daily'}</span>
+                    </button>
                   </div>
 
                   {lockedChapterNote !== null && (
@@ -1637,22 +1686,9 @@ export default function LastStandGame(props: GameShellProps) {
                             className={`roster-tile ${isSel ? 'selected' : ''} ${!isUnl ? 'locked' : ''}`}
                             onClick={() => setPreviewHeroId(item.id)}
                           >
-                            <span
-                              className="roster-swatch"
-                              style={{ background: item.accentColor }}
-                            />
+                            <img className="roster-card" src={heroCardUrl(item.id)} alt="" width={420} height={560} />
                             <span className="roster-name">
-                              {isAr
-                                ? item.id === 'marcus'
-                                  ? 'ماركوس'
-                                  : item.id === 'elena'
-                                    ? 'إيلينا'
-                                    : item.id === 'tarek'
-                                      ? 'طارق'
-                                      : item.id === 'sara'
-                                        ? 'سارة'
-                                        : 'نور'
-                                : item.nameEn.split(' ').pop()}
+                              {heroShortName(item.id, isAr)}
                             </span>
                             <span className="roster-state">
                               {isEq ? '★' : isUnl ? `Lv.${profile.heroLevels[item.id] || 1}` : '🔒'}
@@ -2199,71 +2235,61 @@ export default function LastStandGame(props: GameShellProps) {
       {inCombat && hud && (
         <div className="overlay-layer">
           <div className="combat-top">
+            {/* The stage's progress is a hairline on the screen's own edge: always there, never in the way. */}
+            <div className="stage-line" aria-hidden="true">
+              <div style={{ transform: `scaleX(${hud.progress})` }} />
+            </div>
+
+            {/* One row, no boxes. Anything that is not health, squad or kills has to earn a moment in the
+                single message line below, so the road stays in view. */}
             <div className="hud-row">
-              <div className="bar-wrap">
+              <div className="hud-vitals">
+                <div className="bar-wrap hud-hp">
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%`,
+                      background: hud.hp / hud.maxHp > 0.35 ? '#2fb27c' : '#dc2626',
+                    }}
+                  />
+                  <div className="bar-label">{hud.hp}</div>
+                </div>
                 <div
-                  className="bar-fill"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%`,
-                    background:
-                      hud.hp / hud.maxHp > 0.35
-                        ? 'linear-gradient(90deg, #10b981, #34d399)'
-                        : 'linear-gradient(90deg, #dc2626, #f87171)',
-                  }}
-                />
-                <div className="bar-label">
-                  {hud.hp}/{hud.maxHp}
+                  className="hud-squad"
+                  role="img"
+                  aria-label={isAr ? `الفريق ${hud.squadCount} من 5` : `Squad ${hud.squadCount} of 5`}
+                >
+                  {[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= hud.squadCount ? 'on' : ''} />)}
                 </div>
               </div>
 
-              {/* A bare "×1" and "0" tell a new player nothing; the captions cost no extra height
-                  because they sit beside the icon, not under it. */}
-              <div className="pill">
-                <Users size={14} color="#38bdf8" />
-                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-                  <span style={{ color: hud.squadCount >= 5 ? '#6ee7b7' : undefined }}>
-                    {hud.squadCount}/5
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 8.5,
-                      fontWeight: 800,
-                      letterSpacing: '0.08em',
-                      opacity: 0.78,
-                      color: hud.squadCount >= 5 ? '#6ee7b7' : undefined,
-                    }}
-                  >
-                    {hud.squadCount >= 5 ? (isAr ? 'مكتمل' : 'MAX') : isAr ? 'فريق' : 'SQUAD'}
-                  </span>
-                </span>
-              </div>
-
-              <div className="pill">
-                <Skull size={14} color="#f87171" />
-                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-                  <span>{hud.kills}</span>
-                  <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
-                    {isAr ? 'قتل' : 'KILLS'}
-                  </span>
-                </span>
-              </div>
-
               {hud.runMode === 'endless' && hud.runClock && (
-                <div className="pill" title={isAr ? 'ساعة الجولة والبوس الجاي' : 'Run clock and next boss'}>
-                  <Clock size={14} color="#38bdf8" />
-                  <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{hud.runClock}</span>
-                    <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.06em', opacity: 0.72, whiteSpace: 'nowrap' }}>
-                      {hud.nextBossKind === 'main'
-                        ? `${isAr ? 'بوس' : 'BOSS'} ${hud.nextBossMark} ${hud.nextBossInSec}s`
-                        : `${isAr ? 'ميني' : 'MINI'} ${hud.nextBossInSec}s`}
-                    </span>
+                <div className="hud-clock" title={isAr ? 'ساعة الجولة والبوس الجاي' : 'Run clock and next boss'}>
+                  <b>{hud.runClock}</b>
+                  <span>
+                    {hud.nextBossKind === 'main'
+                      ? `${isAr ? 'بوس' : 'BOSS'} ${hud.nextBossMark} ${hud.nextBossInSec}s`
+                      : `${isAr ? 'ميني' : 'MINI'} ${hud.nextBossInSec}s`}
                   </span>
                 </div>
               )}
 
+              <div className="hud-tally">
+                {hud.combo >= 3 && <span className="hud-combo">×{hud.combo}</span>}
+                <span title={isAr ? 'قتل' : 'Kills'}>
+                  <Skull size={13} aria-hidden="true" /> {hud.kills}
+                </span>
+                {hud.objectiveEnabled && (
+                  <span className={hud.objectiveComplete ? 'is-done' : ''} title={isAr ? hud.objectiveTitleAr : hud.objectiveTitleEn}>
+                    <Target size={13} aria-hidden="true" />{' '}
+                    {hud.objectiveComplete ? '✓' : `${Math.floor(hud.objectiveProgress)}/${hud.objectiveTarget}`}
+                  </span>
+                )}
+              </div>
+
               <button
-                className="icon-btn interactive"
+                className="hud-pause interactive"
+                aria-label={isAr ? 'إيقاف مؤقت' : 'Pause'}
                 onClick={() => {
                   const next = !paused;
                   setPaused(next);
@@ -2274,76 +2300,32 @@ export default function LastStandGame(props: GameShellProps) {
               </button>
             </div>
 
-            {/* Stage Progress Bar - secondary to HP, so it reads as thinner */}
-            <div className="bar-wrap" style={{ height: 6 }}>
-              <div
-                className="bar-fill"
-                style={{
-                  width: `${Math.round(hud.progress * 100)}%`,
-                  background: 'linear-gradient(90deg, #f59e0b, #fde047)',
-                }}
-              />
-            </div>
-
-            {/* Campaign-only optional objective (compact single-strip so the road stays clear) */}
-            {hud.objectiveEnabled && (
-            <div
-              className="boss-bar"
-              style={{
-                marginTop: 4,
-                marginBottom: 4,
-                padding: '3px 8px',
-                border: hud.objectiveComplete
-                  ? '1px solid rgba(52, 211, 153, 0.55)'
-                  : '1px solid rgba(125, 211, 252, 0.22)',
-                background: hud.objectiveComplete
-                  ? 'rgba(6, 78, 59, 0.28)'
-                  : 'rgba(8, 26, 52, 0.46)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800 }}>
-                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#bae6fd', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  🎯 {isAr ? hud.objectiveTitleAr : hud.objectiveTitleEn}
-                </span>
-                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#fbbf24', whiteSpace: 'nowrap' }}>
-                  {hud.objectiveComplete
-                    ? (isAr ? '✓ +40 ذهب' : '✓ +40g')
-                    : `${Math.floor(hud.objectiveProgress)}/${hud.objectiveTarget}`}
-                </span>
+            {/* The message line: a road event first, then a new enemy's tip, then the stage's goal while the run opens. */}
+            {hud.event ? (
+              <div className={`hud-msg event-strip is-${hud.event.state}`} role="status">
+                <div className="event-row">
+                  <span className="event-title">{isAr ? hud.event.titleAr : hud.event.titleEn}</span>
+                  <span className="event-count">
+                    {hud.event.state === 'active'
+                      ? `${hud.event.value}/${hud.event.target}`
+                      : hud.event.state === 'won'
+                        ? isAr
+                          ? `✓ ${hud.event.rewardAr} · +${hud.event.gold} ذهب`
+                          : `✓ ${hud.event.rewardEn} · +${hud.event.gold}g`
+                        : isAr ? 'فاتتك' : 'Missed'}
+                  </span>
+                </div>
+                {hud.event.state === 'active' && (
+                  <div className="event-time"><div style={{ transform: `scaleX(${hud.event.timeLeft})` }} /></div>
+                )}
               </div>
-              <div className="bar-wrap" style={{ height: 3, marginTop: 3 }}>
-                <div
-                  className="bar-fill"
-                  style={{
-                    width: `${Math.min(100, (hud.objectiveProgress / Math.max(1, hud.objectiveTarget)) * 100)}%`,
-                    background: hud.objectiveComplete
-                      ? 'linear-gradient(90deg, #059669, #6ee7b7)'
-                      : 'linear-gradient(90deg, #0284c7, #7dd3fc)',
-                  }}
-                />
+            ) : hud.spotlightHintEn || hud.spotlightHintAr ? (
+              <div className="hud-msg">{isAr ? hud.spotlightHintAr : hud.spotlightHintEn}</div>
+            ) : hud.objectiveEnabled && !hud.objectiveComplete && hud.progress < 0.1 ? (
+              <div className="hud-msg">
+                {isAr ? hud.objectiveTitleAr : hud.objectiveTitleEn} · {isAr ? '+40 ذهب' : '+40g'}
               </div>
-            </div>
-            )}
-
-            {/* Spotlight intro: one line the first time an archetype appears */}
-            {(hud.spotlightHintEn || hud.spotlightHintAr) && (
-              <div
-                style={{
-                  marginBottom: 6,
-                  padding: '5px 12px',
-                  borderRadius: 8,
-                  background: 'rgba(37, 99, 235, 0.22)',
-                  border: '1px solid rgba(147, 197, 253, 0.6)',
-                  color: '#dbeafe',
-                  fontSize: 12,
-                  fontWeight: 800,
-                  textAlign: 'center',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                {isAr ? hud.spotlightHintAr : hud.spotlightHintEn}
-              </div>
-            )}
+            ) : null}
 
             {/* Boss HP Bar + Phase Status */}
             {hud.bossName && hud.bossMaxHp > 0 && (
@@ -2359,15 +2341,22 @@ export default function LastStandGame(props: GameShellProps) {
                     gap: 8,
                   }}
                 >
+                  {/* One line whatever the boss is called: on a narrow phone the name gives way, the HP does not. */}
                   <span
-                    style={
-                      hud.bossArrivalSec > 0
+                    style={{
+                      flex: '1 1 0',
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      ...(hud.bossArrivalSec > 0
                         ? { color: '#fde68a', textShadow: '0 0 10px rgba(253, 224, 71, 0.95)' }
-                        : undefined
-                    }
+                        : null),
+                    }}
                   >
-                    ⚠ {hud.bossName} — {hud.bossHp}/{hud.bossMaxHp}
+                    {hud.bossName}
                   </span>
+                  <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{hud.bossHp}</span>
                   {/*
                     The phase warning lives on this line, not in a panel above it. As a panel it was
                     a block with padding and a bottom margin, so it grew the boss bar upward into the
@@ -2403,7 +2392,7 @@ export default function LastStandGame(props: GameShellProps) {
                           : `PHASE ${hud.bossPhase}/${hud.bossPhaseMax}`)}
                   </span>
                 </div>
-                <div className="bar-wrap" style={{ height: 11 }}>
+                <div className="bar-wrap" style={{ height: 7, borderWidth: 1 }}>
                   <div
                     className="bar-fill"
                     style={{
@@ -2419,61 +2408,36 @@ export default function LastStandGame(props: GameShellProps) {
               </div>
             )}
 
-            {/* Kill Combo Streak + Weapon Jammed + Hardcore + Active Buffs */}
-            {(hud.combo >= 3 ||
-              hud.activeBuffs.length > 0 ||
+            {/* Weapon Jammed + Hardcore + Active Buffs: lettering on the sky, no boxes */}
+            {(hud.activeBuffs.length > 0 ||
               hud.overdriveSec > 0 ||
               hud.weaponJammedSec > 0 ||
               hud.mutatorId !== 'none' ||
               hud.hardcore) && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                {hud.mutatorId !== 'none' && (
-                  <span
-                    className="stat-badge"
-                    style={{
-                      background: 'rgba(15,23,42,0.82)',
-                      border: `1px solid ${hud.mutatorColorHex}88`,
-                      color: hud.mutatorColorHex,
-                    }}
-                  >
-                    ⚡ {isAr ? hud.mutatorLabelAr : hud.mutatorLabelEn}
-                  </span>
-                )}
-                {hud.combo >= 3 && (
-                  <span className="combo-pill">
-                    🔥 {hud.combo}× COMBO
-                  </span>
-                )}
-                {hud.hardcore && (
-                  <span className="stat-badge" style={{ background: 'rgba(220,38,38,0.72)', color: '#fff' }}>
-                    💀 HARDCORE 2×
-                  </span>
-                )}
+              <div className="hud-effects">
                 {hud.weaponJammedSec > 0 && (
-                  <span className="stat-badge" style={{ background: 'rgba(239,68,68,0.88)', color: '#fff' }}>
-                    ⚠ {isAr ? `عطل سلاح ${hud.weaponJammedSec}s` : `JAMMED ${hud.weaponJammedSec}s`}
-                  </span>
+                  <span className="is-bad">⚠ {isAr ? `عطل سلاح ${hud.weaponJammedSec}s` : `JAMMED ${hud.weaponJammedSec}s`}</span>
                 )}
                 {hud.overdriveSec > 0 && (
-                  <span className="stat-badge" style={{ background: 'rgba(14,165,233,0.45)', color: '#e0f2fe' }}>
-                    ⚡ OVERDRIVE {hud.overdriveSec}s
-                  </span>
+                  <span className="is-hot">{isAr ? 'أوفردرايف' : 'OVERDRIVE'} {hud.overdriveSec}s</span>
                 )}
-                {hud.activeBuffs.map((b) => (
-                  <span
-                    key={b}
-                    className="stat-badge"
-                    style={{
-                      background: b.includes('-') ? 'rgba(220,38,38,0.48)' : 'rgba(16,185,129,0.38)',
-                      color: b.includes('-') ? '#fecaca' : '#d1fae5',
-                    }}
-                  >
-                    {b}
-                  </span>
-                ))}
+                {hud.hardcore && <span className="is-bad">{isAr ? 'هاردكور' : 'HARDCORE'} {HARDCORE_GOLD_MULTIPLIER}×</span>}
+                {hud.mutatorId !== 'none' && (
+                  <span style={{ color: hud.mutatorColorHex }}>{isAr ? hud.mutatorLabelAr : hud.mutatorLabelEn}</span>
+                )}
+                {hud.activeBuffs.map((b) => <span key={b} className={b.includes('-') ? 'is-bad' : 'is-good'}>{b}</span>)}
               </div>
             )}
           </div>
+
+          {/* A teammate joining lands as their card, over the verge and not the road. */}
+          {hud.recruitId && (
+            <div key={hud.recruitId} className="recruit-card" role="status">
+              <img src={heroCardUrl(hud.recruitId)} alt="" width={420} height={560} />
+              <b>{getHeroById(hud.recruitId as HeroId)[isAr ? 'nameAr' : 'nameEn']}</b>
+              <span>{isAr ? 'انضم للفرقة' : 'Joined'}</span>
+            </div>
+          )}
 
           {/*
             The bottom of the screen is one stack: the drop chip on its own row, then the controls.
@@ -2617,9 +2581,6 @@ export default function LastStandGame(props: GameShellProps) {
                         : currentHero.ultimateEn
                       : `${hud.ultimateCharge}%`}
                   </span>
-                  <span style={{ fontSize: 8.5, opacity: 0.85, maxWidth: 64, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
-                  </span>
                 </button>
               </div>
             </div>
@@ -2665,6 +2626,19 @@ export default function LastStandGame(props: GameShellProps) {
         onLanguage={(next) => setLang(next)}
         onGraphicsTier={handleGraphicsTier}
       />
+
+      {showChallenge && !inCombat && (
+        <DailyChallengeModal
+          challenge={challenge}
+          record={dailyRecord}
+          isAr={isAr}
+          onStart={() => {
+            setShowChallenge(false);
+            void startMission('endless', 1, challenge.date);
+          }}
+          onClose={() => setShowChallenge(false)}
+        />
+      )}
 
       {/* VICTORY / DEFEAT MODAL WITH SMART UPGRADE COACH */}
       {lastResult && (() => {
@@ -2773,6 +2747,24 @@ export default function LastStandGame(props: GameShellProps) {
                   +{lastResult.bpXpEarned} XP
                 </span>
               </div>
+
+              {runMetaRef.current.daily && (
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontSize: 15, fontWeight: 900, marginBottom: 8 }}>
+                    {isAr
+                      ? `تحدي النهارده: الموجة ${lastResult.waveReached}`
+                      : `Today's challenge: wave ${lastResult.waveReached}`}
+                    {dailyPaidNow > 0 && (
+                      <span style={{ color: '#fde047' }}>{isAr ? ` · +${dailyPaidNow} ذهب` : ` · +${dailyPaidNow} gold`}</span>
+                    )}
+                  </div>
+                  <ShareDailyButton
+                    challenge={dailyChallenge(runMetaRef.current.daily)}
+                    wave={lastResult.waveReached}
+                    isAr={isAr}
+                  />
+                </div>
+              )}
 
               {/* SMART DEFEAT COACH: Recommends instant upgrade or mission claim! */}
               {!lastResult.victory && (
@@ -2918,7 +2910,7 @@ export default function LastStandGame(props: GameShellProps) {
                           className="btn-primary"
                           onClick={() => {
                             sound.playUiClick();
-                            startMission(lastResult.mode, lastResult.stageNumber);
+                            startMission(lastResult.mode, lastResult.stageNumber, runMetaRef.current.daily);
                           }}
                         >
                           {isAr ? 'إعادة المحاولة' : 'Play Again'}
@@ -2953,7 +2945,7 @@ export default function LastStandGame(props: GameShellProps) {
                   <div className="cta-row">
                     <button
                       className="btn-primary"
-                      onClick={() => startMission(lastResult.mode, lastResult.stageNumber)}
+                      onClick={() => startMission(lastResult.mode, lastResult.stageNumber, runMetaRef.current.daily)}
                     >
                       {isAr ? '⚡ إعادة فورية' : '⚡ Instant Retry'}
                     </button>
