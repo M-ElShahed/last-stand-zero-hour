@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { loadTsGraph } from './lib-load-ts.mjs';
+import { readSource } from './lib-repo-source.mjs';
 
 const { mod } = await loadTsGraph('../src/platform/unsettledRuns.ts');
 const { createUnsettledRuns, applyUnsettled } = mod;
-const screen = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+const screen = await readSource('src/games/last-stand/LastStandGame.tsx');
 
 // A run's gains as the game applies them: gold and stars add, highest stage only ever climbs.
 const runGain = (gold, stage) => (profile) => ({
