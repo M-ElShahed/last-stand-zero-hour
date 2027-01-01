@@ -231,3 +231,32 @@ test('a pointer left over from a previous run cannot keep the gate open', async 
   assert.ok(move > 0, 'onPointerMove moved');
   assert.match(engine.slice(move, move + 700), /!this\.droppedPointers\.has\(e\.pointerId\)/, 'any finger moving can be adopted as a drag');
 });
+
+/**
+ * The thumb on the skill buttons. A press there must never take the steering role, and a press on the
+ * road must. That is a property of where the listener is bound: `bindInputs` binds pointerdown to the
+ * renderer's canvas, which is a sibling of the HUD, so a button press never enters `pointersDown` and
+ * the handover can only ever pick a finger that went down on the road. This test guards the binding,
+ * because moving it to `window` would quietly make every HUD press a steering finger.
+ */
+test('a finger on a HUD control cannot inherit the steering role, and a finger on the road can', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+  const bind = engine.slice(engine.indexOf('private bindInputs(): void {'), engine.indexOf('this.cleanupListeners = () => {'));
+  assert.ok(bind.length > 0, 'bindInputs moved; this test no longer knows where to look');
+  assert.match(bind, /const dom = this\.renderer\.domElement;/, 'the input surface is no longer the canvas');
+  assert.match(bind, /dom\.addEventListener\('pointerdown', onPointerDown\);/, 'pointerdown is not bound to the canvas');
+  assert.doesNotMatch(bind, /window\.addEventListener\('pointerdown'/, 'pointerdown on window would let a HUD press steer');
+  assert.doesNotMatch(bind, /document\.addEventListener\('pointerdown'/, 'pointerdown on document would let a HUD press steer');
+  // The only two places a pointer may enter the set: its own pointerdown on the canvas, or a pointer
+  // this engine dropped coming back from its own movement.
+  // Every write to the set lives in one of the two handlers: the press on the road, or a move that
+  // re-adopts a pointer this engine itself dropped. Nothing else may put a finger into it.
+  const down = engine.slice(engine.indexOf('const onPointerDown = (e: PointerEvent) => {'), engine.indexOf('const onPointerMove = (e: PointerEvent) => {'));
+  const move = engine.slice(engine.indexOf('const onPointerMove = (e: PointerEvent) => {'), engine.indexOf('const onPointerUp = (e: PointerEvent) => {'));
+  const writes = (engine.match(/this\.pointersDown\.set\(/g) || []).length;
+  const inHandlers = (down.match(/this\.pointersDown\.set\(/g) || []).length + (move.match(/this\.pointersDown\.set\(/g) || []).length;
+  assert.equal(writes, inHandlers, 'a pointer enters the set from somewhere other than the two handlers');
+  assert.match(down, /this\.pointersDown\.set\(e\.pointerId, e\.clientX\);/, 'pointerdown no longer registers the finger');
+  assert.match(engine, /if \(e\.buttons === 0 \|\| !this\.droppedPointers\.has\(e\.pointerId\)\) return;/, 'the movement path no longer refuses a pointer the engine never dropped');
+});
