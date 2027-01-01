@@ -14,10 +14,11 @@ export interface CombatWorld {
   combatGroup: THREE.Group;
   particles: ParticleEntity[];
   particleGeo: THREE.BufferGeometry;
-  shockwaveGeo: THREE.BufferGeometry;
   zombies: ZombieEntity[];
   /** Whether the graphics tier's particle budget has room for another particle. */
   particleRoom: () => boolean;
+  /** Draws the fire and smoke. Purely visual. */
+  blast: (x: number, z: number, radius: number, color: number) => void;
   /** Raises the screen shake to at least this much. */
   addShake: (amount: number) => void;
   damageZombie: (
@@ -46,47 +47,7 @@ export function spawnExplosion(
   // not: no material, no mesh, no leak. The damage loop below always runs, because a full particle
   // budget silently disarming grenades, barrels and the air strike is a bug a player feels and
   // cannot explain.
-  if (world.particleRoom()) {
-    const ringMat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-    });
-    const ring = new THREE.Mesh(world.shockwaveGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(pos.x, 0.15, pos.z);
-    world.combatGroup.add(ring);
-    world.particles.push({
-      mesh: ring,
-      vel: new THREE.Vector3(0, 0, 0),
-      life: 0.32,
-      maxLife: 0.32,
-      scaleRate: radius * 3.4,
-      gravity: 0,
-    });
-
-    for (let i = 0; i < 16; i++) {
-      if (!world.particleRoom()) break;
-      const pMat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? color : 0xfef08a,
-      });
-      const pMesh = new THREE.Mesh(world.particleGeo, pMat);
-      pMesh.position.set(pos.x, 0.8, pos.z);
-      pMesh.scale.setScalar(1.1 + Math.random() * 1.1);
-      world.combatGroup.add(pMesh);
-      const angle = Math.random() * Math.PI * 2;
-      const spd = 3 + Math.random() * 8;
-      world.particles.push({
-        mesh: pMesh,
-        vel: new THREE.Vector3(Math.cos(angle) * spd, 4 + Math.random() * 6, Math.sin(angle) * spd),
-        life: 0.45 + Math.random() * 0.25,
-        maxLife: 0.7,
-        scaleRate: -1.8,
-        gravity: 16,
-      });
-    }
-  }
+  if (world.particleRoom()) world.blast(pos.x, pos.z, radius, color);
 
   // Explosions ignore Riot Shields completely. This loop sits outside every particle guard on
   // purpose: the particle budget is a rendering decision and must never decide damage.

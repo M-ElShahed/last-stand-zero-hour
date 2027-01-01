@@ -100,15 +100,17 @@ test('the panel draws the bar from the charge, and redraws it when charge lands'
 });
 
 test('the bar sits off the bottom border and is tall enough to read at 390', () => {
-  assert.match(engine, /const barTop = lockBarVisible \? 140 : 150;/, 'the bar sits off the bottom border');
-  assert.match(engine, /const barHeight = 16;/, 'and is taller than the 7px strip that was too thin');
+  assert.match(engine, /const barTop = lockBarVisible \? 131 : 139;/, 'the bar sits off the bottom border');
+  assert.match(engine, /const barHeight = lockBarVisible \? 20 : 26;/, 'and stays as tall on the road as it was on the old panel');
   assert.match(engine, /ctx\.strokeStyle = 'rgba\(248, 250, 252, 0\.55\)';/, 'the bar keeps a visible edge');
 });
 
 test('the big label is drawn once, with no shadow doubling it', () => {
   // The gate in Zaki's frame showed -10% twice, one faint behind the other: an 8px shadow under a
   // 48px label. The dark outline carries the contrast; the shadow only drew a second number.
-  assert.match(engine, /ctx\.shadowColor = 'transparent';\s*ctx\.shadowBlur = 0;/, 'no shadow behind the label');
+  const sign = engine.slice(engine.indexOf('private redrawGateCanvas('), engine.indexOf('private createBarrel('));
+  assert.ok(sign.length > 1000, 'the sign painter moved');
+  assert.doesNotMatch(sign, /shadowBlur|shadowColor/, 'no shadow behind the label');
   const draws = (engine.match(/ctx\.fillText\(bigText/g) ?? []).length;
   assert.equal(draws, 1, 'the big number is filled exactly once');
 });
