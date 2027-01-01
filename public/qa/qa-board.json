@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T08:22:27Z",
+  "generatedAt": "2027-01-01T09:12:40Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,21 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "178",
+          "title": "feat: the boss walks on and lives long enough to be seen",
+          "state": "merged"
+        },
+        {
+          "id": "177",
+          "title": "feat: the game can run on Cloudflare's free plan",
+          "state": "merged"
+        },
+        {
+          "id": "176",
+          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
+          "state": "merged"
+        },
         {
           "id": "173",
           "title": "Input: a finger that never went down on the road cannot take the steering role",
@@ -253,21 +268,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "176",
-          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
-          "state": "review"
-        },
-        {
-          "id": "178",
-          "title": "feat: the boss walks on and lives long enough to be seen",
-          "state": "review"
-        },
-        {
-          "id": "177",
-          "title": "feat: the game can run on Cloudflare's free plan",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
