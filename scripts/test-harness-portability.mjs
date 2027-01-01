@@ -56,7 +56,7 @@ const LEGACY_READFILE = new Set([
   "test-lighting.mjs",
   "test-lobby-flat.mjs",
   "test-map-parity.mjs",
-  "test-map-zoom.mjs",
+  "test-map-layout.mjs",
   "test-mutators.mjs",
   "test-pickups.mjs",
   "test-profile-save.mjs",

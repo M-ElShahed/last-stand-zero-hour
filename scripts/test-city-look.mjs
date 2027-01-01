@@ -82,7 +82,7 @@ test('every city has a look and a street, and an endless run has neither', () =>
 
 test('most cities are fought in daylight', () => {
   const dark = looks.filter((c) => c.look.dark).map((c) => c.id);
-  assert.deepEqual(dark, ['cairo', 'johannesburg', 'luanda']);
+  assert.deepEqual(dark, ['cairo', 'luanda', 'johannesburg']);
 });
 
 test('no two cities look alike', () => {

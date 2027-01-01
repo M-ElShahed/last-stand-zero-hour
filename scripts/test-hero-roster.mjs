@@ -82,11 +82,11 @@ test('a stage knows its campaign chapter and its visual act separately', () => {
     const inAct = stages.filter((s) => s.actId === act).map((s) => s.stage);
     assert.deepEqual(inAct, [act * 5 - 4, act * 5 - 3, act * 5 - 2, act * 5 - 1, act * 5]);
   }
-  // The stage that started this: Kampala is stage 6, chapter one, act two.
-  const kampala = stages.find((s) => s.stage === 6);
-  assert.equal(kampala.titleEn, 'Kampala Floodway');
-  assert.equal(kampala.chapterId, 1);
-  assert.equal(kampala.actId, 2);
+  // The stage that started this: stage 6, chapter one, act two.
+  const sixth = stages.find((s) => s.stage === 6);
+  assert.equal(sixth.titleEn, 'Dar es Salaam Docks');
+  assert.equal(sixth.chapterId, 1);
+  assert.equal(sixth.actId, 2);
   const capeTown = stages.find((s) => s.stage === 15);
   assert.equal(capeTown.chapterId, 1);
   assert.equal(capeTown.actId, 3);

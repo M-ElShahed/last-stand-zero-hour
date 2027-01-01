@@ -54,8 +54,8 @@ test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss,
   assert.equal((formationBlock.match(/\{\s*x:/g) || []).length, 4, 'SQUAD_FORMATION must hold 4 staggered slots');
   assert.ok(engineSrc.includes('bossThrowTimer') && engineSrc.includes('bossSlamTimer'), 'Boss must stay active with slams and throws');
   assert.ok(
-    mapSrc.includes('r={tapRadius}') && mapSrc.includes('tapRadiusFor(') && mapSrc.includes('focusedCities'),
-    'WorldMap must provide mobile hitboxes (a fixed 44px tap target from zoom.ts, not a map-unit radius) and city pills'
+    mapSrc.includes('r={tapRadius}') && mapSrc.includes('tapRadiusFor(') && mapSrc.includes('neighbourOf('),
+    'WorldMap must provide mobile hitboxes (a fixed 44px tap target from mapMath.ts, not a map-unit radius) and city arrows'
   );
   assert.ok(uiSrc.includes('mapPreviewCityId'), 'LastStandGame WorldMap must allow inspecting any tapped city');
 });
