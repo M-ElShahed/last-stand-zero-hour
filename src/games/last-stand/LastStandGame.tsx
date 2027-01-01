@@ -29,6 +29,7 @@ import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { DailyChallengeModal, ShareDailyButton } from '../../components/DailyChallengeModal';
 import { dailyChallenge, loadDailyRecord, recordDailyRun, saveDailyRecord } from '../../game/dailyChallenge';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { HeroPage } from '../../components/HeroPage';
 import { PROFILE_STEP, progressSteps, unfinishedFirstSave } from '../../platform/progressSteps';
 import { PerkDrop } from './PerkDrop';
 import { WorldMap } from '../../shared/map/WorldMap';
@@ -175,6 +176,8 @@ export default function LastStandGame(props: GameShellProps) {
   const [audioPrefs, setAudioPrefsState] = useState<AudioPrefs>(() => getAudioPrefs());
   const [showSettings, setShowSettings] = useState(false);
   const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
+  /** The hero whose own page is open, if any. A page per hero, not a tooltip. */
+  const [heroPageId, setHeroPageId] = useState<HeroId | null>(null);
   const [previewWeaponId, setPreviewWeaponId] = useState<WeaponId | null>(null);
 
   // Cloud profile state (user owned by App.tsx)
@@ -1774,7 +1777,12 @@ export default function LastStandGame(props: GameShellProps) {
                             key={item.id}
                             type="button"
                             className={`roster-tile ${isSel ? 'selected' : ''} ${!isUnl ? 'locked' : ''}`}
-                            onClick={() => setPreviewHeroId(item.id)}
+                            onClick={() => {
+                              // A second tap on the hero already shown opens his page; the first
+                              // tap only selects him, so browsing the strip stays one tap.
+                              if (isSel) setHeroPageId(item.id);
+                              else setPreviewHeroId(item.id);
+                            }}
                           >
                             <img className="roster-card" src={heroCardUrl(item.id)} alt="" width={420} height={560} />
                             <span className="roster-name">
@@ -1811,6 +1819,13 @@ export default function LastStandGame(props: GameShellProps) {
                           <span className="stat-badge">HP {getEffectiveHeroHp(h, lvl)}</span>
                           <span className="stat-badge">DMG ×{getEffectiveHeroDamageMult(h, lvl)}</span>
                           <span className="stat-badge">CRIT +{Math.round(h.critBonus * 100)}%</span>
+                          <button
+                            type="button"
+                            className="stat-badge stat-badge-page"
+                            onClick={() => setHeroPageId(h.id)}
+                          >
+                            {isAr ? 'صفحة البطل ›' : 'Hero page ›'}
+                          </button>
                         </div>
                       </div>
 
@@ -3097,6 +3112,34 @@ export default function LastStandGame(props: GameShellProps) {
               )}
             </div>
           </div>
+        );
+      })()}
+
+      {heroPageId && (() => {
+        const hp = getHeroById(heroPageId);
+        const hpLevel = profile.heroLevels[hp.id] || 1;
+        const hpUnlocked = profile.unlockedHeroes.includes(hp.id);
+        return (
+          <HeroPage
+            hero={hp}
+            level={hpLevel}
+            unlocked={hpUnlocked}
+            equipped={profile.selectedHeroId === hp.id}
+            isAr={isAr}
+            passive={heroPassive(hp.id)}
+            weaponName={isAr ? currentWeapon.nameAr : currentWeapon.nameEn}
+            cardUrl={heroCardUrl(hp.id)}
+            upgradeCost={hpUnlocked ? getUpgradeCost(220, hpLevel) : hp.unlockCost}
+            gold={profile.gold}
+            saving={saving}
+            maxLevel={hpLevel >= MAX_EQUIPMENT_LEVEL}
+            onEquip={() => {
+              handleEquipHero(hp.id);
+              setHeroPageId(null);
+            }}
+            onUpgrade={() => handleUnlockOrUpgradeHero(hp.id)}
+            onClose={() => setHeroPageId(null)}
+          />
         );
       })()}
 
