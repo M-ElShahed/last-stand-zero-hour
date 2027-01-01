@@ -194,13 +194,13 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "170",
-          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
+          "id": "164",
+          "title": "feat: events inside the run, and a fair difficulty curve",
           "state": "review"
         },
         {
-          "id": "164",
-          "title": "feat: events inside the run, and a fair difficulty curve",
+          "id": "170",
+          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
           "state": "review"
         },
         {
