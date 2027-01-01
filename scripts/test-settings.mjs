@@ -150,6 +150,7 @@ test('the light-effects switch exists in both languages and reaches the running 
   const game = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
   assert.match(game, /setPostFxPreference\(on\);/, 'the choice is stored, not just held in React state');
   const settings = await readFile(new URL('../src/platform/graphicsSettings.ts', import.meta.url), 'utf8');
-  assert.match(settings, /return raw === null \? true : raw === '1';/, 'default on, and an explicit off stays off');
+  assert.match(settings, /return raw === null \? null : raw === '1';/, 'unset is its own state: the tier decides until the player says otherwise');
+  assert.match(settings, /export function getPostFxChoice\(\): boolean \| null/, 'and the switch can tell a choice from a default');
   assert.match(settings, /dispatchEvent\(new CustomEvent\(POSTFX_CHANGE_EVENT/, 'the running engine is told');
 });

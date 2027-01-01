@@ -55,8 +55,15 @@ const OFF: PostFxSettings = {
   vignetteInner: 1,
 };
 
-export function postFxFor(tier: GraphicsTier): PostFxSettings {
-  if (!POST_FX_ENABLED || tier === 'low') return OFF;
+/**
+ * The settings for a tier, and for a player who has asked for the pass anyway.
+ *
+ * A forced low tier gets the medium numbers: there is no cheaper grade of this effect, and inventing
+ * one would be a second thing to measure. The guard still watches the frame and drops it if the device
+ * cannot take it, so a misdetected phone costs one drop rather than a permanently missing look.
+ */
+export function postFxFor(tier: GraphicsTier, forced = false): PostFxSettings {
+  if (!POST_FX_ENABLED || (tier === 'low' && !forced)) return OFF;
   // Bloom only, and the threshold is above 1.0 on purpose.
   //
   // UnrealBloomPass thresholds on the linear HDR luminance of the composer's input, before OutputPass

@@ -16,7 +16,7 @@ test('the low tier renders exactly what it rendered before this existed', () => 
 test('one flag turns the whole thing off without touching code', async () => {
   assert.equal(POST_FX_ENABLED, true, 'on by default');
   const source = await readSource('src/game/postFx.ts');
-  assert.match(source, /if \(!POST_FX_ENABLED \|\| tier === 'low'\) return OFF;/, 'the flag is checked in the one place');
+  assert.match(source, /if \(!POST_FX_ENABLED \|\| \(tier === 'low' && !forced\)\) return OFF;/, 'the flag is checked in the one place');
 });
 
 test('the higher the tier, the more light it spills - and never the other way round', () => {
@@ -141,4 +141,11 @@ test('the guard drops the pass without tearing it down, and a load stall cannot 
   assert.match(engine, /if \(on\) this\.postFxGuard = \{ bad: 0, dropped: false \}/, 'turning it back on forgives the drop instead of looping');
   assert.match(engine, /onPostFxPreferenceChange\(\(on\) => this\.setPostFxEnabled\(on\)\)/, 'the settings switch reaches the running engine');
   assert.match(engine, /this\.unsubscribePostFx\?\.\(\);/, 'and the subscription goes when the engine does');
+});
+
+test('a player can ask for the pass on a tier that does not build one, and the guard still watches', () => {
+  assert.equal(postFxFor('low').enabled, false, 'by default the low tier has no chain at all');
+  const forced = postFxFor('low', true);
+  assert.equal(forced.enabled, true, 'an explicit yes gives it one');
+  assert.equal(forced.bloomThreshold, postFxFor('medium').bloomThreshold, 'and it is the medium settings, not a third thing to measure');
 });

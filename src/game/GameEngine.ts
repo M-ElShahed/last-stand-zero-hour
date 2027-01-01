@@ -121,7 +121,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { INITIAL_POST_FX_GUARD, POST_FX_GUARD, postFxFor, stepPostFxGuard, VIGNETTE_FRAGMENT, type PostFxGuard } from './postFx';
-import { getPostFxEnabled, onPostFxPreferenceChange } from '../platform/graphicsSettings';
+import { getPostFxChoice, onPostFxPreferenceChange } from '../platform/graphicsSettings';
 import { explosionHits } from './combatMath';
 import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
 import { heroCardImage, heroShortName } from './heroCards';
@@ -440,7 +440,9 @@ export class GameEngine {
   /** Frame-time evidence that the post chain is too expensive on this device. */
   private postFxGuard: PostFxGuard = INITIAL_POST_FX_GUARD;
   /** What the player asked for. The guard may drop the pass; it may not overrule this. */
-  private postFxWanted = getPostFxEnabled();
+  private postFxWanted = getPostFxChoice() !== false;
+  /** True only when the player asked for the pass on a tier that does not build one by itself. */
+  private postFxForced = getPostFxChoice() === true;
   private unsubscribePostFx: (() => void) | null = null;
   private postFx: {
     composer: EffectComposer;
@@ -533,7 +535,8 @@ export class GameEngine {
     // The graphics tier decides how much GPU this device is asked for; the render loop still trims
     // pixel ratio below the ceiling when frames run long.
     this.graphics = getGraphicsProfile();
-    this.postFxWanted = getPostFxEnabled();
+    this.postFxWanted = getPostFxChoice() !== false;
+    this.postFxForced = getPostFxChoice() === true;
     this.unsubscribePostFx = onPostFxPreferenceChange((on) => this.setPostFxEnabled(on));
     this.pixelRatioCeiling = this.graphics.dprCap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
@@ -715,14 +718,23 @@ export class GameEngine {
    */
   setPostFxEnabled(on: boolean): void {
     this.postFxWanted = on;
+    // An explicit yes is what gives a low-tier device a chain at all; an explicit no never builds one.
+    this.postFxForced = on;
     // Turning it back on is a fresh start, not a loop: a drop the guard made is forgiven, or the pass
     // would fall off again on the same history the moment the player asked for it.
     if (on) this.postFxGuard = { bad: 0, dropped: false };
-    this.applyPostFxState();
+    this.syncPostFxAfterChoice();
   }
 
   private applyPostFxState(): void {
     if (this.postFx) this.postFx.enabled = this.postFxWanted && !this.postFxGuard.dropped;
+  }
+
+  /** Turning the switch on a tier that has no chain has to build one; turning it off does not. */
+  private syncPostFxAfterChoice(): void {
+    const wanted = this.postFxWanted && !this.postFxGuard.dropped;
+    if (wanted && !this.postFx) this.syncPostFx();
+    else this.applyPostFxState();
   }
 
   /**
@@ -759,7 +771,7 @@ export class GameEngine {
   private syncPostFx(): void {
     // A dropped pass keeps its chain built and simply does not draw through it: disposing here would
     // make the player's own switch unable to bring it back without a full rebuild.
-    const settings = postFxFor(this.graphics.tier);
+    const settings = postFxFor(this.graphics.tier, this.postFxForced);
     const width = this.renderer.domElement.width;
     const height = this.renderer.domElement.height;
     if (!settings.enabled) {

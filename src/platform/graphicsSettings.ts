@@ -105,13 +105,25 @@ export function onGraphicsTierChange(listener: (tier: GraphicsTier) => void): ()
 const POSTFX_KEY = 'ls.postFx';
 const POSTFX_CHANGE_EVENT = 'ls:postfxchange';
 
-export function getPostFxEnabled(): boolean {
+/**
+ * The stored answer, with its third state kept: null means nobody has said anything and the tier
+ * decides, '1' means the player asked for it on a tier that would not have given it, '0' means off.
+ *
+ * The distinction matters on the low tier: there the pass is not built at all, so a player on a
+ * misdetected or genuinely weak phone needs an explicit yes to get one - and the guard is still there
+ * to drop it if the frame actually suffers.
+ */
+export function getPostFxChoice(): boolean | null {
   try {
     const raw = localStorage.getItem(POSTFX_KEY);
-    return raw === null ? true : raw === '1';
+    return raw === null ? null : raw === '1';
   } catch {
-    return true;
+    return null;
   }
+}
+
+export function getPostFxEnabled(): boolean {
+  return getPostFxChoice() !== false;
 }
 
 export function setPostFxPreference(on: boolean): void {
