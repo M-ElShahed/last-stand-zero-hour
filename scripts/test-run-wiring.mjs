@@ -54,7 +54,7 @@ test('a launch stage is clamped into the campaign range', async () => {
 test('startMission opens the session, the run and the telemetry key on the clamped stage', () => {
   const body = between('const startMission = async', 'const exitToLobby');
   assert.match(body, /const launchStage = clampRunStage\(stageDef\.stage, STAGES\.length\)/);
-  assert.match(body, /runMetaRef\.current = \{ mode, stage: launchStage \}/);
+  assert.match(body, /runMetaRef\.current = \{ mode, stage: launchStage, daily \}/);
   assert.match(body, /stage: launchStage,/, 'the anti-cheat session must open on the clamped stage');
   assert.doesNotMatch(body, /stage: stageNum/, 'the raw override is the wave in endless');
   assert.match(body, /cityKey = resolvedCity \? resolvedCity\.id : `\$\{mode\}_s\$\{launchStage\}`/);

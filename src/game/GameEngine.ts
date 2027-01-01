@@ -139,6 +139,8 @@ import { leakLabel, resolveEscape } from './leaks';
 import {
   endlessWaveGold,
   mutatorForWave,
+  MUTATORS,
+  type MutatorId,
   type MutatorDef,
 } from './mutators';
 import {
@@ -363,6 +365,9 @@ export class GameEngine {
   /** Gold earned by kills during the run, paid out with the summary. */
   /** The mutator in force for the current endless wave. */
   private mutator: MutatorDef = mutatorForWave(1);
+  private runTwist: MutatorDef | null = null;
+  /** The city whose street the run is fought on. */
+  private streetCity: CityId | undefined;
   /** Seconds until the squad can intercept another breach. */
   private squadGuardSec = 0;
   /** Sara's heal pulse timer. */
@@ -749,6 +754,10 @@ export class GameEngine {
     squadHeroes?: HeroDef[];
     /** The language the canvas-drawn panels should use. */
     lang?: 'ar' | 'en';
+    /** Endless has no city of its own, so it borrows a street. Campaign ignores this. */
+    place?: CityId;
+    /** A twist that holds for the whole Endless run, in place of the one that changes with the waves. */
+    twist?: MutatorId;
   }): void {
     sound.unlock();
     this.clearCombatWorld();
@@ -784,7 +793,8 @@ export class GameEngine {
     this.attachmentLevels = params.attachmentLevels || {};
     this.squadHeroDefs = params.squadHeroes && params.squadHeroes.length > 0 ? params.squadHeroes : [params.hero];
     this.squadHeroCursor = 0;
-    this.mutator = mutatorForWave(1);
+    this.runTwist = params.mode === 'endless' && params.twist ? MUTATORS[params.twist] : null;
+    this.mutator = this.runTwist ?? mutatorForWave(1);
     this.squadGuardSec = 0;
     this.squadHealPulseSec = 0;
     this.squadPerks = aggregateSquadPerks([]);
@@ -817,7 +827,8 @@ export class GameEngine {
       this.hemiLight.groundColor.setHex(0x1f1922);
       this.hemiLight.intensity = 0.78;
     }
-    this.applyCity(activeCity?.id ?? null);
+    this.streetCity = activeCity?.id ?? params.place;
+    this.applyCity(this.streetCity ?? null);
 
     // Hardcore mode = 50% HP for extreme stakes & 2x rewards!
     this.normalMaxHp = getEffectiveHeroHp(params.hero, params.heroLevel);
@@ -1194,16 +1205,12 @@ export class GameEngine {
   }
 
   private buildRoadSegments(): void {
-    const activeCity =
-      this.runMode === 'campaign' && this.currentStage
-        ? findCityForCampaignStage(this.currentStage.stage)
-        : null;
     // The assembly lives in `combatEnvironment.ts` so the budget test measures the same call the engine
     // makes, on a group it can hold. What this method keeps is the engine's own bookkeeping: the sky
     // reference, the segment list, and hiding the overhead piece as a segment passes the player.
     const built = assembleRoadInto(this.combatGroup, {
       actId: this.currentChapter.id,
-      cityId: activeCity?.id,
+      cityId: this.streetCity,
     });
     this.skyBackdrop = built.skyBackdrop as THREE.Mesh;
     for (const seg of built.segments) {
@@ -3105,7 +3112,7 @@ export class GameEngine {
         // escape in the run costs nothing, which is a free pass to leak for the rest of the run.
         this.leakDamageThisStage = 0;
         this.emitFloating(new THREE.Vector3(this.playerX, 2.7, PLAYER_Z), `WAVE ${this.wave}!`, '#38bdf8', true);
-        const nextMutator = mutatorForWave(this.wave);
+        const nextMutator = this.runTwist ?? mutatorForWave(this.wave);
         if (nextMutator.id !== this.mutator.id) {
           this.mutator = nextMutator;
           if (nextMutator.noReload) {

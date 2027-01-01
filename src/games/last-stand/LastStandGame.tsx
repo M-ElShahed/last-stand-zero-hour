@@ -26,6 +26,8 @@ import {
   Trophy,
   Zap } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
+import { DailyChallengeModal, ShareDailyButton } from '../../components/DailyChallengeModal';
+import { dailyChallenge, loadDailyRecord, recordDailyRun, saveDailyRecord } from '../../game/dailyChallenge';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { PerkDrop } from './PerkDrop';
 import { WorldMap } from '../../shared/map/WorldMap';
@@ -240,6 +242,10 @@ export default function LastStandGame(props: GameShellProps) {
 
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
+  const [showChallenge, setShowChallenge] = useState<boolean>(false);
+  const challenge = dailyChallenge(getTodayDateKey());
+  const [dailyRecord, setDailyRecord] = useState(() => loadDailyRecord(getTodayDateKey()));
+  const [dailyPaidNow, setDailyPaidNow] = useState(0);
   const [showLeaderboard, setShowLeaderboard] = useState<boolean>(false);
   const [showAdminQa, setShowAdminQa] = useState<boolean>(false);
   const [adminQaBusy, setAdminQaBusy] = useState<boolean>(false);
@@ -265,7 +271,7 @@ export default function LastStandGame(props: GameShellProps) {
     return () => window.clearTimeout(t);
   }, [inCombat, showDodgeHint, dismissDodgeHint]);
   const adminResettingRef = useRef<boolean>(false);
-  const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number }>({ mode: 'campaign', stage: 1 });
+  const runMetaRef = useRef<{ mode: 'campaign' | 'endless'; stage: number; daily?: string }>({ mode: 'campaign', stage: 1 });
   const profileTouchedRef = useRef<boolean>(false);
 
   // Live presence heartbeat for the admin dashboard (anonymous, no PII)
@@ -524,10 +530,21 @@ export default function LastStandGame(props: GameShellProps) {
         }
         discoveriesRef.current = [];
 
+        // A challenge belongs to the day it was started on, so a run over midnight still counts.
+        let dailyGold = 0;
+        if (runMetaRef.current.daily) {
+          const day = runMetaRef.current.daily;
+          const run = recordDailyRun(loadDailyRecord(day), day, result.waveReached);
+          dailyGold = run.gold;
+          saveDailyRecord(run.record);
+          setDailyRecord(run.record);
+          setDailyPaidNow(run.gold);
+        }
+
         const updated: PlayerProfileDoc = {
           ...cur,
           discoveredZombies,
-          gold: cur.gold + result.goldEarned + intelGold,
+          gold: cur.gold + result.goldEarned + intelGold + dailyGold,
           highestStage: nextHighest,
           totalStars,
           totalKills: cur.totalKills + result.kills,
@@ -740,7 +757,7 @@ export default function LastStandGame(props: GameShellProps) {
     return () => window.clearTimeout(timer);
   }, [selectedStage]);
 
-  const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number) => {
+  const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number, daily?: string) => {
     if (!modelsReady || !profileReady) return;
     sound.unlock();
     sound.playUiClick();
@@ -778,7 +795,8 @@ export default function LastStandGame(props: GameShellProps) {
     }
     setLastResult(null);
     setPaused(false);
-    runMetaRef.current = { mode, stage: launchStage };
+    runMetaRef.current = { mode, stage: launchStage, daily };
+    setDailyPaidNow(0);
     // Opened before the run starts, so the server has a start time to measure the run against.
     antiCheatSessionRef.current = await startAntiCheatSession({
       gameId: 'last-stand',
@@ -800,6 +818,8 @@ export default function LastStandGame(props: GameShellProps) {
       lossesInARow: lossStreakRef.current.stage === stageDef.stage ? lossStreakRef.current.losses : 0,
       squadHeroes,
       lang,
+      place: daily ? dailyChallenge(daily).city.id : findCityForCampaignStage(selectedStage)?.id,
+      twist: daily ? dailyChallenge(daily).twist.id : undefined,
     });
   };
 
@@ -1536,6 +1556,19 @@ export default function LastStandGame(props: GameShellProps) {
                     >
                       <Bug size={13} />
                       <span>{isAr ? 'الدليل' : 'Guide'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`hc-toggle daily ${dailyRecord.date === challenge.date && dailyRecord.paid ? '' : 'waiting'}`}
+                      onClick={() => {
+                        sound.playUiClick();
+                        setDailyRecord(loadDailyRecord(challenge.date));
+                        setShowChallenge(true);
+                      }}
+                    >
+                      <Target size={13} />
+                      <span>{isAr ? 'تحدي اليوم' : 'Daily'}</span>
                     </button>
                   </div>
 
@@ -2604,6 +2637,19 @@ export default function LastStandGame(props: GameShellProps) {
         onGraphicsTier={handleGraphicsTier}
       />
 
+      {showChallenge && !inCombat && (
+        <DailyChallengeModal
+          challenge={challenge}
+          record={dailyRecord}
+          isAr={isAr}
+          onStart={() => {
+            setShowChallenge(false);
+            void startMission('endless', 1, challenge.date);
+          }}
+          onClose={() => setShowChallenge(false)}
+        />
+      )}
+
       {/* VICTORY / DEFEAT MODAL WITH SMART UPGRADE COACH */}
       {lastResult && (() => {
         const wLvl = profile.weaponLevels[currentWeapon.id] || 1;
@@ -2711,6 +2757,24 @@ export default function LastStandGame(props: GameShellProps) {
                   +{lastResult.bpXpEarned} XP
                 </span>
               </div>
+
+              {runMetaRef.current.daily && (
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontSize: 15, fontWeight: 900, marginBottom: 8 }}>
+                    {isAr
+                      ? `تحدي النهارده: الموجة ${lastResult.waveReached}`
+                      : `Today's challenge: wave ${lastResult.waveReached}`}
+                    {dailyPaidNow > 0 && (
+                      <span style={{ color: '#fde047' }}>{isAr ? ` · +${dailyPaidNow} ذهب` : ` · +${dailyPaidNow} gold`}</span>
+                    )}
+                  </div>
+                  <ShareDailyButton
+                    challenge={dailyChallenge(runMetaRef.current.daily)}
+                    wave={lastResult.waveReached}
+                    isAr={isAr}
+                  />
+                </div>
+              )}
 
               {/* SMART DEFEAT COACH: Recommends instant upgrade or mission claim! */}
               {!lastResult.victory && (
@@ -2856,7 +2920,7 @@ export default function LastStandGame(props: GameShellProps) {
                           className="btn-primary"
                           onClick={() => {
                             sound.playUiClick();
-                            startMission(lastResult.mode, lastResult.stageNumber);
+                            startMission(lastResult.mode, lastResult.stageNumber, runMetaRef.current.daily);
                           }}
                         >
                           {isAr ? 'إعادة المحاولة' : 'Play Again'}
@@ -2891,7 +2955,7 @@ export default function LastStandGame(props: GameShellProps) {
                   <div className="cta-row">
                     <button
                       className="btn-primary"
-                      onClick={() => startMission(lastResult.mode, lastResult.stageNumber)}
+                      onClick={() => startMission(lastResult.mode, lastResult.stageNumber, runMetaRef.current.daily)}
                     >
                       {isAr ? '⚡ إعادة فورية' : '⚡ Instant Retry'}
                     </button>

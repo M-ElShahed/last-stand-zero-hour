@@ -176,5 +176,5 @@ test('changing language repaints the boards already on the road', () => {
     /engineRef\.current\?\.setLanguage\(lang === 'ar' \? 'ar' : 'en'\);/,
     'the screen must tell the engine when the language changes'
   );
-  assert.match(lobby, /\n      lang,\n    \}\);/, 'and pass it when a run starts');
+  assert.match(lobby, /startRun\(\{[\s\S]{0,900}?\n      lang,\n/, 'and pass it when a run starts');
 });
