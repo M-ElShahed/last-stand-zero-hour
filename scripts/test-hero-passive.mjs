@@ -109,6 +109,20 @@ test('a squad gate without a named hero no longer prints a bare +2', () => {
   assert.match(passive.squadGateLabel(1, true).big, /مقاتل/, 'Arabic has its own words');
 });
 
+test('the squad board shows the number the gate will apply, red or green', () => {
+  // What shipped: -2, -1 and 0 all read `1 MATE`, so a board promising one person took two.
+  for (const [value, big] of [[-2, '-2 MATE'], [-1, '-1 MATE'], [0, '0 MATE'], [1, '+1 MATE'], [2, '+2 MATE']]) {
+    assert.equal(passive.squadGateLabel(value, false).big, big);
+  }
+  assert.match(passive.squadGateLabel(-2, true).big, /-2/, 'in Arabic too');
+  assert.notEqual(passive.squadGateLabel(0, false).sub, passive.squadGateLabel(1, false).sub, 'and says what to do about it');
+});
+
+test('a hero gate whose lock is open gives the hero', async () => {
+  const engine = await readSource('../src/game/GameEngine.ts');
+  assert.match(engine, /if \(lock\.broken\) \{[^}]*gate\.value = Math\.max\(1, gate\.value\);/);
+});
+
 test('the gate panel draws the name, the lock state and the perk', () => {
   assert.match(engine, /import \{ heroGateTrait, squadGateLabel \} from '\.\/heroPassive';/);
   assert.match(engine, /subText = heroGateTrait\(gate\.heroId, hero\?\.ultimateEn \?\? '', hero\?\.ultimateAr \?\? '', isAr\);/);
