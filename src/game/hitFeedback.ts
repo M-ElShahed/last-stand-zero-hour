@@ -49,3 +49,24 @@ export function allowedKick(wanted: number, weakestUltimate: number): number {
   // Strictly below, with a margin: "equal to the weakest ultimate" is already too loud.
   return Math.min(wanted, weakestUltimate * 0.9);
 }
+
+/**
+ * The damage number's pop: the number is where the player's eye is when something dies, so it grows into
+ * its full size fast and then holds.
+ *
+ * Two rules from the owner: it must not bounce past full size (an overshoot reads as a cartoon, and it
+ * also makes the number harder to read at exactly the moment it matters), and it must not delay the
+ * rise or the fade - it is a scale track, not a second animation. 100 ms from 0.6 to 1, ease-out.
+ *
+ * The CSS keyframes are the thing that actually draws; this is the same curve as data, so the test can
+ * hold the two together instead of trusting a hand-edited percentage.
+ */
+export const DAMAGE_POP = { from: 0.6, to: 1, ms: 100 } as const;
+
+export function popScaleAt(elapsedMs: number, from: number = DAMAGE_POP.from, ms: number = DAMAGE_POP.ms): number {
+  if (elapsedMs <= 0) return from;
+  if (elapsedMs >= ms) return 1;
+  const t = elapsedMs / ms;
+  // Ease-out: fast first, settling exactly on 1. Never above 1.
+  return from + (1 - from) * (1 - (1 - t) * (1 - t));
+}

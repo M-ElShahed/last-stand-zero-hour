@@ -1391,10 +1391,15 @@ body,
   font-size: 21px;
 }
 
+/* The number grows into its size in the first 100 ms (14% of the 720 ms flight) and then holds at
+   exactly 1 - no overshoot past full, which reads as a cartoon and makes the number harder to read at
+   the moment it matters. The rise and the fade are the same as they were; this is a scale track, not a
+   second animation. The curve is mirrored in hitFeedback.ts (DAMAGE_POP) so the two cannot drift. */
 @keyframes floatUp {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.9); }
-  30% { opacity: 1; transform: translate(-50%, -95%) scale(1.16); }
-  100% { opacity: 0; transform: translate(-50%, -180%) scale(0.95); }
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+  14% { opacity: 1; transform: translate(-50%, -72%) scale(1); }
+  30% { opacity: 1; transform: translate(-50%, -95%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -180%) scale(1); }
 }
 
 /* Modal & Smart Defeat Coach */

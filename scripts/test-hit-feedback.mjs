@@ -4,7 +4,7 @@ import { loadTsGraph } from './lib-load-ts.mjs';
 import { readSource } from './lib-repo-source.mjs';
 
 const { mod } = await loadTsGraph('../src/game/hitFeedback.ts');
-const { killFeedbackFor, allowedKick, weakestUltimateShake, KILL_FEEDBACK, BOSS_KILL_FEEDBACK } = mod;
+const { killFeedbackFor, allowedKick, weakestUltimateShake, KILL_FEEDBACK, BOSS_KILL_FEEDBACK, DAMAGE_POP, popScaleAt } = mod;
 const { mod: vfx } = await loadTsGraph('../src/game/ultimateVfx.ts');
 const { ULTIMATE_VFX } = vfx;
 
@@ -46,4 +46,29 @@ test('the engine applies the clamped kick and keeps its existing stall', async (
     /const kick = allowedKick\(feedback\.kick, weakestUltimateShake\(ULTIMATE_VFX\)\);\s*this\.shakeIntensity = Math\.max\(this\.shakeIntensity, kick\);/,
     'the kick is clamped against the real ultimate table, not a copied number'
   );
+});
+
+test('the damage number grows into its size fast and never overshoots', () => {
+  assert.equal(popScaleAt(0), DAMAGE_POP.from, 'it starts small');
+  assert.equal(popScaleAt(DAMAGE_POP.ms), 1, 'and lands exactly on full size');
+  assert.equal(popScaleAt(DAMAGE_POP.ms + 500), 1, 'then holds - no bounce, no shrink');
+  assert.equal(popScaleAt(-5), DAMAGE_POP.from);
+  let previous = 0;
+  for (let ms = 0; ms <= DAMAGE_POP.ms; ms += 1) {
+    const value = popScaleAt(ms);
+    assert.ok(value >= previous - 1e-9, `the scale must not go backwards at ${ms}ms`);
+    assert.ok(value <= 1 + 1e-9, `it must never pass full size: ${value} at ${ms}ms`);
+    previous = value;
+  }
+  assert.ok(DAMAGE_POP.ms >= 80 && DAMAGE_POP.ms <= 120, `the pop takes ${DAMAGE_POP.ms}ms, inside 80-120`);
+});
+
+test('the keyframes draw the same curve as the function', async () => {
+  const css = await readSource('src/styles.css');
+  const block = css.slice(css.indexOf('@keyframes floatUp'), css.indexOf('@keyframes floatUp') + 500);
+  const scales = [...block.matchAll(/scale\(([\d.]+)\)/g)].map((m) => Number(m[1]));
+  assert.ok(scales.length >= 3, 'the flight has its scale stops');
+  assert.equal(Math.min(...scales), DAMAGE_POP.from, 'it starts at the same size the function starts at');
+  assert.ok(Math.max(...scales) <= 1 + 1e-9, `no overshoot past full size in the CSS either: ${Math.max(...scales)}`);
+  assert.ok(/14% \{[^}]*scale\(1\)/.test(block), 'and it reaches full size at the same point in the flight');
 });
