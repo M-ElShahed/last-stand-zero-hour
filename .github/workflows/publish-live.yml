@@ -1,0 +1,33 @@
+name: Publish to players
+
+# The owner's publish button: Actions -> Publish to players -> Run workflow. It moves `live` to `main`,
+# and Cloudflare builds and publishes `live` on every push. Nothing else here publishes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: publish-live
+
+jobs:
+  publish:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # A version that does not build or fails its checks never reaches players.
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:all
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm run sim:progression:check
+      - run: npm run build
+      - run: git push origin HEAD:refs/heads/live

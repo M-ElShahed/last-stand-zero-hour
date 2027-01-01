@@ -214,6 +214,8 @@ export default function LastStandGame(props: GameShellProps) {
   // lobby swapped in the first hero that arrived and the rest filled in behind it, one stutter
   // at a time, while the player was already swiping the roster.
   const [modelsReady, setModelsReady] = useState<boolean>(modelStore.ready);
+  /** The start buttons show this, so a press is never taken and then dropped. */
+  const canStart = modelsReady && profileReady;
   const [graphicsTier, setGraphicsTierState] = useState<GraphicsTier>(() => getGraphicsTier());
   const [paused, setPaused] = useState<boolean>(false);
   const [hud, setHud] = useState<CombatHudSnapshot | null>(null);
@@ -758,7 +760,7 @@ export default function LastStandGame(props: GameShellProps) {
   }, [selectedStage]);
 
   const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number, daily?: string) => {
-    if (!modelsReady || !profileReady) return;
+    if (!canStart) return;
     sound.unlock();
     sound.playUiClick();
     const stageNum = stageOverride ?? selectedStage;
@@ -1636,11 +1638,11 @@ export default function LastStandGame(props: GameShellProps) {
                     <button
                       className="btn-primary"
                       onClick={() => startMission('campaign')}
-                      disabled={!modelsReady}
+                      disabled={!canStart}
                     >
                       <Play size={18} fill="currentColor" />
                       <span>
-                        {!modelsReady
+                        {!canStart
                           ? isAr
                             ? 'جارٍ التحميل…'
                             : 'LOADING…'
@@ -1656,7 +1658,7 @@ export default function LastStandGame(props: GameShellProps) {
                     <button
                       className="btn-secondary"
                       onClick={() => startMission('endless', 1)}
-                      disabled={!modelsReady}
+                      disabled={!canStart}
                     >
                       <Flame size={16} />
                       <span>{isAr ? 'موجات' : 'Endless'}</span>

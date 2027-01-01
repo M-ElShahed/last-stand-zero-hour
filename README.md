@@ -64,6 +64,7 @@ npm ci && npm run deploy
 - The run-signing secret is made on the first start and stays in the Durable Object, so there is nothing to set.
 - `ADMIN_UID` (who may open the admin page) is a variable on the Worker in the Cloudflare dashboard. Without it nobody is an admin.
 - The address has to be in Firebase → Authentication → Settings → Authorized domains, or Google sign-in is refused.
+- Releases: Cloudflare builds and publishes the `live` branch on every push to it. `main` is never published by itself; the owner decides when `live` moves to it, with GitHub → Actions → Publish to players → Run workflow.
 - Undo a bad release: `npx wrangler@4 rollback`.
 
 ## Deploy to Cloud Run
