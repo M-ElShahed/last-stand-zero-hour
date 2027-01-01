@@ -254,6 +254,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "176",
+          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
+          "state": "review"
+        },
+        {
           "id": "178",
           "title": "feat: the boss walks on and lives long enough to be seen",
           "state": "review"
@@ -261,11 +266,6 @@
         {
           "id": "177",
           "title": "feat: the game can run on Cloudflare's free plan",
-          "state": "review"
-        },
-        {
-          "id": "176",
-          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
           "state": "review"
         },
         {
