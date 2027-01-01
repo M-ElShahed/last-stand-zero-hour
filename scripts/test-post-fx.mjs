@@ -64,7 +64,7 @@ test('the shader does the same arithmetic as the function', () => {
 
 test('the engine renders through the chain only when there is one', async () => {
   const engine = await readSource('src/game/GameEngine.ts');
-  assert.match(engine, /if \(this\.postFx\) this\.postFx\.composer\.render\(\);/, 'the composer draws the frame when it exists');
+  assert.match(engine, /if \(this\.postFx && this\.postFx\.enabled\) this\.postFx\.composer\.render\(\);/, 'the composer draws the frame when it exists and is switched on');
   assert.match(engine, /else this\.renderer\.render\(this\.scene, this\.camera\);/, 'and the plain renderer when it does not');
   assert.match(engine, /this\.postFx\?\.composer\.dispose\(\);\s*this\.postFx = null;/, 'dropping the tier drops the chain');
   assert.match(engine, /new OutputPass\(\)/, 'tone mapping and colour space come from the OutputPass, or the comparison is against a different curve');
@@ -77,4 +77,11 @@ test('bloom is strong enough to be seen, and only from genuinely bright pixels',
   assert.ok(high.bloomStrength >= 1, `a spill nobody can see is a cost with no benefit: ${high.bloomStrength}`);
   assert.ok(high.bloomThreshold >= 0.85, `the road and the sky must stay out of it: ${high.bloomThreshold}`);
   assert.ok(medium.bloomThreshold >= high.bloomThreshold, 'the weaker tier blooms from higher, not lower');
+});
+
+test('the pass can be switched off inside a run, and off is the plain frame', async () => {
+  const engine = await readSource('src/game/GameEngine.ts');
+  assert.match(engine, /setPostFxEnabled\(on: boolean\): void \{\s*if \(this\.postFx\) this\.postFx\.enabled = on;/, 'one method, no rebuild');
+  assert.match(engine, /else this\.renderer\.render\(this\.scene, this\.camera\);/, 'off renders the frame the game rendered before the chain existed');
+  assert.match(engine, /enabled: this\.postFx\?\.enabled \?\? true/, 'a rebuild keeps what the player chose rather than quietly switching it back on');
 });

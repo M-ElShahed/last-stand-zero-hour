@@ -441,6 +441,8 @@ export class GameEngine {
     vignette: ShaderPass;
     width: number;
     height: number;
+    /** False renders the plain frame through the renderer, the same path the guard drops to. */
+    enabled: boolean;
   } | null = null;
   private slowMoTimer = 0;
   private vfxHitStop = new HitStopController();
@@ -693,6 +695,19 @@ export class GameEngine {
    * A tier that cannot afford the pass gets no composer at all, so it renders exactly the frame it
    * rendered before this existed - not a cheaper grade of the new one.
    */
+  /**
+   * Turn the post pass on or off inside a running session, without rebuilding anything.
+   *
+   * Off is not a cheaper grade of the effect: it renders the frame through the renderer exactly as it
+   * rendered before the chain existed, which is the same path a tier that cannot afford the pass takes.
+   * That makes it the only honest way to compare: the same frame, the same run, the same lighting, with
+   * the pass on and then off. The guard drops through this flag, and a player who turns it back on sets
+   * it true again - a setting that silently re-drops is a setting nobody can trust.
+   */
+  setPostFxEnabled(on: boolean): void {
+    if (this.postFx) this.postFx.enabled = on;
+  }
+
   private syncPostFx(): void {
     const settings = postFxFor(this.graphics.tier);
     const width = this.renderer.domElement.width;
@@ -734,7 +749,7 @@ export class GameEngine {
     // it the frame comes out flat and the whole comparison would be against a different tone curve.
     composer.addPass(new OutputPass());
     composer.setSize(width, height);
-    this.postFx = { composer, bloom, vignette, width, height };
+    this.postFx = { composer, bloom, vignette, width, height, enabled: this.postFx?.enabled ?? true };
   }
 
   /**
@@ -3039,7 +3054,7 @@ export class GameEngine {
       this.elapsed += simDt * (lateSec / rawDt);
       this.updateCombat(simDt * (lateSec / rawDt));
     }
-    if (this.postFx) this.postFx.composer.render();
+    if (this.postFx && this.postFx.enabled) this.postFx.composer.render();
     else this.renderer.render(this.scene, this.camera);
   };
 
