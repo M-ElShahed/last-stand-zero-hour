@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T11:54:58Z",
+  "generatedAt": "2027-01-01T11:58:40Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,16 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "185",
+          "title": "fix: signed-in players always reach the Hall of Fame",
+          "state": "merged"
+        },
+        {
+          "id": "184",
+          "title": "fix: a squad gate shows the number it applies",
+          "state": "merged"
+        },
         {
           "id": "182",
           "title": "fix: an unreachable server no longer looks like a new player",
@@ -288,21 +298,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "185",
-          "title": "fix: signed-in players always reach the Hall of Fame",
-          "state": "review"
-        },
-        {
-          "id": "181",
-          "title": "fix: no account write before a confirmed read, and none that lowers progress",
-          "state": "review"
-        },
-        {
-          "id": "184",
-          "title": "fix: a squad gate shows the number it applies",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
