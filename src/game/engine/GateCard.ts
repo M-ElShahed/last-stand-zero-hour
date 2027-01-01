@@ -3,11 +3,18 @@ import { heroCardImage } from '../heroCards';
 import { GATE_SIGN } from './GateModel';
 
 /**
- * The hero's card on a squad gate: a tall picture mounted over the sign's left half, big enough to
- * tell who it is from across the road. It brightens when the lock breaks.
+ * The hero's card on a squad gate: a picture filling the left of the sign, inside the sign's own frame
+ * and exactly as tall, close enough on the face to tell who it is from across the road. It brightens when the lock breaks.
  */
 
-export const GATE_CARD = { width: 1.56, height: 2.08, x: -0.74, y: 2.5 } as const;
+/** The sign's painted frame stays visible round the card. */
+const FRAME = 0.075;
+const CARD_WIDTH = 1.3;
+export const GATE_CARD = {
+  width: CARD_WIDTH,
+  height: GATE_SIGN.height - FRAME * 2,
+  x: -GATE_SIGN.width / 2 + FRAME + CARD_WIDTH / 2,
+} as const;
 
 /** Where the sign's own lettering starts, clear of the card. */
 export const GATE_CARD_TEXT_LEFT = Math.ceil(
@@ -15,7 +22,7 @@ export const GATE_CARD_TEXT_LEFT = Math.ceil(
 );
 
 const WIDTH = 306;
-const HEIGHT = 408;
+const HEIGHT = Math.round((WIDTH * GATE_CARD.height) / GATE_CARD.width);
 // The pictures are low-key, so both are lifted: clear while it is being shot at, brighter once it opens.
 const LOCKED = new THREE.Color().setScalar(1.15);
 const OPEN = new THREE.Color().setScalar(1.7);
@@ -37,13 +44,19 @@ function cardTexture(heroId: string, name: string): THREE.CanvasTexture {
     ctx.fillStyle = '#12161a';
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     const portrait = heroCardImage(heroId, paint);
-    if (portrait) ctx.drawImage(portrait, 0, 0, WIDTH, HEIGHT);
-    let size = 72;
+    // Head and shoulders, from the 420x560 picture.
+    if (portrait) ctx.drawImage(portrait, 60, 30, 300, (300 * HEIGHT) / WIDTH, 0, 0, WIDTH, HEIGHT);
+    const shade = ctx.createLinearGradient(0, HEIGHT - 110, 0, HEIGHT);
+    shade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    shade.addColorStop(1, 'rgba(0, 0, 0, 0.85)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, HEIGHT - 110, WIDTH, 110);
+    let size = 66;
     do ctx.font = `bold ${size}px Rajdhani, Cairo, sans-serif`;
     while (ctx.measureText(name).width > WIDTH - 24 && --size > 30);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(name, WIDTH / 2, HEIGHT - 26);
+    ctx.fillText(name, WIDTH / 2, HEIGHT - 22);
     texture.needsUpdate = true;
   };
   paint();
@@ -55,14 +68,11 @@ export interface GateCard {
   set(name: string, locked: boolean): void;
 }
 
-/** `lit` is the gate's own light, so the card's edge turns with the gate. */
-export function buildGateCard(group: THREE.Group, heroId: string, lit: THREE.Material): GateCard {
-  const edge = new THREE.Mesh(new THREE.PlaneGeometry(GATE_CARD.width + 0.1, GATE_CARD.height + 0.1), lit);
-  edge.position.set(GATE_CARD.x, GATE_CARD.y, 0.28);
+export function buildGateCard(group: THREE.Group, heroId: string): GateCard {
   const material = new THREE.MeshBasicMaterial({ toneMapped: false });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(GATE_CARD.width, GATE_CARD.height), material);
-  face.position.set(GATE_CARD.x, GATE_CARD.y, 0.3);
-  group.add(edge, face);
+  face.position.set(GATE_CARD.x, GATE_SIGN.y, 0.1);
+  group.add(face);
   return {
     set(name, locked) {
       const map = cardTexture(heroId, name);
