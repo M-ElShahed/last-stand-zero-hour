@@ -184,7 +184,8 @@ test('the tactical module is a shape the player can see, and it does not change 
 
 test('the builder draws the spec, and the engine feeds it the owned tiers', () => {
   assert.match(mesh, /const geometry = weaponGeometry\(weapon\.id, attachments\);/, 'the mesh must come from the spec');
-  assert.match(mesh, /mesh\.name = part\.name/, 'named parts, so a test or a debug view can find them');
+  assert.match(mesh, /for \(const part of geometry\.parts\)/, 'and every part of it is drawn');
+  assert.match(mesh, /mesh\.name = `weapon_\$\{material\}`/, 'one named mesh per material, not one draw per part');
   assert.match(engine, /createHeroRig\(hero, weapon, false, false, this\.attachmentLevels\)/, 'the lobby showcase needs the tiers');
   assert.match(engine, /public setAttachments\(levels: AttachmentLevels\): void \{/, 'the engine has to accept a tier change');
   assert.match(engine, /this\.showLobbyHero\(this\.lobbyHeroDef, this\.lobbyWeaponDef, true\)/, 'and rebuild the showcase when it changes');
