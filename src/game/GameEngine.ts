@@ -444,6 +444,9 @@ export class GameEngine {
   /** True only when the player asked for the pass on a tier that does not build one by itself. */
   private postFxForced = getPostFxChoice() === true;
   private unsubscribePostFx: (() => void) | null = null;
+  /** Runtime overrides for a sweep, kept across a resize so a rebuild does not silently undo one. */
+  private bloomRadiusOverride: number | null = null;
+  private bloomStrengthOverride: number | null = null;
   private postFx: {
     composer: EffectComposer;
     bloom: UnrealBloomPass;
@@ -716,6 +719,24 @@ export class GameEngine {
    * the pass on and then off. The guard drops through this flag, and a player who turns it back on sets
    * it true again - a setting that silently re-drops is a setting nobody can trust.
    */
+  /**
+   * The bloom's two shape controls, adjustable inside a running session.
+   *
+   * Radius is the one that decides whether a bloom touches the lights or the whole frame, and it is the
+   * one this pass spent an evening never changing: threshold selects what is allowed to glow, strength
+   * decides how hard, and radius decides how far the glow reaches. A sweep of radius on one frozen frame
+   * answers in five captures what tuning the other two could not answer at all.
+   */
+  setBloomRadius(radius: number): void {
+    this.bloomRadiusOverride = radius;
+    if (this.postFx) this.postFx.bloom.radius = radius;
+  }
+
+  setBloomStrength(strength: number): void {
+    this.bloomStrengthOverride = strength;
+    if (this.postFx) this.postFx.bloom.strength = strength;
+  }
+
   setPostFxEnabled(on: boolean): void {
     this.postFxWanted = on;
     // An explicit yes is what gives a low-tier device a chain at all; an explicit no never builds one.
@@ -793,8 +814,8 @@ export class GameEngine {
       return;
     }
     if (this.postFx && this.postFx.width === width && this.postFx.height === height) {
-      this.postFx.bloom.strength = settings.bloomStrength;
-      this.postFx.bloom.radius = settings.bloomRadius;
+      this.postFx.bloom.strength = this.bloomStrengthOverride ?? settings.bloomStrength;
+      this.postFx.bloom.radius = this.bloomRadiusOverride ?? settings.bloomRadius;
       this.postFx.bloom.threshold = settings.bloomThreshold;
       (this.postFx.vignette.uniforms.strength as { value: number }).value = settings.vignette;
       (this.postFx.vignette.uniforms.inner as { value: number }).value = settings.vignetteInner;
@@ -805,8 +826,8 @@ export class GameEngine {
     composer.addPass(new RenderPass(this.scene, this.camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      settings.bloomStrength,
-      settings.bloomRadius,
+      this.bloomStrengthOverride ?? settings.bloomStrength,
+      this.bloomRadiusOverride ?? settings.bloomRadius,
       settings.bloomThreshold
     );
     composer.addPass(bloom);

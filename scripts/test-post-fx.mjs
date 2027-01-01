@@ -158,3 +158,11 @@ test('every frame goes through one render call, including the lobby and a paused
   assert.match(engine, /if \(this\.paused\) \{\s*this\.renderScene\(\);/, 'a paused frame is drawn through the same path - the verifier freezes frames by pausing');
   assert.match(engine, /this\.renderScene\(\);\s*return;\s*\}\s*\n\s*if \(this\.mode === 'combat'/, 'and so is the lobby');
 });
+
+test('the bloom shape can be swept inside a run, and a resize does not undo the sweep', async () => {
+  const engine = await readSource('src/game/GameEngine.ts');
+  assert.match(engine, /setBloomRadius\(radius: number\): void \{\s*this\.bloomRadiusOverride = radius;/, 'radius is adjustable at runtime');
+  assert.match(engine, /setBloomStrength\(strength: number\): void \{\s*this\.bloomStrengthOverride = strength;/, 'and so is strength');
+  assert.match(engine, /this\.postFx\.bloom\.radius = this\.bloomRadiusOverride \?\? settings\.bloomRadius;/, 'a resize keeps the swept value');
+  assert.match(engine, /this\.bloomRadiusOverride \?\? settings\.bloomRadius,\s*settings\.bloomThreshold/, 'and a rebuild does too');
+});
