@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   weaponGeometry,
+  weaponClassOf,
   type WeaponAttachmentLevels,
+  type WeaponClassId,
   type WeaponMaterialId,
+  type WeaponShape,
 } from './weaponGeometry';
 import type { HeroDef, WeaponDef } from './data';
 import { modelStore } from './modelLoader';
@@ -129,83 +133,89 @@ const shadowDiscMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
+/** Grips, stocks and handguards: desert tan on the rifle, black on the SMG, walnut on the shotgun, field green on the sniper. */
+const WEAPON_FURNITURE: Record<WeaponClassId, { color: number; roughness: number }> = {
+  rifle: { color: 0x75654c, roughness: 0.74 },
+  smg: { color: 0x1d2024, roughness: 0.66 },
+  shotgun: { color: 0x4a2814, roughness: 0.5 },
+  sniper: { color: 0x474c33, roughness: 0.82 },
+};
+
+function weaponPartGeometry(shape: WeaponShape): THREE.BufferGeometry {
+  if (shape.kind === 'cylinder') {
+    return new THREE.CylinderGeometry(shape.radiusTop, shape.radiusBottom, shape.height, shape.segments);
+  }
+  // Bevelled edges catch the light; that thin line is what separates metal from a cardboard box.
+  const smallest = Math.min(...shape.size);
+  if (shape.kind === 'box') {
+    // The rounded box draws a little inside its size, which would leave small mounts floating.
+    return smallest < 0.05
+      ? new THREE.BoxGeometry(...shape.size)
+      : new RoundedBoxGeometry(...shape.size, 1, Math.min(0.012, smallest * 0.24));
+  }
+  const bevel = Math.min(0.009, smallest * 0.2);
+  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(shape.outline.map(([z, y]) => new THREE.Vector2(z, y))), {
+    depth: shape.size[0] - bevel * 2,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    bevelOffset: -bevel,
+    bevelSegments: 2,
+  });
+  // Cut in the side view, then stood up across the gun.
+  return geometry.translate(0, 0, bevel - shape.size[0] / 2).rotateY(-Math.PI / 2);
+}
+
 export function buildWeaponMesh(
   weapon: WeaponDef,
   attachments: WeaponAttachmentLevels = {}
-): { group: THREE.Group; muzzleZ: number } {
+): { group: THREE.Group; muzzleZ: number; supportZ: number } {
   const g = new THREE.Group();
-  const gunMetal = new THREE.MeshStandardMaterial({
-    color: 0x33363b,
-    roughness: 0.5,
-    metalness: 0.62,
-  });
-  const polymer = new THREE.MeshStandardMaterial({
-    color: weapon.color,
-    roughness: 0.62,
-    metalness: 0.16,
-  });
-  // The accent is the weapon's own colour, so a tier band and the muzzle device read as this gun's
-  // trim rather than as a generic highlight.
-  const accent = new THREE.MeshStandardMaterial({
-    color: weapon.accentHex,
-    roughness: 0.3,
-    metalness: 0.7,
-  });
-  const glow = new THREE.MeshStandardMaterial({
-    color: 0x111827,
-    emissive: new THREE.Color(weapon.accentHex),
-    emissiveIntensity: 1.6,
-    roughness: 0.2,
-  });
-  // Glass in front of the sights: dark and reflective, where the glow used to read as a white tile.
-  const glass = new THREE.MeshStandardMaterial({
-    color: 0x0c1c2c,
-    emissive: new THREE.Color(weapon.accentHex),
-    emissiveIntensity: 0.12,
-    roughness: 0.06,
-    metalness: 0.9,
-  });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.85, metalness: 0.05 });
+  const standard = (color: number, roughness: number, metalness: number) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const accentColor = new THREE.Color(weapon.accentHex);
+  const furniture = WEAPON_FURNITURE[weaponClassOf(weapon.id)];
 
-  const materials: Record<WeaponMaterialId, THREE.MeshStandardMaterial> = {
-    metal: gunMetal,
-    polymer,
-    accent,
-    glow,
-    rubber,
+  const materials: Record<WeaponMaterialId | 'glass', () => THREE.MeshStandardMaterial> = {
+    metal: () => standard(0x454a52, 0.44, 0.65),
+    steel: () => standard(0x4a4e55, 0.3, 0.9),
+    polymer: () => standard(furniture.color, furniture.roughness, 0.04),
+    rubber: () => standard(0x17191c, 0.9, 0.05),
+    shell: () => standard(0x9f1d1d, 0.5, 0.05),
+    // The weapon's own colour is left to what the player bought, so a tier band stands out.
+    accent: () => standard(accentColor.getHex(), 0.3, 0.7),
+    glow: () =>
+      new THREE.MeshStandardMaterial({ color: 0x111827, emissive: accentColor, emissiveIntensity: 1.6, roughness: 0.2 }),
+    // Glass in front of the sights: dark and reflective, where the glow used to read as a white tile.
+    glass: () =>
+      new THREE.MeshStandardMaterial({
+        color: 0x0c1c2c, emissive: accentColor, emissiveIntensity: 0.12, roughness: 0.06, metalness: 0.9,
+      }),
   };
 
   const geometry = weaponGeometry(weapon.id, attachments);
+  // One mesh per material: a gun has some sixty parts, and five are on the road at once.
+  const byMaterial = new Map<keyof typeof materials, THREE.BufferGeometry[]>();
   for (const part of geometry.parts) {
-    const shape =
-      part.shape.kind === 'box'
-        ? // Bevelled edges catch the light; that thin line is what separates metal from a cardboard box.
-          new RoundedBoxGeometry(
-            part.shape.size[0],
-            part.shape.size[1],
-            part.shape.size[2],
-            1,
-            Math.min(0.012, Math.min(...part.shape.size) * 0.24)
-          )
-        : new THREE.CylinderGeometry(
-            part.shape.radiusTop,
-            part.shape.radiusBottom,
-            part.shape.height,
-            part.shape.segments
-          );
-    const mesh = new THREE.Mesh(shape, /^(optic|scope)_lens$/.test(part.name) ? glass : materials[part.material]);
-    mesh.name = part.name;
-    mesh.position.set(part.position[0], part.position[1], part.position[2]);
-    if (part.rotation) mesh.rotation.set(part.rotation[0], part.rotation[1], part.rotation[2]);
-    // The weapon is close to the camera in the lobby, so it casts; the small parts do not, which
-    // keeps the shadow map doing work where it shows.
-    if (part.material !== 'glow') mesh.castShadow = true;
+    const shape = weaponPartGeometry(part.shape);
+    const placed = (shape.index ? shape.toNonIndexed() : shape).applyMatrix4(
+      new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(...(part.rotation ?? [0, 0, 0])))
+        .setPosition(...part.position)
+    );
+    const material = /^(optic|scope)(_rear)?_lens$/.test(part.name) ? 'glass' : part.material;
+    byMaterial.set(material, [...(byMaterial.get(material) ?? []), placed]);
+  }
+  for (const [material, pieces] of byMaterial) {
+    const mesh = new THREE.Mesh(mergeGeometries(pieces), materials[material]());
+    mesh.name = `weapon_${material}`;
+    // The weapon is close to the camera in the lobby, so it casts.
+    mesh.castShadow = material !== 'glow';
     g.add(mesh);
   }
 
   // The parts are drawn thick to be legible; on a body wearing real kit that much width reads as a toy.
   g.scale.x = 0.78;
-  return { group: g, muzzleZ: geometry.muzzleZ };
+  return { group: g, muzzleZ: geometry.muzzleZ, supportZ: geometry.supportZ };
 }
 
 function attachHeroCombatExtras(
@@ -286,7 +296,7 @@ function attachHeroCombatExtras(
     root.add(droneGroup);
   }
 
-  return { muzzlePoint, muzzleFlash, muzzleLight, flashlight, shieldMesh, droneGroup };
+  return { muzzlePoint, muzzleFlash, muzzleLight, flashlight, shieldMesh, droneGroup, supportZ: builtWeapon.supportZ };
 }
 
 
@@ -536,10 +546,11 @@ export function createHeroRig(
     weaponMount.add(rightGripTarget);
 
     const leftGripTarget = new THREE.Object3D();
-    leftGripTarget.position.set(-0.02, -0.035, -0.24);
+    leftGripTarget.position.set(-0.02, -0.035, 0);
     weaponMount.add(leftGripTarget);
 
     const extras = attachHeroCombatExtras(root, weaponMount, weapon, isSquadmate, enableFlashlight, attachments);
+    leftGripTarget.position.z = extras.supportZ;
 
     return {
       root,
