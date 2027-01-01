@@ -124,6 +124,9 @@ import {
 
 type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 
+/** The longest a pressed start waits for the server, or for any one squadmate's model. */
+const START_WAIT_MS = 5000;
+
 function createInitialProfile(uid = '', displayName = 'Commander'): PlayerProfileDoc {
   return {
     ownerId: uid,
@@ -216,6 +219,9 @@ export default function LastStandGame(props: GameShellProps) {
   const [modelsReady, setModelsReady] = useState<boolean>(modelStore.ready);
   /** The start buttons show this, so a press is never taken and then dropped. */
   const canStart = modelsReady && profileReady;
+  /** What the "getting ready" card names while a pressed start is on its way; null the rest of the time. */
+  const [launching, setLaunching] = useState<string | null>(null);
+  const launchingRef = useRef(false);
   const [graphicsTier, setGraphicsTierState] = useState<GraphicsTier>(() => getGraphicsTier());
   const [paused, setPaused] = useState<boolean>(false);
   const [hud, setHud] = useState<CombatHudSnapshot | null>(null);
@@ -760,7 +766,7 @@ export default function LastStandGame(props: GameShellProps) {
   }, [selectedStage]);
 
   const startMission = async (mode: 'campaign' | 'endless', stageOverride?: number, daily?: string) => {
-    if (!canStart) return;
+    if (!canStart || launchingRef.current) return;
     sound.unlock();
     sound.playUiClick();
     const stageNum = stageOverride ?? selectedStage;
@@ -791,21 +797,39 @@ export default function LastStandGame(props: GameShellProps) {
     const squadHeroes = HEROES.filter(
       (hero) => hero.id !== currentHero.id && (profile.unlockedHeroes || []).includes(hero.id)
     );
-    const pendingSquad = squadHeroes.filter((h) => !modelStore.heroes[h.id]);
-    if (pendingSquad.length > 0) {
-      await Promise.all(pendingSquad.map((h) => modelStore.ensureHeroLoaded(h.id)));
-    }
+    // The press is answered on screen at once: what follows can take seconds on a phone.
+    launchingRef.current = true;
+    setLaunching(
+      resolvedCity ? (isAr ? resolvedCity.shortAr : resolvedCity.shortEn) : isAr ? 'موجات' : 'Endless'
+    );
     setLastResult(null);
     setPaused(false);
     runMetaRef.current = { mode, stage: launchStage, daily };
     setDailyPaidNow(0);
     // Opened before the run starts, so the server has a start time to measure the run against.
-    antiCheatSessionRef.current = await startAntiCheatSession({
-      gameId: 'last-stand',
-      mode,
-      stage: launchStage,
-      idToken: auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null,
-    });
+    const openSession = async () =>
+      startAntiCheatSession({
+        gameId: 'last-stand',
+        mode,
+        stage: launchStage,
+        idToken: auth.currentUser ? await auth.currentUser.getIdToken().catch(() => null) : null,
+      });
+    const wait = (ms: number) => new Promise<null>((resolve) => window.setTimeout(() => resolve(null), ms));
+    // Nothing that never answers may hold the run. Each has its own limit, so a lost model does not
+    // cost the session that did arrive: without a session the run starts as it does offline, and a
+    // squadmate without a model wears the stand-in until it lands.
+    const atMost = <T,>(work: Promise<T>) => Promise.race([work, wait(START_WAIT_MS)]);
+    try {
+      [antiCheatSessionRef.current] = await Promise.all([
+        atMost(openSession()),
+        // Long enough for the card to be painted before the street is built, which blocks the page.
+        wait(50),
+        ...squadHeroes.map((h) => atMost(modelStore.ensureHeroLoaded(h.id))),
+      ]);
+    } finally {
+      launchingRef.current = false;
+      setLaunching(null);
+    }
     setInCombat(true);
     engineRef.current?.startRun({
       stage: stageDef,
@@ -1295,6 +1319,14 @@ export default function LastStandGame(props: GameShellProps) {
 
       {/* Hero slot: a loading state until the model is ready, so nothing pops into place */}
       <SceneLoadingBadge visible={!inCombat && !heroReady} isAr={isAr} />
+
+      {launching && (
+        <div className="ls-launching" role="status">
+          <span className="ls-hero-loading-ring" />
+          <strong>{launching}</strong>
+          <span>{isAr ? 'بنجهّز الجولة…' : 'Getting your run ready…'}</span>
+        </div>
+      )}
 
       {/* Floating 3D-Projected Damage Numbers */}
       {inCombat && (

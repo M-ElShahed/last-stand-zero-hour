@@ -61,6 +61,13 @@ test('startMission opens the session, the run and the telemetry key on the clamp
   assert.match(body, /addBreadcrumb\(`startRun:\$\{mode\}:s\$\{launchStage\}`\)/);
 });
 
+test('a pressed start cannot be held forever, and always frees the button', () => {
+  const body = between('const startMission = async', 'const exitToLobby');
+  assert.match(body, /atMost\(openSession\(\)\)/, 'the server has a limit');
+  assert.match(body, /atMost\(modelStore\.ensureHeroLoaded\(h\.id\)\)/, 'and so has every squadmate model');
+  assert.match(body, /finally \{\s*launchingRef\.current = false;/, 'a failed start must let the player press again');
+});
+
 test('the run-end verify and beacon use the opening stage, not the wave', () => {
   const verify = between('return verifyAntiCheatRun({', 'idToken,');
   assert.match(verify, /stage: antiCheatSessionRef\.current\?\.stage/, 'the session owns the stage');

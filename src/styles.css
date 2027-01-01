@@ -2388,6 +2388,29 @@ body,
 }
 
 
+/* A pressed start: covers the lobby until the run is on screen. The ring only rotates, so it keeps
+   turning while the page is busy building the street. */
+.ls-launching {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(3, 7, 18, 0.94);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ls-launching strong {
+  font-size: 26px;
+  font-weight: 900;
+  color: #fff;
+}
+
 /* Graphics quality selector in the lobby */
 .gfx-tier-row { display: flex; gap: 6px; margin: 0 0 8px; justify-content: center; }
 .gfx-tier-btn {
