@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٥ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٧٤ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -133,6 +133,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "205",
+          "title": "look: a kill flinches the frame, and never as hard as an ultimate (lever B, part 1)",
+          "state": "review"
+        },
         {
           "id": "204",
           "title": "look: a post-processing pass - bloom and a vignette that stays out of the middle (lever A)",
