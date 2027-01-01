@@ -34,7 +34,7 @@ import {
   isLaneBreachHit,
   pickNearestAmbushLane,
 } from './laneCombat';
-import { disposeTransientRoot, disposeTransientTree } from './engine/disposal';
+import { disposeHumanoidRig, disposeTransientRoot, disposeTransientTree } from './engine/disposal';
 import { spawnExplosion, spawnHitParticles, type CombatWorld } from './engine/CombatSystem';
 import {
   acquireZombieRig,
@@ -434,8 +434,31 @@ export class GameEngine {
   private fpsReportTimer = 0;
   private lastDamageSource = 'BREACH';
 
-  private dragging = false;
+  /**
+   * Every pointer currently down on the canvas, and which one of them is steering.
+   *
+   * One boolean was wrong. A second finger arriving and then leaving disarmed a drag that was still
+   * being held, and since the Endless idle gate now reads `dragging`, that froze the whole run under a
+   * player who was still touching the screen. Any pointer down means the player is playing; only the
+   * pointer that started the drag steers, so a second finger cannot yank the aim.
+   */
+  private readonly pointersDown = new Map<number, number>();
+  /**
+   * Pointers that were down when a blur or a hidden tab cleared the set.
+   *
+   * Only these may re-register from movement. Without the restriction, a finger that started on a HUD
+   * button and slid would be adopted as a drag and steer the player.
+   */
+  private readonly droppedPointers = new Set<number>();
+  private dragPointerId: number | null = null;
+  /** Set while the input listeners are bound; a new run starts from a clean pointer state. */
+  private forgetPointers: (() => void) | null = null;
   private lastPointerX = 0;
+
+  /** True while any pointer is down. Derived, so it cannot disagree with the set. */
+  private get dragging(): boolean {
+    return this.pointersDown.size > 0;
+  }
   private keysPressed = new Set<string>();
 
   private onHudUpdate: (hud: CombatHudSnapshot) => void;
@@ -694,6 +717,21 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Releases the lobby rig that a rebuild is replacing.
+   *
+   * The swap used to detach the old rig from the group and drop the reference, which is enough to
+   * stop drawing it and not enough to free it: twenty forced rebuilds left +210 geometries and +20
+   * textures behind. This closes both halves - the rig's own geometry and materials, and the bone
+   * texture each skinned mesh allocates on its first draw.
+   */
+  private disposeLobbyRig(root: THREE.Object3D): void {
+    const protectedGeometries = new Set<THREE.BufferGeometry>();
+    const protectedMaterials = new Set<THREE.Material>();
+    modelStore.collectProtectedHeroAssets(protectedGeometries, protectedMaterials);
+    disposeHumanoidRig(root, protectedGeometries, protectedMaterials);
+  }
+
   public showLobbyHero(hero: HeroDef, weapon: WeaponDef, forceRebuild = false): void {
     const heroLoaded = Boolean(modelStore.heroes[hero.id]);
     const sameShowcase =
@@ -718,6 +756,7 @@ export class GameEngine {
 
     if (this.lobbyHeroRig) {
       this.lobbyGroup.remove(this.lobbyHeroRig.root);
+      this.disposeLobbyRig(this.lobbyHeroRig.root);
     }
     this.lobbyHeroRig = createHeroRig(hero, weapon, false, false, this.attachmentLevels);
     this.lobbyHeroRig.root.rotation.y = Math.PI + this.lobbySpinOffset + 0.18;
@@ -771,6 +810,7 @@ export class GameEngine {
     this.language = params.lang ?? this.language;
     this.paused = false;
     this.runEnded = false;
+    this.forgetPointers?.();
     this.lobbyGroup.visible = false;
     this.lobbyStreet.clear();
     this.combatGroup.visible = true;
@@ -1282,7 +1322,10 @@ export class GameEngine {
     this.squadRigs = [];
     this.squadPool = [];
     this.zombiePool.clear();
-    this.heroRig = null;
+    if (this.heroRig) {
+      this.disposeLobbyRig(this.heroRig.root);
+      this.heroRig = null;
+    }
     this.bossEntity = null;
   }
 
@@ -2692,6 +2735,7 @@ export class GameEngine {
   private finishRun(victory: boolean): void {
     if (this.runEnded) return;
     this.runEnded = true;
+    this.forgetPointers?.();
     const stage = this.currentStage!;
 
     if (victory) {
@@ -4350,16 +4394,35 @@ export class GameEngine {
     const onPointerDown = (e: PointerEvent) => {
       sound.unlock();
       this.lastInputAt = this.runTime;
-      this.dragging = true;
-      this.lastPointerX = e.clientX;
+      this.pointersDown.set(e.pointerId, e.clientX);
+      // The first finger down steers. A second one joins the set but does not take the aim.
+      if (this.dragPointerId === null) {
+        this.dragPointerId = e.pointerId;
+        this.lastPointerX = e.clientX;
+      }
       pressTap = { x: e.clientX, y: e.clientY };
       dom.setPointerCapture?.(e.pointerId);
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!this.dragging) return;
-      // A held drag is the player aiming: without this, an aiming player reads as idle.
+      if (this.pointersDown.size === 0) {
+        // A blur or a hidden tab cleared the set while a finger was still down, and the browser does
+        // not send a second pointerdown for it. Only a pointer this engine dropped may come back, so a
+        // finger sliding off a HUD button cannot be adopted as a drag.
+        if (e.buttons === 0 || !this.droppedPointers.has(e.pointerId)) return;
+        this.droppedPointers.delete(e.pointerId);
+        this.pointersDown.set(e.pointerId, e.clientX);
+        if (this.dragPointerId === null) {
+          this.dragPointerId = e.pointerId;
+          this.lastPointerX = e.clientX;
+        }
+      } else {
+        this.pointersDown.set(e.pointerId, e.clientX);
+      }
+      // A held drag is the player aiming: without this, an aiming player reads as idle. Any finger
+      // moving counts, including one that is not the one steering.
       this.lastInputAt = this.runTime;
+      if (e.pointerId !== this.dragPointerId) return;
       const deltaX = e.clientX - this.lastPointerX;
       this.lastPointerX = e.clientX;
       if (this.mode === 'lobby') {
@@ -4377,8 +4440,18 @@ export class GameEngine {
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      this.dragging = false;
+      const wasSteering = this.dragPointerId === e.pointerId;
+      this.pointersDown.delete(e.pointerId);
+      this.droppedPointers.delete(e.pointerId);
+      // Hand the drag to a finger that is still down rather than ending it, so lifting one of two
+      // fingers neither freezes the run nor stops the aim.
+      if (wasSteering) {
+        const next = this.pointersDown.keys().next();
+        this.dragPointerId = next.done ? null : next.value;
+        if (!next.done) this.lastPointerX = this.pointersDown.get(next.value) ?? this.lastPointerX;
+      }
       if (
+        wasSteering &&
         pressTap &&
         this.mode === 'combat' &&
         !this.paused &&
@@ -4424,6 +4497,28 @@ export class GameEngine {
       this.renderer.setSize(w, h);
     };
 
+    // A pointer that never reports its own release would leave a finger "down" for ever: a window that
+    // loses focus mid-drag, or a tab that is hidden. Neither delivers a pointerup.
+    const releaseAllPointers = () => {
+      if (this.pointersDown.size === 0 && this.dragPointerId === null) return;
+      for (const pointerId of this.pointersDown.keys()) this.droppedPointers.add(pointerId);
+      this.pointersDown.clear();
+      this.dragPointerId = null;
+      pressTap = null;
+    };
+    // A run can end and a new one start while a finger is down, and the listeners go with the run. An
+    // id left in the set would make the next run start with `dragging` true and no finger, which never
+    // closes the gate. Reset at both ends.
+    const forgetPointers = () => {
+      this.pointersDown.clear();
+      this.droppedPointers.clear();
+      this.dragPointerId = null;
+    };
+    this.forgetPointers = forgetPointers;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') releaseAllPointers();
+    };
+
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -4431,6 +4526,8 @@ export class GameEngine {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', onResize);
+    window.addEventListener('blur', releaseAllPointers);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     this.cleanupListeners = () => {
       dom.removeEventListener('pointerdown', onPointerDown);
@@ -4440,6 +4537,8 @@ export class GameEngine {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('blur', releaseAllPointers);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }
 
