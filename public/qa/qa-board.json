@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٦ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٦٥ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -178,6 +178,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "216",
+          "title": "Crownfall: better light, real scenery models, effects and drawn icons",
+          "state": "review"
+        },
         {
           "id": "213",
           "title": "docs: the Last Stand sounds are live",
