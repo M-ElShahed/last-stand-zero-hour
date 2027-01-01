@@ -274,13 +274,13 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "183",
-          "title": "feat: realistic weapon models",
+          "id": "181",
+          "title": "fix: no account write before a confirmed read, and none that lowers progress",
           "state": "review"
         },
         {
-          "id": "181",
-          "title": "fix: no account write before a confirmed read, and none that lowers progress",
+          "id": "180",
+          "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
           "state": "review"
         },
         {
@@ -289,8 +289,8 @@
           "state": "review"
         },
         {
-          "id": "180",
-          "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
+          "id": "183",
+          "title": "feat: realistic weapon models",
           "state": "review"
         },
         {
