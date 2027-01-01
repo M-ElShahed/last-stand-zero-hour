@@ -194,13 +194,13 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "172",
-          "title": "Lobby and run boundary: release the rig instead of dropping it",
+          "id": "171",
+          "title": "Endless idle: one drag per pointer, not one flag for all of them",
           "state": "review"
         },
         {
-          "id": "171",
-          "title": "Endless idle: one drag per pointer, not one flag for all of them",
+          "id": "172",
+          "title": "Lobby and run boundary: release the rig instead of dropping it",
           "state": "review"
         },
         {
