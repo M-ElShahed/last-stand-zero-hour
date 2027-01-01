@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٥٦ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٥٥ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -253,6 +253,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "178",
+          "title": "feat: the boss walks on and lives long enough to be seen",
+          "state": "review"
+        },
         {
           "id": "177",
           "title": "feat: the game can run on Cloudflare's free plan",
