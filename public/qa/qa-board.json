@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٠ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٧٩ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -123,6 +123,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "199",
+          "title": "light: the painted contact shadow follows the time of day (lever 1 of 3)",
+          "state": "review"
+        },
         {
           "id": "196",
           "title": "feat(crownfall): Wave 0 — horde renderer, balance file + wave sim, hero alone",
