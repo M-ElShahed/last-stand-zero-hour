@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T15:19:13Z",
+  "generatedAt": "2027-01-01T16:52:24Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "208",
+          "title": "fix: one place draws a frame, so an effect cannot silently miss two of them",
+          "state": "merged"
+        },
+        {
           "id": "202",
           "title": "lobby: stand on the player's street from the first frame, not 220ms later",
           "state": "merged"
@@ -138,16 +143,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "208",
-          "title": "fix: one place draws a frame, so an effect cannot silently miss two of them",
-          "state": "review"
-        },
-        {
-          "id": "206",
-          "title": "look: the post pass drops itself once if the phone cannot afford it",
-          "state": "review"
-        },
         {
           "id": "207",
           "title": "feat(crownfall): the perk picker comes back as a Royal Boon chip",
