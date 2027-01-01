@@ -127,7 +127,9 @@ test('leaving a city puts back everything only a city changes', () => {
     m.applyCityLook(rig, look, m.KEY_LIGHT);
     assert.equal(rig.fill.visible, !look.torch, `${id}: the torch takes the place of the fill`);
     assert.equal(rig.sun.hex, look.key.color);
-    assert.deepEqual(rig.sun.at, look.key.position);
+    // Daylight cities get their key rotated off the camera axis; night cities keep it exactly. See
+    // sideKeyFor - the intensity, colour and elevation are unchanged either way.
+    assert.deepEqual(rig.sun.at, look.dark ? look.key.position : m.sideKeyFor(look.key).position, `${id}: sun position`);
     m.applyCityLook(rig, null, m.KEY_LIGHT);
     assert.equal(rig.fill.visible, true);
     assert.equal(rig.fill.hex, m.FILL_LIGHT.color);
