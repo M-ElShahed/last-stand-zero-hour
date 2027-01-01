@@ -51,11 +51,12 @@ import { CF_MUSIC_ID, loadCrownfallSounds, type CfSfx } from './sounds';
 /** How near the hero must walk for dropped gold to fly to them. */
 const CF_COIN_MAGNET_RADIUS = 3.2;
 
-/** The baked character each foot-soldier kind is drawn with, and how big it stands. */
+/** The baked character each crowd enemy is drawn with, and how big it is. */
 const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; model: CfCrowdKey; scale: number }> = [
   { kind: 'raider', model: 'raider', scale: 1.05 },
   { kind: 'runner', model: 'runner', scale: 1.0 },
   { kind: 'shield', model: 'shield', scale: 1.25 },
+  { kind: 'flyer', model: 'bat', scale: 1.4 },
 ];
 /** Who stands on top of each ranged tower; the cannon has its catapult instead. */
 const CF_TOWER_CREW: Record<CfRangedTowerKind, CfCrowdKey | null> = {
@@ -1711,7 +1712,8 @@ export class CrownfallEngine {
     const hoverY = air ? 2.15 : 0;
     rig.root.position.set(x, hoverY, z);
     let groundShadow: THREE.Mesh | null = null;
-    if (air) {
+    // The bat casts its own shadow; only the stand-in shown before it loads needs a disc.
+    if (air && !this.hordes.has(kind)) {
       groundShadow = new THREE.Mesh(this.flyerShadowGeometry, this.flyerShadowMaterial);
       groundShadow.rotation.x = -Math.PI / 2;
       groundShadow.position.set(0, 0.04 - hoverY, 0);

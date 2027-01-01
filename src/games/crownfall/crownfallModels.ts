@@ -296,7 +296,7 @@ class CrownfallModelStore {
         this.ensureWeapon(primaryWep),
         this.ensureBuilding('castle'),
         this.ensureEnemy('minion'),
-        ...(['raider', 'runner', 'shield', 'archer', 'wizard'] as CfCrowdKey[]).map((c) => this.ensureCrowd(c)),
+        ...(['raider', 'runner', 'shield', 'archer', 'wizard', 'bat'] as CfCrowdKey[]).map((c) => this.ensureCrowd(c)),
         this.ensureBuilding('tower_catapult'),
       ]);
       this.ready = true;

@@ -1,0 +1,4 @@
+crowd/bat.bin is adapted from "Flying Bat" (c) 2024 by GreyFrogGames,
+https://greyfroggames.itch.io/flying-bat-character
+Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Changes: fewer triangles, new colours, and the Fly animation baked into poses.
