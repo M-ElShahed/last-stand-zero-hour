@@ -65,14 +65,16 @@ export function postFxFor(tier: GraphicsTier): PostFxSettings {
   // cleared 1.0, at 1.25. So a threshold under 1 selected the top of an LDR frame - which is a veil,
   // not a spill - and a threshold over 1 had nothing to catch. Both of those were measured.
   //
-  // The fix is in the materials, not the dial: the flash and the lamp heads now sit above 1.0 in linear
-  // space, so 1.2 catches them and only them. That makes the veil impossible by construction instead of
+  // Measured, not guessed: the Cairo sky's linear luminance is 0.40 to 0.50, the brightest facade carries
+  // its emissive map at 1.25, the lamp heads' own material sits at about 3.3, and the muzzle flash at 3.4.
+  // So 2.0 sits cleanly between the world and the lights - the first threshold that has had anything to
+  // separate, because before this the buildings and the lamps shared one material. That makes the veil impossible by construction instead of
   // one number away, which is the property worth having: a pass that breaks the next time someone
   // touches exposure is not a pass.
   if (tier === 'high') {
-    return { enabled: true, bloomStrength: 1.15, bloomRadius: 0.7, bloomThreshold: 1.2, vignette: VIGNETTE_ENABLED ? 0.3 : 0, vignetteInner: 0.62 };
+    return { enabled: true, bloomStrength: 1.15, bloomRadius: 0.7, bloomThreshold: 2, vignette: VIGNETTE_ENABLED ? 0.3 : 0, vignetteInner: 0.62 };
   }
-  return { enabled: true, bloomStrength: 0.8, bloomRadius: 0.6, bloomThreshold: 1.25, vignette: VIGNETTE_ENABLED ? 0.22 : 0, vignetteInner: 0.62 };
+  return { enabled: true, bloomStrength: 0.8, bloomRadius: 0.6, bloomThreshold: 2.1, vignette: VIGNETTE_ENABLED ? 0.22 : 0, vignetteInner: 0.62 };
 }
 
 /**

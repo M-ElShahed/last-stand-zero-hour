@@ -334,6 +334,7 @@ interface Palette {
   glass: THREE.Material;
   bulb: THREE.Material;
   glow: THREE.Material;
+  lampGlow: THREE.Material;
   ground: THREE.Material;
   rock: THREE.Material;
   sea: THREE.Material;
@@ -360,9 +361,11 @@ function createPalette(cityId: CityId, spec: StreetSpec, look: CityLook): Palett
       const { map, emissiveMap } = createFacade(spec.facade, v, look.dark);
       return new THREE.MeshStandardMaterial({
         map, vertexColors: true, roughness: 0.92,
-        // Above 1.0 in linear space so the lamps are lights rather than bright paint: the bloom threshold
-        // sits at 1.2 and has to catch these without catching the facades that carry the same map.
-        ...(emissiveMap ? { emissiveMap, emissive: 0xffffff, emissiveIntensity: 3 } : {}),
+        // 1.25, its original value. Raising this was the bug: the facades carry the same emissive map as
+        // the lamp heads, so raising "the lamps" raised every building on the street, and the bloom's
+        // largest deltas landed on the sky and the buildings instead of on the lights. The lamp heads now
+        // have their own material (lampGlow) and are the only thing pushed above the threshold.
+        ...(emissiveMap ? { emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.25 } : {}),
       });
     }),
     // Everything solid that needs no picture: pavement, poles, balconies, bodywork, tyres, trunks.
@@ -372,6 +375,15 @@ function createPalette(cityId: CityId, spec: StreetSpec, look: CityLook): Palett
     glow: new THREE.MeshBasicMaterial({
       map: createGlow(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
       depthWrite: false, side: THREE.DoubleSide,
+    }),
+    // The lamp heads get their own glow material, six times the linear value of the pools they used to
+    // share. Not for looks: the facades carry the same emissive map as the lamp heads, so raising "the
+    // lamps" raised every building on the street and the largest bright surface in the frame was the
+    // thing that had just been made brighter. A threshold can only separate the lights from the world if
+    // the lights are their own material and sit well above it.
+    lampGlow: new THREE.MeshBasicMaterial({
+      map: createGlow(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1, 1, 1).multiplyScalar(6),
     }),
     ground: new THREE.MeshStandardMaterial({ map: createGround(spec.ground), roughness: 1 }),
     rock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }),
@@ -417,13 +429,13 @@ class SegmentKit {
   }
 
   /** A pool of light lying on the ground. */
-  pool(w: number, d: number, hex: number, power: number, x: number, z: number, y = 0.03): void {
-    this.add(tint(new THREE.PlaneGeometry(w, d), hex, power), this.mat.glow, [x, y, z], [-Math.PI / 2, 0, 0]);
+  pool(w: number, d: number, hex: number, power: number, x: number, z: number, y = 0.03, mat = this.mat.glow): void {
+    this.add(tint(new THREE.PlaneGeometry(w, d), hex, power), mat, [x, y, z], [-Math.PI / 2, 0, 0]);
   }
 
   /** A halo standing up, tipped to face a camera that looks down the road from above. */
-  halo(size: number, hex: number, power: number, at: Vec3): void {
-    this.add(tint(new THREE.PlaneGeometry(size, size), hex, power), this.mat.glow, at, [-0.4, 0, 0]);
+  halo(size: number, hex: number, power: number, at: Vec3, mat = this.mat.glow): void {
+    this.add(tint(new THREE.PlaneGeometry(size, size), hex, power), mat, at, [-0.4, 0, 0]);
   }
 
   /** One of the four shop signs, hung out over the pavement so it faces the camera. */
@@ -789,11 +801,11 @@ export function buildCitySegments(segLen: number, cityId: CityId): THREE.Group[]
         if (dark && lit) {
           const hex = spec.lamps!;
           kit.add(tint(new THREE.BoxGeometry(0.5, 0.06, 0.24), hex, 1.6), mat.bulb, [side * 4.2, 6.05, lampZ]);
-          kit.halo(2.6, hex, 0.75, [side * 4.2, 6.0, lampZ + 0.1]);
-          kit.pool(9, 12, hex, 0.56, side * 2.9, lampZ);
+          kit.halo(2.6, hex, 0.75, [side * 4.2, 6.0, lampZ + 0.1], this.mat.lampGlow);
+          kit.pool(9, 12, hex, 0.56, side * 2.9, lampZ, 0.03, this.mat.lampGlow);
           // The long smear a lamp leaves on a wet road, on the side facing the camera.
-          if (spec.road.pools > 3) kit.pool(1.3, 10, hex, 0.5, side * 3.6, lampZ + 4, 0.04);
-          kit.pool(5, 8, hex, 0.7, side * 6.6, lampZ, 0.37);
+          if (spec.road.pools > 3) kit.pool(1.3, 10, hex, 0.5, side * 3.6, lampZ + 4, 0.04, this.mat.lampGlow);
+          kit.pool(5, 8, hex, 0.7, side * 6.6, lampZ, 0.37, this.mat.lampGlow);
         }
       }
 

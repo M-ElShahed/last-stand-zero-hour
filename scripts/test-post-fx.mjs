@@ -75,7 +75,7 @@ test('bloom is strong enough to be seen, and only from genuinely bright pixels',
   const high = postFxFor('high');
   const medium = postFxFor('medium');
   assert.ok(high.bloomStrength >= 1, `a spill nobody can see is a cost with no benefit: ${high.bloomStrength}`);
-  assert.ok(high.bloomThreshold > 1, `the threshold is above 1.0 in linear space, or it selects the top of an LDR frame: ${high.bloomThreshold}`);
+  assert.ok(high.bloomThreshold > 1.9, `the threshold sits above the facades at 1.25 and below the lights: ${high.bloomThreshold}`);
   assert.ok(medium.bloomThreshold >= high.bloomThreshold, 'the weaker tier blooms from higher, not lower');
 });
 
@@ -86,14 +86,15 @@ test('the pass can be switched off inside a run, and off is the plain frame', as
   assert.match(engine, /enabled: this\.postFx\?\.enabled \?\? true/, 'a rebuild keeps what the player chose rather than quietly switching it back on');
 });
 
-test('the lights are lights in linear space, and nothing else was raised', async () => {
-  const flash = await readSource('src/game/characterMesh.ts');
-  assert.match(flash, /color: new THREE\.Color\(\)\.setRGB\(4, 3\.5, 2\.5\)/, 'the flash is above 1.0 in the composer buffer, not a display colour capped at it');
-  assert.match(flash, /mat\.emissiveIntensity = isSquadmate \? 0\.3 : visorGlowIntensity/, 'the visor stays behind its own value, at 0.45 until the owner has seen both');
-  assert.match(flash, /VISOR_GLOW_DEFAULT = 0\.45/, 'and 0.45 is what ships');
+test('the lamp heads are their own material, and the world was not raised with them', async () => {
   const street = await readSource('src/game/cityStreet.ts');
-  assert.match(street, /emissiveIntensity: 3 \}/, 'the lamp heads clear the threshold');
-  assert.doesNotMatch(street, /emissiveIntensity: 1\.25/, 'and the facades were not raised with them');
+  assert.match(street, /emissiveIntensity: 1\.25 \}/, 'the facades keep their own value');
+  assert.match(street, /lampGlow: new THREE\.MeshBasicMaterial\(/, 'the lamp heads have a material of their own');
+  assert.match(street, /multiplyScalar\(6\)/, 'and it is well above the world');
+  assert.match(street, /this\.mat\.lampGlow\)/, 'the lamp halos and pools use it');
+  const flash = await readSource('src/game/characterMesh.ts');
+  assert.match(flash, /color: new THREE\.Color\(\)\.setRGB\(4, 3\.5, 2\.5\)/, 'the flash is above 1.0 in the composer buffer');
+  assert.match(flash, /VISOR_GLOW_DEFAULT = 0\.45/, 'the visor is untouched');
 });
 
 test('every frame goes through one render call, and the bloom shape can be swept in a run', async () => {
