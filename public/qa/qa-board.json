@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٢ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٧١ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -139,6 +139,16 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "208",
+          "title": "fix: one place draws a frame, so an effect cannot silently miss two of them",
+          "state": "review"
+        },
+        {
+          "id": "206",
+          "title": "look: the post pass drops itself once if the phone cannot afford it",
+          "state": "review"
+        },
+        {
           "id": "207",
           "title": "feat(crownfall): the perk picker comes back as a Royal Boon chip",
           "state": "review"
@@ -154,18 +164,8 @@
           "state": "review"
         },
         {
-          "id": "204",
-          "title": "look: a post-processing pass - bloom and a vignette that stays out of the middle (lever A)",
-          "state": "review"
-        },
-        {
           "id": "192",
           "title": "docs: Crownfall master plan (v1)",
-          "state": "review"
-        },
-        {
-          "id": "206",
-          "title": "look: the post pass drops itself once if the phone cannot afford it",
           "state": "review"
         },
         {
