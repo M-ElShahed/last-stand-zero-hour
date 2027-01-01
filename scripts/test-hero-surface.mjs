@@ -59,5 +59,8 @@ test('the rig applies the split and puts a dark pool under the hero', async () =
   assert.match(mesh, /const surface = heroSurfaceFor\(meshName, heavy\);/, 'the split comes from the mesh name');
   assert.match(mesh, /mat\.roughness = surface\.roughness;/);
   assert.match(mesh, /mat\.metalness = surface\.metalness;/);
-  assert.match(mesh, /if \(!isSquadmate\) \{\s*const groundShade = new THREE\.Mesh\(/, 'the hero gets the darker ground, squadmates do not');
+  const shadeAt = mesh.indexOf('const groundShade = new THREE.Mesh(');
+  assert.ok(shadeAt > 0, 'the hero gets a darker ground at all');
+  assert.match(mesh.slice(Math.max(0, shadeAt - 700), shadeAt), /if \(!isSquadmate\) \{/, 'only the main hero, not the squadmates');
+  assert.match(mesh.slice(shadeAt, shadeAt + 120), /CircleGeometry\(4\.2, 40\)/, 'a pool that reaches past him, not a contact patch');
 });

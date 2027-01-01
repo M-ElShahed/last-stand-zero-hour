@@ -414,8 +414,8 @@ function groundShadeMaterial(): THREE.MeshBasicMaterial {
   canvas.height = size;
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  gradient.addColorStop(0, 'rgba(0,0,0,0.78)');
-  gradient.addColorStop(0.5, 'rgba(0,0,0,0.42)');
+  gradient.addColorStop(0, 'rgba(0,0,0,0.72)');
+  gradient.addColorStop(0.45, 'rgba(0,0,0,0.44)');
   gradient.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, size, size);
@@ -450,7 +450,11 @@ export function createHeroRig(
   // that, because a rim is only visible where it meets something darker. This is that darker thing,
   // and it is local - the road stays as bright as the city theme wants it everywhere else.
   if (!isSquadmate) {
-    const groundShade = new THREE.Mesh(new THREE.CircleGeometry(1.6, 28), groundShadeMaterial());
+    // Round two, on the owner's observation: on the hero page he sits against a dark backdrop and
+    // reads as a lit, dimensional figure; in the lobby the same rig against a bright road disappears.
+    // The difference is what is behind him, not how he is lit - so the pool under him grows from a
+    // 1.6-unit contact patch into a 4.2-unit falloff that reaches past him on every side.
+    const groundShade = new THREE.Mesh(new THREE.CircleGeometry(4.2, 40), groundShadeMaterial());
     groundShade.rotation.x = -Math.PI / 2;
     groundShade.position.y = 0.02;
     groundShade.renderOrder = 1;
