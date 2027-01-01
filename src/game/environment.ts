@@ -841,7 +841,10 @@ export function buildDetailedHighwaySegments(
     // The road is the largest surface in the frame and the hero stands on it, so its value is what he
     // has to separate from. Darkened here rather than by pulling the whole city's ambient down, which
     // would darken the hero with it.
-    color: 0xa8a8a8,
+    //
+    // Round two: 0xa8a8a8 left a hero-to-road gap of 1.3 levels at 390 and 0.9 at 360 - the right way
+    // round at both widths, and far too small to read. The road takes the rest of the drop itself.
+    color: 0x8e8e8e,
     roughnessMap,
     roughness: roadProfile.roughness,
     metalness: roadProfile.metalness,

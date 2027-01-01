@@ -302,8 +302,12 @@ function writeLight(target: LightTarget, spec: LightSpec): void {
  * It is applied here, to every city from one place, because a look that only holds in the city that
  * happened to be captured is not a look. The per-city numbers in CITY_LOOKS stay the character of each
  * city; this is the grade over all of them.
+ *
+ * Round two raised the rim by 1.12 and nothing else: at 360 the hero was already on the bright side of
+ * the road, so that width needs the edge drawn harder rather than the ground pushed down again. The
+ * road still takes its own drop in its own material, which is what serves 390.
  */
-export const LOOK_GRADE = { ambient: 0.8, hemi: 0.8, key: 1.15, exposure: 0.96, rim: 1.0 } as const;
+export const LOOK_GRADE = { ambient: 0.8, hemi: 0.8, key: 1.15, exposure: 0.96, rim: 1.12 } as const;
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 

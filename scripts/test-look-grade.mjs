@@ -53,7 +53,7 @@ test('the engine applies the graded look, not the raw one', async () => {
 test('the roads the hero stands on come down in value, not the whole frame', async () => {
   const env = await readSource('src/game/environment.ts');
   const street = await readSource('src/game/cityStreet.ts');
-  assert.match(env, /const roadMat = new THREE\.MeshStandardMaterial\(\{\s*map: colorMap,\s*\/\/[^]*?color: 0xa8a8a8,/, 'the lobby road is darkened by its own material');
-  assert.match(street, /color: 0x9c9c9c,/, 'and so is the combat road');
+  assert.match(env, /const roadMat = new THREE\.MeshStandardMaterial\(\{\s*map: colorMap,\s*\/\/[^]*?color: 0x8e8e8e,/, 'the lobby road is darkened by its own material');
+  assert.match(street, /color: 0x848484,/, 'and so is the combat road');
   assert.match(street, /roughness: Math\.min\(spec\.road\.roughness, 0\.62\)/, 'with a roughness that takes a specular streak');
 });

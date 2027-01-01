@@ -354,7 +354,7 @@ function createPalette(cityId: CityId, spec: StreetSpec, look: CityLook): Palett
       normalScale: new THREE.Vector2(0.22, 0.22),
       // Same reasoning as the lobby road: the ground comes down so the bodies on it separate, and the
       // roughness comes down with it so the sun leaves a streak instead of a flat wash.
-      color: 0x9c9c9c,
+      color: 0x848484,
       roughness: Math.min(spec.road.roughness, 0.62),
       metalness: 0.16,
     }),
