@@ -197,6 +197,14 @@ export default function LastStandGame(props: GameShellProps) {
       : loaded;
   });
   const [selectedStage, setSelectedStage] = useState(() => Math.min(15, profile.highestStage || 1));
+  /**
+   * The stage the lobby must stand on from its first paint. The engine is built in a mount effect and
+   * its lobby city defaults to Cairo, which is a NIGHT city - so without this the first frame is Cairo
+   * at night under a label that already says the player's real stage, and the street only catches up
+   * 220 ms later when the debounced effect fires. Two captures of "the same lobby" could then show
+   * different times of day, which is exactly what happened.
+   */
+  const initialStageRef = useRef(selectedStage);
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -739,6 +747,9 @@ export default function LastStandGame(props: GameShellProps) {
     engineRef.current = engine;
     // Paint the lobby, but put nobody on the pedestal: which hero belongs there is not known yet.
     engine.enterLobby();
+    // Then put it on the right street, synchronously and in the same tick as the first paint. The
+    // debounced effect below is for changes; this is for the opening frame.
+    engine.setLobbyStage(initialStageRef.current);
 
     return () => {
       engine.dispose();
