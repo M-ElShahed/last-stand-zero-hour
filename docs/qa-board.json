@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٥١ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٥٠ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -279,6 +279,16 @@
           "state": "review"
         },
         {
+          "id": "184",
+          "title": "fix: a squad gate shows the number it applies",
+          "state": "review"
+        },
+        {
+          "id": "183",
+          "title": "feat: realistic weapon models",
+          "state": "review"
+        },
+        {
           "id": "180",
           "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
           "state": "review"
@@ -286,11 +296,6 @@
         {
           "id": "182",
           "title": "fix: an unreachable server no longer looks like a new player",
-          "state": "review"
-        },
-        {
-          "id": "183",
-          "title": "feat: realistic weapon models",
           "state": "review"
         },
         {
