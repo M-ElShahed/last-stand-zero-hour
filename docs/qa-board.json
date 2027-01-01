@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T14:09:39Z",
+  "generatedAt": "2027-01-01T14:27:43Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "198",
+          "title": "look: a pool under the hero, and nothing else (fresh PR - #197 stopped computing mergeability)",
+          "state": "merged"
+        },
+        {
           "id": "189",
           "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
           "state": "merged"
@@ -118,11 +123,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "198",
-          "title": "look: a pool under the hero, and nothing else (fresh PR - #197 stopped computing mergeability)",
-          "state": "review"
-        },
         {
           "id": "196",
           "title": "feat(crownfall): Wave 0 — horde renderer, balance file + wave sim, hero alone",
