@@ -57,15 +57,22 @@ const OFF: PostFxSettings = {
 
 export function postFxFor(tier: GraphicsTier): PostFxSettings {
   if (!POST_FX_ENABLED || tier === 'low') return OFF;
-  // Bloom only. The threshold is 0.86 of the tone-mapped value, which is where a muzzle flash, an
-  // emissive lamp head, a gold number and a visor sit and where the road, the sky and a lit building
-  // face do not - the first measurement showed a 0.78 threshold blooming the weapon and the armour into
-  // a haze, which is a bright frame rather than a lit one. Strength is up because a spill nobody can
-  // see is a cost with no benefit.
+  // Bloom only, and the threshold is above 1.0 on purpose.
+  //
+  // UnrealBloomPass thresholds on the linear HDR luminance of the composer's input, before OutputPass
+  // tone-maps it. Everything in this game used to sit at or below 1.0 there: the muzzle flash is a
+  // basic material capped at its own colour, the visor is emissive at 0.45, and only the lamp heads
+  // cleared 1.0, at 1.25. So a threshold under 1 selected the top of an LDR frame - which is a veil,
+  // not a spill - and a threshold over 1 had nothing to catch. Both of those were measured.
+  //
+  // The fix is in the materials, not the dial: the flash and the lamp heads now sit above 1.0 in linear
+  // space, so 1.2 catches them and only them. That makes the veil impossible by construction instead of
+  // one number away, which is the property worth having: a pass that breaks the next time someone
+  // touches exposure is not a pass.
   if (tier === 'high') {
-    return { enabled: true, bloomStrength: 1.15, bloomRadius: 0.7, bloomThreshold: 0.86, vignette: VIGNETTE_ENABLED ? 0.3 : 0, vignetteInner: 0.62 };
+    return { enabled: true, bloomStrength: 1.15, bloomRadius: 0.7, bloomThreshold: 1.2, vignette: VIGNETTE_ENABLED ? 0.3 : 0, vignetteInner: 0.62 };
   }
-  return { enabled: true, bloomStrength: 0.8, bloomRadius: 0.6, bloomThreshold: 0.9, vignette: VIGNETTE_ENABLED ? 0.22 : 0, vignetteInner: 0.62 };
+  return { enabled: true, bloomStrength: 0.8, bloomRadius: 0.6, bloomThreshold: 1.25, vignette: VIGNETTE_ENABLED ? 0.22 : 0, vignetteInner: 0.62 };
 }
 
 /**

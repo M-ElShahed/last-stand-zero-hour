@@ -1,4 +1,21 @@
 import * as THREE from 'three';
+
+/**
+ * The hero's visor emissive, as a value rather than a decision.
+ *
+ * It stays at 0.45 until the owner has seen both. The visor is the most recognisable thing on his hero
+ * and turning a coloured band into a light source changes how his character looks, which is his call and
+ * not a rendering setting. VISOR_GLOW_RAISED is the other arm of that comparison, nothing more.
+ */
+export const VISOR_GLOW_DEFAULT = 0.45;
+export const VISOR_GLOW_RAISED = 2.5;
+let visorGlowIntensity = VISOR_GLOW_DEFAULT;
+export function setVisorGlow(intensity: number): void {
+  visorGlowIntensity = intensity;
+}
+export function getVisorGlow(): number {
+  return visorGlowIntensity;
+}
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
@@ -267,8 +284,12 @@ function attachHeroCombatExtras(
   const flashGeo = new THREE.OctahedronGeometry(0.18, 0);
   // Additive, so it reads as a burst of light rather than a solid pale shape hanging off the
   // barrel: a still of the old flash showed an octagon, not a flash.
+  // Linear RGB above 1.0, deliberately. At 0xffe9b0 this is a display colour whose linear value tops
+  // out at 1.0, so in the composer's HDR buffer it was never brighter than the lit road and no bloom
+  // threshold above 1 could ever catch it - measured, twice. A flash is a light source, so it is given
+  // a light source's value and the threshold can then select it and nothing else.
   const flashMat = new THREE.MeshBasicMaterial({
-    color: 0xffe9b0,
+    color: new THREE.Color().setRGB(4, 3.5, 2.5),
     transparent: true,
     opacity: 0.9,
     blending: THREE.AdditiveBlending,
@@ -498,7 +519,8 @@ export function createHeroRig(
             const heavy = hero.id === 'tarek';
             if (meshName.includes('visor')) {
               mat.emissive = visorColor.clone();
-              mat.emissiveIntensity = isSquadmate ? 0.3 : 0.45;
+              mat.emissiveIntensity = isSquadmate ? 0.3 : visorGlowIntensity;
+              mat.userData.visorGlow = true;
               mat.roughness = 0.1;
               mat.metalness = 0.9;
               mat.envMapIntensity = 1.6;

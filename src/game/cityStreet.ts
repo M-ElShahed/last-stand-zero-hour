@@ -360,7 +360,9 @@ function createPalette(cityId: CityId, spec: StreetSpec, look: CityLook): Palett
       const { map, emissiveMap } = createFacade(spec.facade, v, look.dark);
       return new THREE.MeshStandardMaterial({
         map, vertexColors: true, roughness: 0.92,
-        ...(emissiveMap ? { emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.25 } : {}),
+        // Above 1.0 in linear space so the lamps are lights rather than bright paint: the bloom threshold
+        // sits at 1.2 and has to catch these without catching the facades that carry the same map.
+        ...(emissiveMap ? { emissiveMap, emissive: 0xffffff, emissiveIntensity: 3 } : {}),
       });
     }),
     // Everything solid that needs no picture: pavement, poles, balconies, bodywork, tyres, trunks.

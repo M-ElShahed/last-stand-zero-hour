@@ -88,6 +88,7 @@ import {
   type HumanoidRig,
   type ZombieArchetype,
   type ZombieRig,
+  setVisorGlow as setVisorGlowValue,
 } from './characterMesh';
 import {
   getChapterById,
@@ -706,6 +707,24 @@ export class GameEngine {
    */
   setPostFxEnabled(on: boolean): void {
     if (this.postFx) this.postFx.enabled = on;
+  }
+
+  /**
+   * The other arm of the visor comparison, for a capture: 0.45 is what ships until the owner has seen
+   * both, and 2.5 is the alternative. Nothing in play calls this.
+   */
+  setVisorGlow(intensity: number): void {
+    setVisorGlowValue(intensity);
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      const list = Array.isArray(material) ? material : material ? [material] : [];
+      for (const m of list) {
+        if ((m as THREE.MeshStandardMaterial).userData?.visorGlow) {
+          (m as THREE.MeshStandardMaterial).emissiveIntensity = intensity;
+        }
+      }
+    });
   }
 
   private syncPostFx(): void {

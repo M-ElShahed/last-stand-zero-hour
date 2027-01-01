@@ -75,7 +75,7 @@ test('bloom is strong enough to be seen, and only from genuinely bright pixels',
   const high = postFxFor('high');
   const medium = postFxFor('medium');
   assert.ok(high.bloomStrength >= 1, `a spill nobody can see is a cost with no benefit: ${high.bloomStrength}`);
-  assert.ok(high.bloomThreshold >= 0.85, `the road and the sky must stay out of it: ${high.bloomThreshold}`);
+  assert.ok(high.bloomThreshold > 1, `the threshold is above 1.0 in linear space, or it selects the top of an LDR frame: ${high.bloomThreshold}`);
   assert.ok(medium.bloomThreshold >= high.bloomThreshold, 'the weaker tier blooms from higher, not lower');
 });
 
@@ -84,4 +84,14 @@ test('the pass can be switched off inside a run, and off is the plain frame', as
   assert.match(engine, /setPostFxEnabled\(on: boolean\): void \{\s*if \(this\.postFx\) this\.postFx\.enabled = on;/, 'one method, no rebuild');
   assert.match(engine, /else this\.renderer\.render\(this\.scene, this\.camera\);/, 'off renders the frame the game rendered before the chain existed');
   assert.match(engine, /enabled: this\.postFx\?\.enabled \?\? true/, 'a rebuild keeps what the player chose rather than quietly switching it back on');
+});
+
+test('the lights are lights in linear space, and nothing else was raised', async () => {
+  const flash = await readSource('src/game/characterMesh.ts');
+  assert.match(flash, /color: new THREE\.Color\(\)\.setRGB\(4, 3\.5, 2\.5\)/, 'the flash is above 1.0 in the composer buffer, not a display colour capped at it');
+  assert.match(flash, /mat\.emissiveIntensity = isSquadmate \? 0\.3 : visorGlowIntensity/, 'the visor stays behind its own value, at 0.45 until the owner has seen both');
+  assert.match(flash, /VISOR_GLOW_DEFAULT = 0\.45/, 'and 0.45 is what ships');
+  const street = await readSource('src/game/cityStreet.ts');
+  assert.match(street, /emissiveIntensity: 3 \}/, 'the lamp heads clear the threshold');
+  assert.doesNotMatch(street, /emissiveIntensity: 1\.25/, 'and the facades were not raised with them');
 });
