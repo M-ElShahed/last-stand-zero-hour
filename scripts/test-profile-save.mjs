@@ -5,7 +5,9 @@ import { loadTsGraph } from './lib-load-ts.mjs';
 
 const { mod: profileSave } = await loadTsGraph('../src/platform/profileSave.ts');
 const { mod: gateModule } = await loadTsGraph('../src/platform/profileWriteGate.ts');
-const { setProfileReadConfirmed } = gateModule;
+const { setAccountReadConfirmed, accountReadKey } = gateModule;
+const KEY = accountReadKey('playerProfiles', 'user-1');
+const setProfileReadConfirmed = (v) => (v ? setAccountReadConfirmed(typeof v === 'string' ? accountReadKey('playerProfiles', v) : v) : gateModule.resetAccountReadConfirmation());
 // The gate is closed until a server-confirmed read lands; these cases are about the save decision
 // once it is open. The closed cases come last and close it explicitly.
 setProfileReadConfirmed('user-1');
@@ -23,6 +25,7 @@ test('a cloud write that fails is a failed save, through the real path', async (
   let cached = 0;
   const outcome = await runProfileSave({
     ownerId: 'user-1',
+    readKey: KEY,
     writeGuest: ok,
     writeCloud: async () => {
       throw new Error('firestore unavailable');
@@ -41,6 +44,7 @@ test('the cache is written only after the account write lands', async () => {
   const order = [];
   const outcome = await runProfileSave({
     ownerId: 'user-1',
+    readKey: KEY,
     writeGuest: ok,
     writeCloud: async () => {
       order.push('cloud');
@@ -73,6 +77,7 @@ test('a guest save never touches the account writer', async () => {
 test('a run record that fails does not turn a saved profile into a failed save', async () => {
   const outcome = await runProfileSave({
     ownerId: 'user-1',
+    readKey: KEY,
     writeGuest: ok,
     writeCloud: async () => {},
     recordRun: async () => {
@@ -134,6 +139,7 @@ test('nothing is written before a server-confirmed read has landed', async () =>
   let cached = 0;
   const outcome = await runProfileSave({
     ownerId: 'user-1',
+    readKey: KEY,
     writeGuest: () => {
       guest++;
       return ok();
@@ -164,17 +170,25 @@ test('a guest save does not need the gate: the device is the only store', async 
 test('one account\'s confirmed read does not license another account\'s write', () => {
   // The mutation this catches: a single module-level boolean, so after account A confirms a read,
   // account B's writes pass before B's own read has landed.
-  setProfileReadConfirmed('user-A');
-  assert.equal(gateModule.isProfileReadConfirmed('user-A'), true);
-  assert.equal(gateModule.isProfileReadConfirmed('user-B'), false, 'B has not been read from the server');
-  setProfileReadConfirmed(null);
+  gateModule.resetAccountReadConfirmation();
+  setAccountReadConfirmed(accountReadKey('playerProfiles', 'user-A'));
+  assert.equal(gateModule.isAccountReadConfirmed(accountReadKey('playerProfiles', 'user-A')), true);
+  assert.equal(gateModule.isAccountReadConfirmed(accountReadKey('playerProfiles', 'user-B')), false);
+  gateModule.resetAccountReadConfirmation();
+});
+
+test('a confirmed read of one collection does not license another collection', () => {
+  gateModule.resetAccountReadConfirmation();
+  setAccountReadConfirmed(accountReadKey('playerProfiles', 'user-A'));
+  assert.equal(gateModule.isAccountReadConfirmed(accountReadKey('crownfallProfiles', 'user-A')), false);
+  gateModule.resetAccountReadConfirmation();
 });
 
 test('signing out closes the gate again', async () => {
-  setProfileReadConfirmed('user-A');
-  setProfileReadConfirmed(null);
+  setProfileReadConfirmed('user-1');
+  gateModule.forgetAccountReads();
   let cloud = 0;
-  const outcome = await runProfileSave({ ownerId: 'user-A', writeGuest: ok, writeCloud: async () => { cloud++; } });
+  const outcome = await runProfileSave({ ownerId: 'user-1', readKey: KEY, writeGuest: ok, writeCloud: async () => { cloud++; } });
   assert.equal(outcome.ok, false);
   assert.equal(outcome.reason, 'unconfirmed');
   assert.equal(cloud, 0);

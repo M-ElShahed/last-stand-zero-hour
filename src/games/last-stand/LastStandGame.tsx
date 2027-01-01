@@ -102,9 +102,11 @@ import { HARDCORE_GOLD_MULTIPLIER, MAX_EQUIPMENT_LEVEL } from '../../shared/data
 import { heroCardUrl, heroShortName } from '../../game/heroCards';
 import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { runProfileSave } from '../../platform/profileSave';
+import { applyRunDelta, runDeltaFrom, type RunDelta } from '../../platform/runDelta';
 import {
-  isProfileReadConfirmed,
-  setProfileReadConfirmed,
+  accountReadKey,
+  forgetAccountReads,
+  isAccountReadConfirmed,
   UnconfirmedProfileWriteError,
 } from '../../platform/profileWriteGate';
 import { createSerialQueue } from '../../platform/saveQueue';
@@ -324,7 +326,7 @@ export default function LastStandGame(props: GameShellProps) {
     if (!user) {
       profileTouchedRef.current = false;
       // Signed out: no account is confirmed any more, so nothing may write until the next one is.
-      setProfileReadConfirmed(null);
+      forgetAccountReads();
       setRuns([]);
       return;
     }
@@ -336,7 +338,6 @@ export default function LastStandGame(props: GameShellProps) {
         // seed the account or be written back: a cached miss answers "does not exist" for an account
         // that has a profile, and seeding from it would replace real gold and stages.
         const fromCache = meta ? meta.fromCache : false;
-        if (!fromCache) setProfileReadConfirmed(user.uid);
         setRemoteProfileSeen(true);
         if (fromCache) {
           if (remote) {
@@ -359,6 +360,16 @@ export default function LastStandGame(props: GameShellProps) {
             : remote;
           setProfile(nextProfile);
           saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, nextProfile);
+          // Runs that finished before this read landed are added now, on top of the real profile.
+          const pending = unsettledRunsRef.current;
+          if (pending.length > 0) {
+            unsettledRunsRef.current = [];
+            const settled = pending.reduce((acc, delta) => applyRunDelta(acc, delta), nextProfile);
+            setProfile(settled);
+            void savePlayerProfile({ ...settled, ownerId: user.uid })
+              .then(() => saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, { ...settled, ownerId: user.uid }))
+              .catch((e) => setSyncNotice(formatSyncError(e, isArRef.current)));
+          }
           setSelectedStage(Math.min(15, remote.highestStage || 1));
           try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
           if (!profileTouchedRef.current) {
@@ -433,6 +444,11 @@ export default function LastStandGame(props: GameShellProps) {
   const antiCheatSessionRef = useRef<Awaited<ReturnType<typeof startAntiCheatSession>>>(null);
   /** Infected kinds faced this run. Folded into the profile once, at run end, not per spawn. */
   const discoveriesRef = useRef<string[]>([]);
+  /**
+   * Runs that finished before the account had been read from the server. Their rewards are applied
+   * on top of the confirmed profile when it lands, so a refused save never costs a player the run.
+   */
+  const unsettledRunsRef = useRef<RunDelta[]>([]);
   const isArRef = useRef<boolean>(isAr);
   isArRef.current = isAr;
 
@@ -467,10 +483,11 @@ export default function LastStandGame(props: GameShellProps) {
       try {
         const outcome = await runProfileSave({
           ownerId: uid,
+          readKey: uid ? accountReadKey('playerProfiles', uid) : undefined,
           writeGuest: () => saveGuestProfile(GUEST_KEY, next),
           writeCloud: owned ? () => savePlayerProfile(owned) : () => Promise.resolve(),
           cacheAccount:
-            owned && isProfileReadConfirmed(uid)
+            owned && isAccountReadConfirmed(accountReadKey('playerProfiles', uid))
               ? () => saveCachedAccountProfile('last-stand', uid as string, GUEST_KEY, owned)
               : undefined,
           recordRun: runToRecord ? () => recordRunHistory(runToRecord) : undefined,
@@ -691,8 +708,13 @@ export default function LastStandGame(props: GameShellProps) {
           };
           // The device cache is only a copy of a confirmed account profile; writing one built from a
           // cached or failed read would make the next launch believe it is the account.
-          if (isProfileReadConfirmed(uid)) {
+          if (isAccountReadConfirmed(accountReadKey('playerProfiles', uid))) {
             saveCachedAccountProfile('last-stand', uid, GUEST_KEY, { ...updated, ownerId: uid });
+          }
+          if (!isAccountReadConfirmed(accountReadKey('playerProfiles', uid))) {
+            unsettledRunsRef.current.push(
+              runDeltaFrom(result, { intelGold, dailyGold, discoveredZombies })
+            );
           }
           savePlayerProfile({ ...updated, ownerId: uid })
             .then(() => Promise.all([recordRunHistory(runLog), syncLeaderboardEntry({ ...updated, ownerId: uid })]))

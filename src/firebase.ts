@@ -34,7 +34,12 @@ import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 import { BESTIARY } from './game/bestiary';
 import { createReadCache } from './shared/readCache';
 import { applyGoldGrant, mergeProfileMonotonic } from './platform/profileMerge';
-import { isProfileReadConfirmed, UnconfirmedProfileWriteError } from './platform/profileWriteGate';
+import {
+  accountReadKey,
+  isAccountReadConfirmed,
+  setAccountReadConfirmed,
+  UnconfirmedProfileWriteError,
+} from './platform/profileWriteGate';
 import { readLeaderboardSnapshot, writeLeaderboardSnapshot, type LeaderboardSnapshot } from './shared/leaderboardSnapshot';
 
 const app = initializeApp(firebaseConfig);
@@ -443,6 +448,11 @@ export interface AdminDashboardData {
   fetchedAt: string;
 }
 
+/** Marks a document as read from the server. A cached snapshot never does. */
+function noteServerRead(collection: string, uid: string, snap: { metadata: { fromCache: boolean } }): void {
+  if (!snap.metadata.fromCache) setAccountReadConfirmed(accountReadKey(collection, uid));
+}
+
 export function subscribeToPlayerProfile(
   uid: string,
   onData: (profile: PlayerProfileDoc | null, meta?: { fromCache: boolean }) => void,
@@ -451,7 +461,12 @@ export function subscribeToPlayerProfile(
   const path = `playerProfiles/${uid}`;
   return onSnapshot(
     doc(db, 'playerProfiles', uid),
+    // Without this, a server confirmation that changes only metadata - the document is absent, or
+    // unchanged - never reaches this callback, so the gate would stay closed for a new account and
+    // every save would be refused for good.
+    { includeMetadataChanges: true },
     (snap) => {
+      noteServerRead('playerProfiles', uid, snap);
       // `fromCache` is the difference between "the account has no profile" and "this device has not
       // heard from the server yet". A dropped connection re-emits a cached snapshot, and a cached
       // miss answers exists() === false, so the caller must be told which one it got.
@@ -665,7 +680,7 @@ export async function savePlayerProfile(profile: PlayerProfileDoc): Promise<void
   const path = `playerProfiles/${user.uid}`;
   // No account write until a server-confirmed read has landed: a cached or failed read can leave
   // the device holding a seeded copy, and writing that over the account is how progress disappears.
-  if (!isProfileReadConfirmed(user.uid)) throw new UnconfirmedProfileWriteError();
+  if (!isAccountReadConfirmed(accountReadKey('playerProfiles', user.uid))) throw new UnconfirmedProfileWriteError();
   const payload = sanitizePlayerProfile(profile, user);
   try {
     // Read and write in one transaction, and never write a lower counter than the one stored.
@@ -702,7 +717,7 @@ export async function grantLastStandGold(amount: number): Promise<number> {
   if (granted === 0) return 0;
   const path = `playerProfiles/${user.uid}`;
   try {
-    if (!isProfileReadConfirmed(user.uid)) throw new UnconfirmedProfileWriteError();
+    if (!isAccountReadConfirmed(accountReadKey('playerProfiles', user.uid))) throw new UnconfirmedProfileWriteError();
     const snapshot = await getDoc(doc(db, 'playerProfiles', user.uid));
     // A brand-new signed-in account has no Last Stand profile yet. Throwing here would take the
     // gold away silently while the modal still says it was credited, so seed the same profile the
@@ -777,7 +792,7 @@ export async function adminResetPlayerProfile(
   const path = `playerProfiles/${user.uid}`;
   // The one deliberate exception in spirit - it writes a fresh profile on purpose - but it still
   // waits for a server-confirmed read, so "every write path passes the gate" stays true.
-  if (!isProfileReadConfirmed(user.uid)) throw new UnconfirmedProfileWriteError();
+  if (!isAccountReadConfirmed(accountReadKey('playerProfiles', user.uid))) throw new UnconfirmedProfileWriteError();
   try {
     await deleteDoc(doc(db, 'playerProfiles', user.uid));
     await setDoc(doc(db, 'playerProfiles', user.uid), sanitizePlayerProfile(freshProfile, user));
@@ -1197,7 +1212,10 @@ export function subscribeToPlatformProfile(
 ): Unsubscribe {
   return onSnapshot(
     doc(db, 'platformProfiles', uid),
-    (snap) => onData(snap.exists() ? (snap.data() as PlatformProfileDoc) : null),
+    { includeMetadataChanges: true },
+    (snap) => {
+      noteServerRead('platformProfiles', uid, snap);
+      return onData(snap.exists() ? (snap.data() as PlatformProfileDoc) : null),
     (err) => {
       try {
         handleFirestoreError(err, OperationType.GET, `platformProfiles/${uid}`);
@@ -1211,6 +1229,7 @@ export function subscribeToPlatformProfile(
 export async function savePlatformProfile(profile: PlatformProfileDoc): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
+  if (!isAccountReadConfirmed(accountReadKey('platformProfiles', user.uid))) throw new UnconfirmedProfileWriteError();
   const nowIso = new Date().toISOString();
   const rawName = (profile.displayName || user.displayName || 'Commander').trim();
   const validGames = new Set(['last-stand', 'crownfall', 'hero-tower-math', 'crowd-clash', 'pull-the-pin', 'bridge-sniper']);
@@ -1243,7 +1262,10 @@ export function subscribeToHeroTowerProfile(
 ): Unsubscribe {
   return onSnapshot(
     doc(db, 'heroTowerProfiles', uid),
-    (snap) => onData(snap.exists() ? (snap.data() as HeroTowerProfileDoc) : null),
+    { includeMetadataChanges: true },
+    (snap) => {
+      noteServerRead('heroTowerProfiles', uid, snap);
+      return onData(snap.exists() ? (snap.data() as HeroTowerProfileDoc) : null),
     (err) => {
       try {
         handleFirestoreError(err, OperationType.GET, `heroTowerProfiles/${uid}`);
@@ -1257,6 +1279,7 @@ export function subscribeToHeroTowerProfile(
 export async function saveHeroTowerProfile(profile: HeroTowerProfileDoc): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
+  if (!isAccountReadConfirmed(accountReadKey('heroTowerProfiles', user.uid))) throw new UnconfirmedProfileWriteError();
   const nowIso = new Date().toISOString();
   const rawName = (profile.displayName || user.displayName || 'Player').trim();
   const stageStars = Object.fromEntries(
@@ -1332,7 +1355,10 @@ export function subscribeToCrownfallProfile(
 ): Unsubscribe {
   return onSnapshot(
     doc(db, 'crownfallProfiles', uid),
+    { includeMetadataChanges: true },
     (snap) => {
+      noteServerRead('crownfallProfiles', uid, snap);
+      return {
       if (snap.exists()) {
         const data = snap.data() as CrownfallProfileDoc;
         onData({
@@ -1420,6 +1446,7 @@ function sanitizeCrownfallProfile(profile: CrownfallProfileDoc, user: User): Cro
 export async function saveCrownfallProfile(profile: CrownfallProfileDoc): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
+  if (!isAccountReadConfirmed(accountReadKey('crownfallProfiles', user.uid))) throw new UnconfirmedProfileWriteError();
   const payload = sanitizeCrownfallProfile(profile, user);
   try {
     await setDoc(doc(db, 'crownfallProfiles', user.uid), payload);
@@ -1495,7 +1522,11 @@ export function subscribeToCasualProfile<T extends CasualGameProfileDoc>(
 ): Unsubscribe {
   return onSnapshot(
     doc(db, collectionName, uid),
-    (snap) => onData(snap.exists() ? (snap.data() as T) : null),
+    { includeMetadataChanges: true },
+    (snap) => {
+      noteServerRead(collectionName, uid, snap);
+      onData(snap.exists() ? (snap.data() as T) : null);
+    },
     (err) => {
       try {
         handleFirestoreError(err, OperationType.GET, `${collectionName}/${uid}`);
@@ -1514,6 +1545,7 @@ async function saveCasualProfileBase(
 ): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
+  if (!isAccountReadConfirmed(accountReadKey(collectionName, user.uid))) throw new UnconfirmedProfileWriteError();
   const nowIso = new Date().toISOString();
   const rawName = (profile.displayName || user.displayName || 'Player').trim();
   const stageStars: Record<string, number> = {};
