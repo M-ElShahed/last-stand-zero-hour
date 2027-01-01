@@ -67,15 +67,8 @@ npm ci && npm run deploy
 - Releases: Cloudflare builds and publishes the `live` branch on every push to it. `main` is never published by itself; the owner decides when `live` moves to it, with GitHub → Actions → Publish to players → Run workflow.
 - Undo a bad release: `npx wrangler@4 rollback`.
 
-## Deploy to Cloud Run
+## Publish
 
-```bash
-npm ci && npm run build
-rm -rf node_modules && npm install --omit=dev
+Players use https://play.adgames-hub.workers.dev. Publishing is GitHub, Actions, **Publish to players**, Run workflow, and only on the owner's word.
 
-gcloud alpha run deploy last-stand-action \
-  --project=macro-ruler-3lhpf --billing-project=macro-ruler-3lhpf \
-  --source . --no-build --base-image=nodejs22 --run-upload \
-  --region=europe-west2 --allow-unauthenticated --max=1 --no-cpu-boost \
-  --labels=managed-by=antigravity --quiet
-```
+The old Cloud Run addresses are closed on purpose: their build could overwrite a signed-in player's progress. Do not deploy the game there or make that service public again. `ops/old-address` holds a notice page for them that is not deployed yet.
