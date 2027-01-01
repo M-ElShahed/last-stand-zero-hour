@@ -103,6 +103,7 @@ import { HARDCORE_GOLD_MULTIPLIER, MAX_EQUIPMENT_LEVEL } from '../../shared/data
 import { heroCardUrl, heroShortName } from '../../game/heroCards';
 import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { runProfileSave } from '../../platform/profileSave';
+import { applyUnsettled, createUnsettledRuns } from '../../platform/unsettledRuns';
 import { createSerialQueue } from '../../platform/saveQueue';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
@@ -259,7 +260,7 @@ export default function LastStandGame(props: GameShellProps) {
   /** False until the signed-in account has answered; what is on screen until then is this device's copy. */
   const accountReadRef = useRef(false);
   /** Runs finished before that, to be added to the account's own progress once it answers. */
-  const unsettledRunsRef = useRef<Array<(cur: PlayerProfileDoc) => PlayerProfileDoc>>([]);
+  const unsettledRunsRef = useRef(createUnsettledRuns<PlayerProfileDoc>());
 
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
@@ -336,7 +337,7 @@ export default function LastStandGame(props: GameShellProps) {
   // Scoped Firestore listeners keyed by App-owned user prop
   useEffect(() => {
     accountReadRef.current = false;
-    unsettledRunsRef.current = [];
+    unsettledRunsRef.current.clear();
     if (!user) {
       profileTouchedRef.current = false;
       setRuns([]);
@@ -376,13 +377,12 @@ export default function LastStandGame(props: GameShellProps) {
         // The first save climbs in steps, and each one comes back here as a half-finished profile.
         if (seeding) return;
         setRemoteProfileSeen(true);
-        const unsettled = unsettledRunsRef.current;
-        unsettledRunsRef.current = [];
+        const unsettled = unsettledRunsRef.current.take();
         if (!accountReadRef.current) setSyncNotice(null);
         accountReadRef.current = true;
         const unfinished = unfinishedFirstSave(remote, readStored(firstSaveKey));
         if (remote && unfinished) {
-          saveFirst(remote, unsettled.reduce((cur, settle) => settle(cur), unfinished));
+          saveFirst(remote, applyUnsettled(unsettled, unfinished));
         } else if (remote) {
           // Shortened upgrade curve: clamp legacy levels above the cap and refund
           // the gold they cost, once, on the load that changes them.
@@ -395,7 +395,7 @@ export default function LastStandGame(props: GameShellProps) {
                 gold: Math.min(9999999, (remote.gold || 0) + migrated.refundGold),
               }
             : remote;
-          const nextProfile = unsettled.reduce((cur, settle) => settle(cur), loaded);
+          const nextProfile = applyUnsettled(unsettled, loaded);
           setProfile(nextProfile);
           saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, nextProfile);
           setSelectedStage(Math.min(15, nextProfile.highestStage || 1));
