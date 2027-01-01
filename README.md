@@ -55,7 +55,7 @@ npm start            # Express server (static dist/ + telemetry + anti-cheat API
 
 ## Deploy to Cloudflare
 
-The built game is served as static files and `/api` runs `server/api.js` inside one Durable Object (`worker.js`, `wrangler.jsonc`). It fits the free plan. Once per computer: `npx wrangler@4 login`.
+The address is `play.adgames-hub.workers.dev`: the Worker is `play` and the account's workers.dev name is `adgames-hub`. The built game is served as static files and `/api` runs `server/api.js` inside one Durable Object (`worker.js`, `wrangler.jsonc`). It fits the free plan. Once per computer: `npx wrangler@4 login`.
 
 ```bash
 npm ci && npm run deploy
