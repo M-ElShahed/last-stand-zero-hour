@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٥٨ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٥٧ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -199,13 +199,8 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "175",
-          "title": "fix: what the review found in the stack",
-          "state": "review"
-        },
-        {
-          "id": "174",
-          "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
+          "id": "176",
+          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
           "state": "review"
         },
         {
@@ -216,6 +211,16 @@
         {
           "id": "172",
           "title": "Lobby and run boundary: release the rig instead of dropping it",
+          "state": "review"
+        },
+        {
+          "id": "175",
+          "title": "fix: what the review found in the stack",
+          "state": "review"
+        },
+        {
+          "id": "174",
+          "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
           "state": "review"
         },
         {
