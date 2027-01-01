@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readSource } from './lib-repo-source.mjs';
 import ts from 'typescript';
 
 async function loadModule(path, replacements = []) {
-  let src = await readFile(new URL(path, import.meta.url), 'utf8');
+  let src = await readSource(path);
   for (const [from, to] of replacements) src = src.split(from).join(to);
   const out = ts.transpileModule(src, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
@@ -14,7 +14,7 @@ async function loadModule(path, replacements = []) {
 
 // disposal.ts imports three for its types only; the module body runs with none of it.
 const disposal = await loadModule('../src/game/engine/disposal.ts', [["import * as THREE from 'three';", 'const THREE = {};']]);
-const engineSrc = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
+const engineSrc = await readSource('../src/game/GameEngine.ts');
 
 function fakeRig() {
   const calls = { skeleton: 0, geometry: [], material: [], texture: [] };
