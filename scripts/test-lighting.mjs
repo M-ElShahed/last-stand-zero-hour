@@ -40,10 +40,10 @@ test('the engine reads the rig from the module rather than repeating its numbers
 
 test('every zombie body casts a shadow, not only the heavy two', async () => {
   const mesh = await readFile(new URL('../src/game/characterMesh.ts', import.meta.url), 'utf8');
-  const zombieBlock = mesh.slice(mesh.indexOf("const mesh = obj as THREE.Mesh;\n        // Every body casts"));
-  assert.match(zombieBlock.slice(0, 400), /mesh\.castShadow = true;/, 'all zombie bodies cast');
+  const zombieBlock = mesh.slice(mesh.indexOf("const cloned = modelStore.cloneZombie(type"));
+  assert.match(zombieBlock.slice(0, 900), /mesh\.castShadow = true;/, 'all zombie bodies cast');
   assert.doesNotMatch(
-    zombieBlock.slice(0, 400),
+    zombieBlock.slice(0, 900),
     /castShadow = type === 'boss' \|\| type === 'brute'/,
     'the old two-body rule must be gone'
   );

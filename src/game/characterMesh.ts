@@ -8,6 +8,8 @@ import {
 import type { HeroDef, WeaponDef } from './data';
 import { modelStore } from './modelLoader';
 import { SHADOW_PLANE, shadowTransform } from './unitShadow';
+import { repaintedMap } from './repaint';
+import { gaitRate, gaitSpeed, ROAD_SPEED, ZOMBIE_GAITS } from './zombieGait';
 
 export interface HumanoidRig {
   root: THREE.Group;
@@ -70,7 +72,6 @@ export interface ZombieRig {
   hpBarFill?: THREE.Mesh;
   /** The bar's frame and fill together, so a dead unit can put the whole thing away. */
   hpBar?: THREE.Group;
-  riotShield?: THREE.Mesh;
   // Real GLB skeletal animation properties
   isGlb: boolean;
   mixer?: THREE.AnimationMixer;
@@ -84,8 +85,13 @@ export interface ZombieRig {
    * leaks onto whatever walks out of the pool next.
    */
   baseScale?: THREE.Vector3;
-  /** The model's own baked Death clip, when it ships one. */
+  /** The limbs giving out. The fall itself is the engine's, see deathFall.ts. */
   deathAction?: THREE.AnimationAction;
+  walkAction?: THREE.AnimationAction;
+  /** Metres a second this rig's walk covers at its natural pace, at the rig's own size. */
+  gaitSpeed?: number;
+  /** Where it stood last frame, to know how fast it is really moving. */
+  lastZ?: number;
 }
 
 function createSoftShadowTexture(): THREE.CanvasTexture | null {
@@ -295,7 +301,6 @@ const nourShirtCache = new Map<string, THREE.Texture>();
 const tarekTintCache = new Map<string, THREE.Texture>();
 const elenaClothCache = new Map<string, THREE.Texture>();
 const saraTintCache = new Map<string, THREE.Texture>();
-const zombieTintCaches = new Map<ZombieArchetype, Map<string, THREE.Texture>>();
 
 function tintedTextureMap(
   tex: THREE.Texture,
@@ -338,43 +343,6 @@ function tintedTextureMap(
   out.needsUpdate = true;
   cache.set(tex.uuid, out);
   return out;
-}
-
-/** Repaints a texture pixel by pixel, once per source texture. The callback edits `out` in place. */
-function repaintedMap(
-  tex: THREE.Texture,
-  cache: Map<string, THREE.Texture>,
-  paint: (r: number, g: number, b: number, u: number, v: number, out: [number, number, number]) => void
-): THREE.Texture {
-  const cached = cache.get(tex.uuid);
-  if (cached) return cached;
-  const img = tex.image as { width?: number; height?: number } | undefined;
-  if (!img || !img.width || !img.height || typeof document === 'undefined') return tex;
-  const canvas = document.createElement('canvas');
-  canvas.width = img.width;
-  canvas.height = img.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return tex;
-  ctx.drawImage(img as CanvasImageSource, 0, 0);
-  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const px = image.data;
-  const out: [number, number, number] = [0, 0, 0];
-  for (let i = 0; i < px.length; i += 4) {
-    const at = i >> 2;
-    out[0] = px[i];
-    out[1] = px[i + 1];
-    out[2] = px[i + 2];
-    paint(px[i], px[i + 1], px[i + 2], (at % canvas.width) / canvas.width, Math.floor(at / canvas.width) / canvas.height, out);
-    px[i] = out[0];
-    px[i + 1] = out[1];
-    px[i + 2] = out[2];
-  }
-  ctx.putImageData(image, 0, 0);
-  const painted = tex.clone();
-  painted.image = canvas;
-  painted.needsUpdate = true;
-  cache.set(tex.uuid, painted);
-  return painted;
 }
 
 const luminance = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
@@ -424,30 +392,6 @@ function nourShirtMap(tex: THREE.Texture): THREE.Texture {
     }
   });
 }
-
-const ZOMBIE_TEXTURE_PALETTES: Partial<
-  Record<ZombieArchetype, [number, number, number, number, number, number]>
-> = {
-  runner: [0.84, 0, 0.80, 0, 0.78, 0],
-  spitter: [0.72, 0, 0.88, 6, 0.68, 0],
-  bloater: [0.76, 2, 0.88, 4, 0.68, 0],
-  shielder: [0.68, 2, 0.74, 4, 0.86, 8],
-  charger: [0.74, 4, 0.70, 2, 0.72, 4],
-  brute: [0.64, 4, 0.66, 6, 0.72, 8],
-  boss: [0.54, 4, 0.52, 2, 0.60, 6],
-};
-
-function zombieVariantMap(tex: THREE.Texture, type: ZombieArchetype): THREE.Texture {
-  const params = ZOMBIE_TEXTURE_PALETTES[type];
-  if (!params) return tex;
-  let cache = zombieTintCaches.get(type);
-  if (!cache) {
-    cache = new Map<string, THREE.Texture>();
-    zombieTintCaches.set(type, cache);
-  }
-  return tintedTextureMap(tex, cache, ...params);
-}
-
 
 export function createHeroRig(
   hero: HeroDef,
@@ -916,6 +860,13 @@ export function animateHeroRig(
   }
 }
 
+let zombieSerial = 0;
+
+function startWalk(action: THREE.AnimationAction): void {
+  action.reset().play();
+  action.time = Math.random() * action.getClip().duration;
+}
+
 export function createZombieRig(type: ZombieArchetype): ZombieRig {
   const root = new THREE.Group();
   const hitMeshes: THREE.Mesh[] = [];
@@ -945,9 +896,9 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
     scaleY = 1.04;
     scaleZ = 1.02;
   } else if (type === 'bloater') {
-    scaleX = 1.48;
-    scaleY = 1.16;
-    scaleZ = 1.48;
+    scaleX = 1.22;
+    scaleY = 1.12;
+    scaleZ = 1.22;
   } else if (type === 'shielder') {
     scaleX = 1.18;
     scaleY = 1.2;
@@ -973,187 +924,29 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
   }
   root.add(contactShadow);
 
-  // Distinct GLB body per archetype so waves read as real zombie classes, not scaled clones.
-  const cloned = modelStore.cloneZombie(type);
+  const n = zombieSerial++;
+  const cloned = modelStore.cloneZombie(type, n);
   if (cloned) {
     const { model, animations } = cloned;
     const modelPivot = new THREE.Group();
     modelPivot.add(model);
     root.add(modelPivot);
 
-    const bones: THREE.Object3D[] = [];
+    // Neighbours in a wave should not be twins: body, size and walk each change on their own beat.
+    if (type === 'walker') modelPivot.scale.setScalar(0.95 + ((n * 7) % 5) * 0.026);
     model.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mesh = obj as THREE.Mesh;
-        // Every body casts now, not only the heavy two: under a daylight sun a zombie with no
-        // shadow reads as pasted onto the road.
-        mesh.castShadow = true;
-        mesh.receiveShadow = false;
-        const origMat = mesh.material as THREE.MeshStandardMaterial;
-        if (origMat && origMat.clone) {
-          const mat = origMat.clone();
-          if (mat.map) mat.map = zombieVariantMap(mat.map, type);
-          mat.envMapIntensity = type === 'brute' || type === 'boss' ? 0.75 : 0.62;
-          mesh.material = mat;
-          register(mesh);
-        }
-      }
-      if ((obj as THREE.Bone).isBone || /spine|torso|head|arm|body|shoulder/i.test(obj.name)) bones.push(obj);
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+      mat.envMapIntensity = 0.62;
+      // A hit lights the body up without wiping out what it looks like.
+      if (mesh.name !== 'zombie_growth') mat.emissiveIntensity = 0.1;
+      mesh.material = mat;
+      register(mesh);
     });
 
-    const boneByName = (pattern: RegExp): THREE.Object3D | null => {
-      for (const bone of bones) if (pattern.test(bone.name)) return bone;
-      return null;
-    };
-    const attachProp = (
-      bone: THREE.Object3D | null,
-      mesh: THREE.Mesh,
-      forwardMetres: number,
-      upMetres = 0,
-      sidewaysMetres = 0
-    ): THREE.Mesh | null => {
-      if (!bone) return null;
-      bone.updateWorldMatrix(true, false);
-      const worldScale = bone.getWorldScale(new THREE.Vector3()).x || 1;
-      mesh.scale.setScalar(1 / worldScale);
-      const toBoneSpace = new THREE.Vector3(sidewaysMetres, upMetres, forwardMetres)
-        .applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert())
-        .divideScalar(worldScale);
-      mesh.position.copy(toBoneSpace);
-      bone.add(mesh);
-      register(mesh);
-      return mesh;
-    };
-
-    // The shielder's shield handle. It is the mesh attachProp puts on the left forearm, so the block
-    // behaviour and any future shield-break effect have something to point at; every other archetype
-    // leaves it undefined.
-    let riotShield: THREE.Mesh | undefined;
-
-    // Shielder: reinforced riot shield with glowing cobalt chevron + heavy armored pauldron.
-    if (type === 'shielder') {
-      const shield = new THREE.Mesh(
-        new THREE.BoxGeometry(0.58, 0.68, 0.06),
-        new THREE.MeshStandardMaterial({
-          color: 0x1e3a5f,
-          emissive: 0x0284c7,
-          emissiveIntensity: 0.95,
-          metalness: 0.85,
-          roughness: 0.22,
-        })
-      );
-      const slit = new THREE.Mesh(
-        new THREE.BoxGeometry(0.36, 0.08, 0.075),
-        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
-      );
-      slit.position.set(0, 0.18, 0);
-      shield.add(slit);
-      riotShield =
-        attachProp(
-          boneByName(/leftforearm|leftarm|left_forearm|lowerarm\.l|upperarm\.l/i) ||
-            boneByName(/spine02|spine|torso|body/i),
-          shield,
-          0.18,
-          0.04,
-          0.08
-        ) ?? undefined;
-    }
-
-    // Spitter: venomous lime throat sac + shoulder acid glands.
-    if (type === 'spitter') {
-      const acidMat = new THREE.MeshStandardMaterial({
-        color: 0x84cc16,
-        emissive: 0xa3e635,
-        emissiveIntensity: 1.45,
-        roughness: 0.28,
-      });
-      const throatPod = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), acidMat);
-      attachProp(boneByName(/head|neck/i) || boneByName(/spine02|spine|torso|body/i), throatPod, 0.1, -0.05, 0);
-      const shoulderPod = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), acidMat.clone());
-      attachProp(boneByName(/rightarm|upperarm\.r|spine02|spine|torso/i), shoulderPod, 0.04, 0.08, 0.14);
-    }
-
-    // Bloater: glowing chest sac + dual dorsal acid blisters.
-    if (type === 'bloater') {
-      const bioMat = new THREE.MeshStandardMaterial({
-        color: 0xd9f99d,
-        emissive: 0xa3e635,
-        emissiveIntensity: 1.25,
-        roughness: 0.3,
-      });
-      const sac = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), bioMat);
-      attachProp(boneByName(/spine02|spine|torso|body/i), sac, 0.12);
-      [-0.1, 0.1].forEach((bx) => {
-        const blister = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bioMat.clone());
-        attachProp(boneByName(/spine02|spine|torso|body/i), blister, -0.13, 0.06, bx);
-      });
-    }
-
-    // Charger: curved crimson ram horns + glowing battering shoulder pauldrons.
-    if (type === 'charger') {
-      const hornMat = new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xdc2626, emissiveIntensity: 1.6 });
-      const pauldronMat = new THREE.MeshStandardMaterial({
-        color: 0x7c2d12,
-        emissive: 0xf97316,
-        emissiveIntensity: 0.9,
-        metalness: 0.65,
-        roughness: 0.32,
-      });
-      [-1, 1].forEach((side) => {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.19, 6), hornMat.clone());
-        horn.rotation.x = 0.6;
-        attachProp(boneByName(/head/i) || boneByName(/torso|body/i), horn, 0.09, 0.06, side * 0.095);
-
-        const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.2), pauldronMat.clone());
-        attachProp(boneByName(/spine02|spine|torso|body/i), pauldron, 0.04, 0.1, side * 0.22);
-      });
-    }
-
-    // Brute: heavy Kevlar armored chest plate + bolted steel shoulder guards matching ArmorPlating.
-    if (type === 'brute') {
-      const kevlarMat = new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        roughness: 0.36,
-        metalness: 0.78,
-      });
-      const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.24), kevlarMat);
-      attachProp(boneByName(/spine02|spine|torso|body/i), chestPlate, 0.07, 0.02, 0);
-      [-1, 1].forEach((side) => {
-        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.15, 0.2), kevlarMat.clone());
-        attachProp(boneByName(/spine02|spine|torso|body/i), guard, 0.02, 0.1, side * 0.22);
-      });
-    }
-
-    // Runner: predatory forward sprint lean.
-    if (type === 'runner') {
-      modelPivot.rotation.x = 0.22;
-    }
-
     if (type === 'boss') {
-      // Warlord Siege Boss: crown horns + molten reactor pauldrons + dark titanium carapace + ground ring.
-      const bossPlateMat = new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.28,
-        metalness: 0.85,
-      });
-      const bossCoreMat = new THREE.MeshStandardMaterial({
-        color: 0xef4444,
-        emissive: 0xdc2626,
-        emissiveIntensity: 1.7,
-        roughness: 0.22,
-      });
-      const carapace = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.24), bossPlateMat);
-      attachProp(boneByName(/spine02|spine/i), carapace, 0.08, 0.02, 0);
-      [-1, 1].forEach((side) => {
-        const crownHorn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 6), bossCoreMat.clone());
-        crownHorn.rotation.x = 0.35;
-        crownHorn.rotation.z = -side * 0.25;
-        attachProp(boneByName(/head/i), crownHorn, 0.06, 0.09, side * 0.1);
-
-        const reactor = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), bossCoreMat.clone());
-        attachProp(boneByName(/spine02|spine/i), reactor, 0.02, 0.14, side * 0.24);
-      });
-
       const auraRing = new THREE.Mesh(
         new THREE.RingGeometry(1.15, 1.42, 24),
         new THREE.MeshBasicMaterial({
@@ -1194,35 +987,14 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       root.add(hpBar);
     }
 
-    // Play real skeletal Walk / Run animation with randomized phase offset!
     const mixer = new THREE.AnimationMixer(model);
-    const wantRun = type === 'runner' || type === 'charger';
-    const clip =
-      animations.find((a) => a.name.toLowerCase().includes(wantRun ? 'run' : 'walk')) ||
-      // A body with no run clip still has to move: walking fast is a better failure than standing
-      // frozen on whatever clip happens to be first.
-      (wantRun ? animations.find((a) => a.name.toLowerCase().includes('walk')) : undefined) ||
-      animations[0];
-    if (clip) {
-      const action = mixer.clipAction(clip);
-      action.timeScale =
-        type === 'runner'
-          ? 1.48
-          : type === 'charger'
-            ? 1.5
-            : type === 'bloater' || type === 'brute'
-              ? 0.9
-              : type === 'boss'
-                ? 0.8
-                : 1.1;
-      action.time = Math.random() * clip.duration;
-      action.play();
-    }
-
-    // These models ship their own Death clip, so a kill plays the body's own collapse instead of
-    // only a rotation we invented.
-    const deathClip = animations.find((a) => a.name.toLowerCase().includes('death'));
-    const deathAction = deathClip ? mixer.clipAction(deathClip) : undefined;
+    const gaits = ZOMBIE_GAITS[type];
+    const gait = (n * 2 + Math.floor(n / 3)) % gaits.length;
+    const walkAction = mixer.clipAction(animations[gait]);
+    const deathAction = mixer.clipAction(animations[animations.length - 1]);
+    deathAction.setLoop(THREE.LoopOnce, 1);
+    deathAction.clampWhenFinished = true;
+    startWalk(walkAction);
 
     const dummy = new THREE.Group();
     return {
@@ -1239,12 +1011,13 @@ export function createZombieRig(type: ZombieArchetype): ZombieRig {
       baseScale: root.scale.clone(),
       hpBarFill,
       hpBar,
-      riotShield,
       isGlb: true,
       mixer,
       modelPivot,
       contactShadow,
       deathAction,
+      walkAction,
+      gaitSpeed: gaitSpeed(gaits[gait]) * scaleZ,
     };
   }
 
@@ -1299,6 +1072,11 @@ export function resetZombieRig(rig: ZombieRig): void {
   if (rig.hpBarFill) {
     rig.hpBarFill.scale.x = 1;
   }
+  rig.lastZ = undefined;
+  if (rig.mixer && rig.walkAction) {
+    rig.mixer.stopAllAction();
+    startWalk(rig.walkAction);
+  }
   rig.hitMeshes.forEach((m, idx) => {
     const mat = m.material as THREE.MeshStandardMaterial;
     if (mat.emissive) mat.emissive.setHex(rig.originalEmissives[idx] || 0);
@@ -1317,11 +1095,18 @@ export function animateZombieRig(
   slamProgress = 0
 ): void {
   if (rig.isGlb && rig.mixer) {
+    if (rig.walkAction && rig.gaitSpeed && dt > 0) {
+      const z = rig.root.position.z;
+      const ground = rig.lastZ === undefined ? speed - ROAD_SPEED : (z - rig.lastZ) / dt - ROAD_SPEED;
+      rig.lastZ = z;
+      const rate = gaitRate(ground, rig.gaitSpeed);
+      rig.walkAction.timeScale += (rate - rig.walkAction.timeScale) * Math.min(1, dt * 6);
+    }
     rig.mixer.update(dt);
     if (rig.modelPivot) {
       const slamArc = slamProgress > 0 ? Math.sin(Math.min(1, slamProgress) * Math.PI) : 0;
       rig.modelPivot.position.y = slamArc * 0.62;
-      rig.modelPivot.rotation.x = -flinch * 0.28 + (type === 'runner' ? 0.22 : 0) + slamArc * 0.42;
+      rig.modelPivot.rotation.x = -flinch * 0.28 + slamArc * 0.42;
     }
     return;
   }

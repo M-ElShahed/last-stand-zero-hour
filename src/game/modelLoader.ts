@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { retargetRotationClip } from './retarget';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { HeroId } from './data';
 import { dressHero } from './heroGear';
+import { prepareZombie } from './zombieBody';
+import type { ZombieArchetype } from './characterMesh';
 
 export interface LoadedModelAsset {
   scene: THREE.Object3D;
@@ -61,8 +62,7 @@ const HERO_ASSET_CONFIGS: Record<HeroId, HeroAssetConfig> = {
     externalAnimUrls: ['/models/rpm_idle.glb', '/models/rpm_run.glb'],
   },
   tarek: {
-    // The soldier's body, in his own colours, helmet and heavy plates. `hero_tarek.glb` is an
-    // untextured mannequin: it stays only as the source of the zombies' walk and run clips.
+    // The soldier's body, in his own colours, helmet and heavy plates.
     url: '/models/soldier.glb',
     targetHeight: 1.92,
     facingRotY: 0,
@@ -82,75 +82,28 @@ const HERO_ASSET_CONFIGS: Record<HeroId, HeroAssetConfig> = {
 };
 
 /**
- * The bodies the roster can draw from. One model per silhouette that has to read at a glance:
- * a runner must not look like a walker at 360px, and a boss must not look like either.
+ * The body each kind of infected is built on; the walkers a wave is mostly made of have four.
+ * `zombieBody.ts` changes the build, the clothes and the walk, so kinds that share a file do not
+ * look or move alike.
  */
-export type ZombieVariantKey = 'walker' | 'runner' | 'shielder' | 'charger' | 'boss';
-
-const ZOMBIE_VARIANT_URLS: Record<ZombieVariantKey, string> = {
-  walker: '/models/zombie.glb',
+const ZOMBIE_BODY_URLS: Record<Exclude<ZombieArchetype, 'walker'>, string> = {
   runner: '/models/zombie_girl.glb',
   shielder: '/models/zombie_fuz.glb',
+  spitter: '/models/zombie_girl.glb',
+  bloater: '/models/zombie_fuz.glb',
   charger: '/models/zombie_parasite.glb',
+  brute: '/models/zombie_fuz.glb',
   boss: '/models/zombie_skeleton.glb',
 };
 
-/**
- * Which body an archetype wears. The kinds with no model of their own fall back to the walker
- * rather than to nothing: a missing model is a procedural rig, and the run should not depend on
- * how many assets shipped.
- */
-export function zombieVariantFor(type: string): ZombieVariantKey {
-  switch (type) {
-    case 'runner':
-      return 'runner';
-    case 'shielder':
-      return 'shielder';
-    case 'charger':
-      return 'charger';
-    case 'boss':
-      return 'boss';
-    default:
-      return 'walker';
-  }
-}
+const WALKER_BODY_URLS = [
+  '/models/zombie_shirt.glb',
+  '/models/zombie_doctor.glb',
+  '/models/zombie_worker.glb',
+  '/models/zombie_plaid.glb',
+];
 
-/**
- * The clips the zombie bodies borrow until their own arrive.
- *
- * The four supplied bodies ship one clip each, and one of them ships none: the rig looks for
- * `run`, then `walk`, then falls back to the first clip, so a body with only `idle` walks standing
- * still and a body with nothing stands frozen in its T-pose.
- *
- * The source has to be a `mixamorig:*` skeleton, not a Ready Player Me one: `rpm_idle.glb` and
- * `rpm_run.glb` name their bones `Hips` and `Spine` with no prefix, while every zombie body names
- * them `mixamorig:Hips`, and a track that names a bone the body does not have animates nothing.
- * `sara_anims.glb` binds, but carries only `Idle` and `Walking` - and the rig asks a runner for a
- * `run` clip, so a runner given that set stands still on its idle. `hero_tarek.glb` is Mixamo and
- * carries `idle`, `walk` and `run`.
- */
-const ZOMBIE_LOCOMOTION_URLS = ['/models/hero_tarek.glb'];
-
-/** Only the locomotion clips are borrowed; a hero's gestures are not a zombie's business. */
-const isLocomotionClip = (clip: THREE.AnimationClip) => {
-  const name = (clip.name || '').toLowerCase();
-  return name.includes('idle') || name.includes('walk') || name.includes('run');
-};
-
-/**
- * Mixamo exports name their single clip after the service, `mixamo.com`. The rig looks clips up by
- * name - `idle`, then anything containing it - so an unrenamed clip leaves the body frozen on its
- * first frame. Renaming here keeps the fix in one place instead of in every downloaded asset.
- */
-export function normalizeClipNames(animations: THREE.AnimationClip[]): THREE.AnimationClip[] {
-  return animations.map((clip) => {
-    const name = clip.name.trim().toLowerCase();
-    if (name === 'mixamo.com' || name === 'mixamo' || name === '' || name === 'take 001') {
-      return new THREE.AnimationClip('idle', clip.duration, clip.tracks);
-    }
-    return clip;
-  });
-}
+const ZOMBIE_HEIGHT = 1.86;
 
 function makeRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
   const rotTracks = clip.tracks.filter((t) => t.name.endsWith('.quaternion'));
@@ -166,8 +119,10 @@ class ModelAssetStore {
     return l;
   })();
   public heroes: Partial<Record<HeroId, LoadedModelAsset>> = {};
-  public zombie: LoadedModelAsset | null = null;
-  public zombies: Partial<Record<ZombieVariantKey, LoadedModelAsset>> = {};
+  public zombies: Partial<Record<ZombieArchetype, LoadedModelAsset[]>> = {};
+  /** How many zombie bodies are ready. Rigs built before it changed may wear a stand-in. */
+  public zombieLooks = 0;
+  private zombieBodies = new Map<string, Promise<LoadedModelAsset>>();
   public props: Partial<Record<PropAssetId, LoadedModelAsset>> = {};
   public ready = false;
   private heroPromises: Partial<Record<HeroId, Promise<void>>> = {};
@@ -212,39 +167,23 @@ class ModelAssetStore {
   /** One model per idle slot, with a frame between each, so the parse cost is spread out. */
   private async stageRemaining(heroes: HeroId[]): Promise<void> {
     const propIds = Object.keys(PROP_ASSET_CONFIGS) as PropAssetId[];
-    const zombieOrder: ZombieVariantKey[] = ['walker', 'runner', 'shielder', 'charger', 'boss'];
-    // Loaded once and shared: the source scene and its clips, retargeted per body below.
-    const locomotion = Promise.all(
-      ZOMBIE_LOCOMOTION_URLS.map((url) =>
-        this.loadRawGltf(url)
-          .then((g) => ({ scene: g.scene, clips: (g.animations || []).filter(isLocomotionClip) }))
-          .catch(() => null)
-      )
-    ).then((list) => list.filter((x) => x !== null) as Array<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] }>);
-    const zombieStep = (key: ZombieVariantKey) => () =>
-        Promise.all([this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0), locomotion]).then(([asset, sources]) => {
-          const own = normalizeClipNames(asset.animations);
-          // The walker ships its own locomotion and keeps it; the four new bodies borrow what they
-          // are missing, which for the runner is everything. Borrowed clips are retargeted onto
-          // this body's bind pose - copying quaternions straight across folds the legs, because
-          // the two rigs' thighs sit 180 degrees apart.
-          const borrowed =
-            key === 'walker'
-              ? []
-              : sources.flatMap((src) =>
-                  src.clips
-                    .map((clip) => retargetRotationClip(src.scene, asset.scene, makeRotationOnlyClip(clip)))
-                    .filter((clip) => clip.tracks.length > 0)
-                );
-          const merged = [...own, ...borrowed.filter((c) => !own.some((o) => o.name === c.name))];
-          this.zombies[key] = { ...asset, animations: merged };
-          if (key === 'walker') this.zombie = this.zombies[key] ?? null;
-        });
-    // The two bodies every opening wave is made of, then the squad, then the bodies that come later.
+    const zombieStep = (type: ZombieArchetype, url: string) => async () => {
+      let loading = this.zombieBodies.get(url);
+      if (!loading) this.zombieBodies.set(url, (loading = this.loadNormalized(url, ZOMBIE_HEIGHT, 0)));
+      const asset = await loading;
+      const prepared = prepareZombie(type, cloneSkinned(asset.scene), asset.height, asset.normScale);
+      if (!prepared) return;
+      (this.zombies[type] ??= []).push({ ...asset, ...prepared });
+      this.zombieLooks += 1;
+    };
+    // The two kinds every opening wave is made of, then the squad, then the kinds that come later.
     const steps: Array<() => Promise<void>> = [
-      ...zombieOrder.slice(0, 2).map(zombieStep),
+      zombieStep('walker', WALKER_BODY_URLS[0]),
+      zombieStep('runner', ZOMBIE_BODY_URLS.runner),
+      zombieStep('walker', WALKER_BODY_URLS[1]),
       ...heroes.map((h) => () => this.ensureHeroLoaded(h)),
-      ...zombieOrder.slice(2).map(zombieStep),
+      ...(['shielder', 'charger', 'spitter', 'bloater', 'brute', 'boss'] as const).map((type) => zombieStep(type, ZOMBIE_BODY_URLS[type])),
+      ...WALKER_BODY_URLS.slice(2).map((url) => zombieStep('walker', url)),
       ...propIds.map((id) => () => {
         const cfg = PROP_ASSET_CONFIGS[id];
         return this.loadNormalized(cfg.url, cfg.targetHeight, cfg.facingRotY).then((a) => {
@@ -368,12 +307,14 @@ class ModelAssetStore {
     return { model: wrapper, animations: asset.animations, animTarget: inner };
   }
 
-  /** Returns our cohesive straight-walking Mixamo zombie template for archetype differentiation. */
+  /** A private copy of a kind, or of a walker until that kind has been built. `nth` picks among its bodies. */
   public cloneZombie(
-    archetype = 'walker'
+    archetype: ZombieArchetype,
+    nth: number
   ): { model: THREE.Object3D; animations: THREE.AnimationClip[] } | null {
-    const asset = this.zombies[zombieVariantFor(archetype)] || this.zombies.walker || this.zombie;
-    if (!asset) return null;
+    const looks = this.zombies[archetype] || this.zombies.walker;
+    if (!looks) return null;
+    const asset = looks[nth % looks.length];
     const model = cloneSkinned(asset.scene);
     model.scale.setScalar(asset.normScale);
     model.position.y = asset.yOffset;

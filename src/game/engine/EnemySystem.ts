@@ -22,7 +22,8 @@ export interface EnemyPoolWorld {
 export function acquireZombieRig(world: EnemyPoolWorld, type: ZombieArchetype): ZombieRig {
   const bucket = world.zombiePool.get(type);
   if (bucket && bucket.length > 0) {
-    const reused = bucket.pop()!;
+    // Oldest first, so a wave does not keep getting the zombie that just died.
+    const reused = bucket.shift()!;
     reused.root.visible = true;
     return reused;
   }

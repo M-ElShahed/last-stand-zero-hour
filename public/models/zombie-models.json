@@ -1,5 +1,5 @@
 {
-  "note": "Optimised Mixamo zombie bodies. Source FBX was converted with FBX2glTF, then gltf-transform resize --width 512 --height 512, webp, and meshopt. The three FuzZombie-family bodies carry one clip each, named 'mixamo.com', which is renamed to 'idle' at load; zombie_girl.glb carries none and borrows its locomotion from hero_tarek.glb.",
+  "note": "Mixamo zombie bodies (FBX2glTF, 512 px webp, meshopt) and four civilians made from Microsoft Rocketbox avatars (MIT, see ROCKETBOX-LICENSE.txt): skeleton reduced to 22 bones named like Mixamo's, fingers curled, jaw dropped, skin and clothes repainted into one 768x512 webp. No file needs a clip: every walk is baked at load by zombieGait.ts.",
   "models": [
     {
       "file": "zombie_parasite.glb",
@@ -41,6 +41,42 @@
       "triangles": 7448,
       "meshes": 3,
       "skins": 3,
+      "clips": []
+    },
+    {
+      "file": "zombie_shirt.glb",
+      "source": "Male_Adult_08.fbx",
+      "kilobytes": 143.0,
+      "triangles": 7364,
+      "meshes": 1,
+      "skins": 1,
+      "clips": []
+    },
+    {
+      "file": "zombie_doctor.glb",
+      "source": "Medical_Male_03.fbx",
+      "kilobytes": 134.5,
+      "triangles": 8126,
+      "meshes": 1,
+      "skins": 1,
+      "clips": []
+    },
+    {
+      "file": "zombie_worker.glb",
+      "source": "Construction_Male_03.fbx",
+      "kilobytes": 144.8,
+      "triangles": 9376,
+      "meshes": 1,
+      "skins": 1,
+      "clips": []
+    },
+    {
+      "file": "zombie_plaid.glb",
+      "source": "Delivery_Male_01.fbx",
+      "kilobytes": 121.9,
+      "triangles": 6800,
+      "meshes": 1,
+      "skins": 1,
       "clips": []
     }
   ]
