@@ -42,17 +42,34 @@ import { offerHand, perkOfferDue, perksExhausted } from '../../game/perkOffer';
 import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, type CfTowerStats } from './cfBalance';
 import { CF_PAD_STAND_RADIUS, stepPadStand, type CfPadStand } from './build';
 import { CF_CAMERA_FOV, cfCameraPose } from './camera';
-import { HordeRenderer, buildGoblinGeometry } from './horde';
+import { HordeRenderer, type CfCrowdKey } from './horde';
 
 /** How near the hero must walk for dropped gold to fly to them. */
 const CF_COIN_MAGNET_RADIUS = 3.2;
 
-/** Goblin look per foot-soldier kind: colours are baked, scale makes the armoured one read heavier. */
-const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; palette: { skin?: number; cloth?: number; dark?: number }; scale: number }> = [
-  { kind: 'raider', palette: {}, scale: 1.4 },
-  { kind: 'runner', palette: { cloth: 0xf59e0b, dark: 0x7c2d12 }, scale: 1.25 },
-  { kind: 'shield', palette: { skin: 0x5f9e35, cloth: 0x64748b, dark: 0x334155 }, scale: 1.6 },
+/** The baked character each foot-soldier kind is drawn with, and how big it stands. */
+const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; model: CfCrowdKey; scale: number }> = [
+  { kind: 'raider', model: 'raider', scale: 1.3 },
+  { kind: 'runner', model: 'runner', scale: 1.2 },
+  { kind: 'shield', model: 'shield', scale: 1.6 },
 ];
+/** Who stands on top of each ranged tower; the cannon has its catapult instead. */
+const CF_TOWER_CREW: Record<CfRangedTowerKind, CfCrowdKey | null> = {
+  tower: 'archer',
+  ballista: 'archer',
+  watch: 'archer',
+  frost: 'wizard',
+  mage: 'wizard',
+  cannon: null,
+};
+const CF_CREW_CAPACITY = 16;
+const CF_CREW_SCALE = 1.25;
+/** Height of the floor the crew stands on in the tower model, before stretching. */
+const CF_TOWER_DECK_Y = 1.4;
+/** Each level makes the tower a little taller. */
+const towerStretch = (level: number): number => 0.95 + level * 0.12;
+/** Seconds a crew's shooting clip takes after each shot. */
+const CF_CREW_SHOT_SEC = 0.7;
 // shortcut: 400 per kind covers every campaign wave alive at once; an endless wave past that hides the overflow, raise it if endless ever gets there.
 const CF_HORDE_CAPACITY = 400;
 
@@ -147,8 +164,9 @@ interface BuildPad {
   lit: boolean;
   /** 0..1 rise animation of the building after a build; 1 when settled. */
   riseT: number;
-  /** The part of a ranged tower that turns to face its target. */
-  turret: THREE.Object3D | null;
+  /** Where the tower last aimed, and how far its crew is through the shooting clip (1 = at rest). */
+  aimYaw: number;
+  shotT: number;
   fireCd: number;
   millCd: number;
   wallHp: number;
@@ -556,8 +574,9 @@ export class CrownfallEngine {
 
   private pads: BuildPad[] = [];
   private enemies: CfEnemy[] = [];
-  /** Foot-soldier kinds drawn as one instanced goblin column each, not one skinned model per enemy. */
+  /** Foot-soldier kinds drawn as one instanced column each, not one skinned model per enemy. */
   private hordes = new Map<EnemyKind, HordeRenderer>();
+  private crews = new Map<CfCrowdKey, HordeRenderer>();
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
@@ -693,7 +712,7 @@ export class CrownfallEngine {
     container.appendChild(el);
 
     // Sunny afternoon: a cool sky fill, warm bounce from the grass, and a warm sun from the side so
-    // every tree, tower and goblin throws a readable shadow across the meadow.
+    // every tree, tower and soldier throws a readable shadow across the meadow.
     const hemi = new THREE.HemisphereLight(0xd6ecff, 0x5d7f2a, 1.05);
     this.scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffe6bf, 2.5);
@@ -756,6 +775,10 @@ export class CrownfallEngine {
           crownfallModels.isHeroVisualReady(this.currentHero.id, this.currentWeapon.id)
         ) {
           this.rebuildKingRig();
+        }
+        this.addLoadedCrowds();
+        for (const pad of this.pads) {
+          if (pad.level > 0 && pad.structureGroup.children.length === 0) this.refreshPadVisuals(pad);
         }
         if (this.hqModelSlot && !this.hqUsesGlb && crownfallModels.buildings.castle) {
           this.populateHqModel();
@@ -1036,9 +1059,9 @@ export class CrownfallEngine {
     }
     this.pads = [];
     this.enemies = [];
-    // The tree walk above freed geometry and material; the instance buffers need the mesh's own dispose.
-    for (const horde of this.hordes.values()) horde.mesh.dispose();
+    for (const crowd of [...this.hordes.values(), ...this.crews.values()]) crowd.dispose();
     this.hordes.clear();
+    this.crews.clear();
 
     this.arrows = [];
     this.coins = [];
@@ -1078,7 +1101,7 @@ export class CrownfallEngine {
     const roadTex = makeDirtTexture(0xd7ae76, maxAniso);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
-      // A warm packed-dirt road, as in the owner's reference: the green and red goblins read
+      // A warm packed-dirt road, as in the owner's reference: the red soldiers read
       // against it, and it parts clearly from the grass.
       color: new THREE.Color(0xffffff),
       roughness: 0.95,
@@ -1304,11 +1327,7 @@ export class CrownfallEngine {
     this.populateHqModel();
     this.updateHqHpVisual();
 
-    for (const spec of CF_HORDE_KINDS) {
-      const horde = new HordeRenderer(buildGoblinGeometry(spec.palette), CF_HORDE_CAPACITY);
-      this.hordes.set(spec.kind, horde);
-      this.combatGroup.add(horde.mesh);
-    }
+    this.addLoadedCrowds();
 
     // Build pads come from the stage layout: two per lane plus the keep-side utility pads.
     // The stage's roster decides which tower each ranged pad builds; the player never picks.
@@ -1439,7 +1458,9 @@ export class CrownfallEngine {
       stand: { progress: 0, cooldown: 0, armed: false },
       lit: true,
       riseT: 1,
-      turret: null,
+      // Towers start out looking up the road.
+      aimYaw: Math.PI,
+      shotT: 1,
       fireCd: 0.2,
       millCd: 4.5,
       wallHp: 0,
@@ -1449,9 +1470,22 @@ export class CrownfallEngine {
     });
   }
 
-  // Ranged towers are built in code (buildTurretTower); only the wall and the mill use models.
+  // Ranged towers are built by buildRangedTower.
   private getBuildingModelKeyForPad(kind: PadKind): CfBuildingModelKey {
     return kind === 'wall' ? 'wall' : 'windmill';
+  }
+
+  /** Adds a renderer for every baked character that has arrived; called again as the rest stream in. */
+  private addLoadedCrowds(): void {
+    const add = <K,>(into: Map<K, HordeRenderer>, key: K, modelKey: CfCrowdKey, capacity: number) => {
+      const model = crownfallModels.crowds[modelKey];
+      if (!model || into.has(key)) return;
+      const crowd = new HordeRenderer(model, capacity);
+      into.set(key, crowd);
+      this.combatGroup.add(crowd.mesh);
+    };
+    for (const spec of CF_HORDE_KINDS) add(this.hordes, spec.kind, spec.model, CF_HORDE_CAPACITY);
+    for (const key of Object.values(CF_TOWER_CREW)) if (key) add(this.crews, key, key, CF_CREW_CAPACITY);
   }
 
   private refreshPadVisuals(pad: BuildPad): void {
@@ -1470,7 +1504,7 @@ export class CrownfallEngine {
     }
     if (pad.level === 0) return;
     if (isRangedTowerKind(pad.kind)) {
-      this.buildTurretTower(pad);
+      this.buildRangedTower(pad);
       return;
     }
 
@@ -1489,21 +1523,7 @@ export class CrownfallEngine {
       }
       pad.structureGroup.add(glbBuilding);
 
-      // Distinct elemental / level crest on top of the 3D building so tower roles read instantly
-      if (pad.level >= 2) {
-        const tierRing = new THREE.Mesh(
-          new THREE.TorusGeometry(1.12, 0.07, 8, 24),
-          new THREE.MeshStandardMaterial({
-            color: pad.level >= 3 ? 0xfbbf24 : 0x38bdf8,
-            emissive: pad.level >= 3 ? 0xd97706 : 0x0284c7,
-            emissiveIntensity: 0.65,
-            metalness: 0.8,
-          })
-        );
-        tierRing.rotation.x = Math.PI / 2;
-        tierRing.position.y = 0.14;
-        pad.structureGroup.add(tierRing);
-      }
+      if (pad.level >= 2) this.addTierRing(pad);
       return;
     }
 
@@ -1522,72 +1542,40 @@ export class CrownfallEngine {
   }
 
   /**
-   * A ranged tower as the reference draws it: a short, chunky stone pedestal with the weapon on top,
-   * turning to face what it shoots. Each level adds a course of stone and, at the top level, gold trim.
+   * A ranged tower as the reference draws it: a stout stone tower with an open top. The archer or
+   * wizard standing on it is drawn with the crews; the cannon keeps the catapult that comes with the model.
    */
-  private buildTurretTower(pad: BuildPad): void {
-    const stone = new THREE.MeshStandardMaterial({ color: 0xd9d4cc, roughness: 0.9, flatShading: true });
-    const stoneDark = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9, flatShading: true });
-    const trim = new THREE.MeshStandardMaterial({
-      color: pad.level >= 3 ? 0xfbbf24 : pad.level === 2 ? 0x60a5fa : 0x8b5a2b,
-      roughness: 0.6,
-      metalness: pad.level >= 3 ? 0.4 : 0,
-    });
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.y = y;
-      m.castShadow = true;
-      m.receiveShadow = true;
-      pad.structureGroup.add(m);
-      return m;
-    };
-    const pillarH = 0.9 + pad.level * 0.25;
-    add(new THREE.BoxGeometry(1.5, 0.32, 1.5), stoneDark, 0.16);
-    add(new THREE.BoxGeometry(1.05, pillarH, 1.05), stone, 0.32 + pillarH / 2);
-    const capY = 0.32 + pillarH + 0.14;
-    add(new THREE.BoxGeometry(1.4, 0.28, 1.4), stone, capY);
-    add(new THREE.BoxGeometry(1.46, 0.1, 1.46), trim, capY - 0.16);
-
-    const turret = new THREE.Group();
-    turret.position.y = capY + 0.14;
-    pad.structureGroup.add(turret);
-    pad.turret = turret;
-    if (pad.kind === 'cannon' || pad.kind === 'ballista') {
-      const iron = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.45, metalness: 0.6 });
-      const wood = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8, flatShading: true });
-      const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.8), wood);
-      carriage.position.y = 0.15;
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 1.1, 10), iron);
-      barrel.rotation.x = Math.PI / 2 - 0.25;
-      barrel.position.set(0, 0.45, 0.2);
-      for (const m of [carriage, barrel]) {
-        m.castShadow = true;
-        turret.add(m);
-      }
-    } else if (pad.kind === 'frost' || pad.kind === 'mage' || pad.kind === 'watch') {
-      const glow = pad.kind === 'frost' ? [0x67e8f9, 0x0891b2] : pad.kind === 'mage' ? [0xc084fc, 0x9333ea] : [0xfde047, 0xca8a04];
-      const crystal = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.42, 0),
-        new THREE.MeshStandardMaterial({ color: glow[0], emissive: glow[1], emissiveIntensity: 0.9, flatShading: true })
-      );
-      crystal.scale.set(1, 1.5, 1);
-      crystal.position.y = 0.75;
-      crystal.castShadow = true;
-      turret.add(crystal);
-    } else {
-      const crossbow = crownfallModels.cloneWeapon('crossbow_2h', 2.2);
-      if (crossbow) {
-        turret.add(crossbow);
-      } else {
-        // The weapon models stream in after the first stage loads; a plain bow stands in until then.
-        const bow = new THREE.Mesh(
-          new THREE.BoxGeometry(1.2, 0.14, 0.2),
-          new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8 })
-        );
-        bow.position.y = 0.3;
-        turret.add(bow);
-      }
+  private buildRangedTower(pad: BuildPad): void {
+    const tower = crownfallModels.cloneBuilding('tower_catapult', 2.5);
+    // Still streaming: the model subscription builds this pad when the tower arrives.
+    if (!tower) return;
+    tower.position.y = 0;
+    // Wider than it is tall, so it reads as a fighting platform and never hides the road.
+    tower.scale.set(1.75, towerStretch(pad.level), 1.75);
+    const catapult = tower.getObjectByName('catapult_turret_blue');
+    if (catapult) {
+      catapult.visible = !CF_TOWER_CREW[pad.kind as CfRangedTowerKind];
+      catapult.scale.setScalar(1.25);
+      catapult.rotation.y = pad.aimYaw;
     }
+    pad.structureGroup.add(tower);
+    if (pad.level >= 2) this.addTierRing(pad);
+  }
+
+  /** A glowing ring at the foot of an upgraded building: blue at level 2, gold at level 3. */
+  private addTierRing(pad: BuildPad): void {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.12, 0.07, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: pad.level >= 3 ? 0xfbbf24 : 0x38bdf8,
+        emissive: pad.level >= 3 ? 0xd97706 : 0x0284c7,
+        emissiveIntensity: 0.65,
+        metalness: 0.8,
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.14;
+    pad.structureGroup.add(ring);
   }
 
   private rebuildKingRig(): void {
@@ -1649,7 +1637,7 @@ export class CrownfallEngine {
     const tuning = getWaveTuning(stage.stage, this.wave, this.hardcore);
     const scale = tuning.hpMultiplier;
 
-    // A horde kind needs only a transform: the goblin itself is drawn by its HordeRenderer.
+    // A horde kind needs only a transform: the soldier itself is drawn by its HordeRenderer.
     const rig: MedievalEnemyRig = this.hordes.has(kind) ? { root: new THREE.Group(), hitMeshes: [] } : createMedievalEnemyRig(kind);
     const air = isAirEnemy(kind);
     const hoverY = air ? 2.15 : 0;
@@ -2293,9 +2281,10 @@ export class CrownfallEngine {
           }
           if (target) {
             pad.fireCd = stats.cooldown;
-            if (pad.turret) {
-              pad.turret.rotation.y = Math.atan2(target.rig.root.position.x - pad.x, target.rig.root.position.z - pad.z);
-            }
+            pad.aimYaw = Math.atan2(target.rig.root.position.x - pad.x, target.rig.root.position.z - pad.z);
+            pad.shotT = 0;
+            const catapult = pad.structureGroup.getObjectByName('catapult_turret_blue');
+            if (catapult) catapult.rotation.y = pad.aimYaw;
             this.fireArrow(
               pad.x,
               pad.z,
@@ -2613,11 +2602,12 @@ export class CrownfallEngine {
       }
     }
 
-    // Write every foot soldier into its kind's goblin column: one draw per kind however many march.
+    // Write every foot soldier into its kind's column: one draw per kind however many march.
     for (const horde of this.hordes.values()) horde.count = 0;
     for (const e of this.enemies) {
       const horde = this.hordes.get(e.kind);
-      if (!horde || horde.count >= horde.capacity) continue;
+      // A soldier spawned before its crowd arrived still walks as its own rig.
+      if (!horde || e.rig.hitMeshes.length > 0 || horde.count >= horde.capacity) continue;
       const i = horde.count;
       horde.count = i + 1;
       const root = e.rig.root;
@@ -2629,6 +2619,23 @@ export class CrownfallEngine {
       horde.flush();
     }
 
+    // Tower crews: each plays its shooting clip once per shot, then holds its aim.
+    for (const crew of this.crews.values()) crew.count = 0;
+    for (const pad of this.pads) {
+      if (pad.level === 0 || !isRangedTowerKind(pad.kind)) continue;
+      pad.shotT = Math.min(1, pad.shotT + dt / CF_CREW_SHOT_SEC);
+      const crewKey = CF_TOWER_CREW[pad.kind];
+      const crew = crewKey && this.crews.get(crewKey);
+      if (!crew || crew.count >= crew.capacity) continue;
+      const i = crew.count;
+      crew.count = i + 1;
+      const deckY = CF_TOWER_DECK_Y * towerStretch(pad.level) * pad.structureGroup.scale.y;
+      crew.setInstance(i, pad.x, pad.z, pad.aimYaw, CF_CREW_SCALE, (pad.shotT % 1) * Math.PI * 2, deckY);
+    }
+    for (const crew of this.crews.values()) {
+      crew.update(0, 0);
+      crew.flush();
+    }
 
     // 8. Gold on the ground: it waits for the hero to walk near, then flies in. Gold left
     // lying a while flies in by itself, so no kill's gold is ever lost, only slower.

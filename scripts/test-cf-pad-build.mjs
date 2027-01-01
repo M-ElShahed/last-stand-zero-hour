@@ -89,5 +89,5 @@ test('the camera looks down at its fixed pitch from a steady height and keeps th
 
 test('foot soldiers are drawn by the instanced horde, not one skinned model each', () => {
   assert.match(engine, /this\.hordes\.has\(kind\) \? \{ root: new THREE\.Group\(\), hitMeshes: \[\] \}/);
-  for (const kind of ['raider', 'runner', 'shield']) assert.match(engine, new RegExp(`kind: '${kind}', palette`));
+  for (const kind of ['raider', 'runner', 'shield']) assert.match(engine, new RegExp(`kind: '${kind}', model: '${kind}'`));
 });

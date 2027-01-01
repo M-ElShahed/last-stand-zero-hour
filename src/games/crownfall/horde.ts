@@ -1,140 +1,116 @@
 /**
- * Crownfall horde renderer (Wave 0A spike).
+ * Crownfall crowd renderer.
  *
- * One InstancedMesh per enemy kind: the whole column of a kind is one draw call however
- * long it is. The walk is done in the vertex shader: every vertex carries `aSwing`
- * (0 body, +1 / -1 the two legs, +2 / -2 the two arms), every instance carries `aPhase`,
- * and the shader swings legs and arms around the hip and shoulder and bobs the body.
- * So a column of hundreds walks with no per-enemy skeleton, mixer or material.
+ * Draws real KayKit characters by the hundred: one InstancedMesh per character, so a whole column
+ * is one draw call however long it is. The character's skeletal clip was sampled offline into a few
+ * poses (scripts/bake-cf-crowd.mjs); they sit in a float texture, and the vertex shader blends
+ * between two of them. No per-enemy skeleton, mixer or material.
  *
- * CrownfallEngine draws raiders, runners and shield bearers with it. `bench/crownfall-horde.html`
+ * CrownfallEngine draws the foot soldiers and the tower crews with it. `bench/crownfall-horde.html`
  * measures it.
  */
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const HORDE_HIP_Y = 0.42;
-export const HORDE_SHOULDER_Y = 0.92;
+export type CfCrowdKey = 'raider' | 'shield' | 'runner' | 'archer' | 'wizard';
 
-interface PartSpec {
-  geo: THREE.BufferGeometry;
-  color: number;
-  swing: number;
-  at: [number, number, number];
-  rot?: [number, number, number];
-  scale?: [number, number, number];
+export interface CfCrowdModel {
+  /** Frame 0 pose, with baked vertex colours. */
+  geometry: THREE.BufferGeometry;
+  /** One column per vertex; rows 0..frames-1 are positions, the next `frames` rows are normals. */
+  poses: THREE.DataTexture;
+  frames: number;
 }
 
-function bakePart({ geo, color, swing, at, rot, scale }: PartSpec): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  if (scale) g.scale(scale[0], scale[1], scale[2]);
-  if (rot) g.rotateX(rot[0]).rotateY(rot[1]).rotateZ(rot[2]);
-  g.translate(at[0], at[1], at[2]);
-  g.deleteAttribute('uv');
-  const n = g.attributes.position.count;
-  const c = new THREE.Color(color);
-  const colors = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  g.setAttribute('aSwing', new THREE.BufferAttribute(new Float32Array(n).fill(swing), 1));
-  return g;
+/** Reads a file written by scripts/bake-cf-crowd.mjs; the layout is described there. */
+export function parseCrowd(buffer: ArrayBuffer): CfCrowdModel {
+  const [vertices, indexCount, frames] = new Uint32Array(buffer, 0, 3);
+  const range = new Float32Array(buffer, 12, 1)[0];
+  const n = vertices * frames;
+  let at = 16;
+  const pos = new Int16Array(buffer, at, n * 3);
+  const index = new Uint16Array(buffer, (at += n * 6), indexCount);
+  const nor = new Int8Array(buffer, (at += indexCount * 2), n * 3);
+  const col = new Uint8Array(buffer, at + n * 3, vertices * 3);
+
+  const data = new Float32Array(n * 2 * 4);
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < 3; a++) {
+      data[i * 4 + a] = (pos[i * 3 + a] / 32767) * range;
+      data[(n + i) * 4 + a] = nor[i * 3 + a] / 127;
+    }
+  }
+  const poses = new THREE.DataTexture(data, vertices, frames * 2, THREE.RGBAFormat, THREE.FloatType);
+  poses.needsUpdate = true;
+
+  const geometry = new THREE.BufferGeometry();
+  const first = (from: number) => Float32Array.from({ length: vertices * 3 }, (_, i) => data[(from + Math.floor(i / 3)) * 4 + (i % 3)]);
+  geometry.setAttribute('position', new THREE.BufferAttribute(first(0), 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(first(n), 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(col, (c) => (c / 255) ** 2), 3));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  geometry.computeBoundingSphere();
+  return { geometry, poses, frames };
 }
 
-/**
- * A small goblin, about 1.3 units tall, facing +Z, in the flat bright palette of the
- * reference picture. Legs hang from HORDE_HIP_Y and arms from HORDE_SHOULDER_Y so the
- * shader can swing them. Colours are baked per kind: an instance colour would multiply
- * the skin too and turn a green goblin brown.
- */
-export function buildGoblinGeometry(palette: { skin?: number; cloth?: number; dark?: number } = {}): THREE.BufferGeometry {
-  const skin = palette.skin ?? 0x7bc043;
-  const cloth = palette.cloth ?? 0xd63a2f;
-  const dark = palette.dark ?? 0x4a3426;
-  // Rounded parts (a squat body, a round head, tapered limbs): built from boxes the goblin
-  // read as a Minecraft figure from the high camera.
-  // Open-ended: the limb caps sit inside the body or face the ground, never seen from the camera.
-  const limb = (top: number, bottom: number, h: number) => new THREE.CylinderGeometry(top, bottom, h, 6, 1, true);
-  // Chibi proportions as in the reference: a big head under a helmet in the kind's colour,
-  // so a column reads as a mass of coloured helmets from the high camera.
-  const helmet = new THREE.Color(cloth).multiplyScalar(0.82).getHex();
-  const parts: PartSpec[] = [
-    { geo: new THREE.SphereGeometry(0.25, 7, 5), color: cloth, swing: 0, at: [0, 0.6, 0], scale: [1, 1, 0.85] },
-    { geo: new THREE.IcosahedronGeometry(0.34, 1), color: skin, swing: 0, at: [0, 1.06, 0.02] },
-    { geo: new THREE.SphereGeometry(0.37, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), color: helmet, swing: 0, at: [0, 1.1, 0], scale: [1, 0.9, 1] },
-    { geo: new THREE.ConeGeometry(0.07, 0.28, 4), color: skin, swing: 0, at: [-0.38, 1.04, 0], rot: [0, 0, Math.PI / 2.2] },
-    { geo: new THREE.ConeGeometry(0.07, 0.28, 4), color: skin, swing: 0, at: [0.38, 1.04, 0], rot: [0, 0, -Math.PI / 2.2] },
-    { geo: new THREE.BoxGeometry(0.08, 0.09, 0.05), color: 0x111111, swing: 0, at: [-0.12, 1.0, 0.31] },
-    { geo: new THREE.BoxGeometry(0.08, 0.09, 0.05), color: 0x111111, swing: 0, at: [0.12, 1.0, 0.31] },
-    { geo: limb(0.085, 0.07, 0.36), color: dark, swing: 1, at: [-0.12, 0.18, 0] },
-    { geo: limb(0.085, 0.07, 0.36), color: dark, swing: -1, at: [0.12, 0.18, 0] },
-    { geo: limb(0.07, 0.06, 0.34), color: cloth, swing: 2, at: [-0.29, 0.72, 0] },
-    { geo: limb(0.07, 0.06, 0.34), color: cloth, swing: -2, at: [0.29, 0.72, 0] },
-    { geo: new THREE.CylinderGeometry(0.03, 0.03, 0.6, 4, 1), color: 0x9ca3af, swing: -2, at: [0.29, 0.58, 0.22], rot: [Math.PI / 2, 0, 0] },
-  ];
-
-
-  const merged = mergeGeometries(parts.map(bakePart));
-  if (!merged) throw new Error('horde: goblin parts did not merge');
-  merged.computeVertexNormals();
-  merged.computeBoundingSphere();
-  return merged;
+interface CrowdUniforms {
+  uTime: { value: number };
+  uStride: { value: number };
+  uPoses: { value: THREE.DataTexture };
+  uFrames: { value: number };
 }
 
-/** Adds the walk to a material; `uTime` is advanced by HordeRenderer.update. */
-export function applyHordeWalk(material: THREE.Material, uniforms: { uTime: { value: number }; uStride: { value: number } }): void {
+/** Plays the baked poses in a material's vertex shader. The clip loops once per 2 PI of phase. */
+export function applyCrowdPoses(material: THREE.Material, uniforms: CrowdUniforms): void {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uniforms.uTime;
-    shader.uniforms.uStride = uniforms.uStride;
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-attribute float aSwing;
 attribute float aPhase;
 uniform float uTime;
-uniform float uStride;`
+uniform float uStride;
+uniform int uFrames;
+uniform highp sampler2D uPoses;
+vec3 crowdPose(int firstRow) {
+  float f = fract((uTime * uStride + aPhase) / PI2) * float(uFrames);
+  int a = int(f) % uFrames;
+  return mix(
+    texelFetch(uPoses, ivec2(gl_VertexID, firstRow + a), 0).xyz,
+    texelFetch(uPoses, ivec2(gl_VertexID, firstRow + (a + 1) % uFrames), 0).xyz,
+    fract(f));
+}`
       )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-float hordeCycle = uTime * uStride + aPhase;
-float hordeSide = sign(aSwing);
-float hordeArm = step(1.5, abs(aSwing));
-float hordeLimb = step(0.5, abs(aSwing));
-float hordeAngle = sin(hordeCycle) * hordeSide * mix(0.55, -0.45, hordeArm) * hordeLimb;
-float hordePivot = mix(${HORDE_HIP_Y.toFixed(2)}, ${HORDE_SHOULDER_Y.toFixed(2)}, hordeArm);
-vec2 hordeYZ = vec2(transformed.y - hordePivot, transformed.z);
-float hc = cos(hordeAngle);
-float hs = sin(hordeAngle);
-transformed.y = hordeYZ.x * hc - hordeYZ.y * hs + hordePivot;
-transformed.z = hordeYZ.x * hs + hordeYZ.y * hc;
-transformed.y += abs(sin(hordeCycle)) * 0.06;`
-      );
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(crowdPose(uFrames));')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = crowdPose(0);');
   };
-  material.customProgramCacheKey = () => 'crownfall-horde-walk';
+  material.customProgramCacheKey = () => 'crownfall-crowd';
 }
 
 export class HordeRenderer {
   readonly mesh: THREE.InstancedMesh;
   readonly capacity: number;
   private readonly phase: THREE.InstancedBufferAttribute;
-  private readonly uniforms = { uTime: { value: 0 }, uStride: { value: 9 } };
+  private readonly uniforms: CrowdUniforms;
   private readonly dummy = new THREE.Object3D();
 
-  constructor(geometry: THREE.BufferGeometry, capacity: number, material?: THREE.Material) {
+  constructor(model: CfCrowdModel, capacity: number) {
     this.capacity = capacity;
-    const geo = geometry.clone();
+    this.uniforms = { uTime: { value: 0 }, uStride: { value: 9 }, uPoses: { value: model.poses }, uFrames: { value: model.frames } };
+    const geo = model.geometry.clone();
     this.phase = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     this.phase.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aPhase', this.phase);
-    const mat = material ?? new THREE.MeshLambertMaterial({ vertexColors: true });
-    applyHordeWalk(mat, this.uniforms);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    applyCrowdPoses(mat, this.uniforms);
     this.mesh = new THREE.InstancedMesh(geo, mat, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
-    // shortcut: the shadow pass uses the stock depth shader, so shadows do not swing their legs; add a customDepthMaterial if that ever shows.
     this.mesh.castShadow = true;
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    applyCrowdPoses(depth, this.uniforms);
+    this.mesh.customDepthMaterial = depth;
     // Instances roam the whole field; culling by the template's bounds would drop them.
     this.mesh.frustumCulled = false;
   }
@@ -157,24 +133,22 @@ export class HordeRenderer {
     this.phase.setX(i, phase);
   }
 
-  setColor(i: number, color: THREE.Color): void {
-    this.mesh.setColorAt(i, color);
-  }
-
   flush(): void {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.phase.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
+  /** `stride` is radians of phase per second; 0 leaves each instance's own phase in charge. */
   update(timeSec: number, stride = 9): void {
     this.uniforms.uTime.value = timeSec;
     this.uniforms.uStride.value = stride;
   }
 
+  /** Frees everything but the shared baked model. */
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+    this.mesh.customDepthMaterial?.dispose();
     this.mesh.dispose();
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Wave 0A gate: how many goblins can march before a phone drops frames.
+ * Wave 0A gate: how many soldiers can march before a phone drops frames.
  * Open /bench/crownfall-horde.html?n=150 on the dev server (or a phone on the same
  * network). After a 2 s warm-up it measures 10 s and prints p50 / p10 FPS, the draw
  * calls and triangles, and leaves them on window.__hordeBench for scripts.
@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { HordeRenderer, buildGoblinGeometry } from '../horde';
+import { HordeRenderer, parseCrowd } from '../horde';
 
 const params = new URLSearchParams(location.search);
 const N = Math.max(1, Number(params.get('n')) || 150);
@@ -69,7 +69,7 @@ keep.position.set(0, 2, 19);
 keep.castShadow = true;
 scene.add(keep);
 
-const horde = new HordeRenderer(buildGoblinGeometry(), N);
+const horde = new HordeRenderer(parseCrowd(await (await fetch('/models/crownfall/crowd/raider.bin')).arrayBuffer()), N);
 scene.add(horde.mesh);
 const units = Array.from({ length: N }, (_, i) => ({
   t: (i / N) * 0.92,
@@ -144,9 +144,9 @@ function frame(now: number): void {
       viewport: `${innerWidth}x${innerHeight}@${renderer.getPixelRatio()}`,
     };
     (window as unknown as { __hordeBench: typeof result }).__hordeBench = result;
-    panel.textContent = `goblins ${result.n}\np50 ${result.p50} fps\np10 ${result.p10} fps\ndraw calls ${result.drawCalls}\ntriangles ${result.triangles}\n${result.viewport}`;
+    panel.textContent = `soldiers ${result.n}\np50 ${result.p50} fps\np10 ${result.p10} fps\ndraw calls ${result.drawCalls}\ntriangles ${result.triangles}\n${result.viewport}`;
   } else if (!done) {
-    panel.textContent = `goblins ${N}\nmeasuring… ${Math.max(0, Math.ceil((WARMUP_MS + MEASURE_MS - elapsed) / 1000))}s`;
+    panel.textContent = `soldiers ${N}\nmeasuring… ${Math.max(0, Math.ceil((WARMUP_MS + MEASURE_MS - elapsed) / 1000))}s`;
   }
   requestAnimationFrame(frame);
 }

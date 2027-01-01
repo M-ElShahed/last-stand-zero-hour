@@ -77,7 +77,8 @@ for (const name of LAST_STAND_MODELS) {
 
 const crownfallFiles = fs.existsSync(CROWNFALL_DIR)
   ? fs
-      .readdirSync(CROWNFALL_DIR)
+      .readdirSync(CROWNFALL_DIR, { recursive: true }) // the baked crowds sit in crowd/
+      .map((name) => name.split(path.sep).join('/'))
       .filter((name) => CROWNFALL_EXTENSIONS.includes(path.extname(name).toLowerCase()))
       .sort()
   : [];
