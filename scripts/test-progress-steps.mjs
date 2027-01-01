@@ -59,3 +59,11 @@ test('the kept copy goes only after the last step', async () => {
   assert.ok(at('await savePlayerProfile(') < at('removeItem(firstSaveKey)'));
   assert.ok(at('await savePlayerProfile(') < at('removeItem(GUEST_KEY)'));
 });
+
+test('a claim right after signing in keeps the creation date the first save wrote', async () => {
+  assert.match(rules, /request\.resource\.data\.createdAt == resource\.data\.createdAt/, 'the rules refuse a changed date');
+  const game = await readSource('src/games/last-stand/LastStandGame.tsx');
+  const body = game.slice(game.indexOf('const saveFirst ='), game.indexOf('const unsubProfile ='));
+  const dated = body.indexOf('createdAt: from?.createdAt ?? progressToSave.createdAt ?? new Date().toISOString()');
+  assert.ok(dated > 0 && dated < body.indexOf('setProfile(seed)'), 'the lobby holds the same date the account does');
+});

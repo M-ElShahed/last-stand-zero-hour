@@ -29,6 +29,7 @@ import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { DailyChallengeModal, ShareDailyButton } from '../../components/DailyChallengeModal';
 import { dailyChallenge, loadDailyRecord, recordDailyRun, saveDailyRecord } from '../../game/dailyChallenge';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { HeroPage } from '../../components/HeroPage';
 import { PROFILE_STEP, progressSteps, unfinishedFirstSave } from '../../platform/progressSteps';
 import { PerkDrop } from './PerkDrop';
 import { WorldMap } from '../../shared/map/WorldMap';
@@ -103,6 +104,7 @@ import { HARDCORE_GOLD_MULTIPLIER, MAX_EQUIPMENT_LEVEL } from '../../shared/data
 import { heroCardUrl, heroShortName } from '../../game/heroCards';
 import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { runProfileSave } from '../../platform/profileSave';
+import { applyUnsettled, createUnsettledRuns } from '../../platform/unsettledRuns';
 import { createSerialQueue } from '../../platform/saveQueue';
 import { migrateEquipmentLevels, planGoldMigrationSteps } from '../../game/profileMigration';
 import {
@@ -167,7 +169,6 @@ export default function LastStandGame(props: GameShellProps) {
   // Chapters 2 and 3 are not in this build: the tab is a locked signpost, so the only state it
   // needs is which one the player tapped.
   const [lockedChapterNote, setLockedChapterNote] = useState<number | null>(null);
-  const [selectedStage, setSelectedStage] = useState<number>(1);
   const [hardcoreMode, setHardcoreMode] = useState<boolean>(false);
   const [showWorldMap, setShowWorldMap] = useState<boolean>(false);
   const [showFieldGuide, setShowFieldGuide] = useState<boolean>(false);
@@ -175,6 +176,8 @@ export default function LastStandGame(props: GameShellProps) {
   const [audioPrefs, setAudioPrefsState] = useState<AudioPrefs>(() => getAudioPrefs());
   const [showSettings, setShowSettings] = useState(false);
   const [previewHeroId, setPreviewHeroId] = useState<HeroId | null>(null);
+  /** The hero whose own page is open, if any. A page per hero, not a tooltip. */
+  const [heroPageId, setHeroPageId] = useState<HeroId | null>(null);
   const [previewWeaponId, setPreviewWeaponId] = useState<WeaponId | null>(null);
 
   // Cloud profile state (user owned by App.tsx)
@@ -193,6 +196,15 @@ export default function LastStandGame(props: GameShellProps) {
         }
       : loaded;
   });
+  const [selectedStage, setSelectedStage] = useState(() => Math.min(15, profile.highestStage || 1));
+  /**
+   * The stage the lobby must stand on from its first paint. The engine is built in a mount effect and
+   * its lobby city defaults to Cairo, which is a NIGHT city - so without this the first frame is Cairo
+   * at night under a label that already says the player's real stage, and the street only catches up
+   * 220 ms later when the debounced effect fires. Two captures of "the same lobby" could then show
+   * different times of day, which is exactly what happened.
+   */
+  const initialStageRef = useRef(selectedStage);
   const [runs, setRuns] = useState<RunHistoryDoc[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -259,7 +271,7 @@ export default function LastStandGame(props: GameShellProps) {
   /** False until the signed-in account has answered; what is on screen until then is this device's copy. */
   const accountReadRef = useRef(false);
   /** Runs finished before that, to be added to the account's own progress once it answers. */
-  const unsettledRunsRef = useRef<Array<(cur: PlayerProfileDoc) => PlayerProfileDoc>>([]);
+  const unsettledRunsRef = useRef(createUnsettledRuns<PlayerProfileDoc>());
 
   const isAr = lang === 'ar';
   const [showDaily, setShowDaily] = useState<boolean>(false);
@@ -336,7 +348,7 @@ export default function LastStandGame(props: GameShellProps) {
   // Scoped Firestore listeners keyed by App-owned user prop
   useEffect(() => {
     accountReadRef.current = false;
-    unsettledRunsRef.current = [];
+    unsettledRunsRef.current.clear();
     if (!user) {
       profileTouchedRef.current = false;
       setRuns([]);
@@ -347,7 +359,9 @@ export default function LastStandGame(props: GameShellProps) {
     // A guest's progress becomes the account's in steps the rules accept. It is kept on the device until
     // the last one lands, so a connection lost half way is picked up where it stopped.
     const firstSaveKey = `${GUEST_KEY}:first-save:${user.uid}`;
-    const saveFirst = (from: PlayerProfileDoc | null, seed: PlayerProfileDoc) => {
+    const saveFirst = (from: PlayerProfileDoc | null, progressToSave: PlayerProfileDoc) => {
+      // The rules never let createdAt change, so every later save has to carry the one the first save wrote.
+      const seed = { ...progressToSave, createdAt: from?.createdAt ?? progressToSave.createdAt ?? new Date().toISOString() };
       setProfile(seed);
       profileTouchedRef.current = true;
       seeding = true;
@@ -376,13 +390,12 @@ export default function LastStandGame(props: GameShellProps) {
         // The first save climbs in steps, and each one comes back here as a half-finished profile.
         if (seeding) return;
         setRemoteProfileSeen(true);
-        const unsettled = unsettledRunsRef.current;
-        unsettledRunsRef.current = [];
+        const unsettled = unsettledRunsRef.current.take();
         if (!accountReadRef.current) setSyncNotice(null);
         accountReadRef.current = true;
         const unfinished = unfinishedFirstSave(remote, readStored(firstSaveKey));
         if (remote && unfinished) {
-          saveFirst(remote, unsettled.reduce((cur, settle) => settle(cur), unfinished));
+          saveFirst(remote, applyUnsettled(unsettled, unfinished));
         } else if (remote) {
           // Shortened upgrade curve: clamp legacy levels above the cap and refund
           // the gold they cost, once, on the load that changes them.
@@ -395,7 +408,7 @@ export default function LastStandGame(props: GameShellProps) {
                 gold: Math.min(9999999, (remote.gold || 0) + migrated.refundGold),
               }
             : remote;
-          const nextProfile = unsettled.reduce((cur, settle) => settle(cur), loaded);
+          const nextProfile = applyUnsettled(unsettled, loaded);
           setProfile(nextProfile);
           saveCachedAccountProfile('last-stand', user.uid, GUEST_KEY, nextProfile);
           setSelectedStage(Math.min(15, nextProfile.highestStage || 1));
@@ -734,6 +747,9 @@ export default function LastStandGame(props: GameShellProps) {
     engineRef.current = engine;
     // Paint the lobby, but put nobody on the pedestal: which hero belongs there is not known yet.
     engine.enterLobby();
+    // Then put it on the right street, synchronously and in the same tick as the first paint. The
+    // debounced effect below is for changes; this is for the opening frame.
+    engine.setLobbyStage(initialStageRef.current);
 
     return () => {
       engine.dispose();
@@ -1606,6 +1622,10 @@ export default function LastStandGame(props: GameShellProps) {
                       ))}
                     </div>
 
+                    {/* The four mode buttons are one grid row, not a wrapping flex line. At 360 the
+                        last one wrapped onto its own line and read as a different group; four columns
+                        that share the width keep them one row at every phone width. */}
+                    <div className="mode-row">
                     <button
                       type="button"
                       className={`hc-toggle ${hardcoreMode ? 'on' : ''}`}
@@ -1655,6 +1675,7 @@ export default function LastStandGame(props: GameShellProps) {
                       <Target size={13} />
                       <span>{isAr ? 'تحدي' : 'Daily'}</span>
                     </button>
+                    </div>
                   </div>
 
                   {lockedChapterNote !== null && (
@@ -1769,7 +1790,12 @@ export default function LastStandGame(props: GameShellProps) {
                             key={item.id}
                             type="button"
                             className={`roster-tile ${isSel ? 'selected' : ''} ${!isUnl ? 'locked' : ''}`}
-                            onClick={() => setPreviewHeroId(item.id)}
+                            onClick={() => {
+                              // A second tap on the hero already shown opens his page; the first
+                              // tap only selects him, so browsing the strip stays one tap.
+                              if (isSel) setHeroPageId(item.id);
+                              else setPreviewHeroId(item.id);
+                            }}
                           >
                             <img className="roster-card" src={heroCardUrl(item.id)} alt="" width={420} height={560} />
                             <span className="roster-name">
@@ -1806,6 +1832,13 @@ export default function LastStandGame(props: GameShellProps) {
                           <span className="stat-badge">HP {getEffectiveHeroHp(h, lvl)}</span>
                           <span className="stat-badge">DMG ×{getEffectiveHeroDamageMult(h, lvl)}</span>
                           <span className="stat-badge">CRIT +{Math.round(h.critBonus * 100)}%</span>
+                          <button
+                            type="button"
+                            className="stat-badge stat-badge-page"
+                            onClick={() => setHeroPageId(h.id)}
+                          >
+                            {isAr ? 'صفحة البطل ›' : 'Hero page ›'}
+                          </button>
                         </div>
                       </div>
 
@@ -3095,6 +3128,34 @@ export default function LastStandGame(props: GameShellProps) {
         );
       })()}
 
+      {heroPageId && (() => {
+        const hp = getHeroById(heroPageId);
+        const hpLevel = profile.heroLevels[hp.id] || 1;
+        const hpUnlocked = profile.unlockedHeroes.includes(hp.id);
+        return (
+          <HeroPage
+            hero={hp}
+            level={hpLevel}
+            unlocked={hpUnlocked}
+            equipped={profile.selectedHeroId === hp.id}
+            isAr={isAr}
+            passive={heroPassive(hp.id)}
+            weaponName={isAr ? currentWeapon.nameAr : currentWeapon.nameEn}
+            cardUrl={heroCardUrl(hp.id)}
+            upgradeCost={hpUnlocked ? getUpgradeCost(220, hpLevel) : hp.unlockCost}
+            gold={profile.gold}
+            saving={saving}
+            maxLevel={hpLevel >= MAX_EQUIPMENT_LEVEL}
+            onEquip={() => {
+              handleEquipHero(hp.id);
+              setHeroPageId(null);
+            }}
+            onUpgrade={() => handleUnlockOrUpgradeHero(hp.id)}
+            onClose={() => setHeroPageId(null)}
+          />
+        );
+      })()}
+
       {showDaily && (
         <DailyStreakModal
           streak={effectiveDailyStreak}
@@ -3148,7 +3209,6 @@ export default function LastStandGame(props: GameShellProps) {
               </div>
 
               <WorldMap
-                initialFocus="africa"
                 cityStatuses={campaignProgress.cityStatuses}
                 cityStars={campaignProgress.cityStars}
                 highestStage={profile.highestStage}
@@ -3157,17 +3217,15 @@ export default function LastStandGame(props: GameShellProps) {
                 onSelectCity={(city) => {
                   sound.playUiClick();
                   setMapPreviewCityId(city.id);
-                  if (city.stageNumber && canLaunchStage(city.stageNumber, profile.highestStage)) {
+                  if (canLaunchStage(city.stageNumber, profile.highestStage)) {
                     setSelectedStage(city.stageNumber);
                   }
                 }}
                 onLaunchCity={(city) => {
                   sound.playUiClick();
-                  if (city.stageNumber) {
-                    setSelectedStage(city.stageNumber);
-                    setShowWorldMap(false);
-                    startMission('campaign', city.stageNumber);
-                  }
+                  setSelectedStage(city.stageNumber);
+                  setShowWorldMap(false);
+                  startMission('campaign', city.stageNumber);
                 }}
               />
 
