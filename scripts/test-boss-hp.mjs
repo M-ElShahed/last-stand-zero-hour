@@ -14,6 +14,9 @@ const LIBERATION = phases.LIBERATION_BOSS_BASE_HP;
  * `f964123` on purpose: this test exists to prove the move to `bossHp.ts` changed no number, and a
  * copy that reads the new function could only agree with itself.
  *
+ * One number has moved since, on the owner's word of 1 January: a sector boss pays the full base and
+ * not half, because it died in one to four seconds.
+ *
  * It stops being the reference the day the balance curve lands in `#80ب`; at that point the
  * expected numbers come from the decision, not from history, and this copy is deleted.
  */
@@ -22,8 +25,7 @@ function beforeExtraction({ stage, runMode, wave }) {
   const waveScale = runMode === 'endless' ? Math.pow(1.12, wave - 1) : 1;
   const totalHpScale = stageScale * waveScale;
   const isLiberation = Boolean(stage?.isChapterBoss && stage.stage === 5 && runMode === 'campaign');
-  const bossMult = stage && !stage.isChapterBoss && runMode === 'campaign' ? 0.5 : 1.0;
-  const baseHp = isLiberation ? LIBERATION : 920 * bossMult;
+  const baseHp = isLiberation ? LIBERATION : 920;
   return Math.round(baseHp * totalHpScale);
 }
 
@@ -51,7 +53,7 @@ test('the extracted boss HP matches the inline expression on every real stage an
   assert.ok(checked >= 448, `expected at least 448 combinations, checked ${checked}`);
 });
 
-test('a chapter boss outside stage 5 keeps the full base HP instead of the sector half', () => {
+test('a chapter boss outside stage 5 pays the full base HP, and stage 5 its own', () => {
   // The bug this guards: `isChapterBoss` and "the liberation boss's own base HP" are two questions,
   // and answering the second with the first halved every chapter boss after stage 5.
   const later = data.STAGES.filter((s) => s.isChapterBoss && s.stage !== 5);
@@ -61,7 +63,7 @@ test('a chapter boss outside stage 5 keeps the full base HP instead of the secto
     assert.equal(
       hp,
       Math.round(920 * stage.zombieHpScale),
-      `stage ${stage.stage} is a chapter boss, so it pays full base HP, not the sector half`
+      `stage ${stage.stage} is a chapter boss, so it pays full base HP`
     );
   }
   const liberation = data.STAGES.find((s) => s.stage === 5);

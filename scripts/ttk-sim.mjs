@@ -177,7 +177,7 @@ if (!process.argv.includes('--check')) {
       r.kind !== 'mini'
         ? ''
         : r.wave < MINI_BAND_FROM_WAVE
-          ? '  opening (unchanged)'
+          ? '  opening'
           : inBand(r)
             ? '  in band'
             : '  OUT OF BAND';

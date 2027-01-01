@@ -14,9 +14,6 @@
 /** Base health of a boss before any stage or wave scaling. */
 export const BOSS_BASE_HP = 920;
 
-/** A campaign sector boss (a mid-stage boss) is worth half a chapter boss. */
-export const SECTOR_BOSS_HP_MULT = 0.5;
-
 /** Endless waves scale enemy health by this much per wave. */
 export const ENDLESS_WAVE_HP_GROWTH = 1.12;
 
@@ -105,8 +102,6 @@ export interface BossHpInput {
   stageHpScale?: number;
   /** A campaign stage that ends in a chapter boss, which pays for its own base HP. */
   isChapterBoss?: boolean;
-  /** Whether the run is inside a campaign stage at all. Without one the boss pays full base HP. */
-  inCampaignStage?: boolean;
   /** Stage number, for the chapter-boss special case. */
   stageNumber?: number;
   /** Chapter-boss base health, when the caller has a stage-specific value. */
@@ -121,9 +116,9 @@ export interface BossHpInput {
 /**
  * Max HP for a boss at this point in a run, before armour or phase floors.
  *
- * `campaign` keeps the two values it has always had: a sector boss at half the base, a chapter boss
- * at its own. `endless` scales the base by the wave growth, which is the behaviour `#80ب` will
- * replace with a kind-and-mark curve.
+ * `campaign` pays the base, and the liberation boss its own. A mid-chapter boss paid half until
+ * 1 January and died in one to four seconds, often before it reached the squad. `endless` scales the
+ * base by the wave growth, which is the behaviour `#80ب` will replace with a kind-and-mark curve.
  */
 export function bossMaxHp(input: BossHpInput): number {
   const {
@@ -132,7 +127,6 @@ export function bossMaxHp(input: BossHpInput): number {
     stageHpScale = 1,
     isChapterBoss = false,
     stageNumber,
-    inCampaignStage = false,
     chapterBossBaseHp,
     kind,
   } = input;
@@ -140,8 +134,7 @@ export function bossMaxHp(input: BossHpInput): number {
   if (runMode === 'endless' && kind === 'mini') return miniBossMaxHp(wave);
   const waveScale = runMode === 'endless' ? Math.pow(ENDLESS_WAVE_HP_GROWTH, wave - 1) : 1;
   const isLiberation = Boolean(isChapterBoss && stageNumber === 5 && runMode === 'campaign');
-  const bossMult = inCampaignStage && !isChapterBoss && runMode === 'campaign' ? SECTOR_BOSS_HP_MULT : 1.0;
-  const base = isLiberation && chapterBossBaseHp !== undefined ? chapterBossBaseHp : BOSS_BASE_HP * bossMult;
+  const base = isLiberation && chapterBossBaseHp !== undefined ? chapterBossBaseHp : BOSS_BASE_HP;
   return Math.round(base * stageHpScale * waveScale);
 }
 
@@ -173,7 +166,6 @@ export function bossHpForStage(
     stageHpScale: stage ? stage.zombieHpScale : 1,
     isChapterBoss: Boolean(stage?.isChapterBoss),
     stageNumber: stage?.stage,
-    inCampaignStage: Boolean(stage),
     chapterBossBaseHp,
     kind,
   });

@@ -23,23 +23,25 @@ export const BOSS_STANDOFF_DIST_Z = 9.5;
  * boss a stretch where it moves and the escort only walks, which is the overtake again in miniature.
  */
 export const ESCORT_HANDOFF_DIST_Z = BOSS_STANDOFF_DIST_Z;
-/** Beyond this distance a boss closes at its approach multiplier rather than its walk speed. */
-export const BOSS_APPROACH_FAST_DIST_Z = 13.5;
 /**
- * How much faster than its walk speed a boss closes while it is still far from the player.
- *
- * This lives here because the escort has to know it: the engine moved the boss at `speed * 2.4` and
- * handed the escort only `speed`, so the escort held a lead it could not keep and the boss walked
- * through it. One function, used by both, is the only way the two speeds cannot drift apart again.
+ * The fastest a boss walks on, the road's own 4.2 included, so 1.8 units/s on its feet: a heavy walk.
+ * It used to close at 2.4 times its speed and crossed the road in a second and a half, which read as
+ * a sprint, and the stage's speed scale made later bosses jog.
  */
-export function bossApproachMultiplier(bossDistZ: number): number {
-  return bossDistZ > BOSS_APPROACH_FAST_DIST_Z ? 2.4 : 1.0;
-}
+export const BOSS_WALK_IN_SPEED = 6;
 
-/** The speed a boss actually closes at, which is what an escort has to keep up with. */
-export function bossClosingSpeed(bossSpeed: number, bossDistZ: number): number {
-  const speed = Number.isFinite(bossSpeed) ? Math.max(0, bossSpeed) : 0;
-  return speed * bossApproachMultiplier(bossDistZ);
+/**
+ * No gate is put on the road this long before a boss. A gate moves with the road, so one that leaves
+ * just ahead of the boss stays in front of it, and its sign hides the whole entrance.
+ */
+export const BOSS_CLEAR_ROAD_SEC = 7.5;
+
+/**
+ * The speed a boss actually closes at, which is what an escort has to keep up with. The engine and
+ * the escort both read it here, so the two cannot drift apart.
+ */
+export function bossClosingSpeed(bossSpeed: number): number {
+  return Number.isFinite(bossSpeed) ? Math.min(BOSS_WALK_IN_SPEED, Math.max(0, bossSpeed)) : 0;
 }
 
 export interface EscortStationInput {

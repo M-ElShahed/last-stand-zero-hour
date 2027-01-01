@@ -10,6 +10,7 @@ import { bossArrival, bossDeath, bossRigScaleMult } from './bossPresentation';
 import {
   advanceEscortStation,
   bossClosingSpeed,
+  BOSS_CLEAR_ROAD_SEC,
   BOSS_STANDOFF_DIST_Z,
   isEscortStationActive,
 } from './engine/bossEscort';
@@ -1635,6 +1636,12 @@ export class GameEngine {
       this.currentWeapon.fireRate * this.currentWeapon.pellets * this.damageMult;
   }
 
+  private bossDueWithin(sec: number): boolean {
+    if (this.runMode === 'endless') return bossEventsBetween(this.runTime, this.runTime + sec).length > 0;
+    const stage = this.currentStage;
+    return stage !== null && stage.hasBoss && this.runTime > stage.durationSec - 3 - sec;
+  }
+
   private spawnTacticalEvent(): void {
     // Safe vs. Greed Split Gates!
     if (!this.firstGateSpawned) {
@@ -1652,7 +1659,8 @@ export class GameEngine {
       ? Math.min(15, this.wave)
       : this.currentStage?.stage || 1;
     const profile = getStageEncounterProfile(encounterStage);
-    const eventKind = chooseStageEncounter(profile, Math.random());
+    const chosen = chooseStageEncounter(profile, Math.random());
+    const eventKind = chosen === 'gate' && this.bossDueWithin(BOSS_CLEAR_ROAD_SEC) ? 'crate' : chosen;
     if (eventKind === 'gate') {
       this.nextSpawnTimer = Math.max(this.nextSpawnTimer, 1.0);
       const safeKinds: GateEntity['kind'][] = ['damage', 'firerate', 'heal'];
@@ -2206,8 +2214,9 @@ export class GameEngine {
     }
 
     if (z.type === 'boss' && PLAYER_Z - z.rig.root.position.z > 13.5) {
-      // Approach armor preserves Boss HP during the dramatic highway storm-in so it never melts before arrival.
-      effectiveDmg *= 0.22;
+      // Approach armor preserves Boss HP while it walks on, so it never melts before arrival. The walk
+      // takes about three times as long as the old run did, so this lets through a third of what it did.
+      effectiveDmg *= 0.07;
       blocked = true;
     }
 
@@ -3272,7 +3281,7 @@ export class GameEngine {
       if (this.runMode === 'campaign' && this.runTime >= stage.durationSec - 3) {
         if (stage.hasBoss && !this.bossSpawned) {
           this.bossSpawned = true;
-          this.spawnZombie('boss', 0, -24);
+          this.spawnZombie('boss', 0, -30);
           sound.setMusicMode('boss');
           sound.haptic([40, 30, 60]);
           this.emitFloating(
@@ -4023,7 +4032,21 @@ export class GameEngine {
         }
         const bossStandoff = BOSS_STANDOFF_DIST_Z;
         if (distZ > bossStandoff) {
-          z.rig.root.position.z += bossClosingSpeed(z.speed, distZ) * moveDt;
+          z.rig.root.position.z += bossClosingSpeed(z.speed) * moveDt;
+          // Every step lands: the ground shakes a little more the closer it gets.
+          z.bossStepTimer = (z.bossStepTimer ?? 0) - moveDt;
+          if (z.bossStepTimer <= 0) {
+            z.bossStepTimer = 0.6;
+            this.vfxShake.addTrauma(distZ < 20 ? 0.2 : 0.12);
+          }
+        } else if (!z.bossArrived) {
+          // It stops and hits the ground before the fight starts. For show: nothing here does damage.
+          z.bossArrived = true;
+          z.bossSlamTimer = 0.65;
+          this.createShockwave(z.rig.root.position.x, z.rig.root.position.z, 3.2, 0xef4444);
+          this.vfxShake.addTrauma(0.45);
+          sound.playExplosion();
+          sound.haptic([40, 30, 60]);
         }
         // Trigger first boss strike after entering standoff range with clear reaction time.
         if (distZ <= 12.5 && z.specialTimer > 1.4 && (z.bossAge || 0) < 4.5) {
@@ -4046,7 +4069,7 @@ export class GameEngine {
             escortZ: z.rig.root.position.z,
             escortX: z.rig.root.position.x,
             bossZ: boss.rig.root.position.z,
-            bossSpeed: bossClosingSpeed(boss.speed, bossDistZ),
+            bossSpeed: bossClosingSpeed(boss.speed),
             ownSpeed: z.speed,
             laneX: z.escortLane,
             dt: moveDt,
