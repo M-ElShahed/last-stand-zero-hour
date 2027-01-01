@@ -7,7 +7,7 @@
  * and the shader swings legs and arms around the hip and shoulder and bobs the body.
  * So a column of hundreds walks with no per-enemy skeleton, mixer or material.
  *
- * Not wired into CrownfallEngine yet: Wave 1 does that. `bench/crownfall-horde.html`
+ * CrownfallEngine draws raiders, runners and shield bearers with it. `bench/crownfall-horde.html`
  * measures it.
  */
 
@@ -23,10 +23,12 @@ interface PartSpec {
   swing: number;
   at: [number, number, number];
   rot?: [number, number, number];
+  scale?: [number, number, number];
 }
 
-function bakePart({ geo, color, swing, at, rot }: PartSpec): THREE.BufferGeometry {
+function bakePart({ geo, color, swing, at, rot, scale }: PartSpec): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
+  if (scale) g.scale(scale[0], scale[1], scale[2]);
   if (rot) g.rotateX(rot[0]).rotateY(rot[1]).rotateZ(rot[2]);
   g.translate(at[0], at[1], at[2]);
   g.deleteAttribute('uv');
@@ -49,19 +51,24 @@ export function buildGoblinGeometry(palette: { skin?: number; cloth?: number; da
   const skin = palette.skin ?? 0x7bc043;
   const cloth = palette.cloth ?? 0xd63a2f;
   const dark = palette.dark ?? 0x4a3426;
+  // Rounded parts (a squat body, a round head, tapered limbs): built from boxes the goblin
+  // read as a Minecraft figure from the high camera.
+  // Open-ended: the limb caps sit inside the body or face the ground, never seen from the camera.
+  const limb = (top: number, bottom: number, h: number) => new THREE.CylinderGeometry(top, bottom, h, 6, 1, true);
   const parts: PartSpec[] = [
-    { geo: new THREE.BoxGeometry(0.44, 0.46, 0.3), color: cloth, swing: 0, at: [0, 0.68, 0] },
-    { geo: new THREE.IcosahedronGeometry(0.27, 0), color: skin, swing: 0, at: [0, 1.1, 0.02] },
-    { geo: new THREE.ConeGeometry(0.08, 0.3, 4), color: skin, swing: 0, at: [-0.3, 1.16, 0], rot: [0, 0, Math.PI / 2.4] },
-    { geo: new THREE.ConeGeometry(0.08, 0.3, 4), color: skin, swing: 0, at: [0.3, 1.16, 0], rot: [0, 0, -Math.PI / 2.4] },
-    { geo: new THREE.BoxGeometry(0.06, 0.06, 0.04), color: 0x111111, swing: 0, at: [-0.09, 1.14, 0.25] },
-    { geo: new THREE.BoxGeometry(0.06, 0.06, 0.04), color: 0x111111, swing: 0, at: [0.09, 1.14, 0.25] },
-    { geo: new THREE.BoxGeometry(0.15, 0.42, 0.16), color: dark, swing: 1, at: [-0.12, 0.21, 0] },
-    { geo: new THREE.BoxGeometry(0.15, 0.42, 0.16), color: dark, swing: -1, at: [0.12, 0.21, 0] },
-    { geo: new THREE.BoxGeometry(0.12, 0.4, 0.12), color: skin, swing: 2, at: [-0.29, 0.74, 0] },
-    { geo: new THREE.BoxGeometry(0.12, 0.4, 0.12), color: skin, swing: -2, at: [0.29, 0.74, 0] },
-    { geo: new THREE.BoxGeometry(0.07, 0.07, 0.55), color: 0x9ca3af, swing: -2, at: [0.29, 0.56, 0.22] },
+    { geo: new THREE.SphereGeometry(0.26, 7, 5), color: cloth, swing: 0, at: [0, 0.68, 0], scale: [1, 1.05, 0.82] },
+    { geo: new THREE.IcosahedronGeometry(0.28, 1), color: skin, swing: 0, at: [0, 1.1, 0.02] },
+    { geo: new THREE.ConeGeometry(0.08, 0.32, 5), color: skin, swing: 0, at: [-0.31, 1.17, 0], rot: [0, 0, Math.PI / 2.4] },
+    { geo: new THREE.ConeGeometry(0.08, 0.32, 5), color: skin, swing: 0, at: [0.31, 1.17, 0], rot: [0, 0, -Math.PI / 2.4] },
+    { geo: new THREE.BoxGeometry(0.07, 0.07, 0.05), color: 0x111111, swing: 0, at: [-0.1, 1.15, 0.25] },
+    { geo: new THREE.BoxGeometry(0.07, 0.07, 0.05), color: 0x111111, swing: 0, at: [0.1, 1.15, 0.25] },
+    { geo: limb(0.085, 0.07, 0.42), color: dark, swing: 1, at: [-0.12, 0.21, 0] },
+    { geo: limb(0.085, 0.07, 0.42), color: dark, swing: -1, at: [0.12, 0.21, 0] },
+    { geo: limb(0.07, 0.06, 0.4), color: skin, swing: 2, at: [-0.3, 0.74, 0] },
+    { geo: limb(0.07, 0.06, 0.4), color: skin, swing: -2, at: [0.3, 0.74, 0] },
+    { geo: new THREE.CylinderGeometry(0.03, 0.03, 0.6, 5, 1), color: 0x9ca3af, swing: -2, at: [0.3, 0.56, 0.22], rot: [Math.PI / 2, 0, 0] },
   ];
+
   const merged = mergeGeometries(parts.map(bakePart));
   if (!merged) throw new Error('horde: goblin parts did not merge');
   merged.computeVertexNormals();
