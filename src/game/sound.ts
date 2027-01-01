@@ -3,6 +3,7 @@ import {
   hubAudio,
   LAST_STAND_AUDIO_MANIFEST,
   LAST_STAND_AUDIO_PACK_ID,
+  type AudioManifest,
   type PlaySfxOptions,
 } from '../shared/audio';
 
@@ -170,7 +171,7 @@ class SoundEngine {
             : type === 'sniper'
               ? 'ls_shot_sniper'
               : 'ls_shot_ar';
-      if (hubAudio.playSfx(id)) return;
+      if (hubAudio.playSfx(id) || hubAudio.hasBuffer(id)) return;
     }
     if (!this.ctx || !this.noiseBuffer) return;
     const now = this.now();
@@ -260,11 +261,12 @@ class SoundEngine {
     // Skip rapid normal flesh taps so AR bursts stay clean gunfire rather than metallic chatter.
     if (!crit && !armored) return;
     if (!this.isOfflineRender) {
-      const played = hubAudio.playSfx(armored ? 'ls_hit_armor' : 'ls_hit_flesh', {
+      const id = armored ? 'ls_hit_armor' : 'ls_hit_flesh';
+      const played = hubAudio.playSfx(id, {
         pitchScale: crit ? 1.06 : 0.94,
         gainScale: armored ? 0.85 : 0.72,
       });
-      if (played) return;
+      if (played || hubAudio.hasBuffer(id)) return;
     }
     if (!this.ctx) return;
     const now = this.now();
@@ -334,7 +336,7 @@ class SoundEngine {
 
   public playExplosion(): void {
     if (!this.sfxAudible) return;
-    if (!this.isOfflineRender && hubAudio.playSfx('ls_explosion')) return;
+    if (!this.isOfflineRender && (hubAudio.playSfx('ls_explosion') || hubAudio.hasBuffer('ls_explosion'))) return;
     if (!this.ctx || !this.noiseBuffer) return;
     const now = this.now();
 
@@ -370,7 +372,8 @@ class SoundEngine {
 
   public playGateBuff(positive: boolean): void {
     if (!this.sfxAudible) return;
-    if (!this.isOfflineRender && hubAudio.playSfx(positive ? 'ls_gate_good' : 'ls_gate_bad')) return;
+    const id = positive ? 'ls_gate_good' : 'ls_gate_bad';
+    if (!this.isOfflineRender && (hubAudio.playSfx(id) || hubAudio.hasBuffer(id))) return;
     if (!this.ctx) return;
     const now = this.now();
     const notes = positive ? [523.25, 659.25, 783.99] : [260, 185];
@@ -463,6 +466,20 @@ class SoundEngine {
     if (this.musicMode === 'none' || !this.musicAudible) return;
     if (this.musicBed && hubAudio.playAmbience(this.musicBed)) this.stopMusicLoop();
     else this.startMusicLoop();
+  }
+
+  /** Downloads a game's own music once, and starts it when it lands. Nothing is fetched while music is off. */
+  public loadMusic(packId: string, manifest: AudioManifest): void {
+    if (!this.musicAudible) return;
+    hubAudio.registerPack(packId, manifest);
+    void hubAudio.preloadPack(packId).then(() => this.startMusic());
+  }
+
+  /** A phone call or a switch to another app must not leave the game playing behind it. */
+  public setPageHidden(hidden: boolean): void {
+    hubAudio.setSuspended(hidden);
+    if (hidden) void this.ctx?.suspend().catch(() => {});
+    else if (!this.muted) void this.ctx?.resume().catch(() => {});
   }
 
   /** A game's own registered sound, behind the same switches as every other effect. */
@@ -632,3 +649,6 @@ export const sound = new SoundEngine();
 // The settings panel writes the switches; the engine follows without anyone having to remember to
 // call it, so a toggle in the UI and a toggle in the engine cannot drift apart.
 onAudioPrefsChange((prefs) => sound.applyAudioPrefs(prefs));
+if (typeof document !== 'undefined') {
+  document.addEventListener?.('visibilitychange', () => sound.setPageHidden(document.visibilityState === 'hidden'));
+}

@@ -1,7 +1,7 @@
 AdGames Audio Assets License & Attribution
 ==========================================
 
-Pack: public/audio/last-stand/ (15 recorded clips, 14 MP3 + 1 24kHz WAV, ~236 KB total)
+Pack: public/audio/last-stand/ (25 files, ~1.2 MB)
 License: CC0 1.0 Universal (Public Domain Dedication)
 Sources:
 - ChrisWu132/game-sfx (public/sounds — verified CC0 1.0):
@@ -11,6 +11,13 @@ Sources:
   OpenGameArt CC0 (gunshot-1..4, reload-1, reload-3, wind-1).
 - dashhuang/wok-ing-dead (OpenGameArt "Zombies Sound Pack", CC0 1.0):
   death_1.wav (24 kHz 16-bit mono WAV).
+- OpenGameArt, CC0 1.0, cut and re-encoded to mono MP3:
+  music_lobby: "Tragic ambient main menu" by brandon75689
+  music_combat: "Post-Apocalyptic Afternoon" by MintoDog
+  music_boss: "Epic Boss Battle" by Juhani Junkala (SubspaceAudio)
+  player_hurt, zombie_growl: "80 CC0 creature SFX" by rubberduck (hurt_05, grunt_03)
+  boss_roar: "CC0 Deep Monster Roar" by trazzz123
+- victory, defeat, ultimate: synthesised for this game.
 
 Replacement Note:
 Keep total pack size strictly < 1.5 MB and update LAST_STAND_AUDIO_MANIFEST

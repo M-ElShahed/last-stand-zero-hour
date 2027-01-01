@@ -112,6 +112,7 @@ import {
 import { assembleRoadInto } from './combatEnvironment';
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
+import { LAST_STAND_MUSIC } from '../shared/audio';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
 import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
 import { explosionHits } from './combatMath';
@@ -693,7 +694,8 @@ export class GameEngine {
     this.applyRimForMode('lobby');
     this.paused = false;
     this.lobbyGroup.visible = true;
-    sound.setMusicMode('lobby');
+    sound.setMusicMode('lobby', 'ls_music_lobby');
+    sound.loadMusic('last-stand-music', LAST_STAND_MUSIC);
     this.combatGroup.visible = false;
     this.clearCombatWorld();
 
@@ -832,7 +834,8 @@ export class GameEngine {
     this.perkDroneCooldown = 0;
     this.bossKilledThisRun = false;
     this.enemiesSpawned = 0;
-    sound.setMusicMode('combat');
+    sound.setMusicMode('combat', 'ls_music_combat');
+    sound.loadMusic('last-stand-music', LAST_STAND_MUSIC);
     this.currentHero = params.hero;
     this.currentHeroLevel = params.heroLevel;
     this.currentWeapon = params.weapon;
@@ -1160,7 +1163,7 @@ export class GameEngine {
     if (this.ultimateCharge < 100) return;
 
     sound.unlock();
-    sound.playUltimate();
+    sound.playSfx('ls_ultimate', { force: true });
     sound.haptic(35);
     this.ultimateCharge = 0;
     this.weaponJammedSec = 0; // Ultimate clears weapon jam!
@@ -1539,6 +1542,7 @@ export class GameEngine {
     this.enemiesSpawned += 1;
     this.maybeSpotlight(type);
     this.noteInfectedSeen(type);
+    sound.playSfx('ls_zombie_growl');
     const rig = this.acquireZombieRig(type);
     const x = xPos ?? (Math.random() * 2 - 1) * (LANE_HALF_WIDTH - 0.35);
     rig.root.position.set(x, 0, zPos);
@@ -2263,7 +2267,7 @@ export class GameEngine {
             nextPhaseNum ? '#fbbf24' : '#ef4444',
             true
           );
-          sound.playUltimate();
+          sound.playSfx('ls_boss_roar', { pitchScale: 1.15, force: true });
         }
       }
     } else {
@@ -2463,6 +2467,7 @@ export class GameEngine {
         // every campaign boss keep the numbers they have always had.
         const death = bossDeath(this.bossKindFor(z));
         this.bossKilledThisRun = true;
+        if (this.runMode === 'endless') sound.setMusicMode('combat', 'ls_music_combat');
         this.bossBannerText = null;
         this.bossBannerSec = 0;
         this.slowMoTimer = death.slowMoSec;
@@ -2738,6 +2743,7 @@ export class GameEngine {
     this.vfxShake.addTrauma(0.28);
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.28);
     sound.haptic(32);
+    sound.playSfx('ls_player_hurt');
     this.emitFloating(
       new THREE.Vector3(this.playerX, 2.2, PLAYER_Z),
       options?.label ? `${options.label} -${actual}` : `-${actual}`,
@@ -2756,9 +2762,7 @@ export class GameEngine {
     this.forgetPointers?.();
     const stage = this.currentStage!;
 
-    if (victory) {
-      sound.playVictory();
-    }
+    sound.playSfx(victory ? 'ls_victory' : 'ls_defeat', { force: true });
     // Zombies still walking up the road when the clock runs out were never met, so they are not misses.
     // One that already got past the player was.
     const enemiesFaced = Math.max(this.kills, this.enemiesSpawned - this.zombies.filter((z) => !z.dying && !z.breached).length);
@@ -2837,7 +2841,7 @@ export class GameEngine {
       remainingHpPct,
       causeOfDeath: victory ? '' : this.lastDamageSource,
     });
-    sound.setMusicMode('lobby');
+    sound.setMusicMode('lobby', 'ls_music_lobby');
   }
 
   private emitHud(): void {
@@ -3244,7 +3248,8 @@ export class GameEngine {
           boss.bossEndlessKind = event.kind;
           boss.bossEndlessMark = event.mark;
           this.presentBossArrival(boss, event.kind, event.mark);
-          sound.setMusicMode('boss');
+          sound.setMusicMode('boss', 'ls_music_boss');
+          sound.playSfx('ls_boss_roar', { force: true });
           sound.haptic(event.kind === 'main' ? [60, 40, 80] : [40, 30, 60]);
         }
       }
@@ -3303,7 +3308,8 @@ export class GameEngine {
         if (stage.hasBoss && !this.bossSpawned) {
           this.bossSpawned = true;
           this.spawnZombie('boss', 0, -30);
-          sound.setMusicMode('boss');
+          sound.setMusicMode('boss', 'ls_music_boss');
+          sound.playSfx('ls_boss_roar', { force: true });
           sound.haptic([40, 30, 60]);
           this.emitFloating(
             new THREE.Vector3(0, 3.4, -18),
@@ -4040,7 +4046,7 @@ export class GameEngine {
             phaseSpec.phase === 3 ? '#ef4444' : '#fbbf24',
             true
           );
-          sound.playUltimate();
+          sound.playSfx('ls_boss_roar', { pitchScale: 1.15, force: true });
         }
 
         z.bossAge = (z.bossAge || 0) + dt;
@@ -4048,7 +4054,7 @@ export class GameEngine {
           z.bossEnraged = true;
           z.speed *= 1.4;
           this.emitFloating(new THREE.Vector3(0, 3.6, z.rig.root.position.z), '🔥 BOSS ENRAGED!', '#ef4444', true);
-          sound.playUltimate();
+          sound.playSfx('ls_boss_roar', { pitchScale: 1.15, force: true });
         }
         if (z.bossSlamTimer && z.bossSlamTimer > 0) {
           z.bossSlamTimer = Math.max(0, z.bossSlamTimer - dt);

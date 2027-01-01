@@ -17,6 +17,8 @@ export interface AudioSfxEntry {
   maxPitch?: number;
   cooldownMs?: number;
   maxVoices?: number;
+  /** Seconds to loop between. An MP3 starts and ends with a little silence, and looping over it is heard. */
+  loop?: [number, number];
 }
 
 export type AudioManifest = Record<string, AudioSfxEntry>;
@@ -117,6 +119,11 @@ export class HubAudioEngine {
       this.ctx.resume().catch(() => {});
     }
     return true;
+  }
+
+  public setSuspended(suspended: boolean): void {
+    const change = suspended ? this.ctx?.suspend() : this.ctx?.resume();
+    change?.catch(() => {});
   }
 
   private buildBuses(): void {
@@ -321,6 +328,7 @@ export class HubAudioEngine {
       const source = this.ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
+      if (entry.loop) [source.loopStart, source.loopEnd] = entry.loop;
 
       const gain = this.ctx.createGain();
       const targetGain = entry.baseGain ?? 0.35;
@@ -330,7 +338,7 @@ export class HubAudioEngine {
 
       source.connect(gain);
       gain.connect(this.ambienceGain);
-      source.start(0);
+      source.start(0, entry.loop?.[0] ?? 0);
 
       this.activeAmbience = { id, source, gain };
       return true;
