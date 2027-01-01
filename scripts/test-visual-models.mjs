@@ -17,7 +17,7 @@ test('all Nour, Zombie variant, and staged prop GLBs belong to the realistic Mix
     [...modelLoaderSrc.matchAll(/['"](\/(?:assets|models)\/[^'"]+\.glb)['"]/g)].map((m) => m[1])
   );
   assert.ok(glbUrls.has('/models/hero_nour.glb'));
-  assert.ok(glbUrls.has('/models/zombie.glb'));
+  for (const body of ['shirt', 'doctor', 'worker', 'plaid']) assert.ok(glbUrls.has(`/models/zombie_${body}.glb`), body);
   assert.ok(!modelLoaderSrc.includes('Characters_Lis.glb'), 'Quaternius Lis must not be used for Nour');
   assert.ok(!modelLoaderSrc.includes('zombie_basic.glb'), 'Quaternius zombie_basic must not be used');
   assert.ok(!modelLoaderSrc.includes('zombie_runner.glb'), 'Quaternius zombie_runner must not be used');
@@ -37,7 +37,7 @@ test('all Nour, Zombie variant, and staged prop GLBs belong to the realistic Mix
 
 test('Nour hero styling, realistic zombie archetypes, 5-hero squad, active boss, interactive WorldMap, and Admin QA Sandbox are wired', () => {
   assert.ok(characterMeshSrc.includes("hero.id === 'nour'") && characterMeshSrc.includes('nourShirtMap'), 'Nour must have dedicated shader & gear');
-  assert.ok(characterMeshSrc.includes('modelStore.cloneZombie(type)') && characterMeshSrc.includes('zombieVariantMap'), 'Zombies must use unified Mixamo rig with per-archetype shaders');
+  assert.ok(characterMeshSrc.includes('modelStore.cloneZombie(type, n)') && modelLoaderSrc.includes('prepareZombie(type,'), 'Every zombie kind must be built from its own body, clothes and walk');
   assert.ok(characterMeshSrc.includes('setEffectiveTimeScale'), 'Hero run stride must adapt to strafe speed');
   assert.ok(firebaseSrc.includes("'nour'") && firebaseSrc.includes('adminResetPlayerProfile'), 'Firebase profile sanitizer and reset helper must support Nour & verified Admin');
   assert.ok(uiSrc.includes('showAdminQa && isAdmin') && uiSrc.includes('handleAdminResetFresh'), 'Admin QA Sandbox UI must be strictly gated to verified Admin');

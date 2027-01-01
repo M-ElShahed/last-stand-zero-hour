@@ -23,15 +23,21 @@ const LAST_STAND_MODELS = [
   'hero_elena_hd.glb',
   'hero_nour.glb',
   'hero_sara.glb',
-  'hero_tarek.glb',
   'sara_anims.glb',
-  'zombie.glb',
+  'zombie_shirt.glb',
+  'zombie_doctor.glb',
+  'zombie_worker.glb',
+  'zombie_plaid.glb',
+  'zombie_girl.glb',
+  'zombie_fuz.glb',
+  'zombie_parasite.glb',
+  'zombie_skeleton.glb',
   'rpm_idle.glb',
   'rpm_run.glb',
 ];
 
 /** The core set a first session cannot start without: one hero plus the base enemies. */
-const CORE_SET = ['soldier.glb', 'zombie.glb'];
+const CORE_SET = ['soldier.glb', 'zombie_shirt.glb'];
 
 /**
  * Crownfall's models. These are listed in the manifest but never precached: 17.9 MB of tower defence

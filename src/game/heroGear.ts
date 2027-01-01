@@ -14,7 +14,7 @@ import type { HeroId } from './data';
 import { HERO_LOADOUTS, type HeroLoadout } from './heroLoadout';
 import { canvas2d, hash, toTexture } from './cityTextures';
 
-const shortName = (name: string) => name.replace(/^mixamorig\d*[:_]?/, '');
+export const shortName = (name: string) => name.replace(/^mixamorig\d*[:_]?/, '');
 const IGNORED = /eye|teeth|glasses|visor/i;
 
 interface BodyPart {
@@ -27,7 +27,7 @@ interface BodyPart {
   dominant: string[];
 }
 
-interface Body {
+export interface Body {
   reference: THREE.SkinnedMesh;
   /** Undoes the bind pose into body space, one per bone of the reference skeleton. */
   boneInverses: THREE.Matrix4[];
@@ -45,7 +45,7 @@ function snapAxis(v: THREE.Vector3): THREE.Vector3 {
 }
 
 /** Reads the body in its bind pose. Each mesh of a GLB may be quantised into a space of its own. */
-function readBody(scene: THREE.Object3D, height: number): Body | null {
+export function readBody(scene: THREE.Object3D, height: number, ignored = IGNORED): Body | null {
   const meshes: THREE.SkinnedMesh[] = [];
   scene.traverse((o) => {
     if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh);
@@ -72,7 +72,7 @@ function readBody(scene: THREE.Object3D, height: number): Body | null {
   let high = -Infinity;
   const v = new THREE.Vector3();
   for (const mesh of meshes) {
-    if (IGNORED.test(mesh.name)) continue;
+    if (ignored.test(mesh.name)) continue;
     const own = names(mesh);
     const shared = own.findIndex((n) => boneIndex.has(n));
     if (shared < 0) continue;
@@ -135,7 +135,7 @@ function readBody(scene: THREE.Object3D, height: number): Body | null {
 const TILE = 0.32;
 
 /** Collects one material's worth of kit. */
-class Kit {
+export class Kit {
   position: number[] = [];
   normal: number[] = [];
   uv: number[] = [];
@@ -178,7 +178,7 @@ class Kit {
     geometry.dispose();
   }
 
-  build(body: Body, skeleton: THREE.Skeleton, name: string, material: THREE.Material): THREE.SkinnedMesh | null {
+  build(parent: THREE.Object3D, skeleton: THREE.Skeleton, name: string, material: THREE.Material): THREE.SkinnedMesh | null {
     if (this.index.length === 0) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
@@ -190,7 +190,7 @@ class Kit {
     g.setIndex(this.index);
     const mesh = new THREE.SkinnedMesh(g, material);
     mesh.name = name;
-    body.reference.parent?.add(mesh);
+    parent.add(mesh);
     mesh.bind(skeleton, new THREE.Matrix4());
     return mesh;
   }
@@ -278,17 +278,17 @@ function measure(body: Body, keep: (p: THREE.Vector3, bone: string) => boolean):
   return out;
 }
 
-const box = (w: number, h: number, d: number, r = Math.min(w, h, d) * 0.3) => new RoundedBoxGeometry(w, h, d, 1, r);
+export const box = (w: number, h: number, d: number, r = Math.min(w, h, d) * 0.3) => new RoundedBoxGeometry(w, h, d, 1, r);
 
 /** Wraps a flat part around a body of this radius. `sign` is the side of the body it sits on. */
-function bend(geometry: THREE.BufferGeometry, radius: number, sign: 1 | -1): THREE.BufferGeometry {
+export function bend(geometry: THREE.BufferGeometry, radius: number, sign: 1 | -1): THREE.BufferGeometry {
   const pos = geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getZ(i) - (sign * pos.getX(i) ** 2) / (2 * radius));
   geometry.computeVertexNormals();
   return geometry;
 }
 
-const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
+export const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().compose(
     new THREE.Vector3(x, y, z),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
@@ -296,7 +296,7 @@ const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   );
 
 /** A helmet or cap crown: an ellipsoid whose lower edge rises over the brow and drops at the nape. */
-function crown(rx: number, ry: number, rz: number, front: number, side: number, back: number): THREE.BufferGeometry {
+export function crown(rx: number, ry: number, rz: number, front: number, side: number, back: number): THREE.BufferGeometry {
   const around = 28;
   const rows = 9;
   const pos: number[] = [];
@@ -601,7 +601,7 @@ function gearTile(weave: boolean): { map: THREE.Texture; normalMap: THREE.Textur
   return { map: toTexture(mapCanvas, true, true), normalMap: toTexture(normalCanvas, false, true) };
 }
 
-function gearMaterials() {
+export function gearMaterials() {
   materials ??= {
     soft: new THREE.MeshStandardMaterial({ ...gearTile(true), vertexColors: true, roughness: 0.92, metalness: 0 }),
     hard: new THREE.MeshStandardMaterial({ ...gearTile(false), vertexColors: true, roughness: 0.52, metalness: 0.22 }),
@@ -670,7 +670,8 @@ export function dressHero(heroId: HeroId, scene: THREE.Object3D, height: number)
   fitLimbs(fit);
   const skeleton = new THREE.Skeleton(body.reference.skeleton.bones, body.boneInverses);
   const { soft, hard } = gearMaterials();
-  fit.soft.build(body, skeleton, 'hero_gear_soft', soft);
-  fit.hard.build(body, skeleton, 'hero_gear_hard', hard);
+  const parent = body.reference.parent ?? scene;
+  fit.soft.build(parent, skeleton, 'hero_gear_soft', soft);
+  fit.hard.build(parent, skeleton, 'hero_gear_hard', hard);
   return true;
 }

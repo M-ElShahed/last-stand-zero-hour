@@ -77,6 +77,7 @@ import type {
   ParticleEntity,
   ZombieEntity,
 } from './engine/entityTypes';
+import { ROAD_SPEED } from './zombieGait';
 import {
   animateHeroRig,
   animateZombieRig,
@@ -195,7 +196,6 @@ const PLAYER_Z = 5.2;
 /** How long the ambush lane is marked red before the charge lands. */
 const AMBUSH_TELEGRAPH_SEC = 1.6;
 
-const ROAD_SPEED = 4.2;
 
 export class GameEngine {
   private container: HTMLElement;
@@ -1366,7 +1366,7 @@ export class GameEngine {
   }
 
   private acquireZombieRig(type: ZombieArchetype): ZombieRig {
-    const loaded = Object.keys(modelStore.zombies).length;
+    const loaded = modelStore.zombieLooks;
     if (loaded !== this.knownZombieVariants) {
       this.knownZombieVariants = loaded;
       this.clearZombiePool();
@@ -2285,8 +2285,9 @@ export class GameEngine {
       );
       this.vfxShake.addTrauma(z.type === 'boss' ? 0.52 : 0.16);
       this.shakeIntensity = Math.max(this.shakeIntensity, z.type === 'boss' ? 0.55 : 0.16);
-      // The model's own Death clip does the collapse; the rig only adds the shove off its feet.
-      z.rig.deathAction?.reset().play();
+      // The limbs give out; the rig adds the shove off its feet.
+      z.rig.walkAction?.fadeOut(0.1);
+      z.rig.deathAction?.reset().fadeIn(0.1).play();
       // A dead unit puts its health bar away with it: the bar was two meshes on the root, so a brute
       // kept an empty black frame hanging over the corpse for the whole fall and fade.
       if (z.rig.hpBar) z.rig.hpBar.visible = false;

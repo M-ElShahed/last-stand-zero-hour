@@ -53,10 +53,9 @@ test('the heroes who shipped in street clothes are fully dressed', () => {
   }
 });
 
-test('no hero is the mannequin, and the zombies keep the clips they borrow from it', () => {
+test('no hero is the mannequin', () => {
   const heroes = /const HERO_ASSET_CONFIGS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(loader)[1];
   assert.doesNotMatch(heroes, /url: '\/models\/hero_tarek\.glb'/);
-  assert.match(loader, /ZOMBIE_LOCOMOTION_URLS = \['\/models\/hero_tarek\.glb'\]/);
 });
 
 test('kit is built once per hero on load, and a failure leaves the hero playable', () => {

@@ -16,156 +16,57 @@ const manifest = JSON.parse(
   await readFile(new URL('../public/models/zombie-models.json', import.meta.url), 'utf8')
 );
 
-const variantUrls = () => {
-  const block = /const ZOMBIE_VARIANT_URLS[^=]*=\s*\{([\s\S]*?)\};/.exec(source);
-  assert.ok(block, 'ZOMBIE_VARIANT_URLS must exist');
-  const entries = {};
-  for (const m of block[1].matchAll(/(\w+):\s*'([^']+)'/g)) entries[m[1]] = m[2];
-  return entries;
-};
-
-test('every variant points at a file that exists', async () => {
-  const urls = variantUrls();
-  assert.ok(Object.keys(urls).length >= 5, `only ${Object.keys(urls).length} variants declared`);
-  for (const [key, url] of Object.entries(urls)) {
-    const path = fileURLToPath(new URL(`../public${url}`, import.meta.url));
-    const info = await stat(path).catch(() => null);
-    assert.ok(info, `variant ${key} points at ${url}, which does not exist`);
-    assert.ok(info.size > 1000, `${url} is ${info.size} bytes, which is not a model`);
-  }
-});
-
-test('every variant is loaded at startup, or it is an asset nobody can see', () => {
-  const order = /const zombieOrder: ZombieVariantKey\[\] = \[([^\]]*)\]/.exec(source);
-  assert.ok(order, 'the load order must be a literal list');
-  const loaded = [...order[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
-  for (const key of Object.keys(variantUrls())) {
-    assert.ok(loaded.includes(key), `${key} has a URL but is never loaded`);
-  }
-});
-
-test('each archetype maps to a variant that exists', () => {
-  const mapping = /export function zombieVariantFor[\s\S]*?switch \(type\) \{([\s\S]*?)\n  \}/.exec(source);
-  assert.ok(mapping, 'zombieVariantFor must be a switch over the archetype');
-  const keys = new Set(Object.keys(variantUrls()));
-  for (const m of mapping[1].matchAll(/case '(\w+)':\s*\n\s*return '(\w+)';/g)) {
-    assert.ok(keys.has(m[2]), `archetype ${m[1]} returns variant ${m[2]}, which has no URL`);
-  }
-  // The archetypes with no body of their own fall back to the walker rather than to nothing.
-  assert.match(mapping[1], /default:\s*\n\s*return 'walker';/);
-});
-
-test('the walker body stays the default, so a missing variant never leaves a hole', () => {
-  assert.match(source, /this\.zombies\[zombieVariantFor\(archetype\)\] \|\| this\.zombies\.walker \|\| this\.zombie/);
-});
-
-/**
- * A body with no `run` or `walk` clip does not stand still politely - the rig falls back to its
- * first clip, so it walks in an idle pose, and a body with no clips at all walks in its T-pose.
- * Review caught this before the models shipped: three of the four carry only `idle`, and the
- * runner carries nothing.
- */
-test('every body can walk, borrowed clips included', async () => {
-  const borrowed = /const ZOMBIE_LOCOMOTION_URLS = \[([^\]]*)\]/.exec(source);
-  assert.ok(borrowed, 'the borrowed locomotion clips must be a literal list');
-  const urls = [...borrowed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.ok(urls.length >= 1, 'at least one borrowed clip file is needed');
-  let hasIdle = false;
-  let hasWalk = false;
-  let hasRun = false;
-  for (const url of urls) {
-    const path = fileURLToPath(new URL(`../public${url}`, import.meta.url));
-    const info = await stat(path).catch(() => null);
-    assert.ok(info, `borrowed clip ${url} does not exist`);
-    for (const anim of glbJson(path).animations || []) {
-      const name = (anim.name || '').toLowerCase();
-      if (name.includes('idle')) hasIdle = true;
-      if (name.includes('walk')) hasWalk = true;
-      if (name.includes('run')) hasRun = true;
-    }
-  }
-  assert.ok(hasIdle, 'the borrowed set needs an idle clip');
-  assert.ok(hasWalk, 'the borrowed set needs a walk or run clip');
-  assert.ok(hasRun, 'a runner asks for a run clip, so the borrowed set needs one');
-  // The merge is what makes them count: a body with no clips must end up with the borrowed set.
-  assert.match(
-    source,
-    /\[\.\.\.own, \.\.\.borrowed\.filter\(\(c\) => !own\.some/,
-    'the borrowed clips must be merged into the body own clips, not dropped'
-  );
-});
+const KINDS = ['walker', 'runner', 'charger', 'spitter', 'bloater', 'shielder', 'brute', 'boss'];
+const table = /const ZOMBIE_BODY_URLS[^=]*=\s*\{([\s\S]*?)\};/.exec(source)?.[1] ?? '';
+const walkers = /const WALKER_BODY_URLS = \[([\s\S]*?)\];/.exec(source)?.[1] ?? '';
+const urlOf = Object.fromEntries([...table.matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => [m[1], m[2]]));
+const walkerUrls = [...walkers.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+const fileOf = (url) => fileURLToPath(new URL(`../public${url}`, import.meta.url));
 
 /** Reads a GLB's JSON chunk without a renderer. */
 const glbJson = (path) => {
   const buf = readFileSync(path);
-  const chunkLength = buf.readUInt32LE(12);
-  return JSON.parse(buf.subarray(20, 20 + chunkLength).toString('utf8'));
+  return JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
 };
 
-/**
- * A clip only animates a body whose bones it names. Ready Player Me names its bones `Hips` and
- * `Spine`; every zombie body here names them `mixamorig:Hips`. Borrowing an RPM clip would load
- * cleanly, find no matching bones and leave the body exactly as frozen as before - so the source
- * skeleton is checked, not assumed.
- */
-test('the borrowed clips name bones the zombie bodies actually have', () => {
-  const borrowed = /const ZOMBIE_LOCOMOTION_URLS = \[([^\]]*)\]/.exec(source);
-  assert.ok(borrowed, 'the borrowed locomotion clips must be a literal list');
-  const urls = [...borrowed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  assert.ok(urls.length >= 1);
+test('every kind has a body, and a wave of walkers is not one man repeated', () => {
+  for (const kind of KINDS.slice(1)) assert.ok(urlOf[kind], `${kind} has no body`);
+  assert.ok(walkerUrls.length >= 4);
+});
 
-  const boneNames = (json) => new Set((json.nodes || []).map((n) => n.name).filter(Boolean));
-  const bodyBones = new Set();
-  for (const model of manifest.models) {
-    const json = glbJson(fileURLToPath(new URL(`../public/models/${model.file}`, import.meta.url)));
-    for (const name of boneNames(json)) bodyBones.add(name);
-  }
-  assert.ok(bodyBones.has('mixamorig:Hips'), 'the zombie bodies must use the mixamo skeleton');
+test('every body is loaded, or it is an asset nobody can see', () => {
+  const steps = /const steps: Array<[\s\S]*?\n    \];/.exec(source)?.[0] ?? '';
+  for (const kind of KINDS) assert.ok(steps.includes(`'${kind}'`), `${kind} is never loaded`);
+  for (const i of [0, 1]) assert.ok(steps.includes(`WALKER_BODY_URLS[${i}]`));
+  assert.ok(steps.includes('WALKER_BODY_URLS.slice(2)'));
+});
 
-  for (const url of urls) {
-    const json = glbJson(fileURLToPath(new URL(`../public${url}`, import.meta.url)));
-    // Only the nodes a clip actually animates matter: a clip that animates a bone the body does
-    // not have moves nothing.
-    const animated = new Set();
-    for (const anim of json.animations || []) {
-      for (const channel of anim.channels || []) {
-        const name = json.nodes?.[channel.target?.node]?.name;
-        if (name) animated.add(name);
-      }
-    }
-    assert.ok(animated.size > 0, `${url} animates no nodes`);
-    const missing = [...animated].filter((n) => !bodyBones.has(n));
-    assert.equal(
-      missing.length,
-      0,
-      `${url} names ${missing.length} bones the bodies do not have, starting with ${missing.slice(0, 3).join(', ')}`
-    );
-    assert.ok((json.animations || []).length > 0, `${url} carries no animation`);
+test('a kind that has not been built yet borrows a walker, so nothing leaves a hole', () => {
+  assert.match(source, /this\.zombies\[archetype\] \|\| this\.zombies\.walker/);
+});
+
+/** The walk is solved on the body's own joints. A body missing one would stand frozen or lose a limb. */
+test('every body exists and has the joints a walk is made of', async () => {
+  const limbs = ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase'];
+  const needed = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...limbs.flatMap((l) => [`Left${l}`, `Right${l}`])];
+  for (const url of new Set([...Object.values(urlOf), ...walkerUrls])) {
+    assert.ok(await stat(fileOf(url)).catch(() => null), `${url} does not exist`);
+    const json = glbJson(fileOf(url));
+    const joints = new Set(json.skins.flatMap((s) => s.joints.map((j) => json.nodes[j].name.replace(/^mixamorig:/, ''))));
+    for (const name of needed) assert.ok(joints.has(name), `${url} has no ${name}`);
   }
 });
 
-/**
- * The rig asks a runner or a charger for a `run` clip and falls back to the first clip when it
- * finds none - so a body whose only clip is an idle stands still while the lane moves under it.
- * The lookup now falls back to `walk` first, which is a moving failure rather than a frozen one.
- */
-test('a body with no run clip walks instead of freezing on its first clip', async () => {
+test('the borrowed bodies carry the licence they were shared under', async () => {
+  const text = await readFile(new URL('../public/models/ROCKETBOX-LICENSE.txt', import.meta.url), 'utf8');
+  assert.match(text, /MIT License[\s\S]*Copyright \(c\) 2020 Microsoft/);
+  for (const url of walkerUrls) assert.ok(text.includes(url.split('/').pop()), `${url} is not credited`);
+});
+
+test('a body goes back to walking when its rig is used again after a death', async () => {
   const mesh = await readFile(new URL('../src/game/characterMesh.ts', import.meta.url), 'utf8');
-  const lookup = /const clip =\s*\n\s*animations\.find\([\s\S]{0,400}?animations\[0\];/.exec(mesh);
-  assert.ok(lookup, 'the clip lookup must still be findable');
-  assert.match(
-    lookup[0],
-    /wantRun \? animations\.find\(\(a\) => a\.name\.toLowerCase\(\)\.includes\('walk'\)\) : undefined/,
-    'a runner with no run clip must fall back to walk before animations[0]'
-  );
-});
-
-test('the walker keeps its own clips', () => {
-  assert.match(
-    source,
-    /key === 'walker'\s*\n\s*\? \[\]/,
-    'the walker must not be given borrowed clips'
-  );
+  const reset = /export function resetZombieRig[\s\S]*?\n\}/.exec(mesh)[0];
+  assert.match(reset, /stopAllAction\(\);\s*startWalk\(rig\.walkAction\)/);
 });
 
 /**
@@ -177,7 +78,7 @@ test('the pool is dropped when the set of loaded bodies changes', async () => {
   const engine = await readFile(new URL('../src/game/GameEngine.ts', import.meta.url), 'utf8');
   assert.match(
     engine,
-    /const loaded = Object\.keys\(modelStore\.zombies\)\.length;\s*\n\s*if \(loaded !== this\.knownZombieVariants\) \{[\s\S]{0,120}?this\.clearZombiePool\(\);/,
+    /const loaded = modelStore\.zombieLooks;\s*\n\s*if \(loaded !== this\.knownZombieVariants\) \{[\s\S]{0,120}?this\.clearZombiePool\(\);/,
     'a change in loaded bodies must clear the pool'
   );
   assert.match(engine, /private clearZombiePool\(\): void \{/, 'the pool clear must exist');
