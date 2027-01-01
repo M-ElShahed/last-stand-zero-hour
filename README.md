@@ -53,6 +53,19 @@ npm start            # Express server (static dist/ + telemetry + anti-cheat API
 
 ---
 
+## Deploy to Cloudflare
+
+The address is `play.adgames-hub.workers.dev`: the Worker is `play` and the account's workers.dev name is `adgames-hub`. The built game is served as static files and `/api` runs `server/api.js` inside one Durable Object (`worker.js`, `wrangler.jsonc`). It fits the free plan. Once per computer: `npx wrangler@4 login`.
+
+```bash
+npm ci && npm run deploy
+```
+
+- The run-signing secret is made on the first start and stays in the Durable Object, so there is nothing to set.
+- `ADMIN_UID` (who may open the admin page) is a variable on the Worker in the Cloudflare dashboard. Without it nobody is an admin.
+- The address has to be in Firebase → Authentication → Settings → Authorized domains, or Google sign-in is refused.
+- Undo a bad release: `npx wrangler@4 rollback`.
+
 ## Deploy to Cloud Run
 
 ```bash

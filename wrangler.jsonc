@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "play",
+  "main": "worker.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    // The site has one page and no routes. Answering a missing file with that page would let a phone
+    // keep HTML for a year under the name of a script that an update removed.
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*", "/healthz"]
+  },
+  "durable_objects": { "bindings": [{ "name": "API", "class_name": "Api" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Api"] }],
+  // ADMIN_UID is set in the dashboard; a deploy must not wipe it.
+  "keep_vars": true,
+  "observability": { "enabled": true }
+}
