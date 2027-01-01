@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨١ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٨٠ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -119,8 +119,8 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "197",
-          "title": "look: a pool under the hero, and nothing else",
+          "id": "198",
+          "title": "look: a pool under the hero, and nothing else (fresh PR - #197 stopped computing mergeability)",
           "state": "review"
         },
         {
