@@ -93,3 +93,41 @@ export function onGraphicsTierChange(listener: (tier: GraphicsTier) => void): ()
   window.addEventListener(CHANGE_EVENT, handler);
   return () => window.removeEventListener(CHANGE_EVENT, handler);
 }
+
+
+/**
+ * Whether the post-processing pass runs, as the player's own answer.
+ *
+ * Default on. The guard may drop the pass when a device cannot afford it, but a drop is not allowed to
+ * overrule the player: if they turn it back on, it stays on, and a setting that silently re-drops itself
+ * is a setting nobody can trust.
+ */
+const POSTFX_KEY = 'ls.postFx';
+const POSTFX_CHANGE_EVENT = 'ls:postfxchange';
+
+export function getPostFxEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(POSTFX_KEY);
+    return raw === null ? true : raw === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function setPostFxPreference(on: boolean): void {
+  try {
+    localStorage.setItem(POSTFX_KEY, on ? '1' : '0');
+  } catch {
+    /* storage can be blocked; the session still uses the choice */
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(POSTFX_CHANGE_EVENT, { detail: on }));
+  }
+}
+
+export function onPostFxPreferenceChange(listener: (on: boolean) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (event: Event) => listener((event as CustomEvent<boolean>).detail !== false);
+  window.addEventListener(POSTFX_CHANGE_EVENT, handler);
+  return () => window.removeEventListener(POSTFX_CHANGE_EVENT, handler);
+}

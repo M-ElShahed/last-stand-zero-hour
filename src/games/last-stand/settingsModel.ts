@@ -28,6 +28,7 @@ export interface SettingsCopy {
   arabic: string;
   english: string;
   graphics: string;
+  postFx: string;
   on: string;
   off: string;
 }
@@ -44,6 +45,7 @@ export const SETTINGS_COPY: Record<Language, SettingsCopy> = {
     arabic: 'العربية',
     english: 'English',
     graphics: 'الرسوميات',
+    postFx: 'تأثيرات الضوء',
     on: 'مفتوح',
     off: 'مقفول',
   },
@@ -58,6 +60,7 @@ export const SETTINGS_COPY: Record<Language, SettingsCopy> = {
     arabic: 'العربية',
     english: 'English',
     graphics: 'Graphics',
+    postFx: 'Light effects',
     on: 'On',
     off: 'Off',
   },

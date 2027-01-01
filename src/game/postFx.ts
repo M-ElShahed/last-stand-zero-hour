@@ -76,6 +76,42 @@ export function postFxFor(tier: GraphicsTier): PostFxSettings {
 }
 
 /**
+ * The runtime guard: if the pass is too expensive on the phone it is running on, drop it once and do not
+ * bring it back this session.
+ *
+ * The tier is a guess about the device. This is the measurement that corrects it, taken from the frame
+ * time the engine already samples. Two rules shape it: it drops only after the frame time has been over
+ * budget for several consecutive samples, so one bad frame is not a verdict, and it never comes back -
+ * a quality setting that flickers on and off is worse than a slow frame. The next session starts where
+ * the tier says, which is the honest place for a guess to resume.
+ */
+export interface PostFxGuard {
+  /** Consecutive samples over budget. */
+  bad: number;
+  /** Once dropped, it stays dropped for the session. */
+  dropped: boolean;
+}
+
+export const POST_FX_GUARD = { frameMsBudget: 22, samplesToDrop: 3 } as const;
+
+export const INITIAL_POST_FX_GUARD: PostFxGuard = { bad: 0, dropped: false };
+
+export function stepPostFxGuard(
+  state: PostFxGuard,
+  averageFrameMs: number,
+  budget: number = POST_FX_GUARD.frameMsBudget,
+  samplesToDrop: number = POST_FX_GUARD.samplesToDrop
+): { guard: PostFxGuard; drop: boolean } {
+  if (state.dropped) return { guard: state, drop: false };
+  if (!Number.isFinite(averageFrameMs) || averageFrameMs <= budget) {
+    return { guard: { bad: 0, dropped: false }, drop: false };
+  }
+  const bad = state.bad + 1;
+  if (bad >= samplesToDrop) return { guard: { bad, dropped: true }, drop: true };
+  return { guard: { bad, dropped: false }, drop: false };
+}
+
+/**
  * The vignette, as arithmetic, so the one property that matters can be tested without a renderer:
  * inside `inner` the factor is exactly zero, so nothing in the middle of the frame is darkened.
  */

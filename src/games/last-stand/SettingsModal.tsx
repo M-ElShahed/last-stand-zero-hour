@@ -8,10 +8,12 @@ interface SettingsModalProps {
   lang: Language;
   audio: AudioPrefs;
   graphicsTier: GraphicsTier;
+  postFx: boolean;
   onClose: () => void;
   onToggleAudio: (channel: keyof AudioPrefs) => void;
   onLanguage: (lang: Language) => void;
   onGraphicsTier: (tier: GraphicsTier) => void;
+  onPostFx: (on: boolean) => void;
 }
 
 /**
@@ -25,10 +27,12 @@ export function SettingsModal({
   lang,
   audio,
   graphicsTier,
+  postFx,
   onClose,
   onToggleAudio,
   onLanguage,
   onGraphicsTier,
+  onPostFx,
 }: SettingsModalProps) {
   if (!open) return null;
   const copy = settingsCopy(lang);
@@ -97,6 +101,19 @@ export function SettingsModal({
               {tierLabel(tier, lang)}
             </button>
           ))}
+        </div>
+
+        {/* The pass can be dropped by the guard on a slow device. This is the player's answer, and it
+            wins over the drop for the session - a switch that silently re-drops is worse than none. */}
+        <div className="gfx-tier-row" role="group" aria-label={copy.postFx} style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            className={`gfx-tier-btn ${postFx ? 'active' : ''}`}
+            aria-pressed={postFx}
+            onClick={() => onPostFx(!postFx)}
+          >
+            {copy.postFx}: {postFx ? copy.on : copy.off}
+          </button>
         </div>
 
         <button className="btn-secondary" style={{ marginTop: 14, width: '100%' }} onClick={onClose}>

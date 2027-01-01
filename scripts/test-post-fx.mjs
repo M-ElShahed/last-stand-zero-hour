@@ -4,7 +4,7 @@ import { loadTsGraph } from './lib-load-ts.mjs';
 import { readSource } from './lib-repo-source.mjs';
 
 const { mod } = await loadTsGraph('../src/game/postFx.ts');
-const { postFxFor, vignetteFactor, POST_FX_ENABLED, VIGNETTE_ENABLED, VIGNETTE_FRAGMENT } = mod;
+const { postFxFor, vignetteFactor, POST_FX_ENABLED, VIGNETTE_ENABLED, VIGNETTE_FRAGMENT, stepPostFxGuard, INITIAL_POST_FX_GUARD, POST_FX_GUARD } = mod;
 
 test('the low tier renders exactly what it rendered before this existed', () => {
   const low = postFxFor('low');
@@ -81,7 +81,7 @@ test('bloom is strong enough to be seen, and only from genuinely bright pixels',
 
 test('the pass can be switched off inside a run, and off is the plain frame', async () => {
   const engine = await readSource('src/game/GameEngine.ts');
-  assert.match(engine, /setPostFxEnabled\(on: boolean\): void \{\s*if \(this\.postFx\) this\.postFx\.enabled = on;/, 'one method, no rebuild');
+  assert.match(engine, /setPostFxEnabled\(on: boolean\): void \{\s*this\.postFxWanted = on;/, 'one method, no rebuild');
   assert.match(engine, /else this\.renderer\.render\(this\.scene, this\.camera\);/, 'off renders the frame the game rendered before the chain existed');
   assert.match(engine, /enabled: this\.postFx\?\.enabled \?\? true/, 'a rebuild keeps what the player chose rather than quietly switching it back on');
 });
@@ -94,4 +94,51 @@ test('the lights are lights in linear space, and nothing else was raised', async
   const street = await readSource('src/game/cityStreet.ts');
   assert.match(street, /emissiveIntensity: 3 \}/, 'the lamp heads clear the threshold');
   assert.doesNotMatch(street, /emissiveIntensity: 1\.25/, 'and the facades were not raised with them');
+});
+
+test('one bad frame is not a verdict, and a trend is', () => {
+  let guard = INITIAL_POST_FX_GUARD;
+  const budget = POST_FX_GUARD.frameMsBudget;
+  const over = budget + 6;
+  // A single spike resets on the next good sample.
+  let step = stepPostFxGuard(guard, over);
+  assert.equal(step.drop, false, 'one bad sample must not drop the pass');
+  guard = step.guard;
+  step = stepPostFxGuard(guard, budget - 4);
+  assert.equal(step.guard.bad, 0, 'a good sample clears the count');
+  // A sustained trend drops it.
+  guard = INITIAL_POST_FX_GUARD;
+  let dropped = false;
+  for (let i = 0; i < POST_FX_GUARD.samplesToDrop; i += 1) {
+    const result = stepPostFxGuard(guard, over);
+    guard = result.guard;
+    dropped = result.drop;
+  }
+  assert.equal(dropped, true, 'a sustained over-budget trend drops the pass');
+});
+
+test('dropped is for the session: it never comes back on its own', () => {
+  const droppedState = { bad: POST_FX_GUARD.samplesToDrop, dropped: true };
+  for (const frameMs of [5, 16, 40]) {
+    const step = stepPostFxGuard(droppedState, frameMs);
+    assert.equal(step.drop, false, 'no second drop event');
+    assert.equal(step.guard.dropped, true, 'and no recovery');
+  }
+});
+
+test('the guard drops the pass without tearing it down, and a load stall cannot drop it', async () => {
+  const engine = await readSource('src/game/GameEngine.ts');
+  assert.match(engine, /const step = stepPostFxGuard\(this\.postFxGuard, this\.averageFrameMs\);/, 'the guard reads the engine\'s own frame average');
+  assert.match(engine, /console\.info\(\s*`\[postfx\] dropped for this session:/, 'the drop has to be visible in a capture');
+  assert.match(engine, /this\.applyPostFxState\(\);/, 'the drop goes through the same switch the player has');
+  // The three resets: a stage load, coming back to the tab, and a window focus.
+  assert.match(engine, /this\.resetFrameHistory\(\);\s*this\.mode = 'combat';/, 'a stage load resets the average before the first combat frame');
+  assert.match(engine, /onWindowFocus = \(\) => this\.resetFrameHistory\(\)/, 'a window focus is a fresh start');
+  assert.match(engine, /else \{\s*\/\/ The tab was throttled or frozen[\s\S]*?this\.resetFrameHistory\(\)/, 'and so is coming back to the tab');
+  assert.match(engine, /averageFrameMs = 16\.7;\s*this\.postFxGuard = \{ bad: 0, dropped: this\.postFxGuard\.dropped \}/, 'the reset clears the count, not the drop');
+  // The player wins over a drop, and their switch does not loop straight back off.
+  assert.match(engine, /this\.postFxWanted && !this\.postFxGuard\.dropped/, 'the player wins over a drop');
+  assert.match(engine, /if \(on\) this\.postFxGuard = \{ bad: 0, dropped: false \}/, 'turning it back on forgives the drop instead of looping');
+  assert.match(engine, /onPostFxPreferenceChange\(\(on\) => this\.setPostFxEnabled\(on\)\)/, 'the settings switch reaches the running engine');
+  assert.match(engine, /this\.unsubscribePostFx\?\.\(\);/, 'and the subscription goes when the engine does');
 });

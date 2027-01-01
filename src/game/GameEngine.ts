@@ -120,7 +120,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { postFxFor, VIGNETTE_FRAGMENT } from './postFx';
+import { INITIAL_POST_FX_GUARD, POST_FX_GUARD, postFxFor, stepPostFxGuard, VIGNETTE_FRAGMENT, type PostFxGuard } from './postFx';
+import { getPostFxEnabled, onPostFxPreferenceChange } from '../platform/graphicsSettings';
 import { explosionHits } from './combatMath';
 import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
 import { heroCardImage, heroShortName } from './heroCards';
@@ -436,6 +437,11 @@ export class GameEngine {
    * The post-processing chain, or null when the tier cannot afford it (and on the low tier it is null
    * by design - see postFxFor). Rebuilt on a tier change and on resize.
    */
+  /** Frame-time evidence that the post chain is too expensive on this device. */
+  private postFxGuard: PostFxGuard = INITIAL_POST_FX_GUARD;
+  /** What the player asked for. The guard may drop the pass; it may not overrule this. */
+  private postFxWanted = getPostFxEnabled();
+  private unsubscribePostFx: (() => void) | null = null;
   private postFx: {
     composer: EffectComposer;
     bloom: UnrealBloomPass;
@@ -527,6 +533,8 @@ export class GameEngine {
     // The graphics tier decides how much GPU this device is asked for; the render loop still trims
     // pixel ratio below the ceiling when frames run long.
     this.graphics = getGraphicsProfile();
+    this.postFxWanted = getPostFxEnabled();
+    this.unsubscribePostFx = onPostFxPreferenceChange((on) => this.setPostFxEnabled(on));
     this.pixelRatioCeiling = this.graphics.dprCap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCeiling));
     this.renderer.setSize(w, h);
@@ -706,7 +714,28 @@ export class GameEngine {
    * it true again - a setting that silently re-drops is a setting nobody can trust.
    */
   setPostFxEnabled(on: boolean): void {
-    if (this.postFx) this.postFx.enabled = on;
+    this.postFxWanted = on;
+    // Turning it back on is a fresh start, not a loop: a drop the guard made is forgiven, or the pass
+    // would fall off again on the same history the moment the player asked for it.
+    if (on) this.postFxGuard = { bad: 0, dropped: false };
+    this.applyPostFxState();
+  }
+
+  private applyPostFxState(): void {
+    if (this.postFx) this.postFx.enabled = this.postFxWanted && !this.postFxGuard.dropped;
+  }
+
+  /**
+   * Forget the frame history that a load, a tab switch or a window focus left behind.
+   *
+   * The average is an exponential moving average with no memory of why a frame was long, so one stalled
+   * frame - a stage load, a tab coming back - sits in it for seconds and reads as a device that cannot
+   * afford the pass. Resetting the average and the bad-sample count on those events is what stops a load
+   * stall from being mistaken for a slow phone. The drop itself is kept: a real trend stays dropped.
+   */
+  private resetFrameHistory(): void {
+    this.averageFrameMs = 16.7;
+    this.postFxGuard = { bad: 0, dropped: this.postFxGuard.dropped };
   }
 
   /**
@@ -728,6 +757,8 @@ export class GameEngine {
   }
 
   private syncPostFx(): void {
+    // A dropped pass keeps its chain built and simply does not draw through it: disposing here would
+    // make the player's own switch unable to bring it back without a full rebuild.
     const settings = postFxFor(this.graphics.tier);
     const width = this.renderer.domElement.width;
     const height = this.renderer.domElement.height;
@@ -909,6 +940,8 @@ export class GameEngine {
   }): void {
     sound.unlock();
     this.clearCombatWorld();
+    // A stage load is the longest frame the game ever produces, and it must not be read as a slow phone.
+    this.resetFrameHistory();
     this.mode = 'combat';
     this.applyRimForMode('combat');
     this.language = params.lang ?? this.language;
@@ -3000,6 +3033,19 @@ export class GameEngine {
     this.qualitySampleTimer += rawDt;
     if (this.qualitySampleTimer >= 2.5) {
       this.qualitySampleTimer = 0;
+      if (this.postFx && this.postFxWanted && !this.postFxGuard.dropped) {
+        const step = stepPostFxGuard(this.postFxGuard, this.averageFrameMs);
+        this.postFxGuard = step.guard;
+        if (step.drop) {
+          this.applyPostFxState();
+          // Visible in a capture on purpose: the drop has to be an observed event, not an inference.
+          // The player can turn it back on in the settings; that is the difference between an adaptive
+          // system and one that quietly takes something away.
+          console.info(
+            `[postfx] dropped for this session: ${this.averageFrameMs.toFixed(1)} ms average over ${POST_FX_GUARD.samplesToDrop} samples, budget ${POST_FX_GUARD.frameMsBudget} ms`
+          );
+        }
+      }
       const currentRatio = this.renderer.getPixelRatio();
       let nextRatio = currentRatio;
       if (this.averageFrameMs > 22) nextRatio = Math.max(0.85, currentRatio - 0.1);
@@ -4665,8 +4711,14 @@ export class GameEngine {
     };
     this.forgetPointers = forgetPointers;
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') releaseAllPointers();
+      if (document.visibilityState === 'hidden') {
+        releaseAllPointers();
+      } else {
+        // The tab was throttled or frozen; the frames since it went away are not a trend.
+        this.resetFrameHistory();
+      }
     };
+    const onWindowFocus = () => this.resetFrameHistory();
 
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
@@ -4677,6 +4729,7 @@ export class GameEngine {
     window.addEventListener('resize', onResize);
     window.addEventListener('blur', releaseAllPointers);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onWindowFocus);
 
     this.cleanupListeners = () => {
       dom.removeEventListener('pointerdown', onPointerDown);
@@ -4688,6 +4741,7 @@ export class GameEngine {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('blur', releaseAllPointers);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocus);
     };
   }
 
@@ -4695,6 +4749,8 @@ export class GameEngine {
 
   public dispose(): void {
     this.destroyed = true;
+    this.unsubscribePostFx?.();
+    this.unsubscribePostFx = null;
     if (typeof window !== 'undefined' && (window as unknown as { __lsEngine?: unknown }).__lsEngine === this) {
       (window as unknown as { __lsEngine?: unknown }).__lsEngine = undefined;
     }

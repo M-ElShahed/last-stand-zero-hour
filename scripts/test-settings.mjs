@@ -139,3 +139,17 @@ test('the audio row stays on one line at 360 in both languages', () => {
     }
   }
 });
+
+test('the light-effects switch exists in both languages and reaches the running engine', async () => {
+  const { SETTINGS_COPY } = await import('../src/games/last-stand/settingsModel.ts');
+  for (const lang of ['ar', 'en']) {
+    assert.ok(SETTINGS_COPY[lang].postFx && SETTINGS_COPY[lang].postFx.length > 2, `${lang} names the switch`);
+  }
+  const modal = await readFile(new URL('../src/games/last-stand/SettingsModal.tsx', import.meta.url), 'utf8');
+  assert.match(modal, /onClick=\{\(\) => onPostFx\(!postFx\)\}/, 'the row toggles the preference');
+  const game = await readFile(new URL('../src/games/last-stand/LastStandGame.tsx', import.meta.url), 'utf8');
+  assert.match(game, /setPostFxPreference\(on\);/, 'the choice is stored, not just held in React state');
+  const settings = await readFile(new URL('../src/platform/graphicsSettings.ts', import.meta.url), 'utf8');
+  assert.match(settings, /return raw === null \? true : raw === '1';/, 'default on, and an explicit off stays off');
+  assert.match(settings, /dispatchEvent\(new CustomEvent\(POSTFX_CHANGE_EVENT/, 'the running engine is told');
+});

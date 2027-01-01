@@ -115,7 +115,7 @@ import {
 } from '../../game/GameEngine';
 import { sound } from '../../game/sound';
 import { modelStore } from '../../game/modelLoader';
-import { getGraphicsTier, setGraphicsTier, type GraphicsTier } from '../../platform/graphicsSettings';
+import { getGraphicsTier, getPostFxEnabled, setGraphicsTier, setPostFxPreference, type GraphicsTier } from '../../platform/graphicsSettings';
 import { getAudioPrefs, toggleAudioChannel, type AudioPrefs } from '../../game/audioPrefs';
 import { SettingsModal } from './SettingsModal';
 import { cachedProfileSource, loadCachedProfile, saveCachedAccountProfile } from '../../platform/profileCache';
@@ -236,6 +236,7 @@ export default function LastStandGame(props: GameShellProps) {
   const [launching, setLaunching] = useState<string | null>(null);
   const launchingRef = useRef(false);
   const [graphicsTier, setGraphicsTierState] = useState<GraphicsTier>(() => getGraphicsTier());
+  const [postFxOn, setPostFxOn] = useState<boolean>(() => getPostFxEnabled());
   const [paused, setPaused] = useState<boolean>(false);
   const [hud, setHud] = useState<CombatHudSnapshot | null>(null);
   const [floats, setFloats] = useState<FloatingTextEvent[]>([]);
@@ -922,6 +923,12 @@ export default function LastStandGame(props: GameShellProps) {
     setGraphicsTier(tier);
     setGraphicsTierState(tier);
     engineRef.current?.applyGraphicsTier();
+  };
+
+  const handlePostFx = (on: boolean) => {
+    // The preference is stored, and the running engine hears it through the same event the tier uses.
+    setPostFxPreference(on);
+    setPostFxOn(on);
   };
 
   const handleSignInClick = () => {
@@ -2726,10 +2733,12 @@ export default function LastStandGame(props: GameShellProps) {
         lang={lang}
         audio={audioPrefs}
         graphicsTier={graphicsTier}
+        postFx={postFxOn}
         onClose={() => setShowSettings(false)}
         onToggleAudio={handleToggleAudio}
         onLanguage={(next) => setLang(next)}
         onGraphicsTier={handleGraphicsTier}
+        onPostFx={handlePostFx}
       />
 
       {showChallenge && !inCombat && (
