@@ -259,4 +259,10 @@ test('a finger on a HUD control cannot inherit the steering role, and a finger o
   assert.equal(writes, inHandlers, 'a pointer enters the set from somewhere other than the two handlers');
   assert.match(down, /this\.pointersDown\.set\(e\.pointerId, e\.clientX\);/, 'pointerdown no longer registers the finger');
   assert.match(engine, /if \(e\.buttons === 0 \|\| !this\.droppedPointers\.has\(e\.pointerId\)\) return;/, 'the movement path no longer refuses a pointer the engine never dropped');
+  // Movement arrives on window, so a thumb resting on a skill button moves too. It must not enter the
+  // set, or the handover picks it as the next steering finger. Measured before the fix: a real touch on
+  // the grenade button entered the set on its first move and took the steering role when the road
+  // finger lifted (dragPointerId 4 -> 5, pointersDown [5]).
+  assert.match(move, /this\.pointersDown\.has\(e\.pointerId\) \|\|/, 'a moving finger enters the set without having gone down on the road');
+  assert.match(move, /\(e\.buttons !== 0 && this\.droppedPointers\.has\(e\.pointerId\)\)/, 'a dropped pointer cannot come back while another finger is down');
 });

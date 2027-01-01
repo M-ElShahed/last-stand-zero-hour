@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T08:18:35Z",
+  "generatedAt": "2027-01-01T08:22:27Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٥٧ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٥٥ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -76,6 +76,56 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "173",
+          "title": "Input: a finger that never went down on the road cannot take the steering role",
+          "state": "merged"
+        },
+        {
+          "id": "174",
+          "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
+          "state": "merged"
+        },
+        {
+          "id": "170",
+          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
+          "state": "merged"
+        },
+        {
+          "id": "169",
+          "title": "fix: boss bar, Safari's hidden button row and slow-phone runs",
+          "state": "merged"
+        },
+        {
+          "id": "168",
+          "title": "feat: the lobby stands on the street you are about to fight for",
+          "state": "merged"
+        },
+        {
+          "id": "167",
+          "title": "feat: a card for every hero, on the gate that offers them",
+          "state": "merged"
+        },
+        {
+          "id": "166",
+          "title": "feat: a clear view in a run",
+          "state": "merged"
+        },
+        {
+          "id": "165",
+          "title": "feat: real explosions, readable road warnings and new gates",
+          "state": "merged"
+        },
+        {
+          "id": "164",
+          "title": "feat: events inside the run, and a fair difficulty curve",
+          "state": "merged"
+        },
+        {
+          "id": "175",
+          "title": "fix: what the review found in the stack",
+          "state": "merged"
+        },
         {
           "id": "172",
           "title": "Lobby and run boundary: release the rig instead of dropping it",
@@ -204,79 +254,24 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "178",
+          "title": "feat: the boss walks on and lives long enough to be seen",
+          "state": "review"
+        },
+        {
+          "id": "177",
+          "title": "feat: the game can run on Cloudflare's free plan",
+          "state": "review"
+        },
+        {
           "id": "176",
           "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
-          "state": "review"
-        },
-        {
-          "id": "173",
-          "title": "Input: a finger that never went down on the road cannot take the steering role",
-          "state": "review"
-        },
-        {
-          "id": "175",
-          "title": "fix: what the review found in the stack",
-          "state": "review"
-        },
-        {
-          "id": "174",
-          "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
-          "state": "review"
-        },
-        {
-          "id": "165",
-          "title": "feat: real explosions, readable road warnings and new gates",
-          "state": "review"
-        },
-        {
-          "id": "164",
-          "title": "feat: events inside the run, and a fair difficulty curve",
-          "state": "review"
-        },
-        {
-          "id": "170",
-          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
-          "state": "review"
-        },
-        {
-          "id": "169",
-          "title": "fix: boss bar, Safari's hidden button row and slow-phone runs",
-          "state": "review"
-        },
-        {
-          "id": "168",
-          "title": "feat: the lobby stands on the street you are about to fight for",
-          "state": "review"
-        },
-        {
-          "id": "167",
-          "title": "feat: a card for every hero, on the gate that offers them",
-          "state": "review"
-        },
-        {
-          "id": "166",
-          "title": "feat: a clear view in a run",
           "state": "review"
         },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
           "state": "planned"
-        },
-        {
-          "id": "156",
-          "title": "Endless clock is coupled to frame rate: below 20fps the run clock runs slower than wall time",
-          "state": "queued"
-        },
-        {
-          "id": "154",
-          "title": "Ultimate skill button: the name is drawn twice and neither line fits the 64px circle",
-          "state": "queued"
-        },
-        {
-          "id": "153",
-          "title": "Last Stand's shell uses a height:100% chain, so the bottom row sits behind iOS Safari's toolbar",
-          "state": "queued"
         },
         {
           "id": "151",
@@ -286,21 +281,6 @@
         {
           "id": "148",
           "title": "CI browser tests: assert real rendered card layout and scrollWidth <= clientWidth",
-          "state": "queued"
-        },
-        {
-          "id": "146",
-          "title": "Boss HUD bar: prevent long boss name + callout wrapping HP onto a second line on 360px",
-          "state": "queued"
-        },
-        {
-          "id": "140",
-          "title": "Endless boss HUD: keep a live boss bar when one overlapping boss dies",
-          "state": "queued"
-        },
-        {
-          "id": "129",
-          "title": "Squad gate: display a hero card for each hero at the gate",
           "state": "queued"
         },
         {
