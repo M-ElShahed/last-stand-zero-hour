@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T10:55:20Z",
+  "generatedAt": "2027-01-01T11:46:22Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "180",
+          "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
+          "state": "merged"
+        },
         {
           "id": "179",
           "title": "feat: publish button for the owner, and the first press on Deploy counts",
@@ -291,11 +296,6 @@
         {
           "id": "184",
           "title": "fix: a squad gate shows the number it applies",
-          "state": "review"
-        },
-        {
-          "id": "180",
-          "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
           "state": "review"
         },
         {
