@@ -10,6 +10,11 @@
  *
  * Every number that existed before is unchanged here, so the only visual delta from wiring this in
  * is the rim. Anything else (exposure, the warm/cool balance) is a capture decision, not a blind one.
+ *
+ * First look pass: the lobby rim went from 0.75 to 1.05 and up from y 9 to 11. In the 390 capture the
+ * hero was pale on a pale road with no line between them, and a rim only reads against a dark - the
+ * ground shade in characterMesh.ts is the other half of that change. It stays below the combat rim,
+ * which is the one that has to survive being far back in a fight.
  */
 
 export interface LightSpec {
@@ -19,7 +24,7 @@ export interface LightSpec {
 }
 
 /** The sun: warm, high, front-right of the hero. Casts the shadows. */
-export const KEY_LIGHT: LightSpec = { color: 0xffbe7b, intensity: 2.2, position: [10, 22, 12] };
+export const KEY_LIGHT: LightSpec = { color: 0xffbe7b, intensity: 2.5, position: [10, 22, 12] };
 /** The sky fill: cool, front-left, no shadows. */
 export const FILL_LIGHT: LightSpec = { color: 0x7dd3fc, intensity: 0.95, position: [-10, 10, -10] };
 /**
@@ -30,7 +35,7 @@ export const FILL_LIGHT: LightSpec = { color: 0x7dd3fc, intensity: 0.95, positio
  * outline of a dark rig against a dark road without lighting the face of it. (A light on the camera
  * side would be a second fill and would flatten the frame.) Dimmer than the key on purpose.
  */
-export const RIM_LIGHT: LightSpec = { color: 0xbfe8ff, intensity: 0.75, position: [-4, 9, -18] };
+export const RIM_LIGHT: LightSpec = { color: 0xbfe8ff, intensity: 1.05, position: [-4, 11, -18] };
 
 /**
  * The same light, for combat.
@@ -50,11 +55,17 @@ export function rimLightFor(mode: 'lobby' | 'combat'): LightSpec {
   return mode === 'combat' ? COMBAT_RIM_LIGHT : RIM_LIGHT;
 }
 
-export const AMBIENT_LIGHT = { color: 0xdbeafe, intensity: 0.72 } as const;
-export const HEMI_LIGHT = { sky: 0xdbeafe, ground: 0x3f3734, intensity: 0.9 } as const;
+/**
+ * Lowered from 0.72 on the first look pass. Ambient at that level washed the pale armour and the road
+ * to nearly the same value, so the frame had no darks: the silhouette the rim draws had nothing to
+ * draw it against. The key goes up by the same amount the ambient comes down, so this is contrast,
+ * not exposure - the bright end of the frame is unchanged.
+ */
+export const AMBIENT_LIGHT = { color: 0xdbeafe, intensity: 0.56 } as const;
+export const HEMI_LIGHT = { sky: 0xdbeafe, ground: 0x3f3734, intensity: 0.76 } as const;
 
 /** ACES with an exposure that keeps a daylight frame off the top of the curve. */
-export const TONE = { exposure: 1.24 } as const;
+export const TONE = { exposure: 1.2 } as const;
 
 /**
  * The rig as a shape: the key is warm and the rim is cool, the rim is behind the hero, and the

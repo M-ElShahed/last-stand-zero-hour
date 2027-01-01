@@ -352,8 +352,11 @@ function createPalette(cityId: CityId, spec: StreetSpec, look: CityLook): Palett
       ...createRoadSurface(spec.road),
       normalMap: grain,
       normalScale: new THREE.Vector2(0.22, 0.22),
-      roughness: spec.road.roughness,
-      metalness: 0.04,
+      // Same reasoning as the lobby road: the ground comes down so the bodies on it separate, and the
+      // roughness comes down with it so the sun leaves a streak instead of a flat wash.
+      color: 0x9c9c9c,
+      roughness: Math.min(spec.road.roughness, 0.62),
+      metalness: 0.16,
     }),
     barrier: new THREE.MeshStandardMaterial({ map: createBarrierSurface(spec.barrier), roughness: 0.8, metalness: 0.05 }),
     facades: ([0, 1] as const).map((v) => {

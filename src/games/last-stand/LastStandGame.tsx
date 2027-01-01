@@ -1606,6 +1606,10 @@ export default function LastStandGame(props: GameShellProps) {
                       ))}
                     </div>
 
+                    {/* The four mode buttons are one grid row, not a wrapping flex line. At 360 the
+                        last one wrapped onto its own line and read as a different group; four columns
+                        that share the width keep them one row at every phone width. */}
+                    <div className="mode-row">
                     <button
                       type="button"
                       className={`hc-toggle ${hardcoreMode ? 'on' : ''}`}
@@ -1655,6 +1659,7 @@ export default function LastStandGame(props: GameShellProps) {
                       <Target size={13} />
                       <span>{isAr ? 'تحدي' : 'Daily'}</span>
                     </button>
+                    </div>
                   </div>
 
                   {lockedChapterNote !== null && (
