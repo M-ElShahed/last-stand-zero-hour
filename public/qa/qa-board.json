@@ -194,6 +194,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "175",
+          "title": "fix: what the review found in the stack",
+          "state": "review"
+        },
+        {
           "id": "174",
           "title": "feat: the hero's card hangs on every squad gate, big enough to read on the road",
           "state": "review"
