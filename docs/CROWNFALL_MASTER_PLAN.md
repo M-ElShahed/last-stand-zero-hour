@@ -99,7 +99,7 @@
 
 ### 0C. تنضيف
 - شيل الثكنات والفرسان الحلفاء (القرار 5).
-- **بيستنى لحد ما Last Stand يخلص** (لأنه بيلمس `src/game/perkOffer.ts` المشترك): رجّع خانة القدرات بطريقة PR #106: `src/game/perkOffer.ts`، والاختبار على شكل `scripts/test-perk-offer.mjs`.
+- **كان مستني Last Stand يخلص، وخلص** (لأنه بيلمس `src/game/perkOffer.ts` المشترك): رجّع خانة القدرات بطريقة PR #106: `src/game/perkOffer.ts`، والاختبار على شكل `scripts/test-perk-offer.mjs`.
 - قسم Crownfall في `docs/STATUS.md`.
 
 ---
