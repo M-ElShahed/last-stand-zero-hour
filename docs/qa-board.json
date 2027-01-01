@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T11:46:22Z",
+  "generatedAt": "2027-01-01T11:49:25Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "183",
+          "title": "feat: realistic weapon models",
+          "state": "merged"
+        },
         {
           "id": "180",
           "title": "fix: a pressed start answers at once, squadmates join without a freeze, and a status file",
@@ -279,18 +284,13 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "185",
-          "title": "fix: signed-in players always reach the Hall of Fame",
-          "state": "review"
-        },
-        {
-          "id": "183",
-          "title": "feat: realistic weapon models",
-          "state": "review"
-        },
-        {
           "id": "181",
           "title": "fix: no account write before a confirmed read, and none that lowers progress",
+          "state": "review"
+        },
+        {
+          "id": "185",
+          "title": "fix: signed-in players always reach the Hall of Fame",
           "state": "review"
         },
         {
