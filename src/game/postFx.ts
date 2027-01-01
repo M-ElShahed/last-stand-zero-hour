@@ -20,6 +20,18 @@ import type { GraphicsTier } from '../platform/graphicsSettings';
 /** The one switch. False renders exactly what the game rendered before this file existed. */
 export const POST_FX_ENABLED = true;
 
+/**
+ * The vignette, off by default and behind its own flag.
+ *
+ * It was measured and it failed the owner's rule: on the high tier at 390 it took the frame mean from
+ * 131.66 to 129.46, with 8.86% of the viewport more than 12 levels darker against 2.78% more than 12
+ * levels brighter. A vignette that dims a tenth of the frame to make the pass read is the darkening he
+ * rejected, and bloom alone is additive by construction and cannot fail that gate.
+ *
+ * So it stays here, off, for the day someone wants it with a brightness measurement attached.
+ */
+export const VIGNETTE_ENABLED = false;
+
 export interface PostFxSettings {
   enabled: boolean;
   /** How much light the bright end spills. 0 is none. */
@@ -45,10 +57,15 @@ const OFF: PostFxSettings = {
 
 export function postFxFor(tier: GraphicsTier): PostFxSettings {
   if (!POST_FX_ENABLED || tier === 'low') return OFF;
+  // Bloom only. The threshold is 0.86 of the tone-mapped value, which is where a muzzle flash, an
+  // emissive lamp head, a gold number and a visor sit and where the road, the sky and a lit building
+  // face do not - the first measurement showed a 0.78 threshold blooming the weapon and the armour into
+  // a haze, which is a bright frame rather than a lit one. Strength is up because a spill nobody can
+  // see is a cost with no benefit.
   if (tier === 'high') {
-    return { enabled: true, bloomStrength: 0.62, bloomRadius: 0.62, bloomThreshold: 0.78, vignette: 0.3, vignetteInner: 0.62 };
+    return { enabled: true, bloomStrength: 1.15, bloomRadius: 0.7, bloomThreshold: 0.86, vignette: VIGNETTE_ENABLED ? 0.3 : 0, vignetteInner: 0.62 };
   }
-  return { enabled: true, bloomStrength: 0.38, bloomRadius: 0.52, bloomThreshold: 0.84, vignette: 0.22, vignetteInner: 0.62 };
+  return { enabled: true, bloomStrength: 0.8, bloomRadius: 0.6, bloomThreshold: 0.9, vignette: VIGNETTE_ENABLED ? 0.22 : 0, vignetteInner: 0.62 };
 }
 
 /**

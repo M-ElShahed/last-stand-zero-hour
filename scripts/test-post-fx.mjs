@@ -4,7 +4,7 @@ import { loadTsGraph } from './lib-load-ts.mjs';
 import { readSource } from './lib-repo-source.mjs';
 
 const { mod } = await loadTsGraph('../src/game/postFx.ts');
-const { postFxFor, vignetteFactor, POST_FX_ENABLED, VIGNETTE_FRAGMENT } = mod;
+const { postFxFor, vignetteFactor, POST_FX_ENABLED, VIGNETTE_ENABLED, VIGNETTE_FRAGMENT } = mod;
 
 test('the low tier renders exactly what it rendered before this existed', () => {
   const low = postFxFor('low');
@@ -29,9 +29,17 @@ test('the higher the tier, the more light it spills - and never the other way ro
   assert.ok(high.bloomThreshold <= medium.bloomThreshold, 'high blooms from a lower threshold');
 });
 
-test('the middle of the frame is never darkened: the vignette is exactly zero inside the inner radius', () => {
+test('the vignette is off by default: the pass is bloom only', () => {
+  assert.equal(VIGNETTE_ENABLED, false, 'measured and failed the brightness gate - see the comment');
+  for (const tier of ['low', 'medium', 'high']) {
+    assert.equal(postFxFor(tier).vignette, 0, `${tier} must not darken anything`);
+  }
+});
+
+test('if the vignette is ever turned on, the middle of the frame is still untouched', () => {
   for (const tier of ['medium', 'high']) {
     const { vignette, vignetteInner } = postFxFor(tier);
+    if (vignette === 0) continue;
     assert.ok(vignette > 0, `${tier} has a vignette at all`);
     for (const radius of [0, 0.2, 0.4, vignetteInner]) {
       assert.equal(vignetteFactor(radius, vignette, vignetteInner), 0, `${tier}: radius ${radius} must be untouched`);
@@ -61,4 +69,12 @@ test('the engine renders through the chain only when there is one', async () => 
   assert.match(engine, /this\.postFx\?\.composer\.dispose\(\);\s*this\.postFx = null;/, 'dropping the tier drops the chain');
   assert.match(engine, /new OutputPass\(\)/, 'tone mapping and colour space come from the OutputPass, or the comparison is against a different curve');
   assert.match(engine, /this\.syncPostFx\(\);/, 'and it is rebuilt on resize and on a tier change');
+});
+
+test('bloom is strong enough to be seen, and only from genuinely bright pixels', () => {
+  const high = postFxFor('high');
+  const medium = postFxFor('medium');
+  assert.ok(high.bloomStrength >= 1, `a spill nobody can see is a cost with no benefit: ${high.bloomStrength}`);
+  assert.ok(high.bloomThreshold >= 0.85, `the road and the sky must stay out of it: ${high.bloomThreshold}`);
+  assert.ok(medium.bloomThreshold >= high.bloomThreshold, 'the weaker tier blooms from higher, not lower');
 });
