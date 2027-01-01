@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T12:51:35Z",
+  "generatedAt": "2027-01-01T13:29:34Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٩٠ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٨٧ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "190",
+          "title": "look: the grade reaches the frame, the road comes down, and the mode row fits at 360",
+          "state": "merged"
+        },
+        {
           "id": "188",
           "title": "save: make the pre-account run queue a tested module",
           "state": "merged"
@@ -98,6 +103,16 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "191",
+          "title": "feat: the campaign map is Africa, with each city next door to the last",
+          "state": "review"
+        },
+        {
+          "id": "189",
+          "title": "heroes: a page per hero, with his perk and the numbers the fight uses",
+          "state": "review"
+        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
