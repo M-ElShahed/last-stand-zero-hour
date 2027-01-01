@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T16:52:24Z",
+  "generatedAt": "2027-01-01T18:08:53Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,26 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "210",
+          "title": "feat(crownfall): Wave 1 slice - stage 1 in the new look and controls",
+          "state": "merged"
+        },
+        {
+          "id": "207",
+          "title": "feat(crownfall): the perk picker comes back as a Royal Boon chip",
+          "state": "merged"
+        },
+        {
+          "id": "196",
+          "title": "feat(crownfall): Wave 0 — horde renderer, balance file + wave sim, hero alone",
+          "state": "merged"
+        },
+        {
+          "id": "192",
+          "title": "docs: Crownfall master plan (v1)",
+          "state": "merged"
+        },
+        {
           "id": "208",
           "title": "fix: one place draws a frame, so an effect cannot silently miss two of them",
           "state": "merged"
@@ -144,33 +164,8 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "210",
-          "title": "feat(crownfall): Wave 1 slice - stage 1 in the new look and controls",
-          "state": "review"
-        },
-        {
-          "id": "209",
-          "title": "look: the lamp heads get their own material, so a threshold has something to separate",
-          "state": "review"
-        },
-        {
-          "id": "207",
-          "title": "feat(crownfall): the perk picker comes back as a Royal Boon chip",
-          "state": "review"
-        },
-        {
-          "id": "196",
-          "title": "feat(crownfall): Wave 0 — horde renderer, balance file + wave sim, hero alone",
-          "state": "review"
-        },
-        {
           "id": "205",
           "title": "look: a kill flinches the frame, and never as hard as an ultimate (lever B, part 1)",
-          "state": "review"
-        },
-        {
-          "id": "192",
-          "title": "docs: Crownfall master plan (v1)",
           "state": "review"
         },
         {
