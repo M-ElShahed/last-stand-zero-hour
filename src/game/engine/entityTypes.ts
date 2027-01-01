@@ -40,6 +40,10 @@ export interface ZombieEntity {
   ambushArmored?: boolean;
   // Boss enrage & phase tracking
   bossAge?: number;
+  /** Seconds to the next footfall while it walks on. */
+  bossStepTimer?: number;
+  /** Set once it has reached its standoff and hit the ground. */
+  bossArrived?: boolean;
   bossEnraged?: boolean;
   bossPatternToggle?: number;
   bossPhase?: 1 | 2 | 3;

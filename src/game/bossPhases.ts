@@ -179,10 +179,13 @@ export interface BossPhaseFloorInfo {
 }
 
 /**
- * Prevents high-DPS / burst weapons from skipping a Liberation Boss phase before it
+ * Prevents high-DPS / burst weapons from skipping a boss phase before it
  * completes one full smash cycle (`spec.smashIntervalSec`). While locked, HP is held
  * just above the next phase boundary (or 1 HP in Phase 3) so the player experiences
  * every phase and its telegraphed attacks cleanly.
+ *
+ * The Liberation Boss holds every phase. Every other boss holds only its first, so it gets one attack
+ * in and is seen before it can die, and after that a strong squad is as fast as it deserves to be.
  */
 export function getBossPhaseFloorHp(
   kind: BossKind,
@@ -192,7 +195,7 @@ export function getBossPhaseFloorHp(
 ): BossPhaseFloorInfo {
   const specs = BOSS_PHASES[kind];
   const spec = specs.find((s) => s.phase === phase) ?? specs[specs.length - 1];
-  if (kind !== 'liberation' || phaseElapsedSec >= spec.smashIntervalSec) {
+  if ((kind !== 'liberation' && phase > 1) || phaseElapsedSec >= spec.smashIntervalSec) {
     return { locked: false, floorHp: 0, spec, nextPhase: null };
   }
   const safeMax = Math.max(1, maxHp);

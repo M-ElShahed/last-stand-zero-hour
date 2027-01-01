@@ -301,3 +301,15 @@ test('the campaign boss tables keep their escorts', () => {
   assert.deepEqual(liberation, ['none', 'runners', 'shielder'], 'the chapter boss brings runners, then a shielder');
   assert.deepEqual(sector, ['none', 'none'], 'a sector boss brings nobody, which is what made endless need its own table');
 });
+
+test('no boss can be killed before its first attack, however hard it is hit', () => {
+  // A strong account killed the mid-chapter boss before it reached the squad.
+  for (const kind of ['sector', 'mini', 'main']) {
+    const first = bossPhases.BOSS_PHASES[kind][0];
+    const hit = (phase, phaseElapsedSec) =>
+      bossPhases.applyBossDamageWithPhaseFloor({ kind, phase, currentHp: 1000, maxHp: 1000, rawDamage: 1e6, phaseElapsedSec });
+    assert.equal(hit(1, first.smashIntervalSec - 0.1).nextHp, 501, `${kind} holds at half until it has attacked`);
+    assert.ok(hit(1, first.smashIntervalSec).nextHp <= 0, `${kind} is not held after that`);
+    assert.ok(hit(2, 0).nextHp <= 0, `${kind} has no second hold, so a strong squad stays fast`);
+  }
+});
