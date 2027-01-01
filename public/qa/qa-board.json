@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T12:26:52Z",
+  "generatedAt": "2027-01-01T12:37:21Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -77,6 +77,11 @@
       "hint": "مدموج، مستني النشر",
       "items": [
         {
+          "id": "187",
+          "title": "qa: the wall analysis asks the game what it pays",
+          "state": "merged"
+        },
+        {
           "id": "186",
           "title": "qa: the deploy record follows the game to Workers, and three cards leave the owner's queue",
           "state": "merged"
@@ -88,11 +93,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "187",
-          "title": "qa: the wall analysis asks the game what it pays",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
