@@ -124,18 +124,13 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "201",
-          "title": "light: the daylight backdrop goes cooler and brighter, not darker (lever 2)",
-          "state": "review"
-        },
-        {
           "id": "200",
           "title": "light: the daylight sun comes off the camera axis, at the same strength (lever 4)",
           "state": "review"
         },
         {
-          "id": "199",
-          "title": "light: the painted contact shadow follows the time of day (lever 1 of 3)",
+          "id": "201",
+          "title": "light: the daylight backdrop goes cooler and brighter, not darker (lever 2)",
           "state": "review"
         },
         {
