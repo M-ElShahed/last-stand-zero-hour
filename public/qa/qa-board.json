@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T11:49:25Z",
+  "generatedAt": "2027-01-01T11:54:58Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "182",
+          "title": "fix: an unreachable server no longer looks like a new player",
+          "state": "merged"
+        },
         {
           "id": "183",
           "title": "feat: realistic weapon models",
@@ -284,23 +289,18 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "181",
-          "title": "fix: no account write before a confirmed read, and none that lowers progress",
-          "state": "review"
-        },
-        {
           "id": "185",
           "title": "fix: signed-in players always reach the Hall of Fame",
           "state": "review"
         },
         {
-          "id": "184",
-          "title": "fix: a squad gate shows the number it applies",
+          "id": "181",
+          "title": "fix: no account write before a confirmed read, and none that lowers progress",
           "state": "review"
         },
         {
-          "id": "182",
-          "title": "fix: an unreachable server no longer looks like a new player",
+          "id": "184",
+          "title": "fix: a squad gate shows the number it applies",
           "state": "review"
         },
         {
