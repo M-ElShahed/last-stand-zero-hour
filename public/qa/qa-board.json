@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٧ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٧٦ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -128,6 +128,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "203",
+          "title": "fix: a claim right after signing in is saved",
+          "state": "review"
+        },
         {
           "id": "202",
           "title": "lobby: stand on the player's street from the first frame, not 220ms later",
