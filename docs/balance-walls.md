@@ -66,3 +66,17 @@ So the campaign is clearable at today's prices and no stage-1 payout change is n
 number worth knowing is the other one: a full campaign clear pays 31,630 gold against 64,293 of gold
 sinks - about two clears to buy and max everything. That is a progression length, not a wall, and it
 is a design call rather than a defect.
+
+## Damage is not survival
+
+The table answers one question - can the player put out enough damage inside the clock - and it must
+never be read as an answer to the other one, whether they can stay alive.
+
+The gap between the two is the whole game. Stage 13 affords 709 DPS against 186 demanded, a 3.8x
+margin, and the bot still died there three times to the charger, twice before the boss was even in
+front of it. That is the shape the game is meant to have: the player loses to their own hands, not to
+a grind.
+
+So every future balance question gets asked twice, against damage and against survival, with
+different evidence. A damage model cannot answer a survival question, and the reverse is just as
+true: this table would have called stage 13 the easiest stage in the game.
