@@ -177,3 +177,86 @@ test('a held finger and the skill buttons both count as playing', async () => {
     assert.match(body, /this\.lastInputAt = this\.runTime;/, `${action} does not count as input`);
   }
 });
+
+test('lifting one of two fingers hands the drag over instead of ending it', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+
+  // The Endless idle gate reads `dragging`. A single boolean is disarmed by a second finger leaving,
+  // which freezes the whole run under a player who is still touching the screen.
+  assert.match(
+    engine,
+    /private readonly pointersDown = new Map<number, number>\(\)/,
+    'dragging is a single flag again; a second finger lifting will disarm a live drag'
+  );
+
+  const upStart = engine.indexOf('const onPointerUp = (e: PointerEvent) => {');
+  assert.ok(upStart > 0, 'onPointerUp moved; this test no longer knows where to look');
+  const upBody = engine.slice(upStart, upStart + 900);
+  assert.match(upBody, /this\.pointersDown\.delete\(e\.pointerId\)/, 'pointerup does not remove the pointer that lifted');
+  assert.match(
+    upBody,
+    /this\.pointersDown\.keys\(\)\.next\(\)/,
+    'pointerup ends the drag instead of handing it to a finger that is still down'
+  );
+
+  // Neither of these delivers a pointerup, so a drag held across them would never end.
+  assert.ok(
+    engine.includes("window.addEventListener('blur', releaseAllPointers)"),
+    'a window that loses focus mid-drag leaves the pointer down for ever'
+  );
+  assert.ok(
+    engine.includes("document.addEventListener('visibilitychange', onVisibilityChange)"),
+    'a hidden tab never delivers pointerup'
+  );
+});
+
+test('a pointer left over from a previous run cannot keep the gate open', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+
+  // A run can end with a finger down, and the listeners go with the run. An id left in the set would
+  // make the next run start with `dragging` true and no finger, and the gate would never close.
+  const start = engine.indexOf('public startRun(params: {');
+  assert.ok(start > 0, 'startRun moved; this test no longer knows where to look');
+  assert.match(engine.slice(start, start + 4000), /this\.forgetPointers\?\.\(\)/, 'a new run does not reset the pointer state');
+
+  const end = engine.indexOf('this.runEnded = true;');
+  assert.ok(end > 0, 'the run end moved; this test no longer knows where to look');
+  assert.match(engine.slice(end, end + 120), /this\.forgetPointers\?\.\(\)/, 'a finished run does not reset the pointer state');
+
+  // Only a pointer this engine dropped may come back from movement. A finger sliding off a HUD button
+  // must not be adopted as a drag and steer the player.
+  const move = engine.indexOf('const onPointerMove = (e: PointerEvent) => {');
+  assert.ok(move > 0, 'onPointerMove moved');
+  assert.match(engine.slice(move, move + 700), /!this\.droppedPointers\.has\(e\.pointerId\)/, 'any finger moving can be adopted as a drag');
+});
+
+/**
+ * The thumb on the skill buttons. A press there must never take the steering role, and a press on the
+ * road must. That is a property of where the listener is bound: `bindInputs` binds pointerdown to the
+ * renderer's canvas, which is a sibling of the HUD, so a button press never enters `pointersDown` and
+ * the handover can only ever pick a finger that went down on the road. This test guards the binding,
+ * because moving it to `window` would quietly make every HUD press a steering finger.
+ */
+test('a finger on a HUD control cannot inherit the steering role, and a finger on the road can', async () => {
+  const { readSource } = await import('./lib-repo-source.mjs');
+  const engine = await readSource('src/game/GameEngine.ts');
+  const bind = engine.slice(engine.indexOf('private bindInputs(): void {'), engine.indexOf('this.cleanupListeners = () => {'));
+  assert.ok(bind.length > 0, 'bindInputs moved; this test no longer knows where to look');
+  assert.match(bind, /const dom = this\.renderer\.domElement;/, 'the input surface is no longer the canvas');
+  assert.match(bind, /dom\.addEventListener\('pointerdown', onPointerDown\);/, 'pointerdown is not bound to the canvas');
+  assert.doesNotMatch(bind, /window\.addEventListener\('pointerdown'/, 'pointerdown on window would let a HUD press steer');
+  assert.doesNotMatch(bind, /document\.addEventListener\('pointerdown'/, 'pointerdown on document would let a HUD press steer');
+  // The only two places a pointer may enter the set: its own pointerdown on the canvas, or a pointer
+  // this engine dropped coming back from its own movement.
+  // Every write to the set lives in one of the two handlers: the press on the road, or a move that
+  // re-adopts a pointer this engine itself dropped. Nothing else may put a finger into it.
+  const down = engine.slice(engine.indexOf('const onPointerDown = (e: PointerEvent) => {'), engine.indexOf('const onPointerMove = (e: PointerEvent) => {'));
+  const move = engine.slice(engine.indexOf('const onPointerMove = (e: PointerEvent) => {'), engine.indexOf('const onPointerUp = (e: PointerEvent) => {'));
+  const writes = (engine.match(/this\.pointersDown\.set\(/g) || []).length;
+  const inHandlers = (down.match(/this\.pointersDown\.set\(/g) || []).length + (move.match(/this\.pointersDown\.set\(/g) || []).length;
+  assert.equal(writes, inHandlers, 'a pointer enters the set from somewhere other than the two handlers');
+  assert.match(down, /this\.pointersDown\.set\(e\.pointerId, e\.clientX\);/, 'pointerdown no longer registers the finger');
+  assert.match(engine, /if \(e\.buttons === 0 \|\| !this\.droppedPointers\.has\(e\.pointerId\)\) return;/, 'the movement path no longer refuses a pointer the engine never dropped');
+});

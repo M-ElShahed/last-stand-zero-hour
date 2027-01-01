@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T00:14:30Z",
+  "generatedAt": "2027-01-01T08:10:25Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٨ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٥٧ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "171",
+          "title": "Endless idle: one drag per pointer, not one flag for all of them",
+          "state": "merged"
+        },
         {
           "id": "163",
           "title": "Zombies: a body and a walk for every kind",
@@ -193,6 +198,66 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "176",
+          "title": "fix: memory between runs, one hero joining twice, and stars after many losses",
+          "state": "review"
+        },
+        {
+          "id": "173",
+          "title": "Input: a finger that never went down on the road cannot take the steering role",
+          "state": "review"
+        },
+        {
+          "id": "172",
+          "title": "Lobby and run boundary: release the rig instead of dropping it",
+          "state": "review"
+        },
+        {
+          "id": "175",
+          "title": "fix: what the review found in the stack",
+          "state": "review"
+        },
+        {
+          "id": "174",
+          "title": "feat: the hero's picture on every squad gate, big enough to read on the road",
+          "state": "review"
+        },
+        {
+          "id": "165",
+          "title": "feat: real explosions, readable road warnings and new gates",
+          "state": "review"
+        },
+        {
+          "id": "164",
+          "title": "feat: events inside the run, and a fair difficulty curve",
+          "state": "review"
+        },
+        {
+          "id": "170",
+          "title": "feat: a daily challenge everybody plays the same, and a result to send a friend",
+          "state": "review"
+        },
+        {
+          "id": "169",
+          "title": "fix: boss bar, Safari's hidden button row and slow-phone runs",
+          "state": "review"
+        },
+        {
+          "id": "168",
+          "title": "feat: the lobby stands on the street you are about to fight for",
+          "state": "review"
+        },
+        {
+          "id": "167",
+          "title": "feat: a card for every hero, on the gate that offers them",
+          "state": "review"
+        },
+        {
+          "id": "166",
+          "title": "feat: a clear view in a run",
+          "state": "review"
+        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",

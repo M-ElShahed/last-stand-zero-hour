@@ -56,4 +56,42 @@ export function disposeTransientRoot(
   );
 }
 
-
+/**
+ * Releases one humanoid rig: its skeletons, its own geometries and its own materials.
+ *
+ * Textures are deliberately left alone. Every texture a rig draws with is shared with the cached
+ * model template or with a sibling rig, so disposing one here does not free anything - it forces
+ * the next rig to re-upload the same image, which is why an earlier version of this cleanup
+ * disposed the rig's textures and measured the texture count going up instead of down.
+ *
+ * The skeleton is the part that is not shared. `THREE.Skeleton` allocates a bone texture on first
+ * draw, one per skinned mesh, and nothing else owns it; without `skeleton.dispose()` each rebuilt
+ * lobby rig leaves two of them behind, which is the two-textures-per-rebuild the lobby leak
+ * measured after the geometry half was already closed.
+ */
+export function disposeHumanoidRig(
+  root: THREE.Object3D,
+  protectedGeometries: Set<THREE.BufferGeometry>,
+  protectedMaterials: Set<THREE.Material>
+): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+  root.traverse((object) => {
+    const skinned = object as THREE.SkinnedMesh;
+    if (skinned.isSkinnedMesh && skinned.skeleton) {
+      skinned.skeleton.dispose();
+    }
+    const drawable = object as THREE.Mesh;
+    if (!drawable.isMesh) return;
+    if (drawable.geometry && !protectedGeometries.has(drawable.geometry) && !disposedGeometries.has(drawable.geometry)) {
+      drawable.geometry.dispose();
+      disposedGeometries.add(drawable.geometry);
+    }
+    const materials = Array.isArray(drawable.material) ? drawable.material : [drawable.material];
+    for (const material of materials) {
+      if (!material || protectedMaterials.has(material) || disposedMaterials.has(material)) continue;
+      material.dispose();
+      disposedMaterials.add(material);
+    }
+  });
+}
