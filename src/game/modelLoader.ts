@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { retargetRotationClip } from './retarget';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { HeroId } from './data';
+import { dressHero } from './heroGear';
 
 export interface LoadedModelAsset {
   scene: THREE.Object3D;
@@ -60,9 +61,11 @@ const HERO_ASSET_CONFIGS: Record<HeroId, HeroAssetConfig> = {
     externalAnimUrls: ['/models/rpm_idle.glb', '/models/rpm_run.glb'],
   },
   tarek: {
-    url: '/models/hero_tarek.glb',
+    // The soldier's body, in his own colours, helmet and heavy plates. `hero_tarek.glb` is an
+    // untextured mannequin: it stays only as the source of the zombies' walk and run clips.
+    url: '/models/soldier.glb',
     targetHeight: 1.92,
-    facingRotY: Math.PI, // Xbot natively faces +Z -> rotate to -Z
+    facingRotY: 0,
   },
   sara: {
     url: '/models/hero_sara.glb',
@@ -218,8 +221,7 @@ class ModelAssetStore {
           .catch(() => null)
       )
     ).then((list) => list.filter((x) => x !== null) as Array<{ scene: THREE.Object3D; clips: THREE.AnimationClip[] }>);
-    const steps: Array<() => Promise<void>> = [
-      ...zombieOrder.map((key) => () =>
+    const zombieStep = (key: ZombieVariantKey) => () =>
         Promise.all([this.loadNormalized(ZOMBIE_VARIANT_URLS[key], 1.86, 0), locomotion]).then(([asset, sources]) => {
           const own = normalizeClipNames(asset.animations);
           // The walker ships its own locomotion and keeps it; the four new bodies borrow what they
@@ -237,9 +239,12 @@ class ModelAssetStore {
           const merged = [...own, ...borrowed.filter((c) => !own.some((o) => o.name === c.name))];
           this.zombies[key] = { ...asset, animations: merged };
           if (key === 'walker') this.zombie = this.zombies[key] ?? null;
-        })
-      ),
+        });
+    // The two bodies every opening wave is made of, then the squad, then the bodies that come later.
+    const steps: Array<() => Promise<void>> = [
+      ...zombieOrder.slice(0, 2).map(zombieStep),
       ...heroes.map((h) => () => this.ensureHeroLoaded(h)),
+      ...zombieOrder.slice(2).map(zombieStep),
       ...propIds.map((id) => () => {
         const cfg = PROP_ASSET_CONFIGS[id];
         return this.loadNormalized(cfg.url, cfg.targetHeight, cfg.facingRotY).then((a) => {
@@ -292,6 +297,11 @@ class ModelAssetStore {
       .then(([asset, extAnims]) => {
         if (extAnims.length > 0) {
           asset.animations = extAnims;
+        }
+        try {
+          dressHero(heroId, asset.scene, asset.height);
+        } catch (err) {
+          console.warn(`Hero kit skipped for ${heroId}:`, err);
         }
         this.heroes[heroId] = asset;
       })
