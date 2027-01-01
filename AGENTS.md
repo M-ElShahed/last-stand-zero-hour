@@ -4,6 +4,7 @@ The project rules come first. Where they and the Ponytail rules below disagree, 
 
 ## Project rules
 
+- **Start every new chat with `docs/STATUS.md`**, after a `git fetch`, from `origin/main` (`git show origin/main:docs/STATUS.md`): it holds the owner's decisions, the plan in order and what is still open. Update it in the same PR as the work that changes it.
 - **How the game looks and feels is the product, not extra code.** The Ponytail rules govern how code is written, never how much art there is. Do not remove, flatten or merge models, textures, lighting, effects, animation or the differences between cities, heroes and zombies to make a diff smaller. Reach the look that was asked for, then write it with the least code.
 - Performance work on phones is needed work, not over-engineering. So is any test that `npm run test:all` runs: do not delete or weaken one to shorten a change.
 - If the Ponytail rules made a result worse (a poorer look, a missing case, a bug from a shortcut), tell the owner plainly in your reply and in the PR, and name the rule.

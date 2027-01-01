@@ -1017,6 +1017,12 @@ export class GameEngine {
 
     // Compile all skinned & PBR shaders up front before first combat frame
     this.renderer.compile(this.scene, this.camera);
+    // Compiling sends no textures or meshes to the GPU; only drawing does. Without this, each squadmate
+    // stopped the game on the frame they joined. The scissor keeps the draw to one pixel.
+    this.renderer.setScissorTest(true);
+    this.renderer.setScissor(0, 0, 1, 1);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setScissorTest(false);
 
     // Hide pooled squadmates & zombies immediately so they pop in at 0ms cost
     for (const sq of this.squadPool) {
