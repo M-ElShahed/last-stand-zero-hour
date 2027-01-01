@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T00:12:47Z",
+  "generatedAt": "2027-01-01T00:14:30Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "163",
+          "title": "Zombies: a body and a walk for every kind",
+          "state": "merged"
+        },
         {
           "id": "161",
           "title": "Five heroes in real kit, each with a silhouette of their own",
@@ -188,11 +193,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "163",
-          "title": "Zombies: a body and a walk for every kind",
-          "state": "review"
-        },
         {
           "id": "116",
           "title": "feat(env): a generated tile for the surfaces that were one flat colour",
