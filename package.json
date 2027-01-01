@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
     "start": "node server.js",
+    "deploy": "npm run build && npx wrangler@4 deploy",
     "test:anticheat": "node --test scripts/test-anticheat.mjs",
     "test:tactical": "node --test scripts/test-tactical-director.mjs",
     "test:gates": "node --test scripts/test-gate-collision.mjs",
@@ -99,6 +100,9 @@
     "test:run-events": "node --test scripts/test-run-events.mjs",
     "test:hero-kit": "node --test scripts/test-hero-kit.mjs",
     "test:boss-presentation": "node --test scripts/test-boss-presentation.mjs"
+  },
+  "overrides": {
+    "iconv-lite": "^0.6.3"
   },
   "dependencies": {
     "express": "^4.21.2",

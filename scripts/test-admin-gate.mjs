@@ -16,7 +16,7 @@ import { isOwnerAccount } from '../src/platform/adminGate.js';
  */
 
 const OWNER_UID = 'cvkMK0qNNHVh5txQNqObw3pcgkE2';
-const source = await readSource('../server.js');
+const source = await readSource('../server/api.js');
 
 test('the owner account is an admin', () => {
   assert.equal(isOwnerAccount(OWNER_UID, { localId: OWNER_UID }), true);
@@ -80,7 +80,7 @@ test('the admin verdict expires, and the window is bounded', () => {
 test('the server uses this function rather than its own comparison', () => {
   assert.match(
     source,
-    /import \{ isOwnerAccount \} from '\.\/src\/platform\/adminGate\.js';/,
+    /import \{ isOwnerAccount \} from '\.\.\/src\/platform\/adminGate\.js';/,
     'the server must import the tested function'
   );
   assert.match(source, /isAdmin = isOwnerAccount\(ADMIN_UID, account\);/, 'and decide with it');
