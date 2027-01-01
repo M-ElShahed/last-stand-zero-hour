@@ -43,6 +43,7 @@ import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, t
 import { CF_PAD_STAND_RADIUS, stepPadStand, type CfPadStand } from './build';
 import { CF_CAMERA_FOV, cfCameraPose } from './camera';
 import { HordeRenderer, buildGoblinGeometry } from './horde';
+import { buildMeadow, type CfMeadow } from './meadow';
 
 /** How near the hero must walk for dropped gold to fly to them. */
 const CF_COIN_MAGNET_RADIUS = 3.2;
@@ -538,6 +539,7 @@ export class CrownfallEngine {
   private enemies: CfEnemy[] = [];
   /** Foot-soldier kinds drawn as one instanced goblin column each, not one skinned model per enemy. */
   private hordes = new Map<EnemyKind, HordeRenderer>();
+  private meadow: CfMeadow | null = null;
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
@@ -611,7 +613,8 @@ export class CrownfallEngine {
       window.matchMedia('(max-width: 768px)').matches ||
       (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
     const pixelRatioCap = isLowPowerDevice ? 1.5 : 2.0;
-    const shadowMapSize = isLowPowerDevice ? 1024 : 2048;
+    // 2048 on phones too: the shadow box below now hugs the field, and at 1024 every shadow was a blur.
+    const shadowMapSize = 2048;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -669,17 +672,26 @@ export class CrownfallEngine {
     container.style.touchAction = 'none';
     container.appendChild(el);
 
-    const hemi = new THREE.HemisphereLight(0xe0f5ff, 0x3f6212, 1.1);
+    // Sunny afternoon: a cool sky fill, warm bounce from the grass, and a warm sun from the side so
+    // every tree, tower and goblin throws a readable shadow across the meadow.
+    const hemi = new THREE.HemisphereLight(0xd6ecff, 0x5d7f2a, 1.05);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff4d6, 2.25);
-    sun.position.set(12, 24, 15);
+    const sun = new THREE.DirectionalLight(0xffe6bf, 2.5);
+    sun.position.set(-14, 24, 6);
+    sun.target.position.set(0, 0, -5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
-    sun.shadow.camera.left = -20;
-    sun.shadow.camera.right = 20;
-    sun.shadow.camera.top = 24;
-    sun.shadow.camera.bottom = -24;
-    this.scene.add(sun);
+    // The box hugs the playing field (and the lobby dais at the origin), so the map's texels go to
+    // what the camera sees.
+    sun.shadow.camera.left = -17;
+    sun.shadow.camera.right = 17;
+    sun.shadow.camera.top = 21;
+    sun.shadow.camera.bottom = -21;
+    sun.shadow.camera.near = 4;
+    sun.shadow.camera.far = 70;
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.bias = -0.0004;
+    this.scene.add(sun, sun.target);
 
     this.buildLobbyBackdrop();
     this.scene.add(this.lobbyGroup);
@@ -1005,6 +1017,8 @@ export class CrownfallEngine {
     // The tree walk above freed geometry and material; the instance buffers need the mesh's own dispose.
     for (const horde of this.hordes.values()) horde.mesh.dispose();
     this.hordes.clear();
+    this.meadow?.group.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
+    this.meadow = null;
     this.arrows = [];
     this.coins = [];
     this.particles = [];
@@ -1202,6 +1216,9 @@ export class CrownfallEngine {
       group.rotation.y = x * 2.1 + z;
       this.combatGroup.add(group);
     }
+
+    this.meadow = buildMeadow(this.mapLayout, kingdom.groundHex);
+    this.combatGroup.add(this.meadow.group);
 
     // Small kingdom pennants make the keep approach feel inhabited.
     const bannerPoleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.35 });
@@ -2595,6 +2612,7 @@ export class CrownfallEngine {
       horde.update(nowSec);
       horde.flush();
     }
+    this.meadow?.update(nowSec);
 
     // 8. Gold on the ground: it waits for the hero to walk near, then flies in. Gold left
     // lying a while flies in by itself, so no kill's gold is ever lost, only slower.

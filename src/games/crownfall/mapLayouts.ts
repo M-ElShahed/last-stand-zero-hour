@@ -419,6 +419,13 @@ function buildLayout(stage: number): CfMapLayout {
 
 const LAYOUT_CACHE = new Map<number, CfMapLayout>();
 
+/** True when a ground spot is off every road (by `margin` past its edge), off the pads and out of the courtyard. */
+export function cfGroundIsFree(layout: CfMapLayout, x: number, z: number, margin = 0.3): boolean {
+  if (!clearOfLanes(x, z, layout.lanes, margin)) return false;
+  if (layout.pads.some((pad) => Math.abs(pad.x - x) < 1.25 && Math.abs(pad.z - z) < 1.25)) return false;
+  return Math.hypot(layout.keep.x - x, layout.keep.z - z) > layout.plazaRadius + 0.6;
+}
+
 export function getCfMapLayout(stage: number): CfMapLayout {
   const key = Math.max(1, Math.floor(stage) || 1);
   const cached = LAYOUT_CACHE.get(key);
