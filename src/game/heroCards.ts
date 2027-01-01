@@ -6,6 +6,17 @@ import type { HeroId } from './data';
  */
 export const heroCardUrl = (id: HeroId | string): string => `/assets/heroes/${id}.webp`;
 
+const SHORT_NAMES: Record<HeroId, { en: string; ar: string }> = {
+  marcus: { en: 'Marcus', ar: 'ماركوس' },
+  elena: { en: 'Elena', ar: 'إيلينا' },
+  tarek: { en: 'Tarek', ar: 'طارق' },
+  sara: { en: 'Sara', ar: 'سارة' },
+  nour: { en: 'Nour', ar: 'نور' },
+};
+
+/** The name that fits on a card. */
+export const heroShortName = (id: HeroId, isAr: boolean): string => SHORT_NAMES[id][isAr ? 'ar' : 'en'];
+
 const images = new Map<string, HTMLImageElement>();
 
 /** The picture once it has arrived, else null. `onReady` runs if it arrives after this call. */

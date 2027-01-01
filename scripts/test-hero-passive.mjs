@@ -137,8 +137,8 @@ test('a long trait line shrinks to fit instead of running into the frame', () =>
   // Shihab's capture: "+30% damage vs specialists" reached the gate's side border at the old 22px
   // floor. The fitted-font helper steps the size down until the line fits; the floor is what decides
   // whether it can.
-  // The sign is 384px across where the old panel was 256px, so 23 here is the old 15 on the road.
-  assert.match(engine, /ctx\.font = fittedFont\(subText, 38, portrait \? 17 : 23\);/, 'the trait line may shrink to fit');
+  // Beside the hero's card the trait takes two lines, each fitted on its own.
+  assert.match(engine, /ctx\.font = fittedFont\(line, 30, 16\);/, 'the trait line may shrink to fit');
   assert.doesNotMatch(engine, /fittedFont\(subText, 25, 22\)/, 'the old floor is gone, not shadowed');
 });
 

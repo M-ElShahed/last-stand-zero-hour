@@ -90,7 +90,7 @@ test('the panel draws the bar from the charge, and redraws it when charge lands'
   // depends on the weapon's fire rate, so an M4 needed eleven pulls where the bar drew three pips. The
   // bar is the charge now, which is the only version that cannot disagree with what the player did.
   assert.match(engine, /const target = gateChargeFill\(gate\.chargeStart, gate\.value, ceiling\);/, 'the bar does not come from the charge');
-  assert.match(engine, /const barWidth = canvas\.width - 56;/, 'the bar has a drawn width');
+  assert.match(engine, /const barWidth = canvas\.width - barLeft - \(card \? 18 : 28\);/, 'the bar has a drawn width');
   assert.match(engine, /ctx\.fillRect\(barLeft, barTop, filledWidth, barHeight\);/, 'nothing fills the bar');
   assert.match(
     engine,
@@ -111,7 +111,7 @@ test('the big label is drawn once, with no shadow doubling it', () => {
   const sign = engine.slice(engine.indexOf('private redrawGateCanvas('), engine.indexOf('private createBarrel('));
   assert.ok(sign.length > 1000, 'the sign painter moved');
   assert.doesNotMatch(sign, /shadowBlur|shadowColor/, 'no shadow behind the label');
-  const draws = (engine.match(/ctx\.fillText\(bigText/g) ?? []).length;
+  const draws = (engine.match(/ctx\.fillText\(headline/g) ?? []).length;
   assert.equal(draws, 1, 'the big number is filled exactly once');
 });
 

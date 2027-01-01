@@ -115,7 +115,8 @@ import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSe
 import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
 import { explosionHits } from './combatMath';
 import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
-import { heroCardImage } from './heroCards';
+import { heroCardImage, heroShortName } from './heroCards';
+import { buildGateCard, GATE_CARD_TEXT_LEFT } from './engine/GateCard';
 import { LobbyStreet } from './engine/LobbyStreet';
 import { RunEventSystem } from './engine/RunEventSystem';
 import { BlastEffects } from './engine/BlastEffects';
@@ -1277,15 +1278,19 @@ export class GameEngine {
     this.bossEntity = null;
   }
 
+  /** Who joins next when no hero was asked for by name. */
+  private nextSquadmate(): HeroDef {
+    const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [this.currentHero];
+    const active = new Set(this.squadRigs.map((r) => this.squadRigHero.get(r)));
+    return roster.find((h) => !active.has(h.id)) ?? roster[this.squadHeroCursor % roster.length];
+  }
+
   /**
    * Zero-stutter pooled squadmate activation (0ms frame cost — no cloning or shader compile!)
    */
   private addSquadmate(preferredHeroId?: string): void {
     if (this.squadRigs.length >= 4) return;
-    const roster = this.squadHeroDefs.length > 0 ? this.squadHeroDefs : [this.currentHero];
-    const preferred = preferredHeroId ? roster.find((h) => h.id === preferredHeroId) : undefined;
-    const activeIds = new Set(this.squadRigs.map((r) => this.squadRigHero.get(r)));
-    const hero = preferred ?? roster.find((h) => !activeIds.has(h.id)) ?? roster[this.squadHeroCursor % roster.length];
+    const hero = this.squadHeroDefs.find((h) => h.id === preferredHeroId) ?? this.nextSquadmate();
     this.squadHeroCursor += 1;
     // Reuse only a rig built for this same hero, so a squadmate keeps its silhouette
     // across deaths instead of turning into whoever was pooled first.
@@ -1684,6 +1689,8 @@ export class GameEngine {
           this.currentWeapon.pellets
       );
     }
+    // Whoever is on the card is who joins. A full squad gets damage instead, so there is nobody to show.
+    const cardHeroId = heroOffer?.heroId ?? (kind === 'squad' && this.squadRigs.length < 4 ? this.nextSquadmate().id : undefined);
     const gate: GateEntity = {
       id: this.nextEntityId++,
       pairId,
@@ -1697,6 +1704,8 @@ export class GameEngine {
       value: initVal,
       chargeStart: initVal,
       heroId: heroOffer ? heroOffer.heroId : undefined,
+      cardHeroId,
+      card: cardHeroId ? buildGateCard(group, cardHeroId, topGlowMat) : undefined,
       lockHp: heroOffer ? heroOffer.lockHp : undefined,
       lockMaxHp: heroOffer ? heroOffer.lockHp : undefined,
       step,
@@ -1727,15 +1736,10 @@ export class GameEngine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
 
-    // A recruit gate is the hero's card: their picture on the left, their name and perk beside it.
-    const portrait = gate.heroId
-      ? heroCardImage(gate.heroId, () => {
-          if (this.gates.includes(gate) && !gate.triggered) this.redrawGateCanvas(gate);
-        })
-      : null;
-    if (portrait) ctx.drawImage(portrait, 52, 44, 306, 316, 9, 9, 118, 122);
-    const textLeft = portrait ? 134 : 0;
-    const textX = (textLeft + canvas.width) / 2;
+    // A squad gate carries the card of who joins, and its lettering keeps to the right of it.
+    const card = gate.card;
+    const textLeft = card ? GATE_CARD_TEXT_LEFT : 0;
+    const textX = (textLeft + canvas.width - (card ? 12 : 0)) / 2;
 
     const isAr = this.language === 'ar';
     let bigText = `${value >= 0 ? '+' : ''}${value}%`;
@@ -1771,10 +1775,14 @@ export class GameEngine {
       subText = value >= 0 ? gateText('jackpot', isAr) : gateText('jam', isAr);
     }
 
+    if (card && gate.cardHeroId) {
+      card.set(heroShortName(gate.cardHeroId as HeroDef['id'], isAr), (gate.lockHp ?? 0) > 0);
+    }
+
     // The sign is a fixed width but the labels are not: "TRAP -5" / "JAM + -35HP" run past the
     // edge at a fixed size. Measure each line and step its own font size down until it fits, so a
     // short label keeps its full weight instead of everything shrinking to the longest one.
-    const maxTextWidth = canvas.width - textLeft - (portrait ? 18 : 28);
+    const maxTextWidth = canvas.width - textLeft - (card ? 22 : 28);
     const fittedFont = (text: string, startSize: number, minSize: number): string => {
       let size = startSize;
       for (;;) {
@@ -1786,23 +1794,31 @@ export class GameEngine {
     };
 
     // Lit lettering on a dark sign: the big line carries the colour the gate leans to.
-    ctx.font = fittedFont(bigText, 78, 34);
-    ctx.fillStyle = positive ? '#a7f3d0' : '#fecaca';
-    ctx.fillText(bigText, textX, stateText ? 66 : 76);
-    if (stateText) {
-      ctx.font = fittedFont(stateText, 26, 20);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(stateText, textX, 94);
-    }
-    ctx.font = fittedFont(subText, 38, portrait ? 17 : 23);
+    // A named hero's name is on the card, so the sign gives its big line to what to do about the lock.
+    const headline = stateText || bigText;
+    ctx.font = fittedFont(headline, card ? 46 : 78, card ? 20 : 34);
+    ctx.fillStyle = stateText ? '#fbbf24' : positive ? '#a7f3d0' : '#fecaca';
+    ctx.fillText(headline, textX, card ? 50 : 76);
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(subText, textX, 122);
+    if (card) {
+      // Two short lines beside the card stay readable where one long line would shrink to nothing.
+      const words = subText.split(' ');
+      const half = Math.ceil(words.length / 2);
+      const lines = words.length > 2 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [subText];
+      lines.forEach((line, i) => {
+        ctx.font = fittedFont(line, 30, 16);
+        ctx.fillText(line, textX, 88 + i * 30);
+      });
+    } else {
+      ctx.font = fittedFont(subText, 38, 23);
+      ctx.fillText(subText, textX, 122);
+    }
 
     // A lock that only says "LOCKED" gives no sense of how much ammo it costs. The bar under the
     // label drains with every hit, so a player can decide to commit or walk away before the break.
     if (lockMax > 0 && (gate.lockHp ?? 0) > 0) {
-      const barW = canvas.width - 56;
-      const barX = 28;
+      const barX = textLeft || 28;
+      const barW = canvas.width - barX - (card ? 18 : 28);
       const barY = 157;
       const frac = Math.max(0, Math.min(1, (gate.lockHp ?? 0) / lockMax));
       ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
@@ -1828,8 +1844,8 @@ export class GameEngine {
     const lockBarVisible = lockMax > 0 && (gate.lockHp ?? 0) > 0;
     const barTop = lockBarVisible ? 131 : 139;
     const barHeight = lockBarVisible ? 20 : 26;
-    const barLeft = 28;
-    const barWidth = canvas.width - 56;
+    const barLeft = textLeft || 28;
+    const barWidth = canvas.width - barLeft - (card ? 18 : 28);
 
     ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
     ctx.fillRect(barLeft, barTop, barWidth, barHeight);
@@ -3529,11 +3545,8 @@ export class GameEngine {
       } else if (g.kind === 'squad') {
         if (appliedValue > 0) {
           const before = this.squadRigs.length;
-          if (g.heroId) {
-            this.addSquadmate(g.heroId);
-          } else {
-            for (let s = 0; s < appliedValue; s++) this.addSquadmate();
-          }
+          this.addSquadmate(g.cardHeroId);
+          if (!g.heroId) for (let s = 1; s < appliedValue; s++) this.addSquadmate();
           const added = this.squadRigs.length - before;
           if (added > 0) {
             this.emitFloating(

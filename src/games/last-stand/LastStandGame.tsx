@@ -99,7 +99,7 @@ import { findCityForCampaignStage } from '../../game/cities';
 import { bestiaryCards, bestiaryProgress, recordDiscovery } from '../../game/bestiary';
 import { canLaunchStage } from '../../game/stageAccess';
 import { HARDCORE_GOLD_MULTIPLIER, MAX_EQUIPMENT_LEVEL } from '../../shared/data/balanceConfig';
-import { heroCardUrl } from '../../game/heroCards';
+import { heroCardUrl, heroShortName } from '../../game/heroCards';
 import { guestSaveMessage, saveGuestProfile } from '../../platform/guestStorage';
 import { runProfileSave } from '../../platform/profileSave';
 import { createSerialQueue } from '../../platform/saveQueue';
@@ -1688,17 +1688,7 @@ export default function LastStandGame(props: GameShellProps) {
                           >
                             <img className="roster-card" src={heroCardUrl(item.id)} alt="" width={420} height={560} />
                             <span className="roster-name">
-                              {isAr
-                                ? item.id === 'marcus'
-                                  ? 'ماركوس'
-                                  : item.id === 'elena'
-                                    ? 'إيلينا'
-                                    : item.id === 'tarek'
-                                      ? 'طارق'
-                                      : item.id === 'sara'
-                                        ? 'سارة'
-                                        : 'نور'
-                                : item.nameEn.split(' ').pop()}
+                              {heroShortName(item.id, isAr)}
                             </span>
                             <span className="roster-state">
                               {isEq ? '★' : isUnl ? `Lv.${profile.heroLevels[item.id] || 1}` : '🔒'}
