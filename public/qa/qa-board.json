@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٧ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٦٦ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -174,8 +174,8 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "214",
-          "title": "CI probe (throwaway - do not merge)",
+          "id": "215",
+          "title": "Crownfall: bigger army, real difficulty, reachable pads, wider camera, softer bow",
           "state": "review"
         },
         {
