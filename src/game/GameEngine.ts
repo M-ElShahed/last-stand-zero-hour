@@ -4332,7 +4332,10 @@ export class GameEngine {
           this.dragPointerId = e.pointerId;
           this.lastPointerX = e.clientX;
         }
-      } else {
+      } else if (this.pointersDown.has(e.pointerId)) {
+        // Only a finger that went down on the road may be in the set. Movement arrives on `window`, so
+        // a thumb resting on a skill button also moves - and adding it here would let the handover pick
+        // it as the next steering finger when the road finger lifts.
         this.pointersDown.set(e.pointerId, e.clientX);
       }
       // A held drag is the player aiming: without this, an aiming player reads as idle. Any finger
