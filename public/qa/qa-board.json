@@ -129,8 +129,8 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "201",
-          "title": "light: the daylight backdrop goes cooler and brighter, not darker (lever 2)",
+          "id": "202",
+          "title": "lobby: stand on the player's street from the first frame, not 220ms later",
           "state": "review"
         },
         {
