@@ -38,6 +38,7 @@ import {
   type CfRoutes,
 } from './CrownfallTactics';
 import { getCfMapLayout, type CfMapLayout } from './mapLayouts';
+import { offerHand, perkOfferDue, perksExhausted } from '../../game/perkOffer';
 import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, type CfTowerStats } from './cfBalance';
 
 export interface CrownfallHudSnapshot {
@@ -73,6 +74,8 @@ export interface CrownfallHudSnapshot {
   hqUnderAttack: boolean;
   standingPadLabel: string | null;
   standingPadProgress: number;
+  /** A perk drop is owed; the HUD shows the chip that opens it. */
+  perkReady: boolean;
 }
 
 export interface CrownfallJoystickState {
@@ -520,6 +523,9 @@ export class CrownfallEngine {
   private bossKilledThisRun = false;
   private bossEntity: CfEnemy | null = null;
   private activePerks = new Set<PerkId>();
+  private perkOffersTaken = 0;
+  private perkOfferPending = false;
+  private perkOfferHand: PerkDef[] | null = null;
   private hudTimer = 0;
   private nextId = 1;
 
@@ -891,6 +897,9 @@ export class CrownfallEngine {
     this.bossKilledThisRun = false;
     this.bossEntity = null;
     this.activePerks.clear();
+    this.perkOffersTaken = 0;
+    this.perkOfferPending = false;
+    this.perkOfferHand = null;
 
     this.buildBattlefield(kingdom);
     this.spawnKing(params.hero, params.weapon);
@@ -1837,6 +1846,9 @@ export class CrownfallEngine {
 
   public selectPerk(id: PerkId): void {
     this.activePerks.add(id);
+    this.perkOfferPending = false;
+    this.perkOffersTaken += 1;
+    this.perkOfferHand = null;
     sound.unlock();
     sound.playGateBuff(true);
     sound.haptic([18, 25, 22]);
@@ -1858,14 +1870,24 @@ export class CrownfallEngine {
     this.emitHud();
   }
 
-  private offerPerks(): void {
-    if (!this.onPerkChoices || this.runEnded) return;
-    const pool = CF_PERKS.filter((pk) => !this.activePerks.has(pk.id));
-    if (pool.length === 0) return;
-    const picks = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+  /**
+   * Opens a perk drop from the HUD chip: the hand for the player, or null when none is owed.
+   * Same rules as Last Stand (`src/game/perkOffer.ts`): the engine only raises the flag, the
+   * player opens it when it suits them, and reopening shows the same hand.
+   */
+  public offerPerkChoices(): PerkDef[] | null {
+    if (this.runEnded || !this.perkOfferPending) return null;
+    const choices = offerHand(this.perkOfferHand, CF_PERKS, this.activePerks);
+    if (choices.length === 0) {
+      this.perkOfferPending = false;
+      this.perkOfferHand = null;
+      this.emitHud();
+      return null;
+    }
+    this.perkOfferHand = choices;
     this.paused = true;
     this.endDrag();
-    this.onPerkChoices(picks);
+    return choices;
   }
 
   public setPaused(p: boolean): void {
@@ -1898,6 +1920,13 @@ export class CrownfallEngine {
       e.dying = true;
       e.deathTimer = 0.45;
       this.kills += 1;
+      // A drop is owed at 15 kills, then every 20, while there is a card left to deal.
+      if (!this.perkOfferPending && perkOfferDue(this.kills, this.perkOffersTaken) && !perksExhausted(CF_PERKS, this.activePerks)) {
+        this.perkOfferPending = true;
+        this.perkOfferHand = null;
+        this.emitFloating(new THREE.Vector3(this.kingX, 2.9, this.kingZ), '🎁 ROYAL BOON', '#fbbf24', true);
+        sound.haptic([14, 20, 14]);
+      }
       this.ultimateCharge = Math.min(100, this.ultimateCharge + (e.kind === 'boss' ? 40 : 5));
       this.spawnCoins(ex, ez, e.rewardCoins);
       this.spawnBurst(ex, 1.0, ez, e.kind === 'boss' ? 0xfbbf24 : 0xef4444, e.kind === 'boss' ? 14 : 5);
@@ -2028,6 +2057,7 @@ export class CrownfallEngine {
         upgradePath: p.upgradePath,
       })),
       rallyCooldown: Number(this.rallyCooldown.toFixed(1)),
+      perkReady: this.perkOfferPending && !this.runEnded,
       repairCooldown: Number(this.repairCooldown.toFixed(1)),
       hqUnderAttack: this.hqUnderAttackSec > 0,
       standingPadLabel: this.standingPadLabel,

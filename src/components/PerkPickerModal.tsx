@@ -6,9 +6,11 @@ interface Props {
   choices: PerkDef[];
   isAr: boolean;
   onSelect: (id: PerkId) => void;
+  /** Badge and heading words for a game other than Last Stand. */
+  copy?: { badgeEn: string; badgeAr: string; titleEn: string; titleAr: string };
 }
 
-export const PerkPickerModal: React.FC<Props> = ({ choices, isAr, onSelect }) => {
+export const PerkPickerModal: React.FC<Props> = ({ choices, isAr, onSelect, copy }) => {
   return (
     <div className="modal-backdrop interactive" style={{ zIndex: 35 }}>
       <div className="modal-box" style={{ maxWidth: 380, padding: '18px 16px' }}>
@@ -29,11 +31,11 @@ export const PerkPickerModal: React.FC<Props> = ({ choices, isAr, onSelect }) =>
           }}
         >
           <Sparkles size={13} />
-          <span>{isAr ? 'إمداد تكتيكي — اختر قدرة' : 'TACTICAL SUPPLY DROP'}</span>
+          <span>{copy ? (isAr ? copy.badgeAr : copy.badgeEn) : isAr ? 'إمداد تكتيكي — اختر قدرة' : 'TACTICAL SUPPLY DROP'}</span>
         </div>
 
         <h3 style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 900 }}>
-          {isAr ? 'اختر تطويراً للجولة' : 'Choose a Combat Perk'}
+          {copy ? (isAr ? copy.titleAr : copy.titleEn) : isAr ? 'اختر تطويراً للجولة' : 'Choose a Combat Perk'}
         </h3>
 
         {/*

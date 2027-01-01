@@ -36,6 +36,10 @@ export interface PerkDropProps {
   onOpen?: () => void;
   /** Called with the perk the player took, before it is applied. */
   onChoose?: (id: PerkId) => void;
+  /** The chip's words, for a game other than Last Stand. */
+  label?: { en: string; ar: string };
+  /** The picker's badge and heading, for a game other than Last Stand. */
+  pickerCopy?: React.ComponentProps<typeof PerkPickerModal>['copy'];
 }
 
 /** One rule, in one place: a chip is up only while a drop is owed and the run is still going. */
@@ -58,7 +62,7 @@ export function choosePerk(engine: PerkDropEngine | null, id: PerkId): void {
   engine?.selectPerk(id);
 }
 
-export const PerkDrop: React.FC<PerkDropProps> = ({ ready, isAr, runEnded, engine, onOpen, onChoose }) => {
+export const PerkDrop: React.FC<PerkDropProps> = ({ ready, isAr, runEnded, engine, onOpen, onChoose, label, pickerCopy }) => {
   const [choices, setChoices] = useState<PerkDef[] | null>(null);
 
   if (!perkDropVisible(ready, runEnded)) return null;
@@ -106,11 +110,11 @@ export const PerkDrop: React.FC<PerkDropProps> = ({ ready, isAr, runEnded, engin
           }}
         >
           <Sparkles size={14} />
-          {isAr ? 'إمداد تكتيكي — اختر قدرة' : 'SUPPLY DROP — PICK A PERK'}
+          {label ? (isAr ? label.ar : label.en) : isAr ? 'إمداد تكتيكي — اختر قدرة' : 'SUPPLY DROP — PICK A PERK'}
         </button>
       )}
 
-      {choices && <PerkPickerModal choices={choices} isAr={isAr} onSelect={choose} />}
+      {choices && <PerkPickerModal choices={choices} isAr={isAr} onSelect={choose} copy={pickerCopy} />}
     </>
   );
 };
