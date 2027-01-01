@@ -119,6 +119,37 @@ function createSoftShadowTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
+/**
+ * A soft dark pool under the hero, for the main hero only.
+ *
+ * On the hero page he sits against a dark backdrop and reads as a lit, dimensional figure; in the
+ * lobby the same rig, same materials and same light against a bright road, and he disappears.
+ * Measured at 360, his own brightest pixels barely move between the two (162.0 against 157.6) while
+ * what is around him moves 23.6 levels (52.7 against 76.3). The variable is the surround.
+ *
+ * The road keeps the value its city gives it - the owner has said the daylight cities must not get
+ * darker - so this is local to the ground under him and falls off before the rest of the street.
+ */
+let groundShadeMat: THREE.MeshBasicMaterial | null = null;
+function groundShadeMaterial(): THREE.MeshBasicMaterial {
+  if (groundShadeMat) return groundShadeMat;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(0,0,0,0.7)');
+  gradient.addColorStop(0.45, 'rgba(0,0,0,0.4)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  groundShadeMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, opacity: 0.85 });
+  return groundShadeMat;
+}
+
 /** Seeds each unit's shadow, so a crowd varies while a given build stays reproducible. */
 let shadowSeed = 0;
 
@@ -422,6 +453,16 @@ export function createHeroRig(
     contactShadow.scale.set(shape.scaleX, shape.scaleZ, 1);
   }
   root.add(contactShadow);
+
+  // The hero's own surround: a pool that reaches past his feet, so his edge has something darker than
+  // the road to be an edge against. Squadmates do not get one - four of them read as a smudge.
+  if (!isSquadmate) {
+    const groundShade = new THREE.Mesh(new THREE.CircleGeometry(3.2, 40), groundShadeMaterial());
+    groundShade.rotation.x = -Math.PI / 2;
+    groundShade.position.y = 0.02;
+    groundShade.renderOrder = 1;
+    root.add(groundShade);
+  }
 
   // Prefer each Hero's UNIQUE rigged 3D GLB model when loaded, including for unlocked squadmates.
   // No cross-hero substitution: if this hero's GLB is not here yet, the procedural rig below is
