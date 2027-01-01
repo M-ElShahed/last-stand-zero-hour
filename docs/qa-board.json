@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٧ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٦٣ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -193,6 +193,26 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "169",
+          "title": "fix: boss bar, Safari's hidden button row and slow-phone runs",
+          "state": "review"
+        },
+        {
+          "id": "168",
+          "title": "feat: the lobby stands on the street you are about to fight for",
+          "state": "review"
+        },
+        {
+          "id": "167",
+          "title": "feat: a card for every hero, on the gate that offers them",
+          "state": "review"
+        },
+        {
+          "id": "166",
+          "title": "feat: a clear view in a run",
+          "state": "review"
+        },
         {
           "id": "165",
           "title": "feat: real explosions, readable road warnings and new gates",
