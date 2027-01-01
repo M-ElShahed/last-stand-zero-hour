@@ -43,6 +43,7 @@ import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, t
 import { CF_PAD_STAND_RADIUS, stepPadStand, type CfPadStand } from './build';
 import { CF_CAMERA_FOV, cfCameraPose } from './camera';
 import { HordeRenderer, type CfCrowdKey } from './horde';
+import { CF_MUSIC_ID, loadCrownfallSounds, type CfSfx } from './sounds';
 
 /** How near the hero must walk for dropped gold to fly to them. */
 const CF_COIN_MAGNET_RADIUS = 3.2;
@@ -61,6 +62,14 @@ const CF_TOWER_CREW: Record<CfRangedTowerKind, CfCrowdKey | null> = {
   frost: 'wizard',
   mage: 'wizard',
   cannon: null,
+};
+const CF_TOWER_SOUND: Record<CfRangedTowerKind, CfSfx> = {
+  tower: 'cf_bow',
+  ballista: 'cf_bow',
+  watch: 'cf_bow',
+  frost: 'cf_magic',
+  mage: 'cf_magic',
+  cannon: 'cf_catapult',
 };
 const CF_CREW_CAPACITY = 16;
 const CF_CREW_SCALE = 1.25;
@@ -759,6 +768,9 @@ export class CrownfallEngine {
     el.addEventListener('touchend', this.boundTouchEnd);
     el.addEventListener('touchcancel', this.boundTouchEnd);
 
+    void loadCrownfallSounds().then(() => {
+      if (!this.destroyed) sound.startMusic();
+    });
     this.unsubModels = crownfallModels.subscribe(() => {
       if (this.destroyed) return;
       if (this.mode === 'lobby' && this.currentHero && this.currentWeapon) {
@@ -875,7 +887,7 @@ export class CrownfallEngine {
     this.combatGroup.visible = false;
     this.lobbyGroup.visible = true;
     this.onJoystickUpdate?.(null);
-    sound.setMusicMode('lobby');
+    sound.setMusicMode('lobby', CF_MUSIC_ID);
     void crownfallModels.ensureHero(hero.id);
     if (hero.id !== 'arthur' && hero.id !== 'lyra') {
       void crownfallModels.ensureWeapon(crownfallModels.weaponKeyFor(weapon.id));
@@ -968,7 +980,7 @@ export class CrownfallEngine {
     this.buildBattlefield(kingdom);
     this.spawnKing(params.hero, params.weapon);
     this.beginWave(1);
-    sound.setMusicMode('combat');
+    sound.setMusicMode('combat', CF_MUSIC_ID);
 
     this.frameCombatCamera();
     this.emitHud();
@@ -1617,6 +1629,7 @@ export class CrownfallEngine {
     this.waveEnemiesLeftToSpawn = cfWaveEnemyCount(stage.stage, waveNum);
     this.spawnTimer = 0.6;
     this.showWaveBanner(`WAVE ${waveNum}`, `${waveNum} / ${this.totalWaves} • HOLD THE KEEP`);
+    sound.playSfx('cf_horn');
     sound.haptic([18, 40, 18]);
     this.emitFloating(new THREE.Vector3(0, 3.2, -6), `⚔️ WAVE ${waveNum}`, '#fbbf24', true);
 
@@ -1627,7 +1640,8 @@ export class CrownfallEngine {
       this.spawnEnemy('boss', bossLane.entryX, -21);
       const kingdom = getCfKingdomById(stage.chapterId);
       this.emitFloating(new THREE.Vector3(bossLane.entryX, 4.0, -14), `👑 ${kingdom.bossNameEn}`, '#ef4444', true);
-      sound.setMusicMode('boss');
+      sound.setMusicMode('boss', CF_MUSIC_ID);
+      sound.playSfx('cf_horn', { pitchScale: 0.75, force: true });
       sound.haptic([45, 30, 70]);
     }
   }
@@ -1815,7 +1829,7 @@ export class CrownfallEngine {
     pad.riseT = 0;
     this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
     this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
-    sound.playGateBuff(true);
+    sound.playSfx('cf_build', { force: true });
     sound.haptic([20, 20, 25]);
     this.emitHud();
     return true;
@@ -1826,7 +1840,7 @@ export class CrownfallEngine {
     this.rallyCooldown = 22;
     this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, 5.5);
     this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '⚔️ ROYAL RALLY!', '#fbbf24', true);
-    sound.playGateBuff(true);
+    sound.playSfx('cf_horn', { force: true });
     sound.haptic([25, 20, 45]);
     this.emitHud();
   }
@@ -1841,7 +1855,7 @@ export class CrownfallEngine {
       if (p.kind === 'wall' && p.level > 0) p.wallHp = Math.min(p.wallMaxHp, p.wallHp + Math.round(p.wallMaxHp * 0.35));
     }
     this.emitFloating(new THREE.Vector3(0, 3.6, 9.6), `🛠️ +${heal} HQ HP`, '#34d399', true);
-    sound.playGateBuff(true);
+    sound.playSfx('cf_build', { force: true });
     sound.haptic([20, 20, 30]);
     this.emitHud();
   }
@@ -1865,7 +1879,8 @@ export class CrownfallEngine {
     this.ultimateCharge = 0;
     this.ultimateActiveSec = 6.0;
     sound.unlock();
-    sound.playUltimate();
+    sound.playSfx('cf_horn', { pitchScale: 1.25, force: true });
+    sound.playSfx('cf_boulder', { force: true });
     sound.haptic([35, 25, 55]);
 
     const h = this.currentHero;
@@ -1903,11 +1918,11 @@ export class CrownfallEngine {
 
   public selectPerk(id: PerkId): void {
     this.activePerks.add(id);
+    sound.playSfx('cf_magic', { pitchScale: 0.75, force: true });
     this.perkOfferPending = false;
     this.perkOffersTaken += 1;
     this.perkOfferHand = null;
     sound.unlock();
-    sound.playGateBuff(true);
     sound.haptic([18, 25, 22]);
     if (id === 'vampiric') {
       const heal = Math.round(this.keepMaxHp * 0.3);
@@ -1970,7 +1985,7 @@ export class CrownfallEngine {
         crit
       );
     }
-    sound.playHit(crit);
+    sound.playSfx('cf_hit', { gainScale: crit ? 1.3 : 0.8 });
     if (crit) sound.haptic(8);
 
     if (e.hp <= 0) {
@@ -1985,12 +2000,13 @@ export class CrownfallEngine {
         sound.haptic([14, 20, 14]);
       }
       this.ultimateCharge = Math.min(100, this.ultimateCharge + (e.kind === 'boss' ? 40 : 5));
+      sound.playSfx('cf_down', { pitchScale: e.kind === 'boss' ? 0.65 : 1 });
       this.spawnCoins(ex, ez, e.rewardCoins);
       this.spawnBurst(ex, 1.0, ez, e.kind === 'boss' ? 0xfbbf24 : 0xef4444, e.kind === 'boss' ? 14 : 5);
       if (e.kind === 'boss') {
         this.bossKilledThisRun = true;
         this.bossEntity = null;
-        sound.playExplosion();
+        sound.playSfx('cf_boulder', { pitchScale: 0.8, force: true });
         sound.haptic([50, 30, 80]);
       }
     }
@@ -2026,7 +2042,7 @@ export class CrownfallEngine {
     );
 
     this.emitHud();
-    sound.setMusicMode('lobby');
+    sound.setMusicMode('lobby', CF_MUSIC_ID);
     this.onRunEnd({
       victory,
       stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
@@ -2209,7 +2225,7 @@ export class CrownfallEngine {
         if (mag <= 0.06) {
           this.kingFacing = Math.atan2(nearest.rig.root.position.x - this.kingX, nearest.rig.root.position.z - this.kingZ);
         }
-        sound.playShot('ar');
+        sound.playSfx('cf_bow');
       }
     }
 
@@ -2283,6 +2299,7 @@ export class CrownfallEngine {
             pad.fireCd = stats.cooldown;
             pad.aimYaw = Math.atan2(target.rig.root.position.x - pad.x, target.rig.root.position.z - pad.z);
             pad.shotT = 0;
+            sound.playSfx(CF_TOWER_SOUND[pad.kind], { gainScale: 0.6, pitchScale: pad.kind === 'mage' ? 0.8 : pad.kind === 'ballista' ? 0.85 : 1 });
             const catapult = pad.structureGroup.getObjectByName('catapult_turret_blue');
             if (catapult) catapult.rotation.y = pad.aimYaw;
             this.fireArrow(
@@ -2379,6 +2396,7 @@ export class CrownfallEngine {
             this.damageEnemy(e, Math.round(a.dmg * towerMult), a.crit);
             if (a.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, a.slowDuration);
             if (a.splashRadius > 0) {
+              if (a.towerKind === 'cannon') sound.playSfx('cf_boulder', { gainScale: 0.7 });
               for (const nearby of this.enemies) {
                 if (nearby.dying || nearby.id === e.id || a.hitIds.has(nearby.id)) continue;
                 if (nearby.air !== e.air) continue;
@@ -2556,6 +2574,7 @@ export class CrownfallEngine {
           this.hqShakeTimer = 0.25;
           this.hqUnderAttackSec = 1.6;
           this.updateHqHpVisual();
+          sound.playSfx('cf_gate');
           this.spawnBurst(ex * 0.4, 1.5, this.mapLayout.keep.z - 1.0, 0xf97316, 6);
           sound.haptic(18);
           this.emitFloating(new THREE.Vector3(this.mapLayout.keep.x, 3.8, this.mapLayout.keep.z - 0.6), `-${currentEnemyDamage} 🏰 HQ`, '#f87171', true);
@@ -2563,7 +2582,7 @@ export class CrownfallEngine {
             this.keepHp = 0;
             this.updateHqHpVisual();
             this.spawnBurst(this.mapLayout.keep.x, 2.2, this.mapLayout.keep.z, 0xef4444, 24);
-            sound.playExplosion();
+            sound.playSfx('cf_boulder', { pitchScale: 0.8, force: true });
             this.finishRun(false);
             return;
           }
@@ -2666,7 +2685,7 @@ export class CrownfallEngine {
       }
       if (dist < 1.15 || c.life <= 0) {
         this.battleCoins += c.value;
-        sound.playGateBuff(true);
+        sound.playSfx('cf_coin');
         this.spawnBurst(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 0xfde047, 6);
         this.emitFloating(new THREE.Vector3(this.kingX, 2.3, this.kingZ), `+${c.value}🪙`, '#fde047', false);
         this.combatGroup.remove(c.mesh);
