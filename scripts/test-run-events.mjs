@@ -82,7 +82,7 @@ test('losing once changes nothing; losing again and again eases off, with a floo
 
 test('zombies nobody had time to meet do not cost stars', async () => {
   const engine = await readSource('src/game/GameEngine.ts');
-  assert.match(engine, /enemiesFaced = Math\.max\(this\.kills, this\.enemiesSpawned - this\.zombies\.filter\(\(z\) => !z\.dying\)\.length\)/);
+  assert.match(engine, /enemiesFaced = Math\.max\(this\.kills, this\.enemiesSpawned - this\.zombies\.filter\(\(z\) => !z\.dying && !z\.breached\)\.length\)/);
   assert.equal(engine.match(/enemiesSpawned: enemiesFaced/g)?.length, 2, 'the stars and the result screen must agree');
 });
 
