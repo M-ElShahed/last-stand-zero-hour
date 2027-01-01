@@ -84,8 +84,8 @@ export const ENDLESS_HP_GROWTH = 1.12;
 export const STAGE_EASE: ReadonlyArray<{ damage: number; pace: number }> = [
   { damage: 1, pace: 1 },
   { damage: 1, pace: 1.1 },
-  { damage: 0.7, pace: 1.4 },
-  { damage: 0.55, pace: 1.35 },
+  { damage: 0.75, pace: 1.6 },
+  { damage: 0.5, pace: 1.45 },
   { damage: 0.6, pace: 1.28 },
   { damage: 0.62, pace: 1.18 },
   { damage: 0.58, pace: 1.18 },
