@@ -34,7 +34,7 @@ import {
   isLaneBreachHit,
   pickNearestAmbushLane,
 } from './laneCombat';
-import { disposeTransientRoot, disposeTransientTree } from './engine/disposal';
+import { disposeHumanoidRig, disposeTransientRoot, disposeTransientTree } from './engine/disposal';
 import { spawnExplosion, spawnHitParticles, type CombatWorld } from './engine/CombatSystem';
 import {
   acquireZombieRig,
@@ -688,6 +688,21 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Releases the lobby rig that a rebuild is replacing.
+   *
+   * The swap used to detach the old rig from the group and drop the reference, which is enough to
+   * stop drawing it and not enough to free it: twenty forced rebuilds left +210 geometries and +20
+   * textures behind. This closes both halves - the rig's own geometry and materials, and the bone
+   * texture each skinned mesh allocates on its first draw.
+   */
+  private disposeLobbyRig(root: THREE.Object3D): void {
+    const protectedGeometries = new Set<THREE.BufferGeometry>();
+    const protectedMaterials = new Set<THREE.Material>();
+    modelStore.collectProtectedHeroAssets(protectedGeometries, protectedMaterials);
+    disposeHumanoidRig(root, protectedGeometries, protectedMaterials);
+  }
+
   public showLobbyHero(hero: HeroDef, weapon: WeaponDef, forceRebuild = false): void {
     const heroLoaded = Boolean(modelStore.heroes[hero.id]);
     const sameShowcase =
@@ -718,6 +733,7 @@ export class GameEngine {
 
     if (this.lobbyHeroRig) {
       this.lobbyGroup.remove(this.lobbyHeroRig.root);
+      this.disposeLobbyRig(this.lobbyHeroRig.root);
     }
     this.lobbyHeroRig = createHeroRig(hero, weapon, false, false, this.attachmentLevels);
     this.lobbyHeroRig.root.rotation.y = Math.PI + this.lobbySpinOffset + 0.18;
@@ -1259,7 +1275,10 @@ export class GameEngine {
     this.squadRigs = [];
     this.squadPool = [];
     this.zombiePool.clear();
-    this.heroRig = null;
+    if (this.heroRig) {
+      this.disposeLobbyRig(this.heroRig.root);
+      this.heroRig = null;
+    }
     this.bossEntity = null;
   }
 
