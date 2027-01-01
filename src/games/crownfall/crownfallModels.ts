@@ -4,6 +4,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CfHeroId, CfWeaponId } from '../../firebase';
 
+import { parseCrowd, type CfCrowdKey, type CfCrowdModel } from './horde';
+
 export type CfEnemyModelKey = 'minion' | 'warrior' | 'rogue' | 'mage';
 export type CfWeaponModelKey = 'crossbow_1h' | 'crossbow_2h' | 'sword_1h' | 'shield' | 'axe_1h' | 'staff';
 export type CfBuildingModelKey = 'castle' | 'tower_a' | 'tower_b' | 'tower_catapult' | 'barracks' | 'windmill' | 'wall';
@@ -67,6 +69,8 @@ class CrownfallModelStore {
   public enemies: Partial<Record<CfEnemyModelKey, CfLoadedAsset>> = {};
   public weapons: Partial<Record<CfWeaponModelKey, CfLoadedAsset>> = {};
   public buildings: Partial<Record<CfBuildingModelKey, CfLoadedAsset>> = {};
+
+  public crowds: Partial<Record<CfCrowdKey, CfCrowdModel>> = {};
 
   public ready = false;
   private inflight = new Map<string, Promise<void>>();
@@ -219,6 +223,31 @@ class CrownfallModelStore {
     );
   }
 
+  /** The baked characters of the horde and the tower crews (scripts/bake-cf-crowd.mjs). */
+  public ensureCrowd(keyName: CfCrowdKey): Promise<void> {
+    if (this.crowds[keyName]) return Promise.resolve();
+    const key = `crowd:${keyName}`;
+    const pending = this.inflight.get(key);
+    if (pending) return pending;
+    const p = fetch(`/models/crownfall/crowd/${keyName}.bin`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((buffer) => {
+        this.crowds[keyName] = parseCrowd(buffer);
+        this.notify();
+      })
+      .catch((err) => {
+        console.warn(`[Crownfall] Failed to load crowd ${keyName}:`, err);
+      })
+      .finally(() => {
+        this.inflight.delete(key);
+      });
+    this.inflight.set(key, p);
+    return p;
+  }
+
   private nextIdle(): Promise<void> {
     return new Promise((resolve) => {
       const w = window as unknown as {
@@ -259,7 +288,7 @@ class CrownfallModelStore {
     const enemiesToStage = (['minion', 'warrior', 'rogue', 'mage'] as CfEnemyModelKey[]).filter(
       (e) => e !== 'minion'
     );
-    const buildingsToStage = (['tower_a', 'tower_b', 'tower_catapult', 'windmill', 'wall'] as CfBuildingModelKey[]);
+    const buildingsToStage = (['windmill', 'wall'] as CfBuildingModelKey[]);
 
     this.loadingPromise = (async () => {
       await Promise.all([
@@ -267,6 +296,8 @@ class CrownfallModelStore {
         this.ensureWeapon(primaryWep),
         this.ensureBuilding('castle'),
         this.ensureEnemy('minion'),
+        ...(['raider', 'runner', 'shield', 'archer', 'wizard'] as CfCrowdKey[]).map((c) => this.ensureCrowd(c)),
+        this.ensureBuilding('tower_catapult'),
       ]);
       this.ready = true;
       onPrimaryReady?.();

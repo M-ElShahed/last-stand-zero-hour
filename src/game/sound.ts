@@ -3,6 +3,7 @@ import {
   hubAudio,
   LAST_STAND_AUDIO_MANIFEST,
   LAST_STAND_AUDIO_PACK_ID,
+  type PlaySfxOptions,
 } from '../shared/audio';
 
 class SoundEngine {
@@ -39,8 +40,10 @@ class SoundEngine {
       if (!hubAudio.getPrefs().muted) this.muted = false;
       this.resumeAudio();
     }
-    if (!this.musicAudible) this.stopMusicLoop();
-    else if (!musicWasAudible && this.musicMode !== 'none') this.startMusicLoop();
+    if (!this.musicAudible) {
+      this.stopMusicLoop();
+      hubAudio.stopAmbience();
+    } else if (!musicWasAudible) this.startMusic();
   }
 
   /** Open or resume the audio context. Safe to call repeatedly, and does not re-write the Hub mute. */
@@ -78,11 +81,7 @@ class SoundEngine {
       this.preloadStarted = true;
       this.preloadPromise = hubAudio.preloadPack(LAST_STAND_AUDIO_PACK_ID);
       void this.preloadPromise.then((loaded) => {
-        if (loaded > 0 && this.musicAudible && (this.musicMode === 'combat' || this.musicMode === 'boss')) {
-          if (hubAudio.playAmbience('ls_ambience_street')) {
-            this.stopMusicLoop();
-          }
-        }
+        if (loaded > 0 && this.musicTimer !== null) this.startMusic();
       });
     }
     this.ensureContext();
@@ -428,6 +427,7 @@ class SoundEngine {
   }
 
   private musicMode: 'none' | 'lobby' | 'combat' | 'boss' = 'none';
+  private musicBed: string | null = null;
   private musicTimer: number | null = null;
   private musicStep = 0;
 
@@ -439,30 +439,35 @@ class SoundEngine {
     if (val) {
       this.stopMusicLoop();
       hubAudio.stopAmbience();
-    } else if (this.musicMode !== 'none' && this.prefs.music) {
-      if ((this.musicMode === 'combat' || this.musicMode === 'boss') && hubAudio.playAmbience('ls_ambience_street')) {
-        this.stopMusicLoop();
-      } else {
-        this.startMusicLoop();
-      }
+    } else {
+      this.startMusic();
     }
   }
 
-  public setMusicMode(mode: 'none' | 'lobby' | 'combat' | 'boss'): void {
-    if (this.musicMode === mode) return;
+  /** `bed` is the recorded loop to play under the mode; a game with its own music passes it. */
+  public setMusicMode(
+    mode: 'none' | 'lobby' | 'combat' | 'boss',
+    bed: string | null = mode === 'combat' || mode === 'boss' ? 'ls_ambience_street' : null
+  ): void {
+    if (this.musicMode === mode && this.musicBed === bed) return;
     this.musicMode = mode;
+    this.musicBed = bed;
     this.musicStep = 0;
     this.stopMusicLoop();
-    if (mode === 'combat' || mode === 'boss') {
-      if (this.musicAudible && hubAudio.playAmbience('ls_ambience_street')) {
-        return;
-      }
-    } else {
-      hubAudio.stopAmbience();
-    }
-    if (mode !== 'none' && this.musicAudible) {
-      this.startMusicLoop();
-    }
+    if (!bed) hubAudio.stopAmbience();
+    this.startMusic();
+  }
+
+  /** Plays the mode's bed, or the synth loop while the bed is not loaded. Safe to call again once it is. */
+  public startMusic(): void {
+    if (this.musicMode === 'none' || !this.musicAudible) return;
+    if (this.musicBed && hubAudio.playAmbience(this.musicBed)) this.stopMusicLoop();
+    else this.startMusicLoop();
+  }
+
+  /** A game's own registered sound, behind the same switches as every other effect. */
+  public playSfx(id: string, opts?: PlaySfxOptions): void {
+    if (this.sfxAudible) hubAudio.playSfx(id, opts);
   }
 
   private stopMusicLoop(): void {

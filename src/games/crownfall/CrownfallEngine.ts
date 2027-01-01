@@ -42,17 +42,43 @@ import { offerHand, perkOfferDue, perksExhausted } from '../../game/perkOffer';
 import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, type CfTowerStats } from './cfBalance';
 import { CF_PAD_STAND_RADIUS, stepPadStand, type CfPadStand } from './build';
 import { CF_CAMERA_FOV, cfCameraPose } from './camera';
-import { HordeRenderer, buildGoblinGeometry } from './horde';
+import { HordeRenderer, type CfCrowdKey } from './horde';
+import { CF_MUSIC_ID, loadCrownfallSounds, type CfSfx } from './sounds';
 
 /** How near the hero must walk for dropped gold to fly to them. */
 const CF_COIN_MAGNET_RADIUS = 3.2;
 
-/** Goblin look per foot-soldier kind: colours are baked, scale makes the armoured one read heavier. */
-const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; palette: { skin?: number; cloth?: number; dark?: number }; scale: number }> = [
-  { kind: 'raider', palette: {}, scale: 1.15 },
-  { kind: 'runner', palette: { cloth: 0xf59e0b, dark: 0x7c2d12 }, scale: 1.0 },
-  { kind: 'shield', palette: { skin: 0x5f9e35, cloth: 0x64748b, dark: 0x334155 }, scale: 1.38 },
+/** The baked character each foot-soldier kind is drawn with, and how big it stands. */
+const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; model: CfCrowdKey; scale: number }> = [
+  { kind: 'raider', model: 'raider', scale: 1.3 },
+  { kind: 'runner', model: 'runner', scale: 1.2 },
+  { kind: 'shield', model: 'shield', scale: 1.6 },
 ];
+/** Who stands on top of each ranged tower; the cannon has its catapult instead. */
+const CF_TOWER_CREW: Record<CfRangedTowerKind, CfCrowdKey | null> = {
+  tower: 'archer',
+  ballista: 'archer',
+  watch: 'archer',
+  frost: 'wizard',
+  mage: 'wizard',
+  cannon: null,
+};
+const CF_TOWER_SOUND: Record<CfRangedTowerKind, CfSfx> = {
+  tower: 'cf_bow',
+  ballista: 'cf_bow',
+  watch: 'cf_bow',
+  frost: 'cf_magic',
+  mage: 'cf_magic',
+  cannon: 'cf_catapult',
+};
+const CF_CREW_CAPACITY = 16;
+const CF_CREW_SCALE = 1.25;
+/** Height of the floor the crew stands on in the tower model, before stretching. */
+const CF_TOWER_DECK_Y = 1.4;
+/** Each level makes the tower a little taller. */
+const towerStretch = (level: number): number => 0.95 + level * 0.12;
+/** Seconds a crew's shooting clip takes after each shot. */
+const CF_CREW_SHOT_SEC = 0.7;
 // shortcut: 400 per kind covers every campaign wave alive at once; an endless wave past that hides the overflow, raise it if endless ever gets there.
 const CF_HORDE_CAPACITY = 400;
 
@@ -147,6 +173,9 @@ interface BuildPad {
   lit: boolean;
   /** 0..1 rise animation of the building after a build; 1 when settled. */
   riseT: number;
+  /** Where the tower last aimed, and how far its crew is through the shooting clip (1 = at rest). */
+  aimYaw: number;
+  shotT: number;
   fireCd: number;
   millCd: number;
   wallHp: number;
@@ -257,7 +286,7 @@ function makeGrassTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTextu
 
   // Crisp subtle grass blade tufts
   ctx.lineCap = 'round';
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 260; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const h = 4 + Math.random() * 9;
@@ -288,77 +317,67 @@ function makeGrassTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTextu
   return tex;
 }
 
-function makeCobbleTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTexture {
+/**
+ * Packed-dirt road: soft warm blotches and a few pebbles, no stones laid in a grid. The old
+ * flagstone grid read as blocks from the high camera, which is what made the map look like Minecraft.
+ */
+function makeDirtTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTexture {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
   const col = new THREE.Color(baseHex);
-  const mortar = col.clone().multiplyScalar(0.58);
-  ctx.fillStyle = `#${mortar.getHexString()}`;
+  ctx.fillStyle = `#${col.getHexString()}`;
   ctx.fillRect(0, 0, size, size);
 
-  const drawRoundedRect = (x: number, y: number, w: number, h: number, r: number) => {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  };
-
-  // Natural staggered rounded flagstones
-  const rows = 10;
-  const cols = 6;
-  const cellH = size / rows;
-  const cellW = size / cols;
-  for (let row = 0; row < rows; row++) {
-    const offset = row % 2 === 0 ? 0 : cellW * 0.5;
-    for (let ci = -1; ci <= cols; ci++) {
-      const jitterX = Math.sin(row * 17.3 + ci * 9.1) * 4;
-      const jitterY = Math.cos(row * 7.7 + ci * 13.5) * 2.5;
-      const x = ci * cellW + offset + 5 + jitterX;
-      const y = row * cellH + 5 + jitterY;
-      const w = cellW - 10 + Math.sin(row * 5.2 + ci * 4.7) * 5;
-      const h = cellH - 10;
-
-      const shade = 0.9 + ((row * 7 + ci * 13 + 20) % 7) * 0.036;
-      const stone = col.clone().multiplyScalar(shade);
-      const sg = ctx.createLinearGradient(x, y, x, y + h);
-      sg.addColorStop(0, `#${stone.clone().multiplyScalar(1.08).getHexString()}`);
-      sg.addColorStop(1, `#${stone.clone().multiplyScalar(0.88).getHexString()}`);
-      drawRoundedRect(x, y, w, h, 9);
-      ctx.fillStyle = sg;
-      ctx.fill();
-
-      // Subtle bevel highlight
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // Tiny worn grit speckles
-      ctx.fillStyle = 'rgba(0,0,0,0.08)';
-      ctx.fillRect(x + w * 0.25, y + h * 0.45, 3, 2);
-      ctx.fillRect(x + w * 0.68, y + h * 0.7, 2.5, 2.5);
+  // Seeded, so every run paints the same road.
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const blot = (x: number, y: number, r: number, fill: string) => {
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const g = ctx.createRadialGradient(x + ox, y + oy, 1, x + ox, y + oy, r);
+        g.addColorStop(0, fill);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+  };
+  for (let i = 0; i < 40; i++) {
+    blot(rnd() * size, rnd() * size, 40 + rnd() * 90, i % 2 ? 'rgba(255,245,215,0.12)' : 'rgba(120,80,30,0.07)');
+  }
+  for (let i = 0; i < 22; i++) {
+    const x = rnd() * size;
+    const y = rnd() * size;
+    const r = 2 + rnd() * 4;
+    ctx.fillStyle = 'rgba(70,45,20,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(x + 1, y + 1.5, r, r * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(235,215,180,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 5);
+  tex.repeat.set(1, 3);
   tex.anisotropy = Math.min(8, maxAnisotropy);
   return tex;
 }
 
-function makePadLabelTexture(icon: string, title: string, costText: string, borderHex: string): THREE.CanvasTexture {
+/**
+ * A build pad as the reference draws it: a dashed white square on the grass with the price and a
+ * coin inside, and a small icon naming the tower. No slab: the pad is a mark on the ground.
+ */
+function makePadLabelTexture(icon: string, _title: string, costText: string, borderHex: string): THREE.CanvasTexture {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = size;
@@ -366,57 +385,71 @@ function makePadLabelTexture(icon: string, title: string, costText: string, bord
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
 
-  // Soft outer glow + rounded medieval medallion plate
-  const r = 72;
-  const pad = 28;
-  const drawPlate = (px: number, py: number, pw: number, ph: number, pr: number) => {
+  const inset = 40;
+  const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
     ctx.beginPath();
-    ctx.moveTo(px + pr, py);
-    ctx.lineTo(px + pw - pr, py);
-    ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
-    ctx.lineTo(px + pw, py + ph - pr);
-    ctx.quadraticCurveTo(px + pw, py + ph, px + pw - pr, py + ph);
-    ctx.lineTo(px + pr, py + ph);
-    ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
-    ctx.lineTo(px, py + pr);
-    ctx.quadraticCurveTo(px, py, px + pr, py);
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   };
-
-  drawPlate(pad, pad, size - pad * 2, size - pad * 2, r);
-  // A light stone slab, as in the reference: the pad reads as part of the ground, not a UI panel.
-  const bgGrad = ctx.createRadialGradient(256, 200, 40, 256, 256, 250);
-  bgGrad.addColorStop(0, 'rgba(226, 220, 206, 0.97)');
-  bgGrad.addColorStop(1, 'rgba(168, 160, 146, 0.97)');
-  ctx.fillStyle = bgGrad;
+  // A faint fill so the square reads on bright grass, then the dashed outline.
+  roundRect(inset, inset, size - inset * 2, size - inset * 2, 36);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
   ctx.fill();
-
-  ctx.strokeStyle = borderHex;
-  ctx.lineWidth = 22;
+  ctx.setLineDash([54, 30]);
+  ctx.lineWidth = 20;
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.save();
+  ctx.translate(4, 6);
   ctx.stroke();
-
-  // Inner subtle highlight border
-  drawPlate(pad + 18, pad + 18, size - (pad + 18) * 2, size - (pad + 18) * 2, r - 14);
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 5;
+  ctx.restore();
+  ctx.strokeStyle = '#ffffff';
   ctx.stroke();
+  ctx.setLineDash([]);
 
-  // The price is the biggest thing on the pad, readable from the high camera at a glance.
+  // Tower icon, small, in the tower's colour ring.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 104px sans-serif';
-  ctx.fillText(icon, 256, 132);
+  ctx.beginPath();
+  ctx.arc(256, 150, 58, 0, Math.PI * 2);
+  ctx.fillStyle = borderHex;
+  ctx.globalAlpha = 0.85;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.font = 'bold 72px sans-serif';
+  ctx.fillText(icon, 256, 154);
 
+  // Price with a drawn coin, the biggest thing on the pad.
+  const priceFont = '900 128px sans-serif';
+  ctx.font = priceFont;
+  const text = costText.replace('🪙', '');
+  const coinR = 38;
+  const textW = ctx.measureText(text).width;
+  const total = textW + 14 + coinR * 2;
+  const left = 256 - total / 2;
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = 'rgba(30, 41, 20, 0.55)';
+  ctx.strokeText(text, left + textW / 2, 330);
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = 'rgba(40, 28, 12, 0.85)';
-  ctx.lineWidth = 16;
-  ctx.font = '900 132px sans-serif';
-  ctx.strokeText(costText, 256, 290);
-  ctx.fillText(costText, 256, 290);
-
-  ctx.fillStyle = '#3f3422';
-  ctx.font = '800 50px sans-serif';
-  ctx.fillText(title, 256, 416);
+  ctx.fillText(text, left + textW / 2, 330);
+  if (costText.includes('🪙')) {
+    const cx = left + textW + 14 + coinR;
+    ctx.beginPath();
+    ctx.arc(cx, 330, coinR, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#a16207';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, 330, coinR * 0.55, 0, Math.PI * 2);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ca8a04';
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -550,8 +583,9 @@ export class CrownfallEngine {
 
   private pads: BuildPad[] = [];
   private enemies: CfEnemy[] = [];
-  /** Foot-soldier kinds drawn as one instanced goblin column each, not one skinned model per enemy. */
+  /** Foot-soldier kinds drawn as one instanced column each, not one skinned model per enemy. */
   private hordes = new Map<EnemyKind, HordeRenderer>();
+  private crews = new Map<CfCrowdKey, HordeRenderer>();
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
@@ -559,6 +593,9 @@ export class CrownfallEngine {
   private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
   private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
   private readonly coinGeometry = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10);
+  private readonly pineTrunkGeometry = new THREE.CylinderGeometry(0.1, 0.14, 0.6, 6);
+  private readonly pineCrownGeometry = new THREE.ConeGeometry(0.55, 1.7, 7);
+  private readonly cliffGeometry = new THREE.DodecahedronGeometry(1, 0);
   private readonly flyerShadowGeometry = new THREE.CircleGeometry(0.82, 24);
   private readonly flyerShadowMaterial = new THREE.MeshBasicMaterial({
     color: 0x101316,
@@ -624,7 +661,8 @@ export class CrownfallEngine {
       window.matchMedia('(max-width: 768px)').matches ||
       (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
     const pixelRatioCap = isLowPowerDevice ? 1.5 : 2.0;
-    const shadowMapSize = isLowPowerDevice ? 1024 : 2048;
+    // 2048 on phones too: the shadow box below now hugs the field, and at 1024 every shadow was a blur.
+    const shadowMapSize = 2048;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -682,17 +720,26 @@ export class CrownfallEngine {
     container.style.touchAction = 'none';
     container.appendChild(el);
 
-    const hemi = new THREE.HemisphereLight(0xe0f5ff, 0x3f6212, 1.1);
+    // Sunny afternoon: a cool sky fill, warm bounce from the grass, and a warm sun from the side so
+    // every tree, tower and soldier throws a readable shadow across the meadow.
+    const hemi = new THREE.HemisphereLight(0xd6ecff, 0x5d7f2a, 1.05);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff4d6, 2.25);
-    sun.position.set(12, 24, 15);
+    const sun = new THREE.DirectionalLight(0xffe6bf, 2.5);
+    sun.position.set(-14, 24, 6);
+    sun.target.position.set(0, 0, -5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
-    sun.shadow.camera.left = -20;
-    sun.shadow.camera.right = 20;
-    sun.shadow.camera.top = 24;
-    sun.shadow.camera.bottom = -24;
-    this.scene.add(sun);
+    // The box hugs the playing field (and the lobby dais at the origin), so the map's texels go to
+    // what the camera sees.
+    sun.shadow.camera.left = -17;
+    sun.shadow.camera.right = 17;
+    sun.shadow.camera.top = 21;
+    sun.shadow.camera.bottom = -21;
+    sun.shadow.camera.near = 4;
+    sun.shadow.camera.far = 70;
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.bias = -0.0004;
+    this.scene.add(sun, sun.target);
 
     this.buildLobbyBackdrop();
     this.scene.add(this.lobbyGroup);
@@ -721,6 +768,9 @@ export class CrownfallEngine {
     el.addEventListener('touchend', this.boundTouchEnd);
     el.addEventListener('touchcancel', this.boundTouchEnd);
 
+    void loadCrownfallSounds().then(() => {
+      if (!this.destroyed) sound.startMusic();
+    });
     this.unsubModels = crownfallModels.subscribe(() => {
       if (this.destroyed) return;
       if (this.mode === 'lobby' && this.currentHero && this.currentWeapon) {
@@ -737,6 +787,10 @@ export class CrownfallEngine {
           crownfallModels.isHeroVisualReady(this.currentHero.id, this.currentWeapon.id)
         ) {
           this.rebuildKingRig();
+        }
+        this.addLoadedCrowds();
+        for (const pad of this.pads) {
+          if (pad.level > 0 && pad.structureGroup.children.length === 0) this.refreshPadVisuals(pad);
         }
         if (this.hqModelSlot && !this.hqUsesGlb && crownfallModels.buildings.castle) {
           this.populateHqModel();
@@ -833,7 +887,7 @@ export class CrownfallEngine {
     this.combatGroup.visible = false;
     this.lobbyGroup.visible = true;
     this.onJoystickUpdate?.(null);
-    sound.setMusicMode('lobby');
+    sound.setMusicMode('lobby', CF_MUSIC_ID);
     void crownfallModels.ensureHero(hero.id);
     if (hero.id !== 'arthur' && hero.id !== 'lyra') {
       void crownfallModels.ensureWeapon(crownfallModels.weaponKeyFor(weapon.id));
@@ -926,7 +980,7 @@ export class CrownfallEngine {
     this.buildBattlefield(kingdom);
     this.spawnKing(params.hero, params.weapon);
     this.beginWave(1);
-    sound.setMusicMode('combat');
+    sound.setMusicMode('combat', CF_MUSIC_ID);
 
     this.frameCombatCamera();
     this.emitHud();
@@ -945,7 +999,7 @@ export class CrownfallEngine {
   }
 
   private fieldHalfWidth(): number {
-    return 7.8 + (this.mapLayout.laneCount - 3) * 0.9;
+    return Math.max(7.8, 7.8 + (this.mapLayout.laneCount - 3) * 0.9);
   }
 
   /** Snaps the camera onto its pose, for the first frame of a run and after a resize. */
@@ -978,7 +1032,10 @@ export class CrownfallEngine {
           drawable.geometry !== this.particleGeometry &&
           drawable.geometry !== this.arrowGeometry &&
           drawable.geometry !== this.coinGeometry &&
-          drawable.geometry !== this.flyerShadowGeometry
+          drawable.geometry !== this.flyerShadowGeometry &&
+          drawable.geometry !== this.pineTrunkGeometry &&
+          drawable.geometry !== this.pineCrownGeometry &&
+          drawable.geometry !== this.cliffGeometry
         ) {
           geometries.add(drawable.geometry);
         }
@@ -1014,9 +1071,10 @@ export class CrownfallEngine {
     }
     this.pads = [];
     this.enemies = [];
-    // The tree walk above freed geometry and material; the instance buffers need the mesh's own dispose.
-    for (const horde of this.hordes.values()) horde.mesh.dispose();
+    for (const crowd of [...this.hordes.values(), ...this.crews.values()]) crowd.dispose();
     this.hordes.clear();
+    this.crews.clear();
+
     this.arrows = [];
     this.coins = [];
     this.particles = [];
@@ -1035,28 +1093,29 @@ export class CrownfallEngine {
   private buildBattlefield(kingdom: ReturnType<typeof getCfKingdomById>): void {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
 
-    // Rich high-resolution textured meadow ground
-    const groundTex = makeGrassTexture(kingdom.groundHex, maxAniso);
+    // A clean, flat, saturated meadow as in the reference: no grain, no tiling, so the road,
+    // the pads and the horde are what the eye reads.
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(this.mapLayout.groundWidth, this.mapLayout.groundDepth),
-      new THREE.MeshStandardMaterial({ map: groundTex, color: 0xe8edcf, roughness: 0.96, metalness: 0.01 })
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(kingdom.groundHex).multiplyScalar(1.12), roughness: 1, metalness: 0 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.combatGroup.add(ground);
 
     // Smooth curved dirt shoulders + cobblestone roads following the real enemy routes
-    const shoulderColor = new THREE.Color(kingdom.roadHex).multiplyScalar(0.62).getHex();
+    // A soft, slightly darker sand edge, so the trail blends into the grass.
+    const shoulderColor = new THREE.Color(0xb99a63).getHex();
     const shoulderMat = new THREE.MeshStandardMaterial({
       color: shoulderColor,
       roughness: 0.98,
     });
-    const roadTex = makeCobbleTexture(kingdom.roadHex, maxAniso);
+    const roadTex = makeDirtTexture(0xd7ae76, maxAniso);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
-      // A warm packed-dirt road, as in the owner's reference: the green and red goblins read
+      // A warm packed-dirt road, as in the owner's reference: the red soldiers read
       // against it, and it parts clearly from the grass.
-      color: new THREE.Color(0xd4a26a),
+      color: new THREE.Color(0xffffff),
       roughness: 0.95,
       metalness: 0.04,
     });
@@ -1065,27 +1124,15 @@ export class CrownfallEngine {
       const pts = lane.route.map(([x, z]) => new THREE.Vector3(x, 0, z));
       const curve = new THREE.CatmullRomCurve3(pts);
 
-      // Soft wider earth/curb shoulder beneath the stone ribbon
-      const shoulder = buildRoadRibbonMesh(curve, lane.width + 0.72, 32, 0.015, shoulderMat);
+      // A slightly darker earth edge under the dirt, so the road fades into the grass
+      const shoulder = buildRoadRibbonMesh(curve, lane.width + 0.5, 48, 0.015, shoulderMat);
       this.combatGroup.add(shoulder);
 
-      // Crisp rounded flagstone road ribbon
-      const ribbon = buildRoadRibbonMesh(curve, lane.width, 32, 0.032, roadMat);
+      const ribbon = buildRoadRibbonMesh(curve, lane.width, 48, 0.032, roadMat);
       this.combatGroup.add(ribbon);
-
-      // Clean ground-level directional rune pips instead of tall floating sticks
-      const pipMat = new THREE.MeshBasicMaterial({ color: lane.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
-      const pipGeo = new THREE.RingGeometry(0.18, 0.28, 12);
-      for (const t of [0.16, 0.34, 0.52, 0.7]) {
-        const pt = curve.getPointAt(t);
-        const pip = new THREE.Mesh(pipGeo, pipMat);
-        pip.rotation.x = -Math.PI / 2;
-        pip.position.set(pt.x, 0.046, pt.z);
-        this.combatGroup.add(pip);
-      }
     }
 
-    // Cobblestone courtyard plaza where the lanes converge in front of the Royal HQ
+    // Dirt courtyard where the lanes converge in front of the Royal HQ
     const plaza = new THREE.Mesh(
       new THREE.CylinderGeometry(this.mapLayout.plazaRadius, this.mapLayout.plazaRadius + 0.4, 0.06, 28),
       roadMat
@@ -1096,7 +1143,7 @@ export class CrownfallEngine {
 
     // Subtle rolling low-poly hills framing the perimeter so the arena feels like a living valley
     const hillMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(kingdom.groundHex).multiplyScalar(0.78).getHex(),
+      color: kingdom.id === 3 ? 0x64748b : 0x9c9690,
       roughness: 0.96,
       flatShading: true,
     });
@@ -1109,81 +1156,92 @@ export class CrownfallEngine {
       this.combatGroup.add(hill);
     }
 
-    // Stylized medieval pine trees along the borders with natural size & shade variation
+    // Edges of the board, as in the owner's reference: grey cliffs with small dark pines on the
+    // sides, and a clean meadow in the middle with nothing but the road, the pads and the towers.
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.9 });
-    const leafBase = new THREE.Color(kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x334155 : 0x166534);
+    const leafBase = new THREE.Color(kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x334155 : 0x2d6a3a);
+    const pineMats = [0.9, 1, 1.12].map(
+      (k) => new THREE.MeshStandardMaterial({ color: leafBase.clone().multiplyScalar(k).getHex(), roughness: 0.85, flatShading: true })
+    );
+    const makePine = (i: number, x: number, z: number, scale: number, y = 0) => {
+      const pine = new THREE.Group();
+      const trunk = new THREE.Mesh(this.pineTrunkGeometry, trunkMat);
+      trunk.position.y = 0.3;
+      pine.add(trunk);
+      const crown = new THREE.Mesh(this.pineCrownGeometry, pineMats[Math.abs(i) % pineMats.length]);
+      crown.position.y = 1.25;
+      crown.castShadow = true;
+      pine.add(crown);
+      pine.position.set(x, y, z);
+      pine.scale.setScalar(scale);
+      pine.rotation.y = i * 1.7;
+      this.combatGroup.add(pine);
+    };
     // Keep scenery outside the outermost lane of this stage's layout, so no map buries a road.
-    const laneExtent = this.mapLayout.lanes.reduce((m, lane) => Math.max(m, Math.abs(lane.entryX) + lane.width / 2), 0);
+    // Measured over every bend, not the spawn point: a winding road swings far wider than it starts.
+    const laneExtent = this.mapLayout.lanes.reduce(
+      (m, lane) => Math.max(m, ...lane.route.map(([x]) => Math.abs(x) + lane.width / 2)),
+      0
+    );
     const dressingEdge = Math.max(laneExtent + 1.5, 8.6 + (this.mapLayout.laneCount - 3) * 1.4);
+
+    // Mid grey: a light grey read as white spikes in the side sun.
+    const cliffMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x526070 : 0x7f7a74, roughness: 0.95, flatShading: true });
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const h = Math.abs(Math.sin(i * 12.9898 + side * 78.233) * 43758.5453) % 1;
+        const cliff = new THREE.Mesh(this.cliffGeometry, cliffMat);
+        const x = side * (dressingEdge + 4.2 + h * 1.4);
+        const z = -30 + i * 4 + h * 1.5;
+        cliff.position.set(x, 0.2, z);
+        // Broad, low masses: tall narrow ones read as spikes from the high camera.
+        cliff.scale.set(3.6 + h * 1.2, 1.4 + h * 1.4, 3.2 + h);
+        cliff.rotation.y = h * Math.PI;
+        cliff.castShadow = true;
+        cliff.receiveShadow = true;
+        this.combatGroup.add(cliff);
+        if (i % 2 === 0) makePine(i, x - side * 0.6, z + 1.2, 0.75, 1.2 + h * 1.4);
+      }
+    }
     for (let i = 0; i < this.mapLayout.treeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const tree = new THREE.Group();
-      const s = 0.85 + ((i * 7) % 5) * 0.12;
-      const leafMat = new THREE.MeshStandardMaterial({
-        color: leafBase.clone().multiplyScalar(0.88 + (i % 4) * 0.08).getHex(),
-        roughness: 0.82,
-      });
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.15, 7), trunkMat);
-      trunk.position.y = 0.56;
-      trunk.castShadow = true;
-      tree.add(trunk);
-      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.0, 8), leafMat);
-      cone1.position.y = 1.9;
-      cone1.castShadow = true;
-      tree.add(cone1);
-      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.74, 1.45, 8), leafMat);
-      cone2.position.y = 2.9;
-      cone2.castShadow = true;
-      tree.add(cone2);
-      tree.scale.setScalar(s);
-      tree.position.set(side * (dressingEdge + 0.5 + (i % 3) * 1.35), 0, -19 + i * 1.9);
-      this.combatGroup.add(tree);
+      makePine(i, side * (dressingEdge + 0.4 + (i % 3) * 0.9), -21 + i * 1.7, 0.8 + ((i * 7) % 5) * 0.08);
     }
 
-    // Environmental dressing: shared low-poly props keep the battlefield readable
-    // while adding depth beyond the road/tree silhouettes.
-    const rockMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x475569 : 0x78716c, roughness: 0.96 });
-    const shrubMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 2 ? 0x9a3412 : 0x3f7d3b, roughness: 1 });
-    const stoneGeo = new THREE.DodecahedronGeometry(0.42, 0);
-    const shrubGeo = new THREE.IcosahedronGeometry(0.58, 1);
-    const borderStonePositions: Array<[number, number, number, number]> = [];
-    for (let i = 0; i < 10; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const row = Math.floor(i / 2);
-      borderStonePositions.push([
-        Number((side * (dressingEdge - 0.9 + (row % 2) * 0.6)).toFixed(2)),
-        Number((-17 + row * 6.4 + (i % 3) * 0.8).toFixed(2)),
-        Number((0.32 + (i % 4) * 0.07).toFixed(2)),
-        Number((0.7 + (i % 3) * 0.2).toFixed(2)),
-      ]);
-    }
-    for (const [x, z, scale, yaw] of borderStonePositions) {
-      const stone = new THREE.Mesh(stoneGeo, rockMat);
-      stone.position.set(x, scale * 0.48, z);
-      stone.scale.set(scale * 1.25, scale, scale * 0.82);
-      stone.rotation.set(yaw * 0.18, yaw, yaw * 0.12);
-      stone.castShadow = true;
-      stone.receiveShadow = true;
-      this.combatGroup.add(stone);
+    // The few props the layout puts inside the field sit near its edges.
+    const rockMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x475569 : 0x9ca3af, roughness: 0.96, flatShading: true });
+    for (const [kind, x, z, scale] of this.mapLayout.props) {
+      if (kind !== 'rock') {
+        makePine(Math.round(x * 10 + z), x, z, scale * 0.85);
+        continue;
+      }
+      const rock = new THREE.Mesh(this.cliffGeometry, rockMat);
+      rock.position.set(x, scale * 0.15, z);
+      rock.scale.set(scale * 0.55, scale * 0.35, scale * 0.45);
+      rock.rotation.y = x * z;
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      this.combatGroup.add(rock);
     }
 
-    const shrubPositions: Array<[number, number, number]> = [];
-    for (let i = 0; i < 8; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const row = Math.floor(i / 2);
-      shrubPositions.push([
-        Number((side * (dressingEdge - 1.9 + (row % 2) * 0.5)).toFixed(2)),
-        Number((-14 + row * 6.2 + (i % 3) * 0.7).toFixed(2)),
-        Number((0.65 + (i % 4) * 0.09).toFixed(2)),
-      ]);
-    }
-    for (const [x, z, scale] of shrubPositions) {
-      const shrub = new THREE.Mesh(shrubGeo, shrubMat);
-      shrub.position.set(x, scale * 0.48, z);
-      shrub.scale.set(scale * 1.25, scale * 0.8, scale);
-      shrub.rotation.y = (x * z) % Math.PI;
-      shrub.castShadow = true;
-      this.combatGroup.add(shrub);
+    // The horde's camp: a red-paved yard at the far end of the road where the enemies pour out.
+    const campZ = this.mapLayout.routes[0][0][1] - 3.2;
+    const camp = new THREE.Mesh(
+      new THREE.PlaneGeometry(dressingEdge * 2 + 2, 7),
+      new THREE.MeshStandardMaterial({ color: 0xc46a5a, roughness: 0.9 })
+    );
+    camp.rotation.x = -Math.PI / 2;
+    camp.position.set(0, 0.02, campZ);
+    camp.receiveShadow = true;
+    this.combatGroup.add(camp);
+    const campWallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85, flatShading: true });
+    for (let i = -4; i <= 4; i++) {
+      if (Math.abs(i) <= 1) continue; // the gate the road runs through
+      const block = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 0.7), campWallMat);
+      block.position.set(i * 1.9, 0.55, campZ + 3.3);
+      block.castShadow = true;
+      block.receiveShadow = true;
+      this.combatGroup.add(block);
     }
 
     // Small kingdom pennants make the keep approach feel inhabited.
@@ -1281,11 +1339,7 @@ export class CrownfallEngine {
     this.populateHqModel();
     this.updateHqHpVisual();
 
-    for (const spec of CF_HORDE_KINDS) {
-      const horde = new HordeRenderer(buildGoblinGeometry(spec.palette), CF_HORDE_CAPACITY);
-      this.hordes.set(spec.kind, horde);
-      this.combatGroup.add(horde.mesh);
-    }
+    this.addLoadedCrowds();
 
     // Build pads come from the stage layout: two per lane plus the keep-side utility pads.
     // The stage's roster decides which tower each ranged pad builds; the player never picks.
@@ -1416,6 +1470,9 @@ export class CrownfallEngine {
       stand: { progress: 0, cooldown: 0, armed: false },
       lit: true,
       riseT: 1,
+      // Towers start out looking up the road.
+      aimYaw: Math.PI,
+      shotT: 1,
       fireCd: 0.2,
       millCd: 4.5,
       wallHp: 0,
@@ -1425,12 +1482,22 @@ export class CrownfallEngine {
     });
   }
 
+  // Ranged towers are built by buildRangedTower.
   private getBuildingModelKeyForPad(kind: PadKind): CfBuildingModelKey {
-    if (kind === 'mill') return 'windmill';
-    if (kind === 'wall') return 'wall';
-    if (kind === 'ballista' || kind === 'cannon') return 'tower_catapult';
-    if (kind === 'mage' || kind === 'frost') return 'tower_b';
-    return 'tower_a';
+    return kind === 'wall' ? 'wall' : 'windmill';
+  }
+
+  /** Adds a renderer for every baked character that has arrived; called again as the rest stream in. */
+  private addLoadedCrowds(): void {
+    const add = <K,>(into: Map<K, HordeRenderer>, key: K, modelKey: CfCrowdKey, capacity: number) => {
+      const model = crownfallModels.crowds[modelKey];
+      if (!model || into.has(key)) return;
+      const crowd = new HordeRenderer(model, capacity);
+      into.set(key, crowd);
+      this.combatGroup.add(crowd.mesh);
+    };
+    for (const spec of CF_HORDE_KINDS) add(this.hordes, spec.kind, spec.model, CF_HORDE_CAPACITY);
+    for (const key of Object.values(CF_TOWER_CREW)) if (key) add(this.crews, key, key, CF_CREW_CAPACITY);
   }
 
   private refreshPadVisuals(pad: BuildPad): void {
@@ -1448,6 +1515,10 @@ export class CrownfallEngine {
       pad.structureGroup.remove(pad.structureGroup.children[0]);
     }
     if (pad.level === 0) return;
+    if (isRangedTowerKind(pad.kind)) {
+      this.buildRangedTower(pad);
+      return;
+    }
 
     // Use real 3D CC0 KayKit Medieval buildings when loaded!
     const modelKey = this.getBuildingModelKeyForPad(pad.kind);
@@ -1464,75 +1535,14 @@ export class CrownfallEngine {
       }
       pad.structureGroup.add(glbBuilding);
 
-      // Distinct elemental / level crest on top of the 3D building so tower roles read instantly
-      if (pad.level >= 2) {
-        const tierRing = new THREE.Mesh(
-          new THREE.TorusGeometry(1.12, 0.07, 8, 24),
-          new THREE.MeshStandardMaterial({
-            color: pad.level >= 3 ? 0xfbbf24 : 0x38bdf8,
-            emissive: pad.level >= 3 ? 0xd97706 : 0x0284c7,
-            emissiveIntensity: 0.65,
-            metalness: 0.8,
-          })
-        );
-        tierRing.rotation.x = Math.PI / 2;
-        tierRing.position.y = 0.14;
-        pad.structureGroup.add(tierRing);
-      }
-      if (pad.kind === 'mage') {
-        const orb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.38, 12, 12),
-          new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 1.3 })
-        );
-        orb.position.y = targetH + 0.45;
-        pad.structureGroup.add(orb);
-      } else if (pad.kind === 'frost') {
-        const crystal = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.42, 0),
-          new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 1.1 })
-        );
-        crystal.position.y = targetH + 0.45;
-        pad.structureGroup.add(crystal);
-      } else if (pad.kind === 'watch') {
-        const beacon = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.36, 0),
-          new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 1.25 })
-        );
-        beacon.position.y = targetH + 0.45;
-        pad.structureGroup.add(beacon);
-      } else if (pad.kind === 'cannon') {
-        const barrel = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.24, 0.34, 1.35, 10),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.25 })
-        );
-        barrel.rotation.x = Math.PI / 2;
-        barrel.position.set(0, targetH + 0.1, -0.35);
-        pad.structureGroup.add(barrel);
-      }
+      if (pad.level >= 2) this.addTierRing(pad);
       return;
     }
 
     // Procedural fallback if building GLTF hasn't finished streaming
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
-    const accentMat = new THREE.MeshStandardMaterial({
-      color: pad.level >= 3 ? 0xfbbf24 : pad.level === 2 ? 0x38bdf8 : 0x2563eb,
-      emissive: pad.level >= 3 ? 0xd97706 : 0x000000,
-      emissiveIntensity: 0.35,
-      roughness: 0.4,
-    });
 
-    if (isRangedTowerKind(pad.kind)) {
-      const h = 2.0 + pad.level * 0.65;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, h, 1.35), stoneMat);
-      body.position.y = h / 2;
-      body.castShadow = true;
-      pad.structureGroup.add(body);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.1, 4), accentMat);
-      roof.position.y = h + 0.65;
-      roof.rotation.y = Math.PI / 4;
-      pad.structureGroup.add(roof);
-    } else if (pad.kind === 'wall') {
+    if (pad.kind === 'wall') {
       const wMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.15 + pad.level * 0.32, 0.75), stoneMat);
       wMesh.position.y = (1.15 + pad.level * 0.32) / 2;
       pad.structureGroup.add(wMesh);
@@ -1541,6 +1551,43 @@ export class CrownfallEngine {
       base.position.y = (1.8 + pad.level * 0.25) / 2;
       pad.structureGroup.add(base);
     }
+  }
+
+  /**
+   * A ranged tower as the reference draws it: a stout stone tower with an open top. The archer or
+   * wizard standing on it is drawn with the crews; the cannon keeps the catapult that comes with the model.
+   */
+  private buildRangedTower(pad: BuildPad): void {
+    const tower = crownfallModels.cloneBuilding('tower_catapult', 2.5);
+    // Still streaming: the model subscription builds this pad when the tower arrives.
+    if (!tower) return;
+    tower.position.y = 0;
+    // Wider than it is tall, so it reads as a fighting platform and never hides the road.
+    tower.scale.set(1.75, towerStretch(pad.level), 1.75);
+    const catapult = tower.getObjectByName('catapult_turret_blue');
+    if (catapult) {
+      catapult.visible = !CF_TOWER_CREW[pad.kind as CfRangedTowerKind];
+      catapult.scale.setScalar(1.25);
+      catapult.rotation.y = pad.aimYaw;
+    }
+    pad.structureGroup.add(tower);
+    if (pad.level >= 2) this.addTierRing(pad);
+  }
+
+  /** A glowing ring at the foot of an upgraded building: blue at level 2, gold at level 3. */
+  private addTierRing(pad: BuildPad): void {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.12, 0.07, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: pad.level >= 3 ? 0xfbbf24 : 0x38bdf8,
+        emissive: pad.level >= 3 ? 0xd97706 : 0x0284c7,
+        emissiveIntensity: 0.65,
+        metalness: 0.8,
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.14;
+    pad.structureGroup.add(ring);
   }
 
   private rebuildKingRig(): void {
@@ -1582,6 +1629,7 @@ export class CrownfallEngine {
     this.waveEnemiesLeftToSpawn = cfWaveEnemyCount(stage.stage, waveNum);
     this.spawnTimer = 0.6;
     this.showWaveBanner(`WAVE ${waveNum}`, `${waveNum} / ${this.totalWaves} • HOLD THE KEEP`);
+    sound.playSfx('cf_horn');
     sound.haptic([18, 40, 18]);
     this.emitFloating(new THREE.Vector3(0, 3.2, -6), `⚔️ WAVE ${waveNum}`, '#fbbf24', true);
 
@@ -1592,7 +1640,8 @@ export class CrownfallEngine {
       this.spawnEnemy('boss', bossLane.entryX, -21);
       const kingdom = getCfKingdomById(stage.chapterId);
       this.emitFloating(new THREE.Vector3(bossLane.entryX, 4.0, -14), `👑 ${kingdom.bossNameEn}`, '#ef4444', true);
-      sound.setMusicMode('boss');
+      sound.setMusicMode('boss', CF_MUSIC_ID);
+      sound.playSfx('cf_horn', { pitchScale: 0.75, force: true });
       sound.haptic([45, 30, 70]);
     }
   }
@@ -1602,7 +1651,7 @@ export class CrownfallEngine {
     const tuning = getWaveTuning(stage.stage, this.wave, this.hardcore);
     const scale = tuning.hpMultiplier;
 
-    // A horde kind needs only a transform: the goblin itself is drawn by its HordeRenderer.
+    // A horde kind needs only a transform: the soldier itself is drawn by its HordeRenderer.
     const rig: MedievalEnemyRig = this.hordes.has(kind) ? { root: new THREE.Group(), hitMeshes: [] } : createMedievalEnemyRig(kind);
     const air = isAirEnemy(kind);
     const hoverY = air ? 2.15 : 0;
@@ -1780,7 +1829,7 @@ export class CrownfallEngine {
     pad.riseT = 0;
     this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
     this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
-    sound.playGateBuff(true);
+    sound.playSfx('cf_build', { force: true });
     sound.haptic([20, 20, 25]);
     this.emitHud();
     return true;
@@ -1791,7 +1840,7 @@ export class CrownfallEngine {
     this.rallyCooldown = 22;
     this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, 5.5);
     this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '⚔️ ROYAL RALLY!', '#fbbf24', true);
-    sound.playGateBuff(true);
+    sound.playSfx('cf_horn', { force: true });
     sound.haptic([25, 20, 45]);
     this.emitHud();
   }
@@ -1806,7 +1855,7 @@ export class CrownfallEngine {
       if (p.kind === 'wall' && p.level > 0) p.wallHp = Math.min(p.wallMaxHp, p.wallHp + Math.round(p.wallMaxHp * 0.35));
     }
     this.emitFloating(new THREE.Vector3(0, 3.6, 9.6), `🛠️ +${heal} HQ HP`, '#34d399', true);
-    sound.playGateBuff(true);
+    sound.playSfx('cf_build', { force: true });
     sound.haptic([20, 20, 30]);
     this.emitHud();
   }
@@ -1830,7 +1879,8 @@ export class CrownfallEngine {
     this.ultimateCharge = 0;
     this.ultimateActiveSec = 6.0;
     sound.unlock();
-    sound.playUltimate();
+    sound.playSfx('cf_horn', { pitchScale: 1.25, force: true });
+    sound.playSfx('cf_boulder', { force: true });
     sound.haptic([35, 25, 55]);
 
     const h = this.currentHero;
@@ -1868,11 +1918,11 @@ export class CrownfallEngine {
 
   public selectPerk(id: PerkId): void {
     this.activePerks.add(id);
+    sound.playSfx('cf_magic', { pitchScale: 0.75, force: true });
     this.perkOfferPending = false;
     this.perkOffersTaken += 1;
     this.perkOfferHand = null;
     sound.unlock();
-    sound.playGateBuff(true);
     sound.haptic([18, 25, 22]);
     if (id === 'vampiric') {
       const heal = Math.round(this.keepMaxHp * 0.3);
@@ -1935,7 +1985,7 @@ export class CrownfallEngine {
         crit
       );
     }
-    sound.playHit(crit);
+    sound.playSfx('cf_hit', { gainScale: crit ? 1.3 : 0.8 });
     if (crit) sound.haptic(8);
 
     if (e.hp <= 0) {
@@ -1950,12 +2000,13 @@ export class CrownfallEngine {
         sound.haptic([14, 20, 14]);
       }
       this.ultimateCharge = Math.min(100, this.ultimateCharge + (e.kind === 'boss' ? 40 : 5));
+      sound.playSfx('cf_down', { pitchScale: e.kind === 'boss' ? 0.65 : 1 });
       this.spawnCoins(ex, ez, e.rewardCoins);
       this.spawnBurst(ex, 1.0, ez, e.kind === 'boss' ? 0xfbbf24 : 0xef4444, e.kind === 'boss' ? 14 : 5);
       if (e.kind === 'boss') {
         this.bossKilledThisRun = true;
         this.bossEntity = null;
-        sound.playExplosion();
+        sound.playSfx('cf_boulder', { pitchScale: 0.8, force: true });
         sound.haptic([50, 30, 80]);
       }
     }
@@ -1991,7 +2042,7 @@ export class CrownfallEngine {
     );
 
     this.emitHud();
-    sound.setMusicMode('lobby');
+    sound.setMusicMode('lobby', CF_MUSIC_ID);
     this.onRunEnd({
       victory,
       stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
@@ -2174,7 +2225,7 @@ export class CrownfallEngine {
         if (mag <= 0.06) {
           this.kingFacing = Math.atan2(nearest.rig.root.position.x - this.kingX, nearest.rig.root.position.z - this.kingZ);
         }
-        sound.playShot('ar');
+        sound.playSfx('cf_bow');
       }
     }
 
@@ -2193,8 +2244,8 @@ export class CrownfallEngine {
       if (canAfford !== pad.lit) {
         pad.lit = canAfford;
         const labelMat = pad.labelMesh.material as THREE.MeshBasicMaterial;
-        labelMat.color.setHex(canAfford || pad.level >= pad.maxLevel ? 0xffffff : 0x8a8f98);
-        labelMat.opacity = canAfford || pad.level >= pad.maxLevel ? 1 : 0.8;
+        // Dimmed by fading, not greying: a grey dashed square vanishes into the grass.
+        labelMat.opacity = canAfford || pad.level >= pad.maxLevel ? 1 : 0.62;
       }
       const glowMat = pad.glowRing.material as THREE.MeshBasicMaterial;
       if (canAfford) {
@@ -2246,6 +2297,11 @@ export class CrownfallEngine {
           }
           if (target) {
             pad.fireCd = stats.cooldown;
+            pad.aimYaw = Math.atan2(target.rig.root.position.x - pad.x, target.rig.root.position.z - pad.z);
+            pad.shotT = 0;
+            sound.playSfx(CF_TOWER_SOUND[pad.kind], { gainScale: 0.6, pitchScale: pad.kind === 'mage' ? 0.8 : pad.kind === 'ballista' ? 0.85 : 1 });
+            const catapult = pad.structureGroup.getObjectByName('catapult_turret_blue');
+            if (catapult) catapult.rotation.y = pad.aimYaw;
             this.fireArrow(
               pad.x,
               pad.z,
@@ -2340,6 +2396,7 @@ export class CrownfallEngine {
             this.damageEnemy(e, Math.round(a.dmg * towerMult), a.crit);
             if (a.slowDuration > 0) e.slowTimer = Math.max(e.slowTimer, a.slowDuration);
             if (a.splashRadius > 0) {
+              if (a.towerKind === 'cannon') sound.playSfx('cf_boulder', { gainScale: 0.7 });
               for (const nearby of this.enemies) {
                 if (nearby.dying || nearby.id === e.id || a.hitIds.has(nearby.id)) continue;
                 if (nearby.air !== e.air) continue;
@@ -2517,6 +2574,7 @@ export class CrownfallEngine {
           this.hqShakeTimer = 0.25;
           this.hqUnderAttackSec = 1.6;
           this.updateHqHpVisual();
+          sound.playSfx('cf_gate');
           this.spawnBurst(ex * 0.4, 1.5, this.mapLayout.keep.z - 1.0, 0xf97316, 6);
           sound.haptic(18);
           this.emitFloating(new THREE.Vector3(this.mapLayout.keep.x, 3.8, this.mapLayout.keep.z - 0.6), `-${currentEnemyDamage} 🏰 HQ`, '#f87171', true);
@@ -2524,7 +2582,7 @@ export class CrownfallEngine {
             this.keepHp = 0;
             this.updateHqHpVisual();
             this.spawnBurst(this.mapLayout.keep.x, 2.2, this.mapLayout.keep.z, 0xef4444, 24);
-            sound.playExplosion();
+            sound.playSfx('cf_boulder', { pitchScale: 0.8, force: true });
             this.finishRun(false);
             return;
           }
@@ -2563,11 +2621,12 @@ export class CrownfallEngine {
       }
     }
 
-    // Write every foot soldier into its kind's goblin column: one draw per kind however many march.
+    // Write every foot soldier into its kind's column: one draw per kind however many march.
     for (const horde of this.hordes.values()) horde.count = 0;
     for (const e of this.enemies) {
       const horde = this.hordes.get(e.kind);
-      if (!horde || horde.count >= horde.capacity) continue;
+      // A soldier spawned before its crowd arrived still walks as its own rig.
+      if (!horde || e.rig.hitMeshes.length > 0 || horde.count >= horde.capacity) continue;
       const i = horde.count;
       horde.count = i + 1;
       const root = e.rig.root;
@@ -2577,6 +2636,24 @@ export class CrownfallEngine {
     for (const horde of this.hordes.values()) {
       horde.update(nowSec);
       horde.flush();
+    }
+
+    // Tower crews: each plays its shooting clip once per shot, then holds its aim.
+    for (const crew of this.crews.values()) crew.count = 0;
+    for (const pad of this.pads) {
+      if (pad.level === 0 || !isRangedTowerKind(pad.kind)) continue;
+      pad.shotT = Math.min(1, pad.shotT + dt / CF_CREW_SHOT_SEC);
+      const crewKey = CF_TOWER_CREW[pad.kind];
+      const crew = crewKey && this.crews.get(crewKey);
+      if (!crew || crew.count >= crew.capacity) continue;
+      const i = crew.count;
+      crew.count = i + 1;
+      const deckY = CF_TOWER_DECK_Y * towerStretch(pad.level) * pad.structureGroup.scale.y;
+      crew.setInstance(i, pad.x, pad.z, pad.aimYaw, CF_CREW_SCALE, (pad.shotT % 1) * Math.PI * 2, deckY);
+    }
+    for (const crew of this.crews.values()) {
+      crew.update(0, 0);
+      crew.flush();
     }
 
     // 8. Gold on the ground: it waits for the hero to walk near, then flies in. Gold left
@@ -2608,7 +2685,7 @@ export class CrownfallEngine {
       }
       if (dist < 1.15 || c.life <= 0) {
         this.battleCoins += c.value;
-        sound.playGateBuff(true);
+        sound.playSfx('cf_coin');
         this.spawnBurst(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, 0xfde047, 6);
         this.emitFloating(new THREE.Vector3(this.kingX, 2.3, this.kingZ), `+${c.value}🪙`, '#fde047', false);
         this.combatGroup.remove(c.mesh);
@@ -2837,6 +2914,9 @@ export class CrownfallEngine {
     this.particleGeometry.dispose();
     this.arrowGeometry.dispose();
     this.coinGeometry.dispose();
+    this.pineTrunkGeometry.dispose();
+    this.pineCrownGeometry.dispose();
+    this.cliffGeometry.dispose();
     this.coinMaterial.dispose();
     this.flyerShadowGeometry.dispose();
     this.flyerShadowMaterial.dispose();

@@ -228,6 +228,12 @@ export class HubAudioEngine {
     return task;
   }
 
+  /** Adds a sound the game computed itself, next to the downloaded ones. */
+  public registerBuffer(id: string, buffer: AudioBuffer, entry: Omit<AudioSfxEntry, 'url'>): void {
+    this.entries.set(id, { url: '', ...entry });
+    this.buffers.set(id, buffer);
+  }
+
   public hasBuffer(id: string): boolean {
     return this.buffers.has(id);
   }
