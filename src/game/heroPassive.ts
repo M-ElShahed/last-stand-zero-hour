@@ -72,12 +72,13 @@ export function heroGateTrait(heroId: string, ultimateEn: string, ultimateAr: st
 
 /**
  * What a squad gate without a named hero offers. The old panel printed `+2`, which is a count of
- * something the player had no name for; this says what it is.
+ * something the player had no name for; this says what it is. The sign stays: the gate opens red, and
+ * a board that read `1 MATE` at -2 took two people from a player it had promised one.
  */
 export function squadGateLabel(mates: number, isAr: boolean): { big: string; sub: string } {
-  const count = Math.max(1, Math.floor(Number.isFinite(mates) ? mates : 1));
+  const count = mates > 0 ? `+${mates}` : `${mates}`;
   return {
-    big: isAr ? `${count} مقاتل` : `${count} MATE`,
-    sub: isAr ? 'حد أقصى 5' : 'MAX 5',
+    big: isAr ? `\u2066${count}\u2069 مقاتل` : `${count} MATE`,
+    sub: mates > 0 ? (isAr ? 'حد أقصى 5' : 'MAX 5') : isAr ? 'اضربها الأول' : 'SHOOT IT FIRST',
   };
 }

@@ -3421,6 +3421,8 @@ export class GameEngine {
             gate.lockHp = lock.remaining;
             this.spawnHitParticles(b.mesh.position, 0xfbbf24, 2);
             if (lock.broken) {
+              // An open lock is a teammate won, whatever the charge under it still read.
+              gate.value = Math.max(1, gate.value);
               this.emitFloating(
                 new THREE.Vector3(gate.x, 2.6, gate.z),
                 `${(gate.heroId || 'HERO').toUpperCase()} UNLOCKED!`,
