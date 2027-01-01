@@ -105,7 +105,8 @@
     "test:balance-walls": "node --test scripts/test-balance-walls.mjs",
     "test:unsettled-runs": "node --test scripts/test-unsettled-runs.mjs",
     "test:look-grade": "node --test scripts/test-look-grade.mjs",
-    "test:hero-surface": "node --test scripts/test-hero-surface.mjs"
+    "test:hero-surface": "node --test scripts/test-hero-surface.mjs",
+    "test:mode-row": "node --test scripts/test-mode-row.mjs"
   },
   "overrides": {
     "iconv-lite": "^0.6.3"

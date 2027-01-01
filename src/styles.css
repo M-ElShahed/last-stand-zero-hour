@@ -374,6 +374,29 @@ body,
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
+/* Four mode buttons share the width instead of wrapping: at 360 the fourth one used to drop onto its
+   own line and read as a separate group. minmax(0, 1fr) lets a column go below its content width,
+   which is what stops the grid overflowing; the labels shrink with the column, they do not wrap. */
+.mode-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.mode-row .hc-toggle {
+  justify-content: center;
+  min-width: 0;
+  padding: 6px 4px;
+}
+
+@media (max-width: 360px) {
+  .mode-row { gap: 4px; }
+  .mode-row .hc-toggle { padding: 6px 3px; font-size: 10.5px; }
+  .mode-row .hc-toggle svg { width: 11px; height: 11px; }
+}
+
 .hc-toggle {
   display: inline-flex;
   align-items: center;
