@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T08:10:25Z",
+  "generatedAt": "2027-01-01T08:18:35Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 30/12 23:00",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "172",
+          "title": "Lobby and run boundary: release the rig instead of dropping it",
+          "state": "merged"
+        },
         {
           "id": "171",
           "title": "Endless idle: one drag per pointer, not one flag for all of them",
@@ -206,11 +211,6 @@
         {
           "id": "173",
           "title": "Input: a finger that never went down on the road cannot take the steering role",
-          "state": "review"
-        },
-        {
-          "id": "172",
-          "title": "Lobby and run boundary: release the rig instead of dropping it",
           "state": "review"
         },
         {
