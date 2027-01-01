@@ -12,13 +12,10 @@ import {
 } from './data';
 import type { PerkDef, PerkId } from '../../shared/data/platformData';
 import {
-  animateMedievalAlly,
   animateMedievalEnemy,
   animateMedievalHero,
-  createMedievalAllyRig,
   createMedievalEnemyRig,
   createMedievalHeroRig,
-  type MedievalAllyRig,
   type MedievalEnemyRig,
   type MedievalHeroRig,
 } from './medievalMesh';
@@ -41,6 +38,7 @@ import {
   type CfRoutes,
 } from './CrownfallTactics';
 import { getCfMapLayout, type CfMapLayout } from './mapLayouts';
+import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, type CfTowerStats } from './cfBalance';
 
 export interface CrownfallHudSnapshot {
   keepHp: number;
@@ -50,7 +48,6 @@ export interface CrownfallHudSnapshot {
   wave: number;
   totalWaves: number;
   towersBuilt: number;
-  alliesAlive: number;
   ultimateCharge: number;
   ultimateActiveSec: number;
   bossName: string | null;
@@ -109,7 +106,7 @@ export interface CrownfallRunResult {
 }
 
 export type CfBuildKind = CfRangedTowerKind;
-type PadKind = CfBuildKind | 'barracks' | 'wall' | 'mill';
+type PadKind = CfBuildKind | 'wall' | 'mill';
 export type CfTowerTargetMode = 'first' | 'strongest' | 'closest';
 export type CfTowerUpgradePath = 'power' | 'range' | 'rapid';
 type EnemyKind = CfEnemyKind;
@@ -132,7 +129,6 @@ interface BuildPad {
   standProgress: number;
   standCooldown: number;
   fireCd: number;
-  spawnCd: number;
   millCd: number;
   wallHp: number;
   wallMaxHp: number;
@@ -162,18 +158,6 @@ interface CfEnemy {
   deathTimer: number;
   slowTimer: number;
   healCd: number;
-  phase: number;
-}
-
-interface CfAlly {
-  rig: MedievalAllyRig;
-  hp: number;
-  maxHp: number;
-  dmg: number;
-  speed: number;
-  attackCd: number;
-  homeX: number;
-  homeZ: number;
   phase: number;
 }
 
@@ -541,7 +525,6 @@ export class CrownfallEngine {
 
   private pads: BuildPad[] = [];
   private enemies: CfEnemy[] = [];
-  private allies: CfAlly[] = [];
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
@@ -650,7 +633,6 @@ export class CrownfallEngine {
         runEnded: this.runEnded,
         towers: this.pads.filter((p) => p.kind !== 'wall' && p.level > 0).length,
         pads: this.pads.map((p) => ({ id: p.id, kind: p.kind, level: p.level, cost: p.level < p.maxLevel ? p.costs[p.level] : null })),
-        allies: this.allies.length,
       });
       w.__cfStartStage = (stageNumber: number) => {
         if (!this.lastRunParams) return false;
@@ -1012,7 +994,6 @@ export class CrownfallEngine {
     }
     this.pads = [];
     this.enemies = [];
-    this.allies = [];
     this.arrows = [];
     this.coins = [];
     this.particles = [];
@@ -1344,7 +1325,6 @@ export class CrownfallEngine {
     if (kind === 'cannon') return { icon: '💣', title: 'CANNON', color: '#f87171' };
     if (kind === 'frost') return { icon: '❄️', title: 'FROST', color: '#67e8f9' };
     if (kind === 'watch') return { icon: '⚡', title: 'WATCH', color: '#fde047' };
-    if (kind === 'barracks') return { icon: '⚔️', title: 'KNIGHTS', color: '#f59e0b' };
     if (kind === 'wall') return { icon: '🧱', title: 'WALL', color: '#a855f7' };
     return { icon: '💰', title: 'GOLD MILL', color: '#34d399' };
   }
@@ -1408,7 +1388,6 @@ export class CrownfallEngine {
       standProgress: 0,
       standCooldown: 0,
       fireCd: 0.2,
-      spawnCd: 1.0,
       millCd: 4.5,
       wallHp: 0,
       wallMaxHp: 0,
@@ -1418,7 +1397,6 @@ export class CrownfallEngine {
   }
 
   private getBuildingModelKeyForPad(kind: PadKind): CfBuildingModelKey {
-    if (kind === 'barracks') return 'barracks';
     if (kind === 'mill') return 'windmill';
     if (kind === 'wall') return 'wall';
     if (kind === 'ballista' || kind === 'cannon') return 'tower_catapult';
@@ -1447,11 +1425,9 @@ export class CrownfallEngine {
     const targetH =
       pad.kind === 'wall'
         ? 1.55 + pad.level * 0.28
-        : pad.kind === 'barracks'
-          ? 2.25 + pad.level * 0.35
-          : pad.kind === 'mill'
-            ? 2.6 + pad.level * 0.35
-            : 2.75 + pad.level * 0.55;
+        : pad.kind === 'mill'
+          ? 2.6 + pad.level * 0.35
+          : 2.75 + pad.level * 0.55;
     const glbBuilding = crownfallModels.cloneBuilding(modelKey, targetH);
     if (glbBuilding) {
       if (pad.kind === 'wall') {
@@ -1527,10 +1503,6 @@ export class CrownfallEngine {
       roof.position.y = h + 0.65;
       roof.rotation.y = Math.PI / 4;
       pad.structureGroup.add(roof);
-    } else if (pad.kind === 'barracks') {
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.3 + pad.level * 0.25, 1.5), woodMat);
-      hall.position.y = (1.3 + pad.level * 0.25) / 2;
-      pad.structureGroup.add(hall);
     } else if (pad.kind === 'wall') {
       const wMesh = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.15 + pad.level * 0.32, 0.75), stoneMat);
       wMesh.position.y = (1.15 + pad.level * 0.32) / 2;
@@ -1578,7 +1550,7 @@ export class CrownfallEngine {
   private beginWave(waveNum: number): void {
     this.wave = waveNum;
     const stage = this.currentStage!;
-    this.waveEnemiesLeftToSpawn = 8 + stage.stage * 2 + waveNum * 5;
+    this.waveEnemiesLeftToSpawn = cfWaveEnemyCount(stage.stage, waveNum);
     this.spawnTimer = 0.6;
     this.showWaveBanner(`WAVE ${waveNum}`, `${waveNum} / ${this.totalWaves} • HOLD THE KEEP`);
     sound.haptic([18, 40, 18]);
@@ -1615,8 +1587,8 @@ export class CrownfallEngine {
     }
     this.combatGroup.add(rig.root);
 
-    const baseHp = kind === 'boss' ? 980 : kind === 'tank' ? 360 : kind === 'ram' ? 260 : kind === 'shield' ? 135 : kind === 'healer' ? 115 : kind === 'assassin' ? 85 : kind === 'flyer' ? 70 : kind === 'runner' ? 40 : 60;
-    const hp = Math.round(baseHp * scale);
+    const base = CF_ENEMY_STATS[kind];
+    const hp = Math.round(base.hp * scale);
     const laneIndex = getRouteLaneIndex(this.routes, x);
     const routeIndex = z > -18 ? getNearestForwardWaypointIndex(this.routes, laneIndex, x, z) : 0;
     const enemy: CfEnemy = {
@@ -1631,9 +1603,9 @@ export class CrownfallEngine {
       telegraphTimer: 0,
       hp,
       maxHp: hp,
-      speed: (kind === 'boss' ? 1.6 : kind === 'tank' ? 1.42 : kind === 'ram' ? 1.85 : kind === 'shield' ? 2.15 : kind === 'assassin' ? 3.7 : kind === 'flyer' ? 3.1 : kind === 'runner' ? 4.35 : kind === 'healer' ? 2.05 : 2.9) * tuning.speedMultiplier * stage.enemySpeedScale,
-      dmg: Math.round((kind === 'boss' ? 33 : kind === 'tank' ? 23 : kind === 'ram' ? 25 : kind === 'assassin' ? 15 : kind === 'flyer' ? 12 : kind === 'runner' ? 7 : kind === 'healer' ? 6 : 10) * tuning.damageMultiplier),
-      rewardCoins: kind === 'boss' ? 28 : kind === 'tank' ? 10 : kind === 'ram' ? 8 : kind === 'healer' ? 7 : kind === 'assassin' ? 6 : kind === 'flyer' ? 6 : kind === 'shield' ? 4 : kind === 'runner' ? 2 : 3,
+      speed: base.speed * tuning.speedMultiplier * stage.enemySpeedScale,
+      dmg: Math.round(base.dmg * tuning.damageMultiplier),
+      rewardCoins: base.reward,
       attackCd: 0,
       hitFlash: 0,
       dying: false,
@@ -1646,63 +1618,13 @@ export class CrownfallEngine {
     if (kind === 'boss') this.bossEntity = enemy;
   }
 
-  private spawnAllyKnight(x: number, z: number, bonusLevel = 1): void {
-    const rig = createMedievalAllyRig();
-    rig.root.position.set(x, 0, z);
-    this.combatGroup.add(rig.root);
-    const hp = 75 + bonusLevel * 38;
-    this.allies.push({
-      rig,
-      hp,
-      maxHp: hp,
-      dmg: 14 + bonusLevel * 9,
-      speed: 5.2,
-      attackCd: 0,
-      homeX: x,
-      homeZ: Math.min(z - 2.4, 2.5),
-      phase: Math.random() * Math.PI * 2,
-    });
-  }
-
   private getTowerStats(
     kind: PadKind,
     level: number,
     stage: number,
     upgradePath: CfTowerUpgradePath
-  ): { range: number; cooldown: number; damage: number; pierce: number; color: number } {
-    const lv = Math.max(1, level);
-    const stageNum = Math.max(1, stage);
-    const profiles: Record<string, { range: number; cooldown: number; damage: number; stageBonus: number; pierce: number; color: number }> = {
-      tower: { range: 13.8, cooldown: 0.92 - lv * 0.11, damage: 15 + lv * 9, stageBonus: 2.2, pierce: 1, color: 0x38bdf8 },
-      ballista: { range: 19.5, cooldown: 2.1 - lv * 0.17, damage: 52 + lv * 21, stageBonus: 5.0, pierce: 3, color: 0xf97316 },
-      mage: { range: 15.0, cooldown: 1.58 - lv * 0.12, damage: 23 + lv * 11, stageBonus: 2.9, pierce: 1, color: 0xc084fc },
-      cannon: { range: 12.5, cooldown: 2.25 - lv * 0.17, damage: 47 + lv * 17, stageBonus: 4.2, pierce: 1, color: 0xf87171 },
-      frost: { range: 13.0, cooldown: 1.28 - lv * 0.1, damage: 11 + lv * 6, stageBonus: 1.6, pierce: 1, color: 0x67e8f9 },
-      watch: { range: 11.5, cooldown: 0.44 - lv * 0.035, damage: 7 + lv * 3.5, stageBonus: 1.1, pierce: 1, color: 0xfde047 },
-    };
-    const p = { ...(profiles[kind] || profiles.tower) };
-    // Tower damage used to grow only linearly with the stage (+2.2 per stage for an archer) while
-    // enemy health compounds at 1.13 per stage, so by stage 15 a tower hit landed for about a
-    // fortieth of what it did on stage 1 relative to enemy health. Compounding here keeps the
-    // kill rate roughly constant and leaves the rising difficulty to wave size and composition.
-    let damage = (p.damage + stageNum * p.stageBonus) * Math.pow(1.09, stageNum - 1);
-    if (upgradePath === 'power') {
-      damage *= 1.32;
-      p.cooldown *= 1.12;
-    } else if (upgradePath === 'range') {
-      p.range *= 1.28;
-      damage *= 0.94;
-    } else if (upgradePath === 'rapid') {
-      p.cooldown *= 0.72;
-      damage *= 0.84;
-    }
-    return {
-      range: p.range,
-      cooldown: Math.max(0.22, p.cooldown),
-      damage: Math.round(damage),
-      pierce: p.pierce,
-      color: p.color,
-    };
+  ): CfTowerStats {
+    return cfTowerStats(kind, level, stage, upgradePath);
   }
 
   private fireArrow(
@@ -1824,7 +1746,6 @@ export class CrownfallEngine {
       pad.wallMaxHp = 160 * pad.level;
       pad.wallHp = pad.wallMaxHp;
     }
-    if (pad.kind === 'barracks') this.spawnAllyKnight(pad.x * 0.6, pad.z - 1.5, pad.level);
     this.refreshPadVisuals(pad);
     this.spawnBurst(pad.x, 1.2, pad.z, 0xfbbf24, 12);
     this.emitFloating(new THREE.Vector3(pad.x, 2.5, pad.z), `${this.getPadVisuals(pad.kind).icon} Lv.${pad.level}!`, '#34d399', true);
@@ -1838,8 +1759,6 @@ export class CrownfallEngine {
     if (this.mode !== 'combat' || this.paused || this.runEnded || this.rallyCooldown > 0) return;
     this.rallyCooldown = 22;
     this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, 5.5);
-    this.spawnAllyKnight(this.kingX - 1.1, this.kingZ + 0.8, 2);
-    this.spawnAllyKnight(this.kingX + 1.1, this.kingZ + 0.8, 2);
     this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '⚔️ ROYAL RALLY!', '#fbbf24', true);
     sound.playGateBuff(true);
     sound.haptic([25, 20, 45]);
@@ -1897,8 +1816,11 @@ export class CrownfallEngine {
       this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '❄️ FROSTBITE VOLLEY!', '#38bdf8', true);
     } else if (h.id === 'magnus') {
       this.emitFloating(new THREE.Vector3(this.kingX, 3.0, this.kingZ), '⚔️ ROYAL VANGUARD!', '#ef4444', true);
-      for (let i = 0; i < 4; i++) {
-        this.spawnAllyKnight(-3 + i * 2, 4.0, 2);
+      // The hero fights alone (Crownfall plan, decision 5): the vanguard is a blow, not summoned knights.
+      for (const e of this.enemies) {
+        if (!e.dying && Math.hypot(e.rig.root.position.x - this.mapLayout.keep.x, e.rig.root.position.z - this.mapLayout.keep.z) < 9) {
+          this.damageEnemy(e, baseDmg * 1.3, true);
+        }
       }
       const heal = Math.round(this.keepMaxHp * 0.3);
       this.keepHp = Math.min(this.keepMaxHp, this.keepHp + heal);
@@ -1927,8 +1849,8 @@ export class CrownfallEngine {
       }
       this.emitFloating(new THREE.Vector3(0, 3.6, 9.6), `🏰 +${heal} HQ HP`, '#34d399', true);
     } else if (id === 'drone') {
-      for (let i = 0; i < 3; i++) this.spawnAllyKnight(-2.2 + i * 2.2, 3.2, 2);
-      this.emitFloating(new THREE.Vector3(this.kingX, 2.8, this.kingZ), '⚔️ +3 ROYAL KNIGHTS!', '#fbbf24', true);
+      this.towerOverdriveTimer = Math.max(this.towerOverdriveTimer, 12);
+      this.emitFloating(new THREE.Vector3(this.kingX, 2.8, this.kingZ), '🥁 WAR DRUMS!', '#fbbf24', true);
     } else {
       this.emitFloating(new THREE.Vector3(this.kingX, 2.8, this.kingZ), '✨ PERK ACTIVE!', '#fbbf24', true);
     }
@@ -2085,7 +2007,6 @@ export class CrownfallEngine {
       wave: this.wave,
       totalWaves: this.totalWaves,
       towersBuilt: this.pads.filter((p) => p.level > 0).length,
-      alliesAlive: this.allies.length,
       ultimateCharge: Math.round(this.ultimateCharge),
       ultimateActiveSec: Number(this.ultimateActiveSec.toFixed(1)),
       bossName: this.bossEntity ? getCfKingdomById(this.currentStage!.chapterId).bossNameEn : null,
@@ -2178,7 +2099,7 @@ export class CrownfallEngine {
         const dmgBase =
           getCfEffectiveWeaponDmg(this.currentWeapon, this.currentWeaponLevel) *
           getCfEffectiveHeroDmgMult(this.currentHero, this.currentHeroLevel) *
-          0.68;
+          CF_HERO_DAMAGE_SCALE;
         const critChance = this.frostTimer > 0 ? 1.0 : this.currentWeapon.critChance + this.currentHero.critBonus;
         const isCrit = Math.random() < critChance;
         const finalDmg = isCrit ? dmgBase * 1.75 : dmgBase;
@@ -2311,15 +2232,6 @@ export class CrownfallEngine {
         }
       }
 
-      if (pad.kind === 'barracks') {
-        pad.spawnCd -= dt;
-        const cap = 2 + pad.level;
-        if (pad.spawnCd <= 0 && this.allies.length < cap * 2) {
-          pad.spawnCd = Math.max(4.5, 9.5 - pad.level * 1.4);
-          this.spawnAllyKnight(pad.x * 0.6, pad.z - 1.6, pad.level);
-        }
-      }
-
       if (pad.kind === 'mill') {
         pad.millCd -= dt;
         if (pad.millCd <= 0) {
@@ -2414,60 +2326,6 @@ export class CrownfallEngine {
       if (remove) {
         this.combatGroup.remove(a.mesh);
         this.arrows.splice(i, 1);
-      }
-    }
-
-    // 6. Update Allied Knights with 3D animations
-    for (let i = this.allies.length - 1; i >= 0; i--) {
-      const ally = this.allies[i];
-      ally.attackCd = Math.max(0, ally.attackCd - dt);
-      let target: CfEnemy | null = null;
-      let bestD2 = 12 * 12;
-      for (const e of this.enemies) {
-        if (e.dying) continue;
-        // Royal knights are on foot; they cannot reach flying raiders.
-        if (e.air) continue;
-        const d2 = (e.rig.root.position.x - ally.rig.root.position.x) ** 2 + (e.rig.root.position.z - ally.rig.root.position.z) ** 2;
-        if (d2 < bestD2) {
-          bestD2 = d2;
-          target = e;
-        }
-      }
-      let allyState: 'idle' | 'run' | 'attack' = 'idle';
-      if (target) {
-        const dx = target.rig.root.position.x - ally.rig.root.position.x;
-        const dz = target.rig.root.position.z - ally.rig.root.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 1.25) {
-          allyState = 'run';
-          ally.rig.root.position.x += (dx / dist) * ally.speed * dt;
-          ally.rig.root.position.z += (dz / dist) * ally.speed * dt;
-          ally.rig.root.rotation.y = Math.atan2(dx, dz);
-        } else {
-          allyState = 'attack';
-          ally.rig.root.rotation.y = Math.atan2(dx, dz);
-          if (ally.attackCd <= 0) {
-            ally.attackCd = 0.72;
-            this.damageEnemy(target, ally.dmg, false);
-          }
-        }
-      } else {
-        const dx = ally.homeX - ally.rig.root.position.x;
-        const dz = ally.homeZ - ally.rig.root.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.6) {
-          allyState = 'run';
-          ally.rig.root.position.x += (dx / dist) * ally.speed * 0.7 * dt;
-          ally.rig.root.position.z += (dz / dist) * ally.speed * 0.7 * dt;
-          ally.rig.root.rotation.y = Math.atan2(dx, dz);
-        }
-      }
-      animateMedievalAlly(ally.rig, dt, allyState, nowSec, ally.phase);
-
-      if (ally.hp <= 0) {
-        this.disposeCombatTree(ally.rig.root);
-        this.combatGroup.remove(ally.rig.root);
-        this.allies.splice(i, 1);
       }
     }
 
@@ -2575,24 +2433,6 @@ export class CrownfallEngine {
           }
           if (healed) this.spawnBurst(ex, 1.7, ez, 0x4ade80, 3);
         }
-      }
-
-      // Check close allied knight first; fast assassins slip past knights to rush the HQ!
-      let blockedByAlly: CfAlly | null = null;
-      for (const ally of this.allies) {
-        if (e.kind !== 'assassin' && !e.air && Math.hypot(ally.rig.root.position.x - ex, ally.rig.root.position.z - ez) < 1.35) {
-          blockedByAlly = ally;
-          break;
-        }
-      }
-
-      if (blockedByAlly) {
-        animateMedievalEnemy(e.rig, dt, 'attack', nowSec, e.phase);
-        if (e.attackCd <= 0) {
-          e.attackCd = 0.9;
-          blockedByAlly.hp -= currentEnemyDamage;
-        }
-        continue;
       }
 
       // Check central Barricade Wall (collision span matches the 3.6-wide wall mesh). Flyers go over it.

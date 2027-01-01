@@ -14,7 +14,7 @@
 
 import type { CfRangedTowerKind, CfRoutes, CfWaypoint } from './CrownfallTactics';
 
-export type CfPadKind = CfRangedTowerKind | 'barracks' | 'wall' | 'mill';
+export type CfPadKind = CfRangedTowerKind | 'wall' | 'mill';
 
 export interface CfPadSpec {
   id: string;
@@ -294,25 +294,6 @@ function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
     x: Number((plan.keepX - 4.4).toFixed(2)),
     z: Number((plan.keepZ - 1.4).toFixed(2)),
     costs: [20, 42, 75],
-  });
-
-  pushSlidingOutward({
-    id: 'barracks_l',
-    slotEn: 'WEST GATE',
-    slotAr: 'بوابة غرب',
-    kind: 'barracks',
-    x: Number((plan.keepX - 3.6).toFixed(2)),
-    z: Number((plan.keepZ - 5.4).toFixed(2)),
-    costs: [26, 52, 88],
-  });
-  pushSlidingOutward({
-    id: 'barracks_r',
-    slotEn: 'EAST GATE',
-    slotAr: 'بوابة شرق',
-    kind: 'barracks',
-    x: Number((plan.keepX + 3.6).toFixed(2)),
-    z: Number((plan.keepZ - 5.4).toFixed(2)),
-    costs: [26, 52, 88],
   });
 
   return pads;

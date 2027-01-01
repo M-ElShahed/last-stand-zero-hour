@@ -139,8 +139,8 @@ export const CF_HEROES: CfHeroDef[] = [
     roleEn: 'Iron Paladin',
     ultimateAr: 'نداء الحرس الملكي',
     ultimateEn: 'Royal Vanguard',
-    ultimateDescAr: 'يستدعي 4 فرسان مدرّعين فوراً ويرمم 30% من صحة القلعة',
-    ultimateDescEn: 'Summons 4 elite knights immediately & repairs 30% Keep HP',
+    ultimateDescAr: 'ضربة قوية على كل الأعداء القريبين من القلعة، ويرمم 30% من صحتها',
+    ultimateDescEn: 'Strikes every raider near the Keep & repairs 30% Keep HP',
     baseHp: 190,
     damageBonus: 1.1,
     critBonus: 0.08,
@@ -339,7 +339,7 @@ export const CF_PERKS: PerkDef[] = [
   { id: 'ricochet', icon: '🪙', accent: '#fbbf24', titleEn: 'Royal Bounty', titleAr: 'غنائم ملكية', descEn: '+45% battle coins from every defeated raider', descAr: '+45% عملات معركة من كل عدو تهزمه' },
   { id: 'overclock', icon: '🏹', accent: '#38bdf8', titleEn: 'Rapid Draw', titleAr: 'رمي فائق السرعة', descEn: '+30% King & Tower attack speed this battle', descAr: '+30% سرعة إطلاق الملك والأبراج طوال المعركة' },
   { id: 'vampiric', icon: '🏰', accent: '#10b981', titleEn: 'Royal Masons', titleAr: 'بناء وترميم', descEn: 'Instantly repair 30% Castle Keep & Wall HP', descAr: 'ترميم 30% من صحة القلعة والسور فوراً' },
-  { id: 'drone', icon: '⚔️', accent: '#ef4444', titleEn: 'Royal Guards', titleAr: 'تعزيز الفرسان', descEn: 'Summon 3 veteran knights to hold the front line', descAr: 'استدعاء 3 فرسان أقوياء للدفاع عن الخط الأمامي' },
+  { id: 'drone', icon: '🥁', accent: '#ef4444', titleEn: 'War Drums', titleAr: 'طبول الحرب', descEn: 'Every tower fires in overdrive for 12 seconds', descAr: 'كل الأبراج تضرب بأقصى سرعة لمدة 12 ثانية' },
   { id: 'aegis', icon: '⚡', accent: '#a855f7', titleEn: 'Multi-Volley', titleAr: 'سهام مزدوجة', descEn: 'King fires +1 extra arrow on every attack', descAr: 'الملك يطلق سهماً إضافياً مع كل ضربة' },
 ];
 
