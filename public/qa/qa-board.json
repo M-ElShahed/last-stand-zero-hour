@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٠ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٦٩ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -143,6 +143,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "210",
+          "title": "feat(crownfall): Wave 1 slice - stage 1 in the new look and controls",
+          "state": "review"
+        },
         {
           "id": "209",
           "title": "look: the lamp heads get their own material, so a threshold has something to separate",
