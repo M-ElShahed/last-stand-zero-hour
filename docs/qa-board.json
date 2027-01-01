@@ -194,6 +194,11 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "164",
+          "title": "feat: events inside the run, and a fair difficulty curve",
+          "state": "review"
+        },
+        {
           "id": "169",
           "title": "fix: boss bar, Safari's hidden button row and slow-phone runs",
           "state": "review"
@@ -216,11 +221,6 @@
         {
           "id": "165",
           "title": "feat: real explosions, readable road warnings and new gates",
-          "state": "review"
-        },
-        {
-          "id": "164",
-          "title": "feat: events inside the run, and a fair difficulty curve",
           "state": "review"
         },
         {
