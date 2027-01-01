@@ -100,6 +100,6 @@ test('every hero has a card picture, small enough to arrive before the first gat
 test('every squad gate carries the card of whoever joins, and taking it brings that hero', async () => {
   const engine = await readSource('src/game/GameEngine.ts');
   assert.match(engine, /cardHeroId = heroOffer\?\.heroId \?\? \(kind === 'squad' && this\.squadRigs\.length < 4 \? this\.nextSquadmate\(\)\.id : undefined\)/);
-  assert.match(engine, /card: cardHeroId \? buildGateCard\(group, cardHeroId, topGlowMat\) : undefined/);
+  assert.match(engine, /card: cardHeroId \? buildGateCard\(group, cardHeroId\) : undefined/);
   assert.match(engine, /this\.addSquadmate\(g\.cardHeroId\)/);
 });

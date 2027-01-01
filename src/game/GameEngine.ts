@@ -1705,7 +1705,7 @@ export class GameEngine {
       chargeStart: initVal,
       heroId: heroOffer ? heroOffer.heroId : undefined,
       cardHeroId,
-      card: cardHeroId ? buildGateCard(group, cardHeroId, topGlowMat) : undefined,
+      card: cardHeroId ? buildGateCard(group, cardHeroId) : undefined,
       lockHp: heroOffer ? heroOffer.lockHp : undefined,
       lockMaxHp: heroOffer ? heroOffer.lockHp : undefined,
       step,
