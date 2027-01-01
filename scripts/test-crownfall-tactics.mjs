@@ -241,7 +241,8 @@ test('stage 1 is one road that really winds across the field', () => {
 test('field scenery never sits on a road, a pad or the keep', () => {
   for (let stage = 1; stage <= CF_STAGE_COUNT; stage++) {
     const layout = maps.getCfMapLayout(stage);
-    assert.ok(layout.props.length >= 6, `stage ${stage} has only ${layout.props.length} props`);
+    // The middle of the board is kept clean on purpose; the sides still get a few pines and rocks.
+    assert.ok(layout.props.length >= 2, `stage ${stage} has only ${layout.props.length} props`);
     for (const [, x, z] of layout.props) {
       for (const pad of layout.pads) assert.ok(Math.hypot(pad.x - x, pad.z - z) >= 2.0, `stage ${stage} prop on pad ${pad.id}`);
       assert.ok(Math.hypot(layout.keep.x - x, layout.keep.z - z) >= layout.plazaRadius + 1.6, `stage ${stage} prop in the courtyard`);

@@ -1,11 +1,11 @@
 /**
- * Crownfall battle camera: high, steady, looking down the road at about 55 degrees, the way a
+ * Crownfall battle camera: high, steady, looking down at about 62 degrees, the way a
  * horde-defense board reads best on a phone. It follows the hero softly and never shakes.
  *
  * Pure math, no three.js, so the framing rules can be tested directly.
  */
 
-export const CF_CAMERA_PITCH_DEG = 55;
+export const CF_CAMERA_PITCH_DEG = 62;
 export const CF_CAMERA_FOV = 50;
 
 export interface CfCameraPose {

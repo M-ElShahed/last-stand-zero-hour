@@ -43,7 +43,6 @@ import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, t
 import { CF_PAD_STAND_RADIUS, stepPadStand, type CfPadStand } from './build';
 import { CF_CAMERA_FOV, cfCameraPose } from './camera';
 import { HordeRenderer, buildGoblinGeometry } from './horde';
-import { buildMeadow, type CfMeadow } from './meadow';
 
 /** How near the hero must walk for dropped gold to fly to them. */
 const CF_COIN_MAGNET_RADIUS = 3.2;
@@ -320,9 +319,9 @@ function makeDirtTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTextur
     }
   };
   for (let i = 0; i < 40; i++) {
-    blot(rnd() * size, rnd() * size, 40 + rnd() * 90, i % 2 ? 'rgba(255,235,190,0.16)' : 'rgba(90,55,20,0.14)');
+    blot(rnd() * size, rnd() * size, 40 + rnd() * 90, i % 2 ? 'rgba(255,245,215,0.12)' : 'rgba(120,80,30,0.07)');
   }
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 22; i++) {
     const x = rnd() * size;
     const y = rnd() * size;
     const r = 2 + rnd() * 4;
@@ -345,7 +344,11 @@ function makeDirtTexture(baseHex: number, maxAnisotropy = 4): THREE.CanvasTextur
   return tex;
 }
 
-function makePadLabelTexture(icon: string, title: string, costText: string, borderHex: string): THREE.CanvasTexture {
+/**
+ * A build pad as the reference draws it: a dashed white square on the grass with the price and a
+ * coin inside, and a small icon naming the tower. No slab: the pad is a mark on the ground.
+ */
+function makePadLabelTexture(icon: string, _title: string, costText: string, borderHex: string): THREE.CanvasTexture {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = size;
@@ -353,57 +356,71 @@ function makePadLabelTexture(icon: string, title: string, costText: string, bord
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
 
-  // Soft outer glow + rounded medieval medallion plate
-  const r = 72;
-  const pad = 28;
-  const drawPlate = (px: number, py: number, pw: number, ph: number, pr: number) => {
+  const inset = 40;
+  const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
     ctx.beginPath();
-    ctx.moveTo(px + pr, py);
-    ctx.lineTo(px + pw - pr, py);
-    ctx.quadraticCurveTo(px + pw, py, px + pw, py + pr);
-    ctx.lineTo(px + pw, py + ph - pr);
-    ctx.quadraticCurveTo(px + pw, py + ph, px + pw - pr, py + ph);
-    ctx.lineTo(px + pr, py + ph);
-    ctx.quadraticCurveTo(px, py + ph, px, py + ph - pr);
-    ctx.lineTo(px, py + pr);
-    ctx.quadraticCurveTo(px, py, px + pr, py);
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   };
-
-  drawPlate(pad, pad, size - pad * 2, size - pad * 2, r);
-  // A light stone slab, as in the reference: the pad reads as part of the ground, not a UI panel.
-  const bgGrad = ctx.createRadialGradient(256, 200, 40, 256, 256, 250);
-  bgGrad.addColorStop(0, 'rgba(226, 220, 206, 0.97)');
-  bgGrad.addColorStop(1, 'rgba(168, 160, 146, 0.97)');
-  ctx.fillStyle = bgGrad;
+  // A faint fill so the square reads on bright grass, then the dashed outline.
+  roundRect(inset, inset, size - inset * 2, size - inset * 2, 36);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
   ctx.fill();
-
-  ctx.strokeStyle = borderHex;
-  ctx.lineWidth = 22;
+  ctx.setLineDash([54, 30]);
+  ctx.lineWidth = 20;
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.save();
+  ctx.translate(4, 6);
   ctx.stroke();
-
-  // Inner subtle highlight border
-  drawPlate(pad + 18, pad + 18, size - (pad + 18) * 2, size - (pad + 18) * 2, r - 14);
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 5;
+  ctx.restore();
+  ctx.strokeStyle = '#ffffff';
   ctx.stroke();
+  ctx.setLineDash([]);
 
-  // The price is the biggest thing on the pad, readable from the high camera at a glance.
+  // Tower icon, small, in the tower's colour ring.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 104px sans-serif';
-  ctx.fillText(icon, 256, 132);
+  ctx.beginPath();
+  ctx.arc(256, 150, 58, 0, Math.PI * 2);
+  ctx.fillStyle = borderHex;
+  ctx.globalAlpha = 0.85;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.font = 'bold 72px sans-serif';
+  ctx.fillText(icon, 256, 154);
 
+  // Price with a drawn coin, the biggest thing on the pad.
+  const priceFont = '900 128px sans-serif';
+  ctx.font = priceFont;
+  const text = costText.replace('🪙', '');
+  const coinR = 38;
+  const textW = ctx.measureText(text).width;
+  const total = textW + 14 + coinR * 2;
+  const left = 256 - total / 2;
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = 'rgba(30, 41, 20, 0.55)';
+  ctx.strokeText(text, left + textW / 2, 330);
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = 'rgba(40, 28, 12, 0.85)';
-  ctx.lineWidth = 16;
-  ctx.font = '900 132px sans-serif';
-  ctx.strokeText(costText, 256, 290);
-  ctx.fillText(costText, 256, 290);
-
-  ctx.fillStyle = '#3f3422';
-  ctx.font = '800 50px sans-serif';
-  ctx.fillText(title, 256, 416);
+  ctx.fillText(text, left + textW / 2, 330);
+  if (costText.includes('🪙')) {
+    const cx = left + textW + 14 + coinR;
+    ctx.beginPath();
+    ctx.arc(cx, 330, coinR, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#a16207';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, 330, coinR * 0.55, 0, Math.PI * 2);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ca8a04';
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -539,7 +556,6 @@ export class CrownfallEngine {
   private enemies: CfEnemy[] = [];
   /** Foot-soldier kinds drawn as one instanced goblin column each, not one skinned model per enemy. */
   private hordes = new Map<EnemyKind, HordeRenderer>();
-  private meadow: CfMeadow | null = null;
   private arrows: CfArrow[] = [];
   private coins: CfCoin[] = [];
   private particles: CfParticle[] = [];
@@ -547,7 +563,9 @@ export class CrownfallEngine {
   private readonly particleGeometry = new THREE.IcosahedronGeometry(0.12, 0);
   private readonly arrowGeometry = new THREE.BoxGeometry(0.11, 0.11, 0.95);
   private readonly coinGeometry = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 10);
-  private readonly treeBlobGeometry = new THREE.IcosahedronGeometry(1, 1);
+  private readonly pineTrunkGeometry = new THREE.CylinderGeometry(0.1, 0.14, 0.6, 6);
+  private readonly pineCrownGeometry = new THREE.ConeGeometry(0.55, 1.7, 7);
+  private readonly cliffGeometry = new THREE.DodecahedronGeometry(1, 0);
   private readonly flyerShadowGeometry = new THREE.CircleGeometry(0.82, 24);
   private readonly flyerShadowMaterial = new THREE.MeshBasicMaterial({
     color: 0x101316,
@@ -978,7 +996,9 @@ export class CrownfallEngine {
           drawable.geometry !== this.arrowGeometry &&
           drawable.geometry !== this.coinGeometry &&
           drawable.geometry !== this.flyerShadowGeometry &&
-          drawable.geometry !== this.treeBlobGeometry
+          drawable.geometry !== this.pineTrunkGeometry &&
+          drawable.geometry !== this.pineCrownGeometry &&
+          drawable.geometry !== this.cliffGeometry
         ) {
           geometries.add(drawable.geometry);
         }
@@ -1017,8 +1037,7 @@ export class CrownfallEngine {
     // The tree walk above freed geometry and material; the instance buffers need the mesh's own dispose.
     for (const horde of this.hordes.values()) horde.mesh.dispose();
     this.hordes.clear();
-    this.meadow?.group.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
-    this.meadow = null;
+
     this.arrows = [];
     this.coins = [];
     this.particles = [];
@@ -1037,24 +1056,24 @@ export class CrownfallEngine {
   private buildBattlefield(kingdom: ReturnType<typeof getCfKingdomById>): void {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
 
-    // Rich high-resolution textured meadow ground
-    const groundTex = makeGrassTexture(kingdom.groundHex, maxAniso);
+    // A clean, flat, saturated meadow as in the reference: no grain, no tiling, so the road,
+    // the pads and the horde are what the eye reads.
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(this.mapLayout.groundWidth, this.mapLayout.groundDepth),
-      // Full-strength colour: the old beige tint dulled the meadow toward grey.
-      new THREE.MeshStandardMaterial({ map: groundTex, color: 0xffffff, roughness: 0.96, metalness: 0.01 })
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(kingdom.groundHex).multiplyScalar(1.12), roughness: 1, metalness: 0 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.combatGroup.add(ground);
 
     // Smooth curved dirt shoulders + cobblestone roads following the real enemy routes
-    const shoulderColor = new THREE.Color(0x9c6b3a).getHex();
+    // A soft, slightly darker sand edge, so the trail blends into the grass.
+    const shoulderColor = new THREE.Color(0xb99a63).getHex();
     const shoulderMat = new THREE.MeshStandardMaterial({
       color: shoulderColor,
       roughness: 0.98,
     });
-    const roadTex = makeDirtTexture(0xc98c52, maxAniso);
+    const roadTex = makeDirtTexture(0xd7ae76, maxAniso);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
       // A warm packed-dirt road, as in the owner's reference: the green and red goblins read
@@ -1069,10 +1088,10 @@ export class CrownfallEngine {
       const curve = new THREE.CatmullRomCurve3(pts);
 
       // A slightly darker earth edge under the dirt, so the road fades into the grass
-      const shoulder = buildRoadRibbonMesh(curve, lane.width + 0.72, 32, 0.015, shoulderMat);
+      const shoulder = buildRoadRibbonMesh(curve, lane.width + 0.5, 48, 0.015, shoulderMat);
       this.combatGroup.add(shoulder);
 
-      const ribbon = buildRoadRibbonMesh(curve, lane.width, 32, 0.032, roadMat);
+      const ribbon = buildRoadRibbonMesh(curve, lane.width, 48, 0.032, roadMat);
       this.combatGroup.add(ribbon);
     }
 
@@ -1087,7 +1106,7 @@ export class CrownfallEngine {
 
     // Subtle rolling low-poly hills framing the perimeter so the arena feels like a living valley
     const hillMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(kingdom.groundHex).multiplyScalar(0.78).getHex(),
+      color: kingdom.id === 3 ? 0x64748b : 0x9c9690,
       roughness: 0.96,
       flatShading: true,
     });
@@ -1100,9 +1119,27 @@ export class CrownfallEngine {
       this.combatGroup.add(hill);
     }
 
-    // Round, puffy low-poly trees along the borders, as in the reference (the cone pines read as blocky props)
+    // Edges of the board, as in the owner's reference: grey cliffs with small dark pines on the
+    // sides, and a clean meadow in the middle with nothing but the road, the pads and the towers.
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.9 });
-    const leafBase = new THREE.Color(kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x334155 : 0x2f9e44);
+    const leafBase = new THREE.Color(kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x334155 : 0x2d6a3a);
+    const pineMats = [0.9, 1, 1.12].map(
+      (k) => new THREE.MeshStandardMaterial({ color: leafBase.clone().multiplyScalar(k).getHex(), roughness: 0.85, flatShading: true })
+    );
+    const makePine = (i: number, x: number, z: number, scale: number, y = 0) => {
+      const pine = new THREE.Group();
+      const trunk = new THREE.Mesh(this.pineTrunkGeometry, trunkMat);
+      trunk.position.y = 0.3;
+      pine.add(trunk);
+      const crown = new THREE.Mesh(this.pineCrownGeometry, pineMats[Math.abs(i) % pineMats.length]);
+      crown.position.y = 1.25;
+      crown.castShadow = true;
+      pine.add(crown);
+      pine.position.set(x, y, z);
+      pine.scale.setScalar(scale);
+      pine.rotation.y = i * 1.7;
+      this.combatGroup.add(pine);
+    };
     // Keep scenery outside the outermost lane of this stage's layout, so no map buries a road.
     // Measured over every bend, not the spawn point: a winding road swings far wider than it starts.
     const laneExtent = this.mapLayout.lanes.reduce(
@@ -1110,115 +1147,65 @@ export class CrownfallEngine {
       0
     );
     const dressingEdge = Math.max(laneExtent + 1.5, 8.6 + (this.mapLayout.laneCount - 3) * 1.4);
+
+    // Mid grey: a light grey read as white spikes in the side sun.
+    const cliffMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x526070 : 0x7f7a74, roughness: 0.95, flatShading: true });
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const h = Math.abs(Math.sin(i * 12.9898 + side * 78.233) * 43758.5453) % 1;
+        const cliff = new THREE.Mesh(this.cliffGeometry, cliffMat);
+        const x = side * (dressingEdge + 4.2 + h * 1.4);
+        const z = -30 + i * 4 + h * 1.5;
+        cliff.position.set(x, 0.2, z);
+        // Broad, low masses: tall narrow ones read as spikes from the high camera.
+        cliff.scale.set(3.6 + h * 1.2, 1.4 + h * 1.4, 3.2 + h);
+        cliff.rotation.y = h * Math.PI;
+        cliff.castShadow = true;
+        cliff.receiveShadow = true;
+        this.combatGroup.add(cliff);
+        if (i % 2 === 0) makePine(i, x - side * 0.6, z + 1.2, 0.75, 1.2 + h * 1.4);
+      }
+    }
     for (let i = 0; i < this.mapLayout.treeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const tree = new THREE.Group();
-      const s = 0.85 + ((i * 7) % 5) * 0.12;
-      const leafMat = new THREE.MeshStandardMaterial({
-        color: leafBase.clone().multiplyScalar(0.88 + (i % 4) * 0.08).getHex(),
-        roughness: 0.82,
-        flatShading: true,
-      });
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.15, 7), trunkMat);
-      trunk.position.y = 0.56;
-      trunk.castShadow = true;
-      tree.add(trunk);
-      for (const [bx, by, bz, br] of [
-        [0, 1.75, 0, 1.0],
-        [0.45, 2.35, 0.1, 0.7],
-        [-0.4, 2.2, -0.15, 0.66],
-      ] as const) {
-        const blob = new THREE.Mesh(this.treeBlobGeometry, leafMat);
-        blob.position.set(bx, by, bz);
-        blob.scale.setScalar(br);
-        blob.rotation.y = i * 1.3;
-        blob.castShadow = true;
-        tree.add(blob);
-      }
-      tree.scale.setScalar(s);
-      tree.position.set(side * (dressingEdge + 0.5 + (i % 3) * 1.35), 0, -19 + i * 1.9);
-      this.combatGroup.add(tree);
+      makePine(i, side * (dressingEdge + 0.4 + (i % 3) * 0.9), -21 + i * 1.7, 0.8 + ((i * 7) % 5) * 0.08);
     }
 
-    // Environmental dressing: shared low-poly props keep the battlefield readable
-    // while adding depth beyond the road/tree silhouettes.
-    const rockMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x475569 : 0x78716c, roughness: 0.96 });
-    const shrubMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 2 ? 0x9a3412 : 0x3f7d3b, roughness: 1 });
-    const stoneGeo = new THREE.DodecahedronGeometry(0.42, 0);
-    const shrubGeo = new THREE.IcosahedronGeometry(0.58, 1);
-    const borderStonePositions: Array<[number, number, number, number]> = [];
-    for (let i = 0; i < 10; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const row = Math.floor(i / 2);
-      borderStonePositions.push([
-        Number((side * (dressingEdge - 0.9 + (row % 2) * 0.6)).toFixed(2)),
-        Number((-17 + row * 6.4 + (i % 3) * 0.8).toFixed(2)),
-        Number((0.32 + (i % 4) * 0.07).toFixed(2)),
-        Number((0.7 + (i % 3) * 0.2).toFixed(2)),
-      ]);
-    }
-    for (const [x, z, scale, yaw] of borderStonePositions) {
-      const stone = new THREE.Mesh(stoneGeo, rockMat);
-      stone.position.set(x, scale * 0.48, z);
-      stone.scale.set(scale * 1.25, scale, scale * 0.82);
-      stone.rotation.set(yaw * 0.18, yaw, yaw * 0.12);
-      stone.castShadow = true;
-      stone.receiveShadow = true;
-      this.combatGroup.add(stone);
-    }
-
-    const shrubPositions: Array<[number, number, number]> = [];
-    for (let i = 0; i < 8; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const row = Math.floor(i / 2);
-      shrubPositions.push([
-        Number((side * (dressingEdge - 1.9 + (row % 2) * 0.5)).toFixed(2)),
-        Number((-14 + row * 6.2 + (i % 3) * 0.7).toFixed(2)),
-        Number((0.65 + (i % 4) * 0.09).toFixed(2)),
-      ]);
-    }
-    for (const [x, z, scale] of shrubPositions) {
-      const shrub = new THREE.Mesh(shrubGeo, shrubMat);
-      shrub.position.set(x, scale * 0.48, z);
-      shrub.scale.set(scale * 1.25, scale * 0.8, scale);
-      shrub.rotation.y = (x * z) % Math.PI;
-      shrub.castShadow = true;
-      this.combatGroup.add(shrub);
-    }
-
-    // Scenery inside the field, from the layout: round trees, bushes and rocks between the pads.
-    const propLeafMat = new THREE.MeshStandardMaterial({ color: leafBase.getHex(), roughness: 0.82, flatShading: true });
+    // The few props the layout puts inside the field sit near its edges.
+    const rockMat = new THREE.MeshStandardMaterial({ color: kingdom.id === 3 ? 0x475569 : 0x9ca3af, roughness: 0.96, flatShading: true });
     for (const [kind, x, z, scale] of this.mapLayout.props) {
-      if (kind === 'rock') {
-        const rock = new THREE.Mesh(stoneGeo, rockMat);
-        rock.position.set(x, scale * 0.3, z);
-        rock.scale.set(scale * 1.4, scale * 0.9, scale * 1.1);
-        rock.rotation.y = x * z;
-        rock.castShadow = true;
-        rock.receiveShadow = true;
-        this.combatGroup.add(rock);
+      if (kind !== 'rock') {
+        makePine(Math.round(x * 10 + z), x, z, scale * 0.85);
         continue;
       }
-      const group = new THREE.Group();
-      if (kind === 'tree') {
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 1.0, 6), trunkMat);
-        trunk.position.y = 0.5;
-        trunk.castShadow = true;
-        group.add(trunk);
-      }
-      const blob = new THREE.Mesh(this.treeBlobGeometry, kind === 'tree' ? propLeafMat : shrubMat);
-      blob.position.y = kind === 'tree' ? 1.45 : 0.35;
-      blob.scale.set(kind === 'tree' ? 0.85 : 0.6, kind === 'tree' ? 0.95 : 0.45, kind === 'tree' ? 0.85 : 0.6);
-      blob.castShadow = true;
-      group.add(blob);
-      group.position.set(x, 0, z);
-      group.scale.setScalar(scale);
-      group.rotation.y = x * 2.1 + z;
-      this.combatGroup.add(group);
+      const rock = new THREE.Mesh(this.cliffGeometry, rockMat);
+      rock.position.set(x, scale * 0.15, z);
+      rock.scale.set(scale * 0.55, scale * 0.35, scale * 0.45);
+      rock.rotation.y = x * z;
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      this.combatGroup.add(rock);
     }
 
-    this.meadow = buildMeadow(this.mapLayout, kingdom.groundHex);
-    this.combatGroup.add(this.meadow.group);
+    // The horde's camp: a red-paved yard at the far end of the road where the enemies pour out.
+    const campZ = this.mapLayout.routes[0][0][1] - 3.2;
+    const camp = new THREE.Mesh(
+      new THREE.PlaneGeometry(dressingEdge * 2 + 2, 7),
+      new THREE.MeshStandardMaterial({ color: 0xc46a5a, roughness: 0.9 })
+    );
+    camp.rotation.x = -Math.PI / 2;
+    camp.position.set(0, 0.02, campZ);
+    camp.receiveShadow = true;
+    this.combatGroup.add(camp);
+    const campWallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85, flatShading: true });
+    for (let i = -4; i <= 4; i++) {
+      if (Math.abs(i) <= 1) continue; // the gate the road runs through
+      const block = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 0.7), campWallMat);
+      block.position.set(i * 1.9, 0.55, campZ + 3.3);
+      block.castShadow = true;
+      block.receiveShadow = true;
+      this.combatGroup.add(block);
+    }
 
     // Small kingdom pennants make the keep approach feel inhabited.
     const bannerPoleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.35 });
@@ -2227,8 +2214,8 @@ export class CrownfallEngine {
       if (canAfford !== pad.lit) {
         pad.lit = canAfford;
         const labelMat = pad.labelMesh.material as THREE.MeshBasicMaterial;
-        labelMat.color.setHex(canAfford || pad.level >= pad.maxLevel ? 0xffffff : 0x8a8f98);
-        labelMat.opacity = canAfford || pad.level >= pad.maxLevel ? 1 : 0.8;
+        // Dimmed by fading, not greying: a grey dashed square vanishes into the grass.
+        labelMat.opacity = canAfford || pad.level >= pad.maxLevel ? 1 : 0.62;
       }
       const glowMat = pad.glowRing.material as THREE.MeshBasicMaterial;
       if (canAfford) {
@@ -2612,7 +2599,7 @@ export class CrownfallEngine {
       horde.update(nowSec);
       horde.flush();
     }
-    this.meadow?.update(nowSec);
+
 
     // 8. Gold on the ground: it waits for the hero to walk near, then flies in. Gold left
     // lying a while flies in by itself, so no kill's gold is ever lost, only slower.
@@ -2872,7 +2859,9 @@ export class CrownfallEngine {
     this.particleGeometry.dispose();
     this.arrowGeometry.dispose();
     this.coinGeometry.dispose();
-    this.treeBlobGeometry.dispose();
+    this.pineTrunkGeometry.dispose();
+    this.pineCrownGeometry.dispose();
+    this.cliffGeometry.dispose();
     this.coinMaterial.dispose();
     this.flyerShadowGeometry.dispose();
     this.flyerShadowMaterial.dispose();

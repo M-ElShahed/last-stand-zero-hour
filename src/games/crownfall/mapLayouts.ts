@@ -99,7 +99,7 @@ const LANE_END_OFFSETS: Record<number, number[]> = {
 };
 
 const LANE_WIDTHS: Record<number, number[]> = {
-  1: [3.2],
+  1: [2.7],
   2: [3.0, 3.0],
   3: [2.5, 3.4, 2.5],
   4: [2.3, 2.4, 2.4, 2.3],
@@ -334,8 +334,8 @@ function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
 }
 
 /**
- * Trees, bushes and rocks scattered through the field itself, so the camera sees a dressed meadow
- * and not bare grass between the roads. Deterministic per stage, and never on a road or a pad.
+ * Pines and rocks along the sides of the field, never on a road, a pad or the courtyard. The middle
+ * stays a clean meadow, as in the owner's reference. Deterministic per stage.
  */
 function buildProps(stage: number, lanes: CfLaneSpec[], pads: CfPadSpec[], keep: { x: number; z: number }, plazaRadius: number): CfPropSpec[] {
   const props: CfPropSpec[] = [];
@@ -343,17 +343,17 @@ function buildProps(stage: number, lanes: CfLaneSpec[], pads: CfPadSpec[], keep:
     const v = Math.sin(a * 127.1 + b * 311.7 + stage * 74.7) * 43758.5453;
     return v - Math.floor(v);
   };
-  for (let zi = 0; zi < 13; zi++) {
-    for (let xi = 0; xi < 9; xi++) {
-      const roll = hash(xi, zi);
-      if (roll > 0.42) continue;
-      const x = -7.4 + xi * 1.85 + (hash(zi, xi) - 0.5) * 1.2;
-      const z = -20 + zi * 2.2 + (hash(xi + 9, zi) - 0.5) * 1.2;
+  // Only along the field's sides: the middle stays a clean meadow, as in the owner's reference.
+  for (let zi = 0; zi < 14; zi++) {
+    for (const side of [-1, 1]) {
+      const roll = hash(zi, side + 3);
+      if (roll > 0.7) continue;
+      const x = side * (5.6 + hash(zi + 11, side) * 1.2);
+      const z = -20 + zi * 2.0 + (hash(side + 9, zi) - 0.5) * 1.0;
       if (!clearOfLanes(x, z, lanes, 0.9)) continue;
       if (pads.some((pad) => Math.hypot(pad.x - x, pad.z - z) < 2.0)) continue;
       if (Math.hypot(keep.x - x, keep.z - z) < plazaRadius + 1.6) continue;
-      const kind = roll < 0.16 ? 'tree' : roll < 0.32 ? 'bush' : 'rock';
-      props.push([kind, Number(x.toFixed(2)), Number(z.toFixed(2)), Number((0.7 + hash(zi + 3, xi + 5) * 0.5).toFixed(2))]);
+      props.push([roll < 0.55 ? 'tree' : 'rock', Number(x.toFixed(2)), Number(z.toFixed(2)), Number((0.75 + hash(zi + 3, side + 5) * 0.4).toFixed(2))]);
     }
   }
   return props;
@@ -418,13 +418,6 @@ function buildLayout(stage: number): CfMapLayout {
 }
 
 const LAYOUT_CACHE = new Map<number, CfMapLayout>();
-
-/** True when a ground spot is off every road (by `margin` past its edge), off the pads and out of the courtyard. */
-export function cfGroundIsFree(layout: CfMapLayout, x: number, z: number, margin = 0.3): boolean {
-  if (!clearOfLanes(x, z, layout.lanes, margin)) return false;
-  if (layout.pads.some((pad) => Math.abs(pad.x - x) < 1.25 && Math.abs(pad.z - z) < 1.25)) return false;
-  return Math.hypot(layout.keep.x - x, layout.keep.z - z) > layout.plazaRadius + 0.6;
-}
 
 export function getCfMapLayout(stage: number): CfMapLayout {
   const key = Math.max(1, Math.floor(stage) || 1);
