@@ -932,7 +932,7 @@ export class CrownfallEngine {
   }
 
   private fieldHalfWidth(): number {
-    return 7.8 + (this.mapLayout.laneCount - 3) * 0.9;
+    return Math.max(7.8, 7.8 + (this.mapLayout.laneCount - 3) * 0.9);
   }
 
   /** Snaps the camera onto its pose, for the first frame of a run and after a resize. */
@@ -1090,7 +1090,11 @@ export class CrownfallEngine {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.9 });
     const leafBase = new THREE.Color(kingdom.id === 2 ? 0xd97706 : kingdom.id === 3 ? 0x334155 : 0x2f9e44);
     // Keep scenery outside the outermost lane of this stage's layout, so no map buries a road.
-    const laneExtent = this.mapLayout.lanes.reduce((m, lane) => Math.max(m, Math.abs(lane.entryX) + lane.width / 2), 0);
+    // Measured over every bend, not the spawn point: a winding road swings far wider than it starts.
+    const laneExtent = this.mapLayout.lanes.reduce(
+      (m, lane) => Math.max(m, ...lane.route.map(([x]) => Math.abs(x) + lane.width / 2)),
+      0
+    );
     const dressingEdge = Math.max(laneExtent + 1.5, 8.6 + (this.mapLayout.laneCount - 3) * 1.4);
     for (let i = 0; i < this.mapLayout.treeCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
@@ -1166,6 +1170,37 @@ export class CrownfallEngine {
       shrub.rotation.y = (x * z) % Math.PI;
       shrub.castShadow = true;
       this.combatGroup.add(shrub);
+    }
+
+    // Scenery inside the field, from the layout: round trees, bushes and rocks between the pads.
+    const propLeafMat = new THREE.MeshStandardMaterial({ color: leafBase.getHex(), roughness: 0.82, flatShading: true });
+    for (const [kind, x, z, scale] of this.mapLayout.props) {
+      if (kind === 'rock') {
+        const rock = new THREE.Mesh(stoneGeo, rockMat);
+        rock.position.set(x, scale * 0.3, z);
+        rock.scale.set(scale * 1.4, scale * 0.9, scale * 1.1);
+        rock.rotation.y = x * z;
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        this.combatGroup.add(rock);
+        continue;
+      }
+      const group = new THREE.Group();
+      if (kind === 'tree') {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 1.0, 6), trunkMat);
+        trunk.position.y = 0.5;
+        trunk.castShadow = true;
+        group.add(trunk);
+      }
+      const blob = new THREE.Mesh(this.treeBlobGeometry, kind === 'tree' ? propLeafMat : shrubMat);
+      blob.position.y = kind === 'tree' ? 1.45 : 0.35;
+      blob.scale.set(kind === 'tree' ? 0.85 : 0.6, kind === 'tree' ? 0.95 : 0.45, kind === 'tree' ? 0.85 : 0.6);
+      blob.castShadow = true;
+      group.add(blob);
+      group.position.set(x, 0, z);
+      group.scale.setScalar(scale);
+      group.rotation.y = x * 2.1 + z;
+      this.combatGroup.add(group);
     }
 
     // Small kingdom pennants make the keep approach feel inhabited.

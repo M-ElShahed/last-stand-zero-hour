@@ -29,7 +29,8 @@ const CF_STAGE_COUNT = 15;
 test('every lane of every stage has a usable route that finishes at the keep approach', () => {
   for (let stage = 1; stage <= CF_STAGE_COUNT; stage++) {
     const layout = maps.getCfMapLayout(stage);
-    assert.ok(layout.lanes.length >= 2, `stage ${stage} has too few lanes`);
+    // Stage 1 is the owner's reference board: one long winding road. Every other map splits the horde.
+    assert.ok(layout.lanes.length >= (stage === 1 ? 1 : 2), `stage ${stage} has too few lanes`);
     for (let lane = 0; lane < layout.lanes.length; lane++) {
       const end = tactics.getRouteEndIndex(layout.routes, lane);
       assert.ok(end >= 5, `stage ${stage} lane ${lane} route is unexpectedly short`);
@@ -59,7 +60,7 @@ test('maps actually differ: lane count and keep position change across stages', 
     keepSpots.add(`${layout.keep.x},${layout.keep.z}`);
     layouts.push(layout);
   }
-  assert.deepEqual([...laneCounts].sort(), [2, 3, 4], 'campaign should mix 2, 3 and 4 lane maps');
+  assert.deepEqual([...laneCounts].sort(), [1, 2, 3, 4], 'campaign should mix one winding road with 2, 3 and 4 lane maps');
   assert.ok(keepSpots.size >= 6, `keep should move between stages, got ${keepSpots.size} distinct spots`);
   // Neighbouring stages must not be the same battlefield with a new palette.
   for (let i = 1; i < layouts.length; i++) {
@@ -224,4 +225,35 @@ test('air stages actually send flyers, ground stages never do', () => {
   // Flyers only join from stage 3 and from wave 2, so a stage 1 opening wave stays ground-only.
   assert.notEqual(tactics.getEnemyKindForWave(1, 1, 0.99, false, { air: true }), 'flyer');
   assert.notEqual(tactics.getEnemyKindForWave(3, 1, 0.99, false, { air: true }), 'flyer');
+});
+
+test('stage 1 is one road that really winds across the field', () => {
+  const layout = maps.getCfMapLayout(1);
+  assert.equal(layout.laneCount, 1);
+  const xs = layout.routes[0].map(([x]) => x);
+  let crossings = 0;
+  for (let i = 1; i < xs.length; i++) if (Math.sign(xs[i]) !== Math.sign(xs[i - 1]) && xs[i] !== 0) crossings += 1;
+  assert.ok(crossings >= 2, `road crosses the middle ${crossings} times`);
+  assert.ok(Math.max(...xs.map(Math.abs)) >= 3.5, 'road swings wide');
+  assert.ok(layout.pads.filter((p) => tactics.isRangedTowerKind(p.kind)).length >= 6, 'one road still gets plenty of tower pads');
+});
+
+test('field scenery never sits on a road, a pad or the keep', () => {
+  for (let stage = 1; stage <= CF_STAGE_COUNT; stage++) {
+    const layout = maps.getCfMapLayout(stage);
+    assert.ok(layout.props.length >= 6, `stage ${stage} has only ${layout.props.length} props`);
+    for (const [, x, z] of layout.props) {
+      for (const pad of layout.pads) assert.ok(Math.hypot(pad.x - x, pad.z - z) >= 2.0, `stage ${stage} prop on pad ${pad.id}`);
+      assert.ok(Math.hypot(layout.keep.x - x, layout.keep.z - z) >= layout.plazaRadius + 1.6, `stage ${stage} prop in the courtyard`);
+      layout.lanes.forEach((lane, li) => {
+        for (let i = 0; i < lane.route.length - 1; i++) {
+          const [ax, az] = lane.route[i];
+          const [bx, bz] = lane.route[i + 1];
+          const dx = bx - ax, dz = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+          assert.ok(Math.hypot(x - (ax + dx * t), z - (az + dz * t)) >= lane.width / 2 + 0.85, `stage ${stage} prop on lane ${li}`);
+        }
+      });
+    }
+  }
 });

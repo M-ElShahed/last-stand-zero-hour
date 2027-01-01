@@ -36,6 +36,9 @@ export interface CfLaneSpec {
 
 export type CfHillSpec = readonly [x: number, z: number, sx: number, sy: number, sz: number];
 
+/** Scenery inside the playing field: a round tree, a bush or a rock, placed clear of roads and pads. */
+export type CfPropSpec = readonly [kind: 'tree' | 'bush' | 'rock', x: number, z: number, scale: number];
+
 export interface CfMapLayout {
   stage: number;
   laneCount: number;
@@ -48,10 +51,11 @@ export interface CfMapLayout {
   hills: CfHillSpec[];
   treeCount: number;
   pads: CfPadSpec[];
+  props: CfPropSpec[];
 }
 
 interface StagePlan {
-  lanes: 2 | 3 | 4;
+  lanes: 1 | 2 | 3 | 4;
   keepX: number;
   keepZ: number;
   /** How hard the lanes swing away from a straight line. */
@@ -63,7 +67,7 @@ interface StagePlan {
  * Lane count changes, the Keep moves left/right and nearer/farther, and the lanes bend differently.
  */
 const STAGE_PLANS: StagePlan[] = [
-  { lanes: 3, keepX: 0, keepZ: 8.6, bend: 0.35 }, // 1  Emerald Valley - the classic three-lane valley
+  { lanes: 1, keepX: 0, keepZ: 8.6, bend: 0 }, // 1  Emerald Valley - one long winding road, as in the owner's reference
   { lanes: 2, keepX: 0, keepZ: 9.4, bend: 0.9 }, // 2  Highland Bridge - two fronts over the gorge
   { lanes: 4, keepX: 0, keepZ: 8.2, bend: 0.2 }, // 3  Sunfire Canyon - four narrow canyon runs
   { lanes: 3, keepX: -2.4, keepZ: 8.8, bend: 1.2 }, // 4  Royal Causeway - keep pushed to the west bank
@@ -81,30 +85,35 @@ const STAGE_PLANS: StagePlan[] = [
 ];
 
 const LANE_ENTRIES: Record<number, number[]> = {
+  1: [0],
   2: [-5.6, 5.6],
   3: [-5.8, 0, 5.8],
   4: [-6.9, -2.4, 2.4, 6.9],
 };
 
 const LANE_END_OFFSETS: Record<number, number[]> = {
+  1: [0],
   2: [-1.8, 1.8],
   3: [-2.1, 0, 2.1],
   4: [-2.5, -0.9, 0.9, 2.5],
 };
 
 const LANE_WIDTHS: Record<number, number[]> = {
+  1: [3.2],
   2: [3.0, 3.0],
   3: [2.5, 3.4, 2.5],
   4: [2.3, 2.4, 2.4, 2.3],
 };
 
 const LANE_COLORS: Record<number, number[]> = {
+  1: [0xfbbf24],
   2: [0x60a5fa, 0xf472b6],
   3: [0x60a5fa, 0xfbbf24, 0xf472b6],
   4: [0x38bdf8, 0x60a5fa, 0xf472b6, 0xf0abfc],
 };
 
 const LANE_LABELS: Record<number, Array<{ en: string; ar: string }>> = {
+  1: [{ en: 'ROAD', ar: 'الطريق' }],
   2: [
     { en: 'WEST', ar: 'غرب' },
     { en: 'EAST', ar: 'شرق' },
@@ -178,6 +187,20 @@ function buildLaneRoute(
   return route;
 }
 
+/** A single road that snakes across the whole field, settling straight in front of the Keep. */
+function buildWindingRoute(keepX: number, keepZ: number): CfWaypoint[] {
+  const route: CfWaypoint[] = [];
+  const endZ = keepZ - 1.9;
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // Two and a half swings, fading out over the last stretch so the road meets the gate head-on.
+    const sway = Math.sin(t * Math.PI * 2.5) * 4.3 * (1 - smoothstep((t - 0.72) / 0.28));
+    route.push([Number((keepX + sway).toFixed(3)), Number((SPAWN_Z + (endZ - SPAWN_Z) * t).toFixed(3))]);
+  }
+  return route;
+}
+
 const COST_TIERS = [
   [30, 58, 95], // front line, closest to the spawn edge
   [26, 50, 85], // mid field
@@ -223,7 +246,8 @@ function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
   const labels = LANE_LABELS[plan.lanes] || LANE_LABELS[3];
 
   const push = (pad: CfPadSpec, requireClear = true) => {
-    if (Math.abs(pad.x) > 7.4) return false;
+    // The single road fills the narrow portrait view, so its pads stay inside what a 360-wide phone sees.
+    if (Math.abs(pad.x) > (plan.lanes === 1 ? 6.2 : 7.4)) return false;
     if (requireClear && !clearOfLanes(pad.x, pad.z, lanes)) return false;
     for (const existing of pads) {
       if (Math.hypot(existing.x - pad.x, existing.z - pad.z) < PAD_CLEARANCE) return false;
@@ -247,10 +271,20 @@ function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
   // Two ranged pads per lane, one on each side of the road, at two depths.
   lanes.forEach((lane, laneIdx) => {
     const label = labels[laneIdx] || labels[0];
-    ([
-      { t: 0.62, depthEn: 'FRONT', depthAr: 'أمام', tier: 0 },
-      { t: 0.34, depthEn: 'REAR', depthAr: 'خلف', tier: 2 },
-    ] as const).forEach((slot, slotIdx) => {
+    // One road carries the whole horde, so it gets pads all along it, not two depths.
+    const slots =
+      plan.lanes === 1
+        ? ([
+            { t: 0.2, depthEn: 'FAR', depthAr: 'بعيد', tier: 0 },
+            { t: 0.42, depthEn: 'FRONT', depthAr: 'أمام', tier: 1 },
+            { t: 0.62, depthEn: 'MID', depthAr: 'وسط', tier: 1 },
+            { t: 0.8, depthEn: 'REAR', depthAr: 'خلف', tier: 2 },
+          ] as const)
+        : ([
+            { t: 0.62, depthEn: 'FRONT', depthAr: 'أمام', tier: 0 },
+            { t: 0.34, depthEn: 'REAR', depthAr: 'خلف', tier: 2 },
+          ] as const);
+    slots.forEach((slot, slotIdx) => {
       const point = lanePointAt(lane.route, slot.t);
       const offset = lane.width / 2 + 1.55;
       [-1, 1].forEach((side, sideIdx) => {
@@ -299,6 +333,32 @@ function buildPads(plan: StagePlan, lanes: CfLaneSpec[]): CfPadSpec[] {
   return pads;
 }
 
+/**
+ * Trees, bushes and rocks scattered through the field itself, so the camera sees a dressed meadow
+ * and not bare grass between the roads. Deterministic per stage, and never on a road or a pad.
+ */
+function buildProps(stage: number, lanes: CfLaneSpec[], pads: CfPadSpec[], keep: { x: number; z: number }, plazaRadius: number): CfPropSpec[] {
+  const props: CfPropSpec[] = [];
+  const hash = (a: number, b: number) => {
+    const v = Math.sin(a * 127.1 + b * 311.7 + stage * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  for (let zi = 0; zi < 13; zi++) {
+    for (let xi = 0; xi < 9; xi++) {
+      const roll = hash(xi, zi);
+      if (roll > 0.42) continue;
+      const x = -7.4 + xi * 1.85 + (hash(zi, xi) - 0.5) * 1.2;
+      const z = -20 + zi * 2.2 + (hash(xi + 9, zi) - 0.5) * 1.2;
+      if (!clearOfLanes(x, z, lanes, 0.9)) continue;
+      if (pads.some((pad) => Math.hypot(pad.x - x, pad.z - z) < 2.0)) continue;
+      if (Math.hypot(keep.x - x, keep.z - z) < plazaRadius + 1.6) continue;
+      const kind = roll < 0.16 ? 'tree' : roll < 0.32 ? 'bush' : 'rock';
+      props.push([kind, Number(x.toFixed(2)), Number(z.toFixed(2)), Number((0.7 + hash(zi + 3, xi + 5) * 0.5).toFixed(2))]);
+    }
+  }
+  return props;
+}
+
 function buildHills(plan: StagePlan, groundWidth: number): CfHillSpec[] {
   const edge = groundWidth / 2 - 5.5;
   const hills: CfHillSpec[] = [];
@@ -332,24 +392,28 @@ function buildLayout(stage: number): CfMapLayout {
       endX,
       width: widths[idx],
       color: colors[idx],
-      route: buildLaneRoute(entryX, endX, plan.keepZ, plan.bend, bendDirection),
+      route: plan.lanes === 1 ? buildWindingRoute(plan.keepX, plan.keepZ) : buildLaneRoute(entryX, endX, plan.keepZ, plan.bend, bendDirection),
     };
   });
 
   const groundWidth = 68 + plan.lanes * 4;
+  const keep = { x: plan.keepX, z: plan.keepZ };
+  const plazaRadius = plan.lanes === 1 ? 4.2 : plan.lanes >= 4 ? 6.2 : 5.6;
+  const pads = buildPads(plan, lanes);
 
   return {
     stage,
     laneCount: plan.lanes,
     lanes,
     routes: lanes.map((lane) => lane.route),
-    keep: { x: plan.keepX, z: plan.keepZ },
-    plazaRadius: plan.lanes >= 4 ? 6.2 : 5.6,
+    keep,
+    plazaRadius,
     groundWidth,
     groundDepth: 86,
     hills: buildHills(plan, groundWidth),
     treeCount: 12 + (stage % 4) * 3,
-    pads: buildPads(plan, lanes),
+    pads,
+    props: buildProps(stage, lanes, pads, keep, plazaRadius),
   };
 }
 
