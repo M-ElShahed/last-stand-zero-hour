@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٨٦ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٨٥ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -103,6 +103,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "193",
+          "title": "ops: the old Cloud Run addresses stay closed",
+          "state": "review"
+        },
         {
           "id": "192",
           "title": "docs: Crownfall master plan (v1)",
