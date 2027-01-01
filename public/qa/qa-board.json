@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٠ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٥٩ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -194,13 +194,18 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "172",
-          "title": "Lobby and run boundary: release the rig instead of dropping it",
+          "id": "173",
+          "title": "Input: a finger that never went down on the road cannot take the steering role",
           "state": "review"
         },
         {
           "id": "171",
           "title": "Endless idle: one drag per pointer, not one flag for all of them",
+          "state": "review"
+        },
+        {
+          "id": "172",
+          "title": "Lobby and run boundary: release the rig instead of dropping it",
           "state": "review"
         },
         {
