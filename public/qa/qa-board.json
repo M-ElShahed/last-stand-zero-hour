@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٧٦ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٧٥ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -129,13 +129,18 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
-          "id": "203",
-          "title": "fix: a claim right after signing in is saved",
+          "id": "204",
+          "title": "look: a post-processing pass - bloom and a vignette that stays out of the middle (lever A)",
           "state": "review"
         },
         {
           "id": "202",
           "title": "lobby: stand on the player's street from the first frame, not 220ms later",
+          "state": "review"
+        },
+        {
+          "id": "203",
+          "title": "fix: a claim right after signing in is saved",
           "state": "review"
         },
         {
