@@ -29,7 +29,7 @@ import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { DailyChallengeModal, ShareDailyButton } from '../../components/DailyChallengeModal';
 import { dailyChallenge, loadDailyRecord, recordDailyRun, saveDailyRecord } from '../../game/dailyChallenge';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
-import { PROFILE_STEP, progressSteps } from '../../platform/progressSteps';
+import { PROFILE_STEP, progressSteps, unfinishedFirstSave } from '../../platform/progressSteps';
 import { PerkDrop } from './PerkDrop';
 import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
@@ -127,6 +127,14 @@ type Tab = 'play' | 'heroes' | 'armory' | 'pass' | 'missions';
 
 /** The longest a pressed start waits for the server, or for any one squadmate's model. */
 const START_WAIT_MS = 5000;
+
+function readStored(key: string): PlayerProfileDoc | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
 
 function createInitialProfile(uid = '', displayName = 'Commander'): PlayerProfileDoc {
   return {
@@ -336,6 +344,32 @@ export default function LastStandGame(props: GameShellProps) {
     }
 
     let seeding = false;
+    // A guest's progress becomes the account's in steps the rules accept. It is kept on the device until
+    // the last one lands, so a connection lost half way is picked up where it stopped.
+    const firstSaveKey = `${GUEST_KEY}:first-save:${user.uid}`;
+    const saveFirst = (from: PlayerProfileDoc | null, seed: PlayerProfileDoc) => {
+      setProfile(seed);
+      profileTouchedRef.current = true;
+      seeding = true;
+      const gold = planGoldMigrationSteps(from?.gold ?? 0, seed.gold);
+      const progress = progressSteps(from, seed, PROFILE_STEP);
+      void (async () => {
+        localStorage.setItem(firstSaveKey, JSON.stringify(seed));
+        for (let i = 0; i < Math.max(gold.length, progress.length); i++) {
+          const { highestStage, totalStars, totalKills, endlessBestWave } = progress[Math.min(i, progress.length - 1)];
+          await savePlayerProfile({
+            ...seed, highestStage, totalStars, totalKills, endlessBestWave, gold: gold[Math.min(i, gold.length - 1)],
+          });
+        }
+        localStorage.removeItem(firstSaveKey);
+        localStorage.removeItem(GUEST_KEY);
+        return syncLeaderboardEntry(seed);
+      })().catch((err) => {
+        setSyncNotice(err instanceof Error ? err.message : String(err));
+      }).finally(() => {
+        seeding = false;
+      });
+    };
     const unsubProfile = subscribeToPlayerProfile(
       user.uid,
       (remote) => {
@@ -346,7 +380,10 @@ export default function LastStandGame(props: GameShellProps) {
         unsettledRunsRef.current = [];
         if (!accountReadRef.current) setSyncNotice(null);
         accountReadRef.current = true;
-        if (remote) {
+        const unfinished = unfinishedFirstSave(remote, readStored(firstSaveKey));
+        if (remote && unfinished) {
+          saveFirst(remote, unsettled.reduce((cur, settle) => settle(cur), unfinished));
+        } else if (remote) {
           // Shortened upgrade curve: clamp legacy levels above the cap and refund
           // the gold they cost, once, on the load that changes them.
           const migrated = migrateEquipmentLevels(remote.heroLevels, remote.weaponLevels);
@@ -382,25 +419,7 @@ export default function LastStandGame(props: GameShellProps) {
             ownerId: user.uid,
             displayName: (user.displayName || 'Commander').slice(0, 40),
           };
-          setProfile(seed);
-          profileTouchedRef.current = true;
-          seeding = true;
-          const gold = planGoldMigrationSteps(0, seed.gold);
-          const progress = progressSteps(null, seed, PROFILE_STEP);
-          void (async () => {
-            for (let i = 0; i < Math.max(gold.length, progress.length); i++) {
-              const { highestStage, totalStars, totalKills, endlessBestWave } = progress[Math.min(i, progress.length - 1)];
-              await savePlayerProfile({
-                ...seed, highestStage, totalStars, totalKills, endlessBestWave, gold: gold[Math.min(i, gold.length - 1)],
-              });
-            }
-            try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
-            return syncLeaderboardEntry(seed);
-          })().catch((err) => {
-            setSyncNotice(err instanceof Error ? err.message : String(err));
-          }).finally(() => {
-            seeding = false;
-          });
+          saveFirst(null, seed);
         }
       },
       (err) => {

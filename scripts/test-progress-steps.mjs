@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readSource } from './lib-repo-source.mjs';
 
-const { LEADERBOARD_STEP, PROFILE_STEP, progressSteps } = await import('../src/platform/progressSteps.ts');
+const { LEADERBOARD_STEP, PROFILE_STEP, progressSteps, unfinishedFirstSave } = await import('../src/platform/progressSteps.ts');
 const rules = await readSource('firestore.rules');
 const strong = { highestStage: 15, totalStars: 55, totalKills: 120000, endlessBestWave: 180 };
 const keys = Object.keys(strong);
@@ -37,4 +37,25 @@ test('the steps are the ones firestore.rules allows', () => {
   assert.match(rules, /isValidCombatStatsUpdate\(next, prev, 5, 15\)/, 'profile');
   const board = rules.slice(rules.indexOf('match /leaderboard/'));
   assert.match(board, /isValidCombatStatsUpdate\(request\.resource\.data, resource\.data, 3, 15\)/, 'board');
+});
+
+test('a first save cut off half way is finished from where it stopped', () => {
+  const [half] = progressSteps(null, strong, PROFILE_STEP);
+  assert.equal(unfinishedFirstSave(half, strong), strong);
+  assert.deepEqual(progressSteps(half, strong, PROFILE_STEP).at(-1), strong);
+  assert.equal(unfinishedFirstSave(strong, strong), null, 'done');
+  assert.equal(unfinishedFirstSave(half, null), null, 'nothing was kept');
+  assert.equal(unfinishedFirstSave({ ...half, totalKills: strong.totalKills + 1 }, strong), null, 'played elsewhere since');
+});
+
+test('the kept copy goes only after the last step', async () => {
+  const game = await readSource('src/games/last-stand/LastStandGame.tsx');
+  const body = game.slice(game.indexOf('const saveFirst ='), game.indexOf('const unsubProfile ='));
+  const at = (text) => {
+    assert.ok(body.includes(text), text);
+    return body.indexOf(text);
+  };
+  assert.ok(at('setItem(firstSaveKey') < at('await savePlayerProfile('));
+  assert.ok(at('await savePlayerProfile(') < at('removeItem(firstSaveKey)'));
+  assert.ok(at('await savePlayerProfile(') < at('removeItem(GUEST_KEY)'));
 });

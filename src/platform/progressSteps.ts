@@ -30,3 +30,13 @@ export function progressSteps(stored: Progress | null, target: Progress, step: P
   } while (KEYS.some((key) => from![key] < target[key]));
   return steps;
 }
+
+/**
+ * The first save that stopped half way, or null. An account that has gone past it anywhere has been
+ * played since, and is left alone.
+ */
+export function unfinishedFirstSave<T extends Progress>(stored: Progress | null, kept: T | null): T | null {
+  if (!stored || !kept) return null;
+  const behind = KEYS.some((key) => stored[key] < kept[key]);
+  return behind && KEYS.every((key) => stored[key] <= kept[key]) ? kept : null;
+}
