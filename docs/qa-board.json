@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٢ مدموج · النشر 30/12 23:00",
+      "hint": "آخر ١٢ من ٦١ مدموج · النشر 30/12 23:00",
       "items": [
         {
           "id": "125",
@@ -194,6 +194,16 @@
       "hint": "PRs وخطط مفتوحة",
       "items": [
         {
+          "id": "171",
+          "title": "Endless idle: one drag per pointer, not one flag for all of them",
+          "state": "review"
+        },
+        {
+          "id": "165",
+          "title": "feat: real explosions, readable road warnings and new gates",
+          "state": "review"
+        },
+        {
           "id": "164",
           "title": "feat: events inside the run, and a fair difficulty curve",
           "state": "review"
@@ -221,11 +231,6 @@
         {
           "id": "166",
           "title": "feat: a clear view in a run",
-          "state": "review"
-        },
-        {
-          "id": "165",
-          "title": "feat: real explosions, readable road warnings and new gates",
           "state": "review"
         },
         {
