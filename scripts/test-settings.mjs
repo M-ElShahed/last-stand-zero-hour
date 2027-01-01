@@ -154,3 +154,11 @@ test('the light-effects switch exists in both languages and reaches the running 
   assert.match(settings, /export function getPostFxChoice\(\): boolean \| null/, 'and the switch can tell a choice from a default');
   assert.match(settings, /dispatchEvent\(new CustomEvent\(POSTFX_CHANGE_EVENT/, 'the running engine is told');
 });
+
+test('the tier is decided by hardware, not by how wide the window is', async () => {
+  const settings = await readFile(new URL('../src/platform/graphicsSettings.ts', import.meta.url), 'utf8');
+  const detect = settings.slice(settings.indexOf('export function detectGraphicsTier'), settings.indexOf('export function getGraphicsTier'));
+  assert.doesNotMatch(detect, /narrow/, 'a phone in portrait is not excluded from the high tier');
+  assert.match(detect, /if \(cores >= 8 && memory >= 6 && dpr >= 2\) return 'high';/, 'cores, memory and dpr decide it');
+  assert.match(detect, /if \(cores <= 4 \|\| memory <= 2\) return 'low';/, 'and the low floor is unchanged');
+});

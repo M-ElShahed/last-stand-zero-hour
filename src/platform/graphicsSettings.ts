@@ -50,10 +50,13 @@ export function detectGraphicsTier(): GraphicsTier {
   const cores = navigator.hardwareConcurrency || 4;
   const memory = (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 4;
   const dpr = window.devicePixelRatio || 1;
-  const narrow = Math.min(window.innerWidth, window.innerHeight) < 420;
 
   if (cores <= 4 || memory <= 2) return 'low';
-  if (cores >= 8 && memory >= 6 && dpr >= 2 && !narrow) return 'high';
+  // Hardware only. A narrow viewport used to exclude a device from the high tier, which was backwards:
+  // a 390-wide phone shades roughly a quarter of the fragments a desktop window does, and a full-screen
+  // post pass is fill-rate bound, so the small screen makes it cheaper, not dearer. The screen size
+  // decided nothing except whether a phone could reach the arm the look was tuned for - it could not.
+  if (cores >= 8 && memory >= 6 && dpr >= 2) return 'high';
   return 'medium';
 }
 
