@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const { SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor, contactShadowVisible } = await import(
+const { SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor, contactShadowFor } = await import(
   '../src/game/lighting.ts'
 );
 
@@ -11,9 +11,21 @@ test('both tiers that draw shadows get the soft filter', () => {
   assert.equal(shadowFilterFor(false), 'hard', 'a tier with no shadows keeps the unused hard setting');
 });
 
-test('a painted contact shadow hides exactly when real shadows are on', () => {
-  assert.equal(contactShadowVisible(true), false, 'two shadows under one body stack into a smear');
-  assert.equal(contactShadowVisible(false), true, 'with no real shadow the painted one is all there is');
+test('the painted contact shadow follows the time of day, not just the shadow setting', () => {
+  // This rule was absolute until the daylight pass: hidden whenever real shadows were on, because two
+  // shadows under one body stacked into a smear. That held at night. In daylight the city's key sits on
+  // the camera side of the hero, so its cast shadow lands behind him and the frame has none - so the
+  // painted disc carries it, tight and at half strength.
+  const night = contactShadowFor(true, false);
+  assert.equal(night.visible, false, 'at night the sun does the work and the painted one would smear');
+  const day = contactShadowFor(true, true);
+  assert.equal(day.visible, true, 'in daylight the cast shadow is behind him, so the painted one draws');
+  assert.ok(day.opacity < 1 && day.opacity > 0, `half strength, not full: ${day.opacity}`);
+  assert.ok(day.scale < 1, `and tighter than the real thing: ${day.scale}`);
+  const none = contactShadowFor(false, false);
+  assert.equal(none.visible, true, 'with no real shadow the painted one is all there is');
+  assert.equal(none.opacity, 1, 'and at full strength');
+  assert.equal(none.scale, 1);
 });
 
 test('the shadow camera is aimed at the fight, not at the origin', () => {
@@ -33,8 +45,8 @@ test('the engine reads the rig from the module rather than repeating its numbers
   assert.match(engine, /const d = SHADOW_FRUSTUM_HALF;/);
   assert.match(
     engine,
-    /contactShadow\.visible = contactShadowVisible\(this\.renderer\.shadowMap\.enabled\)/,
-    'the painted shadow must follow the renderer, not a literal'
+    /applyContactShadow\(this\.heroRig\.contactShadow\)/,
+    'the painted shadow must go through the time-of-day rule, not a literal'
   );
 });
 

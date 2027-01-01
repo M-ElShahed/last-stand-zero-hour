@@ -445,12 +445,16 @@ export function createHeroRig(
   const baseScale = isSquadmate ? (hero.id === 'tarek' ? 0.92 : 0.84) : hero.id === 'tarek' ? 1.1 : 1.0;
   root.scale.setScalar(baseScale);
 
-  const contactShadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
+  // Its own material, not the shared one: the daylight rule changes this disc's opacity and size, and
+  // the zombies must not inherit that.
+  const contactShadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat.clone());
   {
     const shape = shadowTransform(`hero:${hero.id}:${shadowSeed++}`);
     contactShadow.rotation.set(shape.rotationX, 0, shape.yaw);
     contactShadow.position.y = shape.positionY;
     contactShadow.scale.set(shape.scaleX, shape.scaleZ, 1);
+    contactShadow.userData.baseOpacity = (contactShadow.material as THREE.MeshBasicMaterial).opacity;
+    contactShadow.userData.baseScale = { x: shape.scaleX, y: shape.scaleZ };
   }
   root.add(contactShadow);
 

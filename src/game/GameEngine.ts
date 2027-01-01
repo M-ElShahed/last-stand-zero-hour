@@ -113,7 +113,7 @@ import { assembleRoadInto } from './combatEnvironment';
 import { modelStore } from './modelLoader';
 import { sound } from './sound';
 import { getGraphicsProfile, type GraphicsProfile } from '../platform/graphicsSettings';
-import { contactShadowVisible, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
+import { contactShadowFor, SHADOW_FOCUS_Z, SHADOW_FRUSTUM_HALF, shadowFilterFor } from './lighting';
 import { explosionHits } from './combatMath';
 import { ENDLESS_EVENT_EVERY_SEC, pickEndlessEvent, planRunEvents, type PlannedEvent, type RunEventDef, type RunEventId } from './runEvents';
 import { heroCardImage, heroShortName } from './heroCards';
@@ -609,6 +609,22 @@ export class GameEngine {
   }
 
   /**
+   * The painted contact shadow, sized and faded for the time of day. See contactShadowFor for why the
+   * rule is no longer "hide whenever real shadows are on".
+   */
+  private applyContactShadow(mesh: THREE.Mesh | undefined): void {
+    if (!mesh) return;
+    const style = contactShadowFor(this.renderer.shadowMap.enabled, !(this.cityLook?.dark ?? false));
+    mesh.visible = style.visible;
+    if (!style.visible) return;
+    const material = mesh.material as THREE.MeshBasicMaterial;
+    const baseOpacity = (mesh.userData.baseOpacity as number | undefined) ?? material.opacity;
+    material.opacity = baseOpacity * style.opacity;
+    const base = mesh.userData.baseScale as { x: number; y: number } | undefined;
+    if (base) mesh.scale.set(base.x * style.scale, base.y * style.scale, 1);
+  }
+
+  /**
    * The torch at the hero's shoulder. It hangs off the lane rather than the weapon: on the weapon it
    * swings with every step of the run cycle, and the one lit part of the road shakes with it.
    */
@@ -972,9 +988,7 @@ export class GameEngine {
     this.heroRig.root.position.set(0, 0, PLAYER_Z);
     // A painted contact shadow under a body exists to stand in for a real one. With real shadows on
     // the two stack into a black smear, so the painted one hides.
-    if (this.heroRig.contactShadow) {
-      this.heroRig.contactShadow.visible = contactShadowVisible(this.renderer.shadowMap.enabled);
-    }
+    this.applyContactShadow(this.heroRig.contactShadow);
     this.combatGroup.add(this.heroRig.root);
 
     // Every rig carries its own muzzle light, and the renderer does not count a light that sits
@@ -1479,9 +1493,7 @@ export class GameEngine {
       this.clearZombiePool();
     }
     const rig = acquireZombieRig(this.enemyPool(), type);
-    if (rig.contactShadow) {
-      rig.contactShadow.visible = contactShadowVisible(this.renderer.shadowMap.enabled);
-    }
+    this.applyContactShadow(rig.contactShadow);
     return rig;
   }
 

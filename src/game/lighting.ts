@@ -21,10 +21,31 @@ export function shadowFilterFor(shadowsEnabled: boolean): 'soft' | 'hard' {
   return shadowsEnabled ? 'soft' : 'hard';
 }
 
+export interface ContactShadowStyle {
+  visible: boolean;
+  /** Multiplier on the disc's own opacity. */
+  opacity: number;
+  /** Multiplier on the disc's footprint. */
+  scale: number;
+}
+
 /**
- * A painted contact shadow under a body exists to replace a real one. With real shadows on, the two
- * stack into a black smear under every hero, so the painted one hides.
+ * The painted contact shadow, as a rule that knows what time it is.
+ *
+ * It used to be absolute: with real shadows on, the painted one hid, because two shadows under one
+ * body stacked into a black smear. That was right at night, where the sun's shadow is the one doing
+ * the work. It is wrong in daylight, and the reason is geometry rather than taste: a daylight city's
+ * key light sits on the CAMERA side of the hero (Cape Town's is at z +8 while the lobby camera is at
+ * positive z), so the shadow it casts falls away from the camera and lands behind him, hidden by his
+ * own body. The frame has almost no shadow under him not because the sun is weak but because its
+ * shadow points the wrong way.
+ *
+ * So: no real shadows at all - the painted disc is all there is, full strength. Real shadows at night
+ * - still hidden, the smear was real. Real shadows in daylight - a tight, half-strength disc, which
+ * anchors him without pretending to be the sun.
  */
-export function contactShadowVisible(shadowsEnabled: boolean): boolean {
-  return !shadowsEnabled;
+export function contactShadowFor(shadowsEnabled: boolean, daylight: boolean): ContactShadowStyle {
+  if (!shadowsEnabled) return { visible: true, opacity: 1, scale: 1 };
+  if (daylight) return { visible: true, opacity: 0.5, scale: 0.6 };
+  return { visible: false, opacity: 0, scale: 1 };
 }
