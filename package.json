@@ -12,7 +12,7 @@
     "test:anticheat": "node --test scripts/test-anticheat.mjs",
     "test:tactical": "node --test scripts/test-tactical-director.mjs",
     "test:gates": "node --test scripts/test-gate-collision.mjs",
-    "test:crownfall": "node --test scripts/test-crownfall-tactics.mjs && node --test scripts/test-cf-balance.mjs && node --test scripts/test-cf-horde.mjs && node --test scripts/test-cf-perk-offer.mjs && node --test scripts/test-cf-pad-build.mjs && node --test scripts/test-cf-sounds.mjs",
+    "test:crownfall": "node --test scripts/test-crownfall-tactics.mjs && node --test scripts/test-cf-balance.mjs && node --test scripts/test-cf-horde.mjs && node --test scripts/test-cf-perk-offer.mjs && node --test scripts/test-cf-pad-build.mjs && node --test scripts/test-cf-sounds.mjs && node --test scripts/test-cf-look.mjs",
     "test:hero-tower-math": "node --test scripts/test-hero-tower-math.mjs",
     "test:ammo": "node --test scripts/test-weapon-ammo.mjs",
     "test:assets": "node --test scripts/test-asset-cache.mjs",

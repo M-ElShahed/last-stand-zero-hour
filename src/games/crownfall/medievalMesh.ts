@@ -470,14 +470,24 @@ export function createMedievalEnemyRig(kind: CfEnemyKind): MedievalEnemyRig {
     tail.position.set(0, 0.02, -0.64);
     root.add(tail);
 
+    // A bat's wing: a curved leading edge and three scallops between the finger tips.
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0.12);
+    wingShape.quadraticCurveTo(0.7, 0.62, 1.6, 0.1);
+    wingShape.quadraticCurveTo(1.2, 0.08, 1.16, -0.42);
+    wingShape.quadraticCurveTo(0.88, -0.14, 0.66, -0.58);
+    wingShape.quadraticCurveTo(0.42, -0.24, 0, -0.42);
+
     const makeWing = (side: number): THREE.Group => {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.24, 0.14, 0.04);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.07, 0.1), boneMat);
-      arm.position.x = side * 0.46;
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.72, 3, 6), boneMat);
+      arm.rotation.z = -side * 1.2;
+      arm.position.set(side * 0.36, 0.2, 0);
       pivot.add(arm);
-      const membrane = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.9), wingMat);
-      membrane.position.set(side * 0.82, -0.12, -0.1);
+      const membrane = new THREE.Mesh(new THREE.ShapeGeometry(wingShape, 8), wingMat);
+      membrane.scale.x = side;
+      membrane.position.set(0, 0, -0.06);
       membrane.rotation.y = side * 0.16;
       pivot.add(membrane);
       root.add(pivot);

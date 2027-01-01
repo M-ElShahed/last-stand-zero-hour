@@ -175,3 +175,102 @@
   bottom: calc(22px + env(safe-area-inset-bottom));
   justify-content: flex-start;
 }
+
+/* Drawn icons: they sit on the text line and grow with it. */
+.cf-icon {
+  display: inline-block;
+  width: 1.35em;
+  height: 1.35em;
+  vertical-align: -0.32em;
+  margin-inline-end: 0.18em;
+  pointer-events: none;
+}
+
+.cf-skill-dot .cf-icon,
+.cf-skill-rail .skill-btn .cf-icon,
+.stage-num .cf-icon,
+.roster-state .cf-icon,
+.perk-icon .cf-icon {
+  margin: 0;
+}
+
+/* Battle buttons: a raised coin of coloured enamel in a gold rim, pressed in when tapped. */
+.cf-skill-dot,
+.cf-skill-rail .skill-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 3px solid #f7c948;
+  color: #fff;
+  text-shadow: 0 1.5px 0 rgba(43, 22, 56, 0.9);
+  box-shadow: 0 4px 0 #8a4f12, 0 7px 12px rgba(20, 10, 30, 0.45), inset 0 3px 0 rgba(255, 255, 255, 0.35), inset 0 -5px 8px rgba(0, 0, 0, 0.25);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+
+.cf-skill-dot {
+  width: 48px;
+  height: 48px;
+  font-size: 21px;
+  background: radial-gradient(circle at 50% 30%, #ff9b6b, #c2372f);
+}
+
+.cf-skill-dot.repair {
+  border-color: #f7c948;
+  background: radial-gradient(circle at 50% 30%, #7be3a0, #14804f);
+}
+
+.cf-skill-rail .skill-btn {
+  flex-direction: column;
+  gap: 0;
+  width: 62px;
+  height: 62px;
+  font-size: 11px;
+  background: radial-gradient(circle at 50% 30%, #6f8fd0, #2b3f7d);
+}
+
+.cf-skill-rail .skill-btn .cf-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.cf-skill-rail .skill-btn.ready {
+  background: radial-gradient(circle at 50% 30%, #d58bff, #7a2bd0);
+}
+
+.cf-skill-dot:active:not(:disabled),
+.cf-skill-rail .skill-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #8a4f12, 0 2px 5px rgba(20, 10, 30, 0.45), inset 0 3px 0 rgba(255, 255, 255, 0.2);
+}
+
+.cf-skill-dot:disabled {
+  border-color: #8b93a7;
+  background: radial-gradient(circle at 50% 30%, #6b7488, #3a4256);
+  box-shadow: 0 3px 0 #2a3042;
+  font-size: 16px;
+  opacity: 0.9;
+}
+
+/* The top bar reads as carved panels rather than flat chips. */
+.cf-shell .combat-top .pill,
+.cf-shell .combat-top .icon-btn,
+.cf-shell .combat-top .bar-wrap {
+  border: 2px solid #f7c948;
+  box-shadow: 0 3px 0 rgba(90, 50, 14, 0.9), 0 5px 10px rgba(20, 10, 30, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+.cf-shell .combat-top .pill,
+.cf-shell .combat-top .icon-btn {
+  background: linear-gradient(180deg, #5a3a86 0%, #33204f 100%);
+}
+
+.cf-shell .btn-primary {
+  border: 2px solid #fff0a3;
+  box-shadow: 0 4px 0 #7a3a08, 0 8px 16px rgba(20, 10, 30, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+
+.cf-shell .btn-primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #7a3a08, inset 0 2px 0 rgba(255, 255, 255, 0.3);
+}

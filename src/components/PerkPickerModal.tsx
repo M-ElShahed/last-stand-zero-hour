@@ -7,7 +7,7 @@ interface Props {
   isAr: boolean;
   onSelect: (id: PerkId) => void;
   /** Badge and heading words for a game other than Last Stand. */
-  copy?: { badgeEn: string; badgeAr: string; titleEn: string; titleAr: string };
+  copy?: { badgeEn: string; badgeAr: string; titleEn: string; titleAr: string; renderIcon?: (icon: string) => React.ReactNode };
 }
 
 export const PerkPickerModal: React.FC<Props> = ({ choices, isAr, onSelect, copy }) => {
@@ -81,7 +81,7 @@ export const PerkPickerModal: React.FC<Props> = ({ choices, isAr, onSelect, copy
                   borderColor: perk.accent,
                 }}
               >
-                {perk.icon}
+                {copy?.renderIcon?.(perk.icon) ?? perk.icon}
               </div>
               <div style={{ minWidth: 0, width: '100%' }}>
                 <div style={{ fontWeight: 900, fontSize: 11.5, lineHeight: 1.15, color: '#fff', overflowWrap: 'anywhere' }}>
