@@ -24,8 +24,7 @@ import {
   Calendar,
   TrendingUp,
   Trophy,
-  Users,
-  Zap, Clock } from 'lucide-react';
+  Zap } from 'lucide-react';
 import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
 import { PerkDrop } from './PerkDrop';
@@ -2208,71 +2207,61 @@ export default function LastStandGame(props: GameShellProps) {
       {inCombat && hud && (
         <div className="overlay-layer">
           <div className="combat-top">
+            {/* The stage's progress is a hairline on the screen's own edge: always there, never in the way. */}
+            <div className="stage-line" aria-hidden="true">
+              <div style={{ transform: `scaleX(${hud.progress})` }} />
+            </div>
+
+            {/* One row, no boxes. Anything that is not health, squad or kills has to earn a moment in the
+                single message line below, so the road stays in view. */}
             <div className="hud-row">
-              <div className="bar-wrap">
+              <div className="hud-vitals">
+                <div className="bar-wrap hud-hp">
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%`,
+                      background: hud.hp / hud.maxHp > 0.35 ? '#2fb27c' : '#dc2626',
+                    }}
+                  />
+                  <div className="bar-label">{hud.hp}</div>
+                </div>
                 <div
-                  className="bar-fill"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%`,
-                    background:
-                      hud.hp / hud.maxHp > 0.35
-                        ? 'linear-gradient(90deg, #10b981, #34d399)'
-                        : 'linear-gradient(90deg, #dc2626, #f87171)',
-                  }}
-                />
-                <div className="bar-label">
-                  {hud.hp}/{hud.maxHp}
+                  className="hud-squad"
+                  role="img"
+                  aria-label={isAr ? `الفريق ${hud.squadCount} من 5` : `Squad ${hud.squadCount} of 5`}
+                >
+                  {[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= hud.squadCount ? 'on' : ''} />)}
                 </div>
               </div>
 
-              {/* A bare "×1" and "0" tell a new player nothing; the captions cost no extra height
-                  because they sit beside the icon, not under it. */}
-              <div className="pill">
-                <Users size={14} color="#38bdf8" />
-                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-                  <span style={{ color: hud.squadCount >= 5 ? '#6ee7b7' : undefined }}>
-                    {hud.squadCount}/5
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 8.5,
-                      fontWeight: 800,
-                      letterSpacing: '0.08em',
-                      opacity: 0.78,
-                      color: hud.squadCount >= 5 ? '#6ee7b7' : undefined,
-                    }}
-                  >
-                    {hud.squadCount >= 5 ? (isAr ? 'مكتمل' : 'MAX') : isAr ? 'فريق' : 'SQUAD'}
-                  </span>
-                </span>
-              </div>
-
-              <div className="pill">
-                <Skull size={14} color="#f87171" />
-                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-                  <span>{hud.kills}</span>
-                  <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.72 }}>
-                    {isAr ? 'قتل' : 'KILLS'}
-                  </span>
-                </span>
-              </div>
-
               {hud.runMode === 'endless' && hud.runClock && (
-                <div className="pill" title={isAr ? 'ساعة الجولة والبوس الجاي' : 'Run clock and next boss'}>
-                  <Clock size={14} color="#38bdf8" />
-                  <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{hud.runClock}</span>
-                    <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.06em', opacity: 0.72, whiteSpace: 'nowrap' }}>
-                      {hud.nextBossKind === 'main'
-                        ? `${isAr ? 'بوس' : 'BOSS'} ${hud.nextBossMark} ${hud.nextBossInSec}s`
-                        : `${isAr ? 'ميني' : 'MINI'} ${hud.nextBossInSec}s`}
-                    </span>
+                <div className="hud-clock" title={isAr ? 'ساعة الجولة والبوس الجاي' : 'Run clock and next boss'}>
+                  <b>{hud.runClock}</b>
+                  <span>
+                    {hud.nextBossKind === 'main'
+                      ? `${isAr ? 'بوس' : 'BOSS'} ${hud.nextBossMark} ${hud.nextBossInSec}s`
+                      : `${isAr ? 'ميني' : 'MINI'} ${hud.nextBossInSec}s`}
                   </span>
                 </div>
               )}
 
+              <div className="hud-tally">
+                {hud.combo >= 3 && <span className="hud-combo">×{hud.combo}</span>}
+                <span title={isAr ? 'قتل' : 'Kills'}>
+                  <Skull size={13} aria-hidden="true" /> {hud.kills}
+                </span>
+                {hud.objectiveEnabled && (
+                  <span className={hud.objectiveComplete ? 'is-done' : ''} title={isAr ? hud.objectiveTitleAr : hud.objectiveTitleEn}>
+                    <Target size={13} aria-hidden="true" />{' '}
+                    {hud.objectiveComplete ? '✓' : `${Math.floor(hud.objectiveProgress)}/${hud.objectiveTarget}`}
+                  </span>
+                )}
+              </div>
+
               <button
-                className="icon-btn interactive"
+                className="hud-pause interactive"
+                aria-label={isAr ? 'إيقاف مؤقت' : 'Pause'}
                 onClick={() => {
                   const next = !paused;
                   setPaused(next);
@@ -2283,20 +2272,9 @@ export default function LastStandGame(props: GameShellProps) {
               </button>
             </div>
 
-            {/* Stage Progress Bar - secondary to HP, so it reads as thinner */}
-            <div className="bar-wrap" style={{ height: 6 }}>
-              <div
-                className="bar-fill"
-                style={{
-                  width: `${Math.round(hud.progress * 100)}%`,
-                  background: 'linear-gradient(90deg, #f59e0b, #fde047)',
-                }}
-              />
-            </div>
-
-            {/* A road event takes the objective's strip while it runs, so the road keeps its room. */}
-            {hud.event && (
-              <div className={`event-strip is-${hud.event.state}`} role="status">
+            {/* The message line: a road event first, then a new enemy's tip, then the stage's goal while the run opens. */}
+            {hud.event ? (
+              <div className={`hud-msg event-strip is-${hud.event.state}`} role="status">
                 <div className="event-row">
                   <span className="event-title">{isAr ? hud.event.titleAr : hud.event.titleEn}</span>
                   <span className="event-count">
@@ -2313,67 +2291,13 @@ export default function LastStandGame(props: GameShellProps) {
                   <div className="event-time"><div style={{ transform: `scaleX(${hud.event.timeLeft})` }} /></div>
                 )}
               </div>
-            )}
-
-            {/* Campaign-only optional objective (compact single-strip so the road stays clear) */}
-            {hud.objectiveEnabled && !hud.event && (
-            <div
-              className="boss-bar"
-              style={{
-                marginTop: 4,
-                marginBottom: 4,
-                padding: '3px 8px',
-                border: hud.objectiveComplete
-                  ? '1px solid rgba(52, 211, 153, 0.55)'
-                  : '1px solid rgba(125, 211, 252, 0.22)',
-                background: hud.objectiveComplete
-                  ? 'rgba(6, 78, 59, 0.28)'
-                  : 'rgba(8, 26, 52, 0.46)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800 }}>
-                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#bae6fd', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  🎯 {isAr ? hud.objectiveTitleAr : hud.objectiveTitleEn}
-                </span>
-                <span style={{ color: hud.objectiveComplete ? '#6ee7b7' : '#fbbf24', whiteSpace: 'nowrap' }}>
-                  {hud.objectiveComplete
-                    ? (isAr ? '✓ +40 ذهب' : '✓ +40g')
-                    : `${Math.floor(hud.objectiveProgress)}/${hud.objectiveTarget}`}
-                </span>
+            ) : hud.spotlightHintEn || hud.spotlightHintAr ? (
+              <div className="hud-msg">{isAr ? hud.spotlightHintAr : hud.spotlightHintEn}</div>
+            ) : hud.objectiveEnabled && !hud.objectiveComplete && hud.progress < 0.1 ? (
+              <div className="hud-msg">
+                {isAr ? hud.objectiveTitleAr : hud.objectiveTitleEn} · {isAr ? '+40 ذهب' : '+40g'}
               </div>
-              <div className="bar-wrap" style={{ height: 3, marginTop: 3 }}>
-                <div
-                  className="bar-fill"
-                  style={{
-                    width: `${Math.min(100, (hud.objectiveProgress / Math.max(1, hud.objectiveTarget)) * 100)}%`,
-                    background: hud.objectiveComplete
-                      ? 'linear-gradient(90deg, #059669, #6ee7b7)'
-                      : 'linear-gradient(90deg, #0284c7, #7dd3fc)',
-                  }}
-                />
-              </div>
-            </div>
-            )}
-
-            {/* Spotlight intro: one line the first time an archetype appears */}
-            {(hud.spotlightHintEn || hud.spotlightHintAr) && (
-              <div
-                style={{
-                  marginBottom: 6,
-                  padding: '5px 12px',
-                  borderRadius: 8,
-                  background: 'rgba(37, 99, 235, 0.22)',
-                  border: '1px solid rgba(147, 197, 253, 0.6)',
-                  color: '#dbeafe',
-                  fontSize: 12,
-                  fontWeight: 800,
-                  textAlign: 'center',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                {isAr ? hud.spotlightHintAr : hud.spotlightHintEn}
-              </div>
-            )}
+            ) : null}
 
             {/* Boss HP Bar + Phase Status */}
             {hud.bossName && hud.bossMaxHp > 0 && (
@@ -2433,7 +2357,7 @@ export default function LastStandGame(props: GameShellProps) {
                           : `PHASE ${hud.bossPhase}/${hud.bossPhaseMax}`)}
                   </span>
                 </div>
-                <div className="bar-wrap" style={{ height: 11 }}>
+                <div className="bar-wrap" style={{ height: 7, borderWidth: 1 }}>
                   <div
                     className="bar-fill"
                     style={{
@@ -2449,58 +2373,24 @@ export default function LastStandGame(props: GameShellProps) {
               </div>
             )}
 
-            {/* Kill Combo Streak + Weapon Jammed + Hardcore + Active Buffs */}
-            {(hud.combo >= 3 ||
-              hud.activeBuffs.length > 0 ||
+            {/* Weapon Jammed + Hardcore + Active Buffs: lettering on the sky, no boxes */}
+            {(hud.activeBuffs.length > 0 ||
               hud.overdriveSec > 0 ||
               hud.weaponJammedSec > 0 ||
               hud.mutatorId !== 'none' ||
               hud.hardcore) && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                {hud.mutatorId !== 'none' && (
-                  <span
-                    className="stat-badge"
-                    style={{
-                      background: 'rgba(15,23,42,0.82)',
-                      border: `1px solid ${hud.mutatorColorHex}88`,
-                      color: hud.mutatorColorHex,
-                    }}
-                  >
-                    ⚡ {isAr ? hud.mutatorLabelAr : hud.mutatorLabelEn}
-                  </span>
-                )}
-                {hud.combo >= 3 && (
-                  <span className="combo-pill">
-                    🔥 {hud.combo}× COMBO
-                  </span>
-                )}
-                {hud.hardcore && (
-                  <span className="stat-badge" style={{ background: 'rgba(220,38,38,0.72)', color: '#fff' }}>
-                    💀 HARDCORE 2×
-                  </span>
-                )}
+              <div className="hud-effects">
                 {hud.weaponJammedSec > 0 && (
-                  <span className="stat-badge" style={{ background: 'rgba(239,68,68,0.88)', color: '#fff' }}>
-                    ⚠ {isAr ? `عطل سلاح ${hud.weaponJammedSec}s` : `JAMMED ${hud.weaponJammedSec}s`}
-                  </span>
+                  <span className="is-bad">⚠ {isAr ? `عطل سلاح ${hud.weaponJammedSec}s` : `JAMMED ${hud.weaponJammedSec}s`}</span>
                 )}
                 {hud.overdriveSec > 0 && (
-                  <span className="stat-badge" style={{ background: 'rgba(14,165,233,0.45)', color: '#e0f2fe' }}>
-                    ⚡ OVERDRIVE {hud.overdriveSec}s
-                  </span>
+                  <span className="is-hot">{isAr ? 'أوفردرايف' : 'OVERDRIVE'} {hud.overdriveSec}s</span>
                 )}
-                {hud.activeBuffs.map((b) => (
-                  <span
-                    key={b}
-                    className="stat-badge"
-                    style={{
-                      background: b.includes('-') ? 'rgba(220,38,38,0.48)' : 'rgba(16,185,129,0.38)',
-                      color: b.includes('-') ? '#fecaca' : '#d1fae5',
-                    }}
-                  >
-                    {b}
-                  </span>
-                ))}
+                {hud.hardcore && <span className="is-bad">{isAr ? 'هاردكور' : 'HARDCORE'} 2×</span>}
+                {hud.mutatorId !== 'none' && (
+                  <span style={{ color: hud.mutatorColorHex }}>{isAr ? hud.mutatorLabelAr : hud.mutatorLabelEn}</span>
+                )}
+                {hud.activeBuffs.map((b) => <span key={b} className={b.includes('-') ? 'is-bad' : 'is-good'}>{b}</span>)}
               </div>
             )}
           </div>
@@ -2646,9 +2536,6 @@ export default function LastStandGame(props: GameShellProps) {
                         ? currentHero.ultimateAr
                         : currentHero.ultimateEn
                       : `${hud.ultimateCharge}%`}
-                  </span>
-                  <span style={{ fontSize: 8.5, opacity: 0.85, maxWidth: 64, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {isAr ? currentHero.ultimateAr : currentHero.ultimateEn}
                   </span>
                 </button>
               </div>

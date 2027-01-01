@@ -1072,51 +1072,91 @@ body,
 
 /* Combat HUD */
 .combat-top {
-  padding: calc(10px + env(safe-area-inset-top)) 12px 6px;
+  padding: calc(9px + env(safe-area-inset-top)) 12px 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  color: #f8fafc;
+  /* The readouts stand on the sky itself. A soft fall of shade behind them does what six separate
+     boxes used to do, and hides nothing. */
+  background: linear-gradient(rgba(2, 6, 12, 0.5), rgba(2, 6, 12, 0));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.55);
 }
 
-.hud-row {
+.stage-line {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(2, 6, 12, 0.45);
+}
+
+.stage-line > div { height: 100%; background: #fbbf24; transform-origin: left; transition: transform 0.12s linear; }
+[dir='rtl'] .stage-line > div { transform-origin: right; }
+
+.hud-row { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+.hud-vitals { width: 118px; flex: none; }
+.hud-hp { height: 17px; border-width: 1px; }
+.hud-squad { display: flex; gap: 3px; margin-top: 4px; }
+.hud-squad i { flex: 1; height: 3px; border-radius: 2px; background: rgba(226, 232, 240, 0.28); }
+.hud-squad i.on { background: #7dd3fc; }
+.hud-clock { display: flex; flex-direction: column; line-height: 1.1; font-size: 15px; font-variant-numeric: tabular-nums; }
+.hud-clock span { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.hud-tally {
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hud-tally svg { vertical-align: -2px; opacity: 0.85; }
+.hud-tally .is-done { color: #6ee7b7; }
+.hud-combo { color: #fdba74; font-size: 17px; }
+
+/* Small to look at, full size to touch. */
+.hud-pause {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(2, 6, 12, 0.4);
+  color: #f8fafc;
+}
+.hud-pause::after { content: ''; position: absolute; inset: -9px; }
+
+.hud-msg {
+  align-self: center;
+  max-width: 100%;
+  padding: 3px 12px 4px;
+  border-radius: 6px;
+  background: rgba(2, 6, 12, 0.5);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
 }
 
-/* The four readouts plus the pause button do not fit a narrow row once the numbers are at their
-   widest (9999 gold, 59:59, BOSS III 300s), and the pause button was being pushed off the right
-   edge. Measured at 390px: 19px over in EN and 11px in AR; at 360px: 7px over in EN. The readouts
-   give up their padding before anything is dropped: the numbers stay, the chrome shrinks.
-   The first tier covers every phone width where the row can overflow, not only 360. */
-@media (max-width: 430px) {
-  .hud-row {
-    gap: 5px;
-  }
+.hud-effects { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; font-weight: 800; }
+.hud-effects .is-good { color: #86efac; }
+.hud-effects .is-bad { color: #fca5a5; }
+.hud-effects .is-hot { color: #7dd3fc; }
 
-  .hud-row .pill {
-    padding: 6px 8px;
-    gap: 4px;
-  }
-}
-
+/* A six digit gold count at 14px/800 plus its icon and padding is the widest this pill gets; at this
+   width it drops a step so the lobby row keeps its room instead of clipping the number. */
 @media (max-width: 380px) {
-  /* A six digit gold count at 14px/800 plus its icon and padding is the widest this pill gets; at
-     this width it drops a step so the row keeps its room instead of clipping the number. */
   .pill-gold {
     font-size: 13px;
     padding: 5px 8px;
   }
-
-  .hud-row {
-    gap: 4px;
-  }
-
-  .hud-row .pill {
-    padding: 5px 6px;
-    gap: 3px;
-  }
+  .hud-row { gap: 9px; }
+  .hud-vitals { width: 100px; }
 }
 
 .bar-wrap {
@@ -1153,20 +1193,10 @@ body,
   text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
-/* A road event: same footprint as the objective strip it stands in for. */
-.event-strip {
-  margin: 4px 0;
-  padding: 4px 9px 5px;
-  border-radius: 8px;
-  border: 1px solid rgba(251, 191, 36, 0.75);
-  background: rgba(56, 30, 4, 0.78);
-  color: #fef3c7;
-  font-size: 13px;
-  font-weight: 800;
-  animation: event-in 0.28s ease-out;
-}
-.event-strip.is-won { border-color: rgba(52, 211, 153, 0.8); background: rgba(5, 62, 45, 0.82); color: #d1fae5; }
-.event-strip.is-lost { border-color: rgba(148, 163, 184, 0.5); background: rgba(15, 23, 42, 0.78); color: #cbd5e1; }
+/* A road event, in the message line. The clock under it is what makes it urgent. */
+.event-strip { min-width: 210px; color: #fde68a; animation: event-in 0.28s ease-out; }
+.event-strip.is-won { color: #a7f3d0; }
+.event-strip.is-lost { color: #cbd5e1; }
 .event-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .event-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1177,29 +1207,9 @@ body,
 @media (prefers-reduced-motion: reduce) { .event-strip { animation: none; } }
 
 .boss-bar {
-  background: rgba(88, 14, 18, 0.9);
-  border: 1.5px solid rgba(252, 165, 165, 0.72);
-  border-radius: 13px;
-  padding: 6px 10px;
-  box-shadow: 0 4px 14px rgba(153, 27, 27, 0.42);
-}
-
-.combo-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #f97316 0%, #f59e0b 100%);
-  border: 1.5px solid #fef08a;
-  color: #ffffff;
-  font-family: 'Rajdhani', 'Cairo', sans-serif;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.4px;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-  box-shadow: 0 3px 12px rgba(249, 115, 22, 0.55);
-  animation: comboPop 0.28s ease-out;
+  background: rgba(40, 6, 8, 0.5);
+  border-radius: 6px;
+  padding: 3px 8px 5px;
 }
 
 @keyframes comboPop {
