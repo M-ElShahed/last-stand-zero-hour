@@ -25,6 +25,9 @@ type LeaderboardGameId =
 interface Props {
   gameId?: LeaderboardGameId;
   currentUid?: string | null;
+  /** The player's own score, shown when it is not among the rows. */
+  me?: Pick<LeaderboardEntryDoc, 'displayName' | 'endlessBestWave' | 'totalStars' | 'totalKills' | 'highestStage'>;
+  onOpenAuth?: () => void;
   isAr: boolean;
   onClose: () => void;
 }
@@ -39,6 +42,8 @@ const STAGE_BASED_GAMES = new Set<LeaderboardGameId>([
 export const LeaderboardModal: React.FC<Props> = ({
   gameId = 'last-stand',
   currentUid,
+  me,
+  onOpenAuth,
   isAr,
   onClose,
 }) => {
@@ -141,6 +146,33 @@ export const LeaderboardModal: React.FC<Props> = ({
         </div>
 
         <div className="admin-scroll">
+          {me && !loading && !rows.some((r) => r.ownerId === currentUid) && (
+            <div className="tactical-card active" style={{ padding: '8px 10px', marginBottom: 7 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 800, fontSize: 13.5 }}>
+                  {isAr ? 'أنت' : 'You'} · {sortBy === 'totalStars' ? `⭐ ${me.totalStars}` : `W${me.endlessBestWave}`} ·{' '}
+                  {isAr ? `مرحلة ${me.highestStage}` : `Stage ${me.highestStage}`} · 💀 {me.totalKills.toLocaleString()}
+                </div>
+                <div style={{ fontSize: 11, color: '#bae6fd' }}>
+                  {currentUid
+                    ? isAr ? 'لسه مش في أول 20. كمّل لعب!' : 'Not in the top 20 yet. Keep playing!'
+                    : isAr ? 'بتلعب كضيف. سجّل دخولك علشان اسمك يظهر لكل اللاعبين.' : 'You are playing as a guest. Sign in to appear on the board for everyone.'}
+                </div>
+              </div>
+              {!currentUid && onOpenAuth && (
+                <button
+                  type="button"
+                  className="chip active"
+                  onClick={() => {
+                    onClose();
+                    onOpenAuth();
+                  }}
+                >
+                  {isAr ? 'سجّل دخول' : 'Sign in'}
+                </button>
+              )}
+            </div>
+          )}
           {loading && rows.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 28, color: '#bae6fd', fontSize: 13 }}>
               {isAr ? 'جاري التحميل...' : 'Loading commanders...'}

@@ -29,6 +29,7 @@ import { DailyStreakModal } from '../../components/DailyStreakModal';
 import { DailyChallengeModal, ShareDailyButton } from '../../components/DailyChallengeModal';
 import { dailyChallenge, loadDailyRecord, recordDailyRun, saveDailyRecord } from '../../game/dailyChallenge';
 import { LeaderboardModal } from '../../components/LeaderboardModal';
+import { PROFILE_STEP, progressSteps } from '../../platform/progressSteps';
 import { PerkDrop } from './PerkDrop';
 import { WorldMap } from '../../shared/map/WorldMap';
 import { deriveCampaignMapProgress } from '../../shared/map/worldProgress';
@@ -366,6 +367,8 @@ export default function LastStandGame(props: GameShellProps) {
               for (const goldStep of steps) {
                 await savePlayerProfile({ ...nextProfile, gold: goldStep });
               }
+              // Puts right a board row that an earlier version was refused.
+              await syncLeaderboardEntry(nextProfile);
             })().catch(() => undefined);
           }
         } else {
@@ -377,10 +380,16 @@ export default function LastStandGame(props: GameShellProps) {
             displayName: (user.displayName || 'Commander').slice(0, 40),
           };
           setProfile(seed);
-          const steps = planGoldMigrationSteps(0, seed.gold);
+          // The saves below come back through this listener; they are not an account to migrate.
+          profileTouchedRef.current = true;
+          const gold = planGoldMigrationSteps(0, seed.gold);
+          const progress = progressSteps(null, seed, PROFILE_STEP);
           void (async () => {
-            for (const goldStep of steps) {
-              await savePlayerProfile({ ...seed, gold: goldStep });
+            for (let i = 0; i < Math.max(gold.length, progress.length); i++) {
+              const { highestStage, totalStars, totalKills, endlessBestWave } = progress[Math.min(i, progress.length - 1)];
+              await savePlayerProfile({
+                ...seed, highestStage, totalStars, totalKills, endlessBestWave, gold: gold[Math.min(i, gold.length - 1)],
+              });
             }
             try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
             return syncLeaderboardEntry(seed);
@@ -3076,6 +3085,8 @@ export default function LastStandGame(props: GameShellProps) {
       {showLeaderboard && (
         <LeaderboardModal
           currentUid={user?.uid}
+          me={profile}
+          onOpenAuth={onOpenAuth}
           isAr={isAr}
           onClose={() => setShowLeaderboard(false)}
         />

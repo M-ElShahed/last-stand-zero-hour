@@ -16,6 +16,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   getFirestore,
   limit,
@@ -32,6 +33,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { getBreadcrumbsText, getViewportLabel } from './telemetry';
 import { BESTIARY } from './game/bestiary';
 import { createReadCache } from './shared/readCache';
+import { LEADERBOARD_STEP, progressSteps } from './platform/progressSteps';
 import { ACCOUNT_UNREAD, accountDocListener, assertAccountRead } from './platform/accountDoc';
 import { readLeaderboardSnapshot, writeLeaderboardSnapshot, type LeaderboardSnapshot } from './shared/leaderboardSnapshot';
 
@@ -1101,7 +1103,12 @@ export async function syncLeaderboardEntry(profile: PlayerProfileDoc): Promise<v
     selectedHeroId: validHeroSet.has(profile.selectedHeroId) ? profile.selectedHeroId : 'marcus',
     updatedAt: new Date().toISOString(),
   };
-  await setDoc(doc(db, 'leaderboard', user.uid), entry)
+  const row = doc(db, 'leaderboard', user.uid);
+  await getDoc(row)
+    .then(async (snap) => {
+      const stored = snap.exists() ? (snap.data() as LeaderboardEntryDoc) : null;
+      for (const step of progressSteps(stored, entry, LEADERBOARD_STEP)) await setDoc(row, { ...entry, ...step });
+    })
     .then(() => {
       // The player's own row just changed, so a shared read is now stale for them: a run that ends
       // inside the window would otherwise open the board on the score it had before that run.
