@@ -39,7 +39,7 @@ import {
 } from './CrownfallTactics';
 import { getCfMapLayout, type CfMapLayout } from './mapLayouts';
 import { offerHand, perkOfferDue, perksExhausted } from '../../game/perkOffer';
-import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, cfTowerStats, cfWaveEnemyCount, type CfTowerStats } from './cfBalance';
+import { CF_ENEMY_STATS, CF_HERO_DAMAGE_SCALE, CF_COMPANY_RANKS, CF_MAX_ALIVE, cfRankSize, cfRoadDensity, cfSpawnDelay, cfStageHpTrim, cfTowerStats, cfWaveEnemyCount, type CfTowerStats } from './cfBalance';
 import { CF_PAD_STAND_RADIUS, stepPadStand, type CfPadStand } from './build';
 import { CF_CAMERA_FOV, cfCameraPose } from './camera';
 import { HordeRenderer, type CfCrowdKey } from './horde';
@@ -50,9 +50,9 @@ const CF_COIN_MAGNET_RADIUS = 3.2;
 
 /** The baked character each foot-soldier kind is drawn with, and how big it stands. */
 const CF_HORDE_KINDS: ReadonlyArray<{ kind: EnemyKind; model: CfCrowdKey; scale: number }> = [
-  { kind: 'raider', model: 'raider', scale: 1.3 },
-  { kind: 'runner', model: 'runner', scale: 1.2 },
-  { kind: 'shield', model: 'shield', scale: 1.6 },
+  { kind: 'raider', model: 'raider', scale: 1.05 },
+  { kind: 'runner', model: 'runner', scale: 1.0 },
+  { kind: 'shield', model: 'shield', scale: 1.25 },
 ];
 /** Who stands on top of each ranged tower; the cannon has its catapult instead. */
 const CF_TOWER_CREW: Record<CfRangedTowerKind, CfCrowdKey | null> = {
@@ -145,6 +145,8 @@ export interface CrownfallRunResult {
   bpXpEarned: number;
   waveReached: number;
   bossKilled: boolean;
+  /** Single bodies, for the results screen; `kills` counts whole ranks for missions. */
+  soldiersKilled: number;
 }
 
 export type CfBuildKind = CfRangedTowerKind;
@@ -189,6 +191,8 @@ interface CfEnemy {
   kind: EnemyKind;
   laneIndex: number;
   routeIndex: number;
+  /** Place in the rank: how far right of the lane's middle this one marches. */
+  lateral: number;
   rig: MedievalEnemyRig;
   /** Flying raiders hover above the road and only anti-air towers can engage them. */
   air: boolean;
@@ -524,6 +528,7 @@ export class CrownfallEngine {
   private kingRig: MedievalHeroRig | null = null;
   private kingX = 0;
   private kingZ = 5.4;
+  private kingMinZ = -11.5;
   private kingFacing = Math.PI; // faces north (-Z) toward raiders
   private kingMoveDir = new THREE.Vector2(0, 0);
   private joyActive = false;
@@ -559,11 +564,16 @@ export class CrownfallEngine {
   private unsubModels: (() => void) | null = null;
 
   private battleCoins = 30;
+  /** Gold earned but not dropped yet: one soldier is worth less than a coin. */
+  private goldOwed = 0;
+  /** Kills counted in whole ranks. Boons, the ultimate and missions run on this, not on single bodies. */
+  private rankKills = 0;
   private kills = 0;
   private wave = 1;
   private totalWaves = 3;
   private waveEnemiesLeftToSpawn = 0;
   private spawnTimer = 0;
+  private companyLane = 0;
   private wavePauseTimer = 0;
   private kingFireCd = 0;
   private ultimateCharge = 0;
@@ -700,10 +710,10 @@ export class CrownfallEngine {
         pads: this.pads.map((p) => ({ id: p.id, kind: p.kind, level: p.level, cost: p.level < p.maxLevel ? p.costs[p.level] : null, x: p.x, z: p.z })),
         hero: { x: this.kingX, z: this.kingZ },
       });
-      w.__cfStartStage = (stageNumber: number) => {
+      w.__cfStartStage = (stageNumber: number, overrides: object = {}) => {
         if (!this.lastRunParams) return false;
         const target = CF_STAGES[Math.max(0, Math.min(CF_STAGES.length - 1, stageNumber - 1))];
-        this.startRun({ ...(this.lastRunParams as object), stage: target } as Parameters<CrownfallEngine['startRun']>[0]);
+        this.startRun({ ...(this.lastRunParams as object), ...overrides, stage: target } as Parameters<CrownfallEngine['startRun']>[0]);
         return true;
       };
       w.__cfBuild = (padId: string) => this.buildAtPad(padId);
@@ -939,6 +949,8 @@ export class CrownfallEngine {
     // Each stage ships its own battlefield: lane count, lane curves and Keep position.
     this.mapLayout = getCfMapLayout(params.stage.stage);
     this.routes = this.mapLayout.routes;
+    // The hero may walk as far up the road as the farthest pad; a fixed limit left that pad out of reach.
+    this.kingMinZ = Math.min(-11.5, ...this.mapLayout.pads.map((p) => p.z));
     this.runMode = params.mode;
     this.hardcore = params.hardcore;
     this.alreadyCleared = Boolean(params.alreadyCleared);
@@ -962,6 +974,8 @@ export class CrownfallEngine {
     this.keepHp = baseKeep;
     this.battleCoins = params.stage.startingCoins;
     this.kills = 0;
+    this.rankKills = 0;
+    this.goldOwed = 0;
     this.wave = 1;
     this.totalWaves = params.mode === 'endless' ? 99 : params.stage.waves;
     this.ultimateCharge = 0;
@@ -1628,6 +1642,7 @@ export class CrownfallEngine {
     const stage = this.currentStage!;
     this.waveEnemiesLeftToSpawn = cfWaveEnemyCount(stage.stage, waveNum);
     this.spawnTimer = 0.6;
+    this.companyLane = Math.floor(Math.random() * this.mapLayout.lanes.length);
     this.showWaveBanner(`WAVE ${waveNum}`, `${waveNum} / ${this.totalWaves} • HOLD THE KEEP`);
     sound.playSfx('cf_horn');
     sound.haptic([18, 40, 18]);
@@ -1646,10 +1661,10 @@ export class CrownfallEngine {
     }
   }
 
-  private spawnEnemy(kind: EnemyKind, x: number, z: number): void {
+  private spawnEnemy(kind: EnemyKind, x: number, z: number, lateral = 0): void {
     const stage = this.currentStage!;
     const tuning = getWaveTuning(stage.stage, this.wave, this.hardcore);
-    const scale = tuning.hpMultiplier;
+    const scale = tuning.hpMultiplier * cfStageHpTrim(stage.stage);
 
     // A horde kind needs only a transform: the soldier itself is drawn by its HordeRenderer.
     const rig: MedievalEnemyRig = this.hordes.has(kind) ? { root: new THREE.Group(), hitMeshes: [] } : createMedievalEnemyRig(kind);
@@ -1668,13 +1683,14 @@ export class CrownfallEngine {
 
     const base = CF_ENEMY_STATS[kind];
     const hp = Math.round(base.hp * scale);
-    const laneIndex = getRouteLaneIndex(this.routes, x);
+    const laneIndex = getRouteLaneIndex(this.routes, x - lateral);
     const routeIndex = z > -18 ? getNearestForwardWaypointIndex(this.routes, laneIndex, x, z) : 0;
     const enemy: CfEnemy = {
       id: this.nextId++,
       kind,
       laneIndex,
       routeIndex,
+      lateral,
       rig,
       air,
       hoverY,
@@ -1765,9 +1781,9 @@ export class CrownfallEngine {
     const adjusted = Math.max(1, Math.round(totalValue * mult));
     const count = Math.min(5, Math.max(1, Math.ceil(adjusted / 6)));
     const each = Math.max(1, Math.round(adjusted / count));
-    const outOfReach = z < -10.5;
+    const outOfReach = z < this.kingMinZ + 1;
     const spawnX = THREE.MathUtils.clamp(x, -7.2, 7.2);
-    const spawnZ = THREE.MathUtils.clamp(z, -10.2, 8.6);
+    const spawnZ = THREE.MathUtils.clamp(z, this.kingMinZ, 8.6);
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(this.coinGeometry, this.coinMaterial);
       m.rotation.x = Math.PI / 2;
@@ -1992,16 +2008,23 @@ export class CrownfallEngine {
       e.dying = true;
       e.deathTimer = 0.45;
       this.kills += 1;
-      // A drop is owed at 15 kills, then every 20, while there is a card left to deal.
-      if (!this.perkOfferPending && perkOfferDue(this.kills, this.perkOffersTaken) && !perksExhausted(CF_PERKS, this.activePerks)) {
+      const share = 1 / cfRankSize(e.kind);
+      this.rankKills += share;
+      // A drop is owed at 15 ranks, then every 20, while there is a card left to deal.
+      if (!this.perkOfferPending && perkOfferDue(this.rankKills, this.perkOffersTaken) && !perksExhausted(CF_PERKS, this.activePerks)) {
         this.perkOfferPending = true;
         this.perkOfferHand = null;
         this.emitFloating(new THREE.Vector3(this.kingX, 2.9, this.kingZ), '🎁 ROYAL BOON', '#fbbf24', true);
         sound.haptic([14, 20, 14]);
       }
-      this.ultimateCharge = Math.min(100, this.ultimateCharge + (e.kind === 'boss' ? 40 : 5));
+      this.ultimateCharge = Math.min(100, this.ultimateCharge + (e.kind === 'boss' ? 40 : 5 * share));
       sound.playSfx('cf_down', { pitchScale: e.kind === 'boss' ? 0.65 : 1 });
-      this.spawnCoins(ex, ez, e.rewardCoins);
+      this.goldOwed += e.rewardCoins;
+      if (this.goldOwed >= 3) {
+        const drop = Math.floor(this.goldOwed);
+        this.goldOwed -= drop;
+        this.spawnCoins(ex, ez, drop);
+      }
       this.spawnBurst(ex, 1.0, ez, e.kind === 'boss' ? 0xfbbf24 : 0xef4444, e.kind === 'boss' ? 14 : 5);
       if (e.kind === 'boss') {
         this.bossKilledThisRun = true;
@@ -2028,7 +2051,7 @@ export class CrownfallEngine {
     const towersBuilt = this.pads.filter((p) => p.level > 0).length;
     const baseGold =
       this.runMode === 'endless'
-        ? Math.round(35 + this.kills * 1.6 + this.wave * 22)
+        ? Math.round(35 + this.rankKills * 1.6 + this.wave * 22)
         : victory
           ? Math.round((stage.rewardGold + starsEarned * 15) * replayMult)
           : Math.round(stage.rewardGold * 0.22 + this.kills * 0.8);
@@ -2048,7 +2071,8 @@ export class CrownfallEngine {
       stageNumber: this.runMode === 'endless' ? this.wave : stage.stage,
       mode: this.runMode,
       hardcore: this.hardcore,
-      kills: this.kills,
+      kills: Math.round(this.rankKills),
+      soldiersKilled: this.kills,
       towersBuilt,
       starsEarned,
       goldEarned,
@@ -2172,7 +2196,7 @@ export class CrownfallEngine {
       const spd = this.currentHero.moveSpeed;
       const fieldHalfWidth = this.fieldHalfWidth();
       this.kingX = THREE.MathUtils.clamp(this.kingX + nx * spd * dt, -fieldHalfWidth, fieldHalfWidth);
-      this.kingZ = THREE.MathUtils.clamp(this.kingZ + nz * spd * dt, -11.5, this.mapLayout.keep.z - 1.2);
+      this.kingZ = THREE.MathUtils.clamp(this.kingZ + nz * spd * dt, this.kingMinZ, this.mapLayout.keep.z - 1.2);
       this.kingFacing = Math.atan2(nx, nz);
     }
     this.kingRig.root.position.set(this.kingX, 0, this.kingZ);
@@ -2342,17 +2366,27 @@ export class CrownfallEngine {
     // 4. Spawn Wave Raiders
     if (this.waveEnemiesLeftToSpawn > 0) {
       this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0) {
-        this.spawnTimer = getWaveTuning(this.currentStage?.stage || 1, this.wave, this.hardcore).spawnInterval;
-        this.waveEnemiesLeftToSpawn -= 1;
+      if (this.spawnTimer <= 0 && this.enemies.length < CF_MAX_ALIVE) {
         const lanes = this.mapLayout.lanes;
-        const lane = lanes[Math.floor(Math.random() * lanes.length)] || lanes[0];
-        const sx = lane.entryX + (Math.random() - 0.5) * 1.4;
+        // A whole company takes one road, so it reads as a column and the player can go and meet it.
+        if (this.waveEnemiesLeftToSpawn % CF_COMPANY_RANKS === 0) this.companyLane = Math.floor(Math.random() * lanes.length);
+        this.waveEnemiesLeftToSpawn -= 1;
         const stageNum = this.currentStage?.stage || 1;
+        this.spawnTimer = cfSpawnDelay(
+          getWaveTuning(stageNum, this.wave, this.hardcore).spawnInterval / cfRoadDensity(stageNum),
+          this.waveEnemiesLeftToSpawn
+        );
+        const lane = lanes[this.companyLane] || lanes[0];
         const kind = getEnemyKindForWave(stageNum, this.wave, Math.random(), this.runMode === 'endless', {
           air: Boolean(this.currentStage?.airWaves),
         });
-        this.spawnEnemy(kind, sx, -20 - Math.random() * 2);
+        const rank = cfRankSize(kind);
+        const gap = Math.min(0.72, (lane.width * 0.72) / Math.max(1, rank - 1));
+        const startZ = -20 - Math.random() * 0.8;
+        for (let i = 0; i < rank; i++) {
+          const lateral = rank > 1 ? (i - (rank - 1) / 2) * gap : (Math.random() - 0.5) * 1.2;
+          this.spawnEnemy(kind, lane.entryX + lateral, startZ - Math.random() * 0.35, lateral);
+        }
       }
     } else if (this.enemies.length === 0 && !this.runEnded) {
       if (this.runMode === 'campaign' && this.wave >= this.totalWaves) {
@@ -2549,8 +2583,12 @@ export class CrownfallEngine {
 
       // Follow lane route directly to the Royal HQ building!
       const [tx, tz] = getRouteWaypoint(this.routes, e.laneIndex, e.routeIndex);
-      const dx = tx - ex;
-      const dz = tz - ez;
+      // Each soldier keeps its own file, offset square to the road, so ranks stay abreast round the bends.
+      const [px, pz] = getRouteWaypoint(this.routes, e.laneIndex, e.routeIndex - 1);
+      const [qx, qz] = getRouteWaypoint(this.routes, e.laneIndex, e.routeIndex + 1);
+      const roadLen = Math.hypot(qx - px, qz - pz) || 1;
+      const dx = tx + ((qz - pz) / roadLen) * e.lateral - ex;
+      const dz = tz - ((qx - px) / roadLen) * e.lateral - ez;
       const dist = Math.hypot(dx, dz);
       const routeEnd = e.routeIndex >= getRouteEndIndex(this.routes, e.laneIndex);
       if (!routeEnd && dist < 0.72) {
@@ -2606,11 +2644,13 @@ export class CrownfallEngine {
         const b = this.enemies[j];
         if (b.dying) continue;
         if (a.air !== b.air) continue;
-        const dx = b.rig.root.position.x - a.rig.root.position.x;
         const dz = b.rig.root.position.z - a.rig.root.position.z;
+        if (dz > 0.78 || dz < -0.78) continue;
+        const dx = b.rig.root.position.x - a.rig.root.position.x;
+        const room = cfRankSize(a.kind) > 1 && cfRankSize(b.kind) > 1 ? 0.55 : 0.78;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.001 && dist < 0.78) {
-          const push = (0.78 - dist) * sepStrength;
+        if (dist > 0.001 && dist < room) {
+          const push = (room - dist) * sepStrength;
           const nx = dx / dist;
           const nz = dz / dist;
           a.rig.root.position.x -= nx * push;
@@ -2665,7 +2705,7 @@ export class CrownfallEngine {
       const dx = this.kingX - c.mesh.position.x;
       const dz = this.kingZ - c.mesh.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < CF_COIN_MAGNET_RADIUS || c.mesh.position.z < -10.5 || c.life < 3.5) c.magnet = true;
+      if (dist < CF_COIN_MAGNET_RADIUS || c.mesh.position.z < this.kingMinZ || c.life < 3.5) c.magnet = true;
       if (c.magnet) {
         const pull = 24 * dt;
         const nx = dx / Math.max(0.05, dist);
@@ -2676,7 +2716,7 @@ export class CrownfallEngine {
       } else {
         c.vy -= 14 * dt;
         c.mesh.position.x = THREE.MathUtils.clamp(c.mesh.position.x + c.vx * dt, -7.6, 7.6);
-        c.mesh.position.z = THREE.MathUtils.clamp(c.mesh.position.z + c.vz * dt, -10.8, 9.0);
+        c.mesh.position.z = THREE.MathUtils.clamp(c.mesh.position.z + c.vz * dt, this.kingMinZ - 0.3, 9.0);
         c.mesh.position.y = Math.max(0.32, c.mesh.position.y + c.vy * dt);
         if (c.mesh.position.y <= 0.33) {
           c.vx *= 0.8;

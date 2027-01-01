@@ -15,20 +15,48 @@ export interface CfEnemyStats {
 }
 
 export const CF_ENEMY_STATS: Record<CfEnemyKind, CfEnemyStats> = {
-  raider: { hp: 60, speed: 2.9, dmg: 10, reward: 3 },
-  shield: { hp: 135, speed: 2.15, dmg: 10, reward: 4 },
+  raider: { hp: 22, speed: 2.9, dmg: 2, reward: 0.6 },
+  shield: { hp: 50, speed: 2.15, dmg: 2, reward: 0.85 },
   ram: { hp: 260, speed: 1.85, dmg: 25, reward: 8 },
-  boss: { hp: 980, speed: 1.6, dmg: 33, reward: 28 },
-  runner: { hp: 40, speed: 4.35, dmg: 7, reward: 2 },
+  boss: { hp: 600, speed: 1.6, dmg: 33, reward: 28 },
+  runner: { hp: 15, speed: 4.35, dmg: 2, reward: 0.45 },
   tank: { hp: 360, speed: 1.42, dmg: 23, reward: 10 },
   assassin: { hp: 85, speed: 3.7, dmg: 15, reward: 6 },
   healer: { hp: 115, speed: 2.05, dmg: 6, reward: 7 },
   flyer: { hp: 70, speed: 3.1, dmg: 12, reward: 6 },
 };
 
-/** Raiders a campaign wave sends, not counting its boss. */
+/** Foot soldiers march in ranks: one spawn puts this many side by side on the road. */
+export const CF_RANK_SIZE = 4;
+export function cfRankSize(kind: CfEnemyKind): number {
+  return kind === 'raider' || kind === 'runner' || kind === 'shield' ? CF_RANK_SIZE : 1;
+}
+
+/** The next rank waits while this many enemies are alive, so a long endless wave cannot choke a phone. */
+export const CF_MAX_ALIVE = 180;
+
+/** Stage 1 has one road with every tower on it, so its column marches thicker than a split army. */
+export function cfRoadDensity(stage: number): number {
+  return stage === 1 ? 2.5 : 1;
+}
+
+/** Spawns a wave sends, not counting its boss. A foot-soldier spawn is a whole rank. */
 export function cfWaveEnemyCount(stage: number, wave: number): number {
-  return 8 + stage * 2 + wave * 5;
+  return Math.round((2 + stage * 0.3 + wave * 5) * cfRoadDensity(stage));
+}
+
+/** Enemy health correction per stage, from automatic runs: its roads and towers make a stage easier or harder than the curve. */
+const CF_STAGE_HP_TRIM: Record<number, number> = { 1: 1.05, 2: 1.2, 3: 0.95, 5: 0.85, 6: 0.88, 7: 1.1, 8: 0.92, 9: 1.15, 10: 0.74, 13: 0.68 };
+export const cfStageHpTrim = (stage: number): number => CF_STAGE_HP_TRIM[stage] ?? 1;
+
+/** Ranks come in companies: this many close together down one road, then a breather. */
+export const CF_COMPANY_RANKS = 5;
+const CF_RANK_GAP_SEC = 0.34;
+
+/** Seconds to the next spawn, averaging `interval` over a company. `left` counts the spawns still to come. */
+export function cfSpawnDelay(interval: number, left: number): number {
+  if (left % CF_COMPANY_RANKS !== 0) return CF_RANK_GAP_SEC;
+  return Math.max(CF_RANK_GAP_SEC, interval * CF_COMPANY_RANKS - CF_RANK_GAP_SEC * (CF_COMPANY_RANKS - 1));
 }
 
 /** The hero's arrow damage is weapon x hero multiplier x this. */

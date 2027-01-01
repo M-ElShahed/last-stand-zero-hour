@@ -32,9 +32,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export function cfCameraPose(input: CfCameraInput): CfCameraPose {
   const pitch = (CF_CAMERA_PITCH_DEG * Math.PI) / 180;
   const tanHalfV = Math.tan(((CF_CAMERA_FOV / 2) * Math.PI) / 180);
-  // Back off until most of the field's width fits; the rest is covered by following the hero sideways.
+  // Back off until nearly all of the field's width fits; the rest is covered by following the hero sideways.
   const tanHalfH = tanHalfV * Math.max(0.4, input.aspect);
-  const distance = clamp((input.fieldHalfWidth * 0.82) / tanHalfH, 24, 34);
+  const distance = clamp((input.fieldHalfWidth * 0.97) / tanHalfH, 28, 41);
   const height = distance * Math.sin(pitch);
   const back = distance * Math.cos(pitch);
   // The keep sits low on the screen so the road gets the room. The view follows the hero up the

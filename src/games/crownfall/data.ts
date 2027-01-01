@@ -288,9 +288,9 @@ export const CF_STAGES: CfStageDef[] = Array.from({ length: 15 }, (_, idx) => {
   return {
     stage,
     chapterId,
-    waves: 3 + Math.min(3, Math.floor((stage - 1) / 4)) + (isChapterBoss ? 1 : 0),
+    waves: 5 + Math.min(3, Math.floor((stage - 1) / 4)) + (isChapterBoss ? 1 : 0),
     enemySpeedScale: Number((1 + (stage - 1) * 0.015).toFixed(3)),
-    startingCoins: 22 + Math.min(40, (stage - 1) * 4),
+    startingCoins: 42 + Math.min(80, (stage - 1) * 8),
     hasBoss,
     isChapterBoss,
     rewardGold: 65 + stage * 22 + (isChapterBoss ? 120 : 0),

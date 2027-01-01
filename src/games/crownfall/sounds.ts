@@ -73,11 +73,13 @@ function knock(out: Float32Array, rng: Rng, at: number, freq: number, gain: numb
 
 const R = CF_SFX_RATE;
 const SYNTHS = {
-  /** A bowstring let go, then the arrow's breath. No bang and no low thump: that is what made it a gun. */
+  /** A soft string note, then the arrow's breath. No bang, no low thump and little hiss: those sound like a gun. */
   cf_bow: (o: Float32Array, g: Rng) => {
-    pluck(o, R, g, 0, 196, 0.16, 0.5, 0.93);
-    pluck(o, R, g, 0.004, 294, 0.1, 0.25, 0.9);
-    air(o, R, g, 0.015, 0.28, 2600, 900, 2.2, (t) => 0.5 * env(t, 0.045, 0.07));
+    tone(o, R, 0, 0.2, 310, 265, 0.34, 0.006, 0.035);
+    tone(o, R, 0, 0.14, 620, 560, 0.1, 0.005, 0.02);
+    air(o, R, g, 0.02, 0.3, 1150, 620, 3, (t) => 0.75 * env(t, 0.07, 0.06));
+    let soft = 0;
+    for (let i = 0; i < o.length; i++) o[i] = soft += (o[i] - soft) * 0.32;
   },
   /** The arm slams its stop, the frame groans and the stone goes over. */
   cf_catapult: (o: Float32Array, g: Rng) => {
@@ -149,7 +151,7 @@ const SECONDS: Record<CfSfx, number> = {
 
 /** Loudness, pitch spread, and how often each may repeat, so a busy road stays a texture, not a wall. */
 const MIX: Record<CfSfx, { baseGain: number; minPitch?: number; maxPitch?: number; cooldownMs: number; maxVoices: number }> = {
-  cf_bow: { baseGain: 0.5, minPitch: 0.92, maxPitch: 1.1, cooldownMs: 70, maxVoices: 3 },
+  cf_bow: { baseGain: 0.3, minPitch: 0.94, maxPitch: 1.08, cooldownMs: 80, maxVoices: 3 },
   cf_catapult: { baseGain: 0.6, cooldownMs: 120, maxVoices: 2 },
   cf_boulder: { baseGain: 0.6, cooldownMs: 120, maxVoices: 2 },
   cf_magic: { baseGain: 0.32, minPitch: 0.94, maxPitch: 1.06, cooldownMs: 120, maxVoices: 2 },

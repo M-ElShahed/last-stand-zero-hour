@@ -1280,7 +1280,7 @@ export default function CrownfallGame({
               </div>
             )}
             <div className="stat-row" style={{ justifyContent: 'center', marginBottom: 14 }}>
-              <span className="stat-badge">💀 {lastResult.kills}</span>
+              <span className="stat-badge">💀 {lastResult.soldiersKilled}</span>
               <span className="stat-badge">🏰 {lastResult.towersBuilt} {isAr ? 'مباني' : 'Built'}</span>
               <span className="stat-badge" style={{ color: '#fde047' }}>+{lastResult.goldEarned}G</span>
               <span className="stat-badge" style={{ color: '#7dd3fc' }}>+{lastResult.bpXpEarned} XP</span>
