@@ -335,9 +335,12 @@ export default function LastStandGame(props: GameShellProps) {
       return;
     }
 
+    let seeding = false;
     const unsubProfile = subscribeToPlayerProfile(
       user.uid,
       (remote) => {
+        // The first save climbs in steps, and each one comes back here as a half-finished profile.
+        if (seeding) return;
         setRemoteProfileSeen(true);
         const unsettled = unsettledRunsRef.current;
         unsettledRunsRef.current = [];
@@ -380,8 +383,8 @@ export default function LastStandGame(props: GameShellProps) {
             displayName: (user.displayName || 'Commander').slice(0, 40),
           };
           setProfile(seed);
-          // The saves below come back through this listener; they are not an account to migrate.
           profileTouchedRef.current = true;
+          seeding = true;
           const gold = planGoldMigrationSteps(0, seed.gold);
           const progress = progressSteps(null, seed, PROFILE_STEP);
           void (async () => {
@@ -395,6 +398,8 @@ export default function LastStandGame(props: GameShellProps) {
             return syncLeaderboardEntry(seed);
           })().catch((err) => {
             setSyncNotice(err instanceof Error ? err.message : String(err));
+          }).finally(() => {
+            seeding = false;
           });
         }
       },
