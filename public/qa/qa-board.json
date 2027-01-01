@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T21:33:37Z",
+  "generatedAt": "2027-01-01T22:05:10Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "217",
+          "title": "Crownfall: a real animated bat for the flying enemy",
+          "state": "merged"
+        },
         {
           "id": "216",
           "title": "Crownfall: better light, real scenery models, effects and drawn icons",
@@ -183,11 +188,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "217",
-          "title": "Crownfall: a real animated bat for the flying enemy",
-          "state": "review"
-        },
         {
           "id": "213",
           "title": "docs: the Last Stand sounds are live",
