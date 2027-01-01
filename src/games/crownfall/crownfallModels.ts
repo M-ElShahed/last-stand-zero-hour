@@ -259,7 +259,7 @@ class CrownfallModelStore {
     const enemiesToStage = (['minion', 'warrior', 'rogue', 'mage'] as CfEnemyModelKey[]).filter(
       (e) => e !== 'minion'
     );
-    const buildingsToStage = (['tower_a', 'tower_b', 'tower_catapult', 'barracks', 'windmill', 'wall'] as CfBuildingModelKey[]);
+    const buildingsToStage = (['tower_a', 'tower_b', 'tower_catapult', 'windmill', 'wall'] as CfBuildingModelKey[]);
 
     this.loadingPromise = (async () => {
       await Promise.all([
@@ -274,7 +274,6 @@ class CrownfallModelStore {
 
       const steps: Array<() => Promise<void>> = [
         ...heroesToStage.map((h) => () => this.ensureHero(h)),
-        () => this.ensureAllyKnight(),
         ...weaponsToStage.map((w) => () => this.ensureWeapon(w)),
         ...enemiesToStage.map((e) => () => this.ensureEnemy(e)),
         ...buildingsToStage.map((b) => () => this.ensureBuilding(b)),
