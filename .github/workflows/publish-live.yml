@@ -31,3 +31,30 @@ jobs:
       - run: npm run sim:progression:check
       - run: npm run build
       - run: git push origin HEAD:refs/heads/live
+
+      # Bookkeeping, and deliberately unable to fail the publish. The push above is the last thing that
+      # decides what players get: if this step breaks, the game still shipped and only the board is
+      # wrong - which is where it already was before this existed. A push to main also fires the QA
+      # board workflow, so the board regenerates after the publish instead of before it.
+      - name: Record what is live
+        continue-on-error: true
+        run: |
+          node -e '
+            const { writeFileSync } = require("node:fs");
+            const record = {
+              _why: "What is live, and since when. Written by the publish workflow itself from the commit it published, so the board reflects the publish instead of inferring it from the merge.",
+              host: "https://play.adgames-hub.workers.dev",
+              worker: "play",
+              commit: process.env.GITHUB_SHA,
+              deployedAt: new Date().toISOString(),
+              source: "github-actions",
+              workflow: "Publish to players",
+              runId: process.env.GITHUB_RUN_ID,
+            };
+            writeFileSync("docs/deploy-record.json", JSON.stringify(record, null, 2) + "\n");
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/deploy-record.json
+          git diff --cached --quiet || git commit -m "deploy record: $GITHUB_SHA"
+          git push origin HEAD:main || (git pull --rebase origin main && git push origin HEAD:main) || echo "record push failed - the publish stands"
