@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T22:05:10Z",
+  "generatedAt": "2027-01-02T14:43:42Z",
   "generatedLabel": "اتولّدت من GitHub · آخر نشر 01/01 11:59",
   "headline": "حالة الشغل على Last Stand",
   "note": "اللوحة دي بتتولّد من الـPRs والـissues وسجل النشر. اللي بتكتبه هنا بيتسجل باسمك وبيظهر تحت البند نفسه، والقراءة بتحوّله لـissue أو بتطبّق تصويتك.",
@@ -76,6 +76,11 @@
       "title": "في الطريق",
       "hint": "مدموج، مستني النشر",
       "items": [
+        {
+          "id": "219",
+          "title": "look: a kill punches the frame, on its own",
+          "state": "merged"
+        },
         {
           "id": "217",
           "title": "Crownfall: a real animated bat for the flying enemy",
@@ -188,11 +193,6 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
-        {
-          "id": "219",
-          "title": "look: a kill punches the frame, on its own",
-          "state": "review"
-        },
         {
           "id": "218",
           "title": "ci(publish): record what is live at publish time",
