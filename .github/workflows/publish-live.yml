@@ -5,11 +5,10 @@ name: Publish to players
 on:
   workflow_dispatch:
 
+# Nothing at workflow level on purpose: a job asks for exactly what it needs, and the build and test
+# steps that run `npm ci` never hold a token that can write to the repo or start workflows.
 permissions:
-  contents: write
-  # To dispatch the board regenerate after the record lands. A push made with GITHUB_TOKEN does not
-  # trigger workflows, so the record push alone would not rebuild the board.
-  actions: write
+  contents: read
 
 concurrency: publish-live
 
@@ -17,6 +16,8 @@ jobs:
   publish:
     if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # the push to `live`; nothing here starts workflows
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,15 +36,32 @@ jobs:
       - run: npm run build
       - run: git push origin HEAD:refs/heads/live
 
-      # Bookkeeping, and deliberately unable to fail the publish. The push above is the last thing that
-      # decides what players get: if this step breaks, the game still shipped and only the board is
-      # wrong - which is where it already was before this existed.
-      #
-      # Two things it has to get right, both found in review rather than by CI:
-      #   * a push made with GITHUB_TOKEN does not trigger workflows, so the board has to be dispatched
-      #     explicitly after the record lands - the push alone would leave it stale;
-      #   * a re-run of an older publish must not move the record backwards, or every merge after that
-      #     commit silently goes back to "on the way".
+  # Bookkeeping, in its own job so it can hold the two write scopes the publish job must not have:
+  # `actions: write` is only needed here, to start the board regenerate, and there is no reason for
+  # `npm ci`, the typecheck or the build to run next to a token that can start or cancel workflow runs.
+  #
+  # It cannot fail the publish: it runs after `publish` has already moved `live`, and every step here
+  # is continue-on-error, so a broken record shows up as a warning inside a green run rather than as a
+  # red publish that shipped fine.
+  #
+  # Two things it has to get right, both found in review rather than by CI:
+  #   * a push made with GITHUB_TOKEN does not trigger workflows, so the board has to be dispatched
+  #     explicitly after the record lands - the push alone would leave it stale;
+  #   * a re-run of an older publish must not move the record backwards, or every merge after that
+  #     commit silently goes back to "on the way".
+  record:
+    needs: publish
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the record commit
+      actions: write # to dispatch the board regenerate
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: main
+          fetch-depth: 0 # the ancestry check needs history, not a shallow clone
       - name: Record what is live
         continue-on-error: true
         env:
