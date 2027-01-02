@@ -5,8 +5,10 @@ name: Publish to players
 on:
   workflow_dispatch:
 
+# Nothing at workflow level on purpose: a job asks for exactly what it needs, and the build and test
+# steps that run `npm ci` never hold a token that can write to the repo or start workflows.
 permissions:
-  contents: write
+  contents: read
 
 concurrency: publish-live
 
@@ -14,6 +16,8 @@ jobs:
   publish:
     if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # the push to `live`; nothing here starts workflows
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,3 +35,77 @@ jobs:
       - run: npm run sim:progression:check
       - run: npm run build
       - run: git push origin HEAD:refs/heads/live
+
+  # Bookkeeping, in its own job so it can hold the two write scopes the publish job must not have:
+  # `actions: write` is only needed here, to start the board regenerate, and there is no reason for
+  # `npm ci`, the typecheck or the build to run next to a token that can start or cancel workflow runs.
+  #
+  # It cannot fail the publish: it runs after `publish` has already moved `live`, and every step here
+  # is continue-on-error, so a broken record shows up as a warning inside a green run rather than as a
+  # red publish that shipped fine.
+  #
+  # Two things it has to get right, both found in review rather than by CI:
+  #   * a push made with GITHUB_TOKEN does not trigger workflows, so the board has to be dispatched
+  #     explicitly after the record lands - the push alone would leave it stale;
+  #   * a re-run of an older publish must not move the record backwards, or every merge after that
+  #     commit silently goes back to "on the way".
+  record:
+    needs: publish
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the record commit
+      actions: write # to dispatch the board regenerate
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: main
+          fetch-depth: 0 # the ancestry check needs history, not a shallow clone
+      - name: Record what is live
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          warn() { echo "::warning::$1"; }
+
+          OLD=""
+          if [ -f docs/deploy-record.json ]; then
+            OLD=$(node -e 'try{const r=require("./docs/deploy-record.json");process.stdout.write(String(r.commit||""))}catch(e){}' || true)
+          fi
+          if [ -n "$OLD" ] && [ "$OLD" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$OLD" 2>/dev/null; then
+            echo "record already names $OLD, which is newer than $GITHUB_SHA; leaving it alone"
+            warn "deploy record left at $OLD - this publish is older than the recorded one"
+            exit 0
+          fi
+
+          node -e '
+            const { writeFileSync } = require("node:fs");
+            const record = {
+              _why: "What is live, and since when. Written by the publish workflow itself from the commit it published, so the board reflects the publish instead of inferring it from the merge.",
+              host: "https://play.adgames-hub.workers.dev",
+              worker: "play",
+              commit: process.env.GITHUB_SHA,
+              deployedAt: new Date().toISOString(),
+              source: "github-actions",
+              workflow: "Publish to players",
+              runId: process.env.GITHUB_RUN_ID,
+            };
+            writeFileSync("docs/deploy-record.json", JSON.stringify(record, null, 2) + "\n");
+          ' || { warn "could not write the deploy record - the publish stands"; exit 0; }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/deploy-record.json
+          git diff --cached --quiet || git commit -m "deploy record: $GITHUB_SHA"
+          if ! git push origin HEAD:main; then
+            if ! (git pull --rebase origin main && git push origin HEAD:main); then
+              warn "deploy record push failed - the publish stands, the board stays where it was"
+              exit 0
+            fi
+          fi
+
+          # GITHUB_TOKEN pushes do not trigger workflows, so ask for the board rebuild directly.
+          gh workflow run qa-board.yml --ref main \
+            || warn "board regenerate was not dispatched; the next push to main will pick the record up"

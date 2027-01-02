@@ -6,6 +6,9 @@ name: QA board
 on:
   push:
     branches: [main]
+  # The publish workflow dispatches this after it writes the deploy record: a push made with
+  # GITHUB_TOKEN does not trigger workflows, so the push alone would leave the board stale.
+  workflow_dispatch:
   pull_request:
     types: [opened, closed, reopened, edited]
   issues:
