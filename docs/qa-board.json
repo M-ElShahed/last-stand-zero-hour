@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٤ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٦٣ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -188,6 +188,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "218",
+          "title": "ci(publish): record what is live at publish time",
+          "state": "review"
+        },
         {
           "id": "213",
           "title": "docs: the Last Stand sounds are live",
