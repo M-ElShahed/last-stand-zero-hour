@@ -7,7 +7,7 @@
     {
       "id": "live",
       "title": "جاهز لايف",
-      "hint": "آخر ١٢ من ٦٣ مدموج · النشر 01/01 11:59",
+      "hint": "آخر ١٢ من ٦٢ مدموج · النشر 01/01 11:59",
       "items": [
         {
           "id": "185",
@@ -188,6 +188,11 @@
       "title": "الجاي",
       "hint": "PRs وخطط مفتوحة",
       "items": [
+        {
+          "id": "219",
+          "title": "look: a kill punches the frame, on its own",
+          "state": "review"
+        },
         {
           "id": "218",
           "title": "ci(publish): record what is live at publish time",
