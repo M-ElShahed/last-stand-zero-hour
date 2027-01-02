@@ -20,12 +20,33 @@ export interface HitFeedback {
   kick: number;
   /** Seconds of stall. */
   stall: number;
+  /** Peak scale of the canvas punch - the part of the hit the player actually feels. */
+  punch: number;
 }
 
+/**
+ * The frame takes the hit. A punch, not a camera move: the 3D canvas is scaled about its centre for a
+ * few frames and comes back to exactly 1.
+ *
+ * This exists because the shake could not do the job. Measured on the real camera (fov 48, height 8.0,
+ * behind 10.6, 390x844), a kill's 0.05 kick moves the frame by 0.89 px frame-to-frame at d=60 - under
+ * one pixel, which is below what a player feels; motion that reads as a flinch starts around 4 px. To
+ * reach 4-6 px by raising the kick alone, the kick has to go to 0.22, which forces every ultimate in the
+ * game 2.5-3x louder to keep the hierarchy. A 1.01 punch puts 4.2-4.7 px of motion at the edges of the
+ * same frame and leaves the camera, the clamp and the ultimate table exactly where they are.
+ *
+ * It scales the canvas element, not the HUD: the HUD is DOM above the canvas, so the frame takes the
+ * hit and the buttons and counters do not move. One punch at a time - a second kill refreshes the timer
+ * and never adds to the amplitude, so three kills in three frames cannot stack into a bigger scale.
+ */
+export const KILL_PUNCH = { scale: 1.01, ms: 100 } as const;
+/** A boss lands harder, and still shorter than the strongest ultimate's shake. */
+export const BOSS_KILL_PUNCH = { scale: 1.02, ms: 100 } as const;
+
 /** A normal kill: a flinch, not a jolt. */
-export const KILL_FEEDBACK: HitFeedback = { kick: 0.05, stall: 0.042 };
+export const KILL_FEEDBACK: HitFeedback = { kick: 0.05, stall: 0.042, punch: KILL_PUNCH.scale };
 /** A boss: the same stall it already had, and a harder kick - still under every ultimate. */
-export const BOSS_KILL_FEEDBACK: HitFeedback = { kick: 0.085, stall: 0.085 };
+export const BOSS_KILL_FEEDBACK: HitFeedback = { kick: 0.085, stall: 0.085, punch: BOSS_KILL_PUNCH.scale };
 
 /**
  * The weakest ultimate in the game, as the ceiling for any kill kick. Read from the table at call time
@@ -69,4 +90,19 @@ export function popScaleAt(elapsedMs: number, from: number = DAMAGE_POP.from, ms
   const t = elapsedMs / ms;
   // Ease-out: fast first, settling exactly on 1. Never above 1.
   return from + (1 - from) * (1 - (1 - t) * (1 - t));
+}
+
+/**
+ * Scale at `elapsedMs` into a punch: full amplitude on the first frame, exactly 1 at the end and after.
+ *
+ * Exactly 1 matters. A canvas left at 0.9999 is permanently, invisibly scaled and every piece of text
+ * drawn into it is a little soft - the kind of thing nobody finds for a month. The caller also clears
+ * the transform rather than writing scale(1), so the element goes back to having no transform at all.
+ */
+export function punchScaleAt(elapsedMs: number, peak: number, ms: number = KILL_PUNCH.ms): number {
+  if (elapsedMs <= 0) return peak;
+  if (elapsedMs >= ms) return 1;
+  const t = elapsedMs / ms;
+  const ease = (1 - t) * (1 - t);
+  return 1 + (peak - 1) * ease;
 }

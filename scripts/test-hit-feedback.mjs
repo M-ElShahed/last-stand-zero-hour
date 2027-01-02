@@ -4,7 +4,7 @@ import { loadTsGraph } from './lib-load-ts.mjs';
 import { readSource } from './lib-repo-source.mjs';
 
 const { mod } = await loadTsGraph('../src/game/hitFeedback.ts');
-const { killFeedbackFor, allowedKick, weakestUltimateShake, KILL_FEEDBACK, BOSS_KILL_FEEDBACK, DAMAGE_POP, popScaleAt } = mod;
+const { killFeedbackFor, allowedKick, weakestUltimateShake, KILL_FEEDBACK, BOSS_KILL_FEEDBACK, DAMAGE_POP, popScaleAt, punchScaleAt, KILL_PUNCH } = mod;
 const { mod: vfx } = await loadTsGraph('../src/game/ultimateVfx.ts');
 const { ULTIMATE_VFX } = vfx;
 
@@ -71,4 +71,29 @@ test('the keyframes draw the same curve as the function', async () => {
   assert.equal(Math.min(...scales), DAMAGE_POP.from, 'it starts at the same size the function starts at');
   assert.ok(Math.max(...scales) <= 1 + 1e-9, `no overshoot past full size in the CSS either: ${Math.max(...scales)}`);
   assert.ok(/14% \{[^}]*scale\(1\)/.test(block), 'and it reaches full size at the same point in the flight');
+});
+
+test('the punch lands on exactly 1 and never overshoots its peak', () => {
+  assert.equal(punchScaleAt(0, KILL_PUNCH.scale), KILL_PUNCH.scale, 'full amplitude on the first frame');
+  assert.equal(punchScaleAt(KILL_PUNCH.ms, KILL_PUNCH.scale), 1, 'exactly 1 at the end, not 0.9999');
+  assert.equal(punchScaleAt(9999, KILL_PUNCH.scale), 1, 'and it stays at 1');
+  for (let t = 0; t <= 120; t += 1) {
+    const s = punchScaleAt(t, 1.02);
+    assert.ok(s <= 1.02 + 1e-12, `never above the peak, saw ${s} at ${t}ms`);
+    assert.ok(s >= 1, `never below rest, saw ${s} at ${t}ms`);
+  }
+  let prev = Infinity;
+  for (let t = 0; t <= KILL_PUNCH.ms; t += 5) {
+    const s = punchScaleAt(t, KILL_PUNCH.scale);
+    assert.ok(s <= prev + 1e-12, 'monotonic back to rest');
+    prev = s;
+  }
+});
+
+test('the punch is a frame, not a camera move: the clamp and the ultimate table are untouched', () => {
+  const weakest = weakestUltimateShake(ULTIMATE_VFX);
+  assert.ok(allowedKick(KILL_FEEDBACK.kick, weakest) < weakest, 'a kill still cannot shake like an ultimate');
+  assert.equal(KILL_FEEDBACK.punch, 1.01);
+  assert.equal(BOSS_KILL_FEEDBACK.punch, 1.02, 'a boss lands harder');
+  assert.ok(BOSS_KILL_FEEDBACK.punch - 1 < 0.05, 'and it is still a punch, not a zoom');
 });

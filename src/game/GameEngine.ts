@@ -3,7 +3,7 @@ import { findCityForCampaignStage, type CityId } from './cities';
 import { pickTriggeredGate } from './gateCollision';
 import { getHeroUltimateSpec } from './ultimates';
 import { ULTIMATE_VFX, ultimateBurstPlan, type GraphicsTier, type UltimateBurstPlan } from './ultimateVfx';
-import { allowedKick, killFeedbackFor, weakestUltimateShake } from './hitFeedback';
+import { allowedKick, KILL_PUNCH, killFeedbackFor, punchScaleAt, weakestUltimateShake } from './hitFeedback';
 import { damageElementFor, damageNumberStyle } from './damageNumbers';
 import { FpsSampler, reportFpsSummary, trackBossPhase } from '../telemetry';
 import { advanceBossPhaseTransition, applyBossDamageWithPhaseFloor, resolveBossPhase, type BossKind, BossPhaseSpec } from './bossPhases';
@@ -426,6 +426,8 @@ export class GameEngine {
   private thermobaricTimer = 0;
   private muzzleFlashTimer = 0;
   private shakeIntensity = 0;
+  /** The canvas punch, or null when the frame is at rest. One at a time, never additive. */
+  private punch: { peak: number; ms: number; elapsedMs: number } | null = null;
   private slowMoTimer = 0;
   private vfxHitStop = new HitStopController();
   private vfxShake = new CameraShakeController({ decayPerSec: 3.0, maxOffset: 0.34, maxRoll: 0.028 });
@@ -2386,6 +2388,8 @@ export class GameEngine {
       // A kill flinches the frame; an ultimate is still the loudest thing in the game.
       const kick = allowedKick(feedback.kick, weakestUltimateShake(ULTIMATE_VFX));
       this.shakeIntensity = Math.max(this.shakeIntensity, kick);
+      // And the frame itself takes the hit, which is the part that actually reads at 390 px wide.
+      this.startPunch(feedback.punch);
       if (z.type !== 'bloater' && z.type !== 'spitter') {
         this.decalPool.spawnDecal(
           z.rig.root.position.x,
@@ -4326,6 +4330,7 @@ export class GameEngine {
     this.decalPool.update(dt);
     this.blasts.update(dt, 0);
     this.shakeIntensity = THREE.MathUtils.lerp(this.shakeIntensity, 0, Math.min(1, dt * 12));
+    this.updatePunch(dt);
     const vfxShake = this.vfxShake.step(dt);
     const sx = (Math.random() - 0.5) * this.shakeIntensity + vfxShake.x;
     const sy = (Math.random() - 0.5) * this.shakeIntensity + vfxShake.y;
@@ -4336,6 +4341,43 @@ export class GameEngine {
       shakeX: sx,
       shakeY: sy,
     });
+
+  /**
+   * Start the canvas punch, or refresh the one already running.
+   *
+   * One at a time on purpose: a kill during a punch restarts the timer and leaves the amplitude where
+   * the first punch set it, so three kills in three frames cannot add up to a bigger scale than a
+   * single kill. It is deliberately not routed through `shakeIntensity` - an ultimate's shake and a
+   * kill's punch are different mechanisms and both are allowed to run at once.
+   */
+  private startPunch(peak: number): void {
+    if (this.punch) {
+      this.punch.elapsedMs = 0;
+      return;
+    }
+    this.punch = { peak, ms: KILL_PUNCH.ms, elapsedMs: 0 };
+    const el = this.renderer.domElement;
+    el.style.transformOrigin = '50% 50%';
+    el.style.willChange = 'transform';
+  }
+
+  /**
+   * Advance the punch and draw it as a transform on the canvas. The HUD is DOM above the canvas, so it
+   * does not move; a transform does not reflow the page, so this costs a composited layer and nothing
+   * else. On the last frame the transform is cleared rather than set to scale(1) - see punchScaleAt.
+   */
+  private updatePunch(dt: number): void {
+    if (!this.punch) return;
+    this.punch.elapsedMs += dt * 1000;
+    const el = this.renderer.domElement;
+    if (this.punch.elapsedMs >= this.punch.ms) {
+      el.style.transform = '';
+      el.style.willChange = '';
+      this.punch = null;
+      return;
+    }
+    el.style.transform = `scale(${punchScaleAt(this.punch.elapsedMs, this.punch.peak, this.punch.ms).toFixed(4)})`;
+  }
 
     this.hudEmitTimer -= dt;
     if (this.hudEmitTimer <= 0) {
